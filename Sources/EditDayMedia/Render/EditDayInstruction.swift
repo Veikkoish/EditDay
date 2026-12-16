@@ -1,4 +1,5 @@
 import AVFoundation
+import EditDayCore
 import Foundation
 
 /// One caption card as seen by an instruction, in composition time (half-open `[start, end)`).
@@ -11,7 +12,42 @@ struct CaptionSpan: Sendable, Equatable {
     func contains(_ time: CMTime) -> Bool { time >= start && time < end }
 }
 
-/// Custom instruction for one output range (one segment, or a black gap between segments).
+/// The cutaway (B roll) drawn over the whole of an instruction's range. Instructions are split at cutaway bounds,
+/// so a cutaway either covers an instruction completely or not at all.
+struct CutawayLayer: Sendable, Equatable {
+    enum Source: Sendable, Equatable {
+        /// A photo supplied by `LayerProvider.still(cutawayID:canvas:)`.
+        case still
+        /// A muted composition video track (no audio track is ever added for it).
+        case video(trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform, naturalSize: CGSize)
+    }
+
+    let id: String
+    let source: Source
+    /// The cutaway's full output range (not the instruction's): motion progress is measured over it, so a cutaway
+    /// that spans several instructions moves continuously.
+    let start: CMTime
+    let end: CMTime
+    let slowPush: Bool
+    /// CANVAS space, top-left origin.
+    let box: NormalizedRect
+
+    var trackID: CMPersistentTrackID? {
+        if case .video(let id, _, _) = source { return id }
+        return nil
+    }
+
+    /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).
+    func scale(at time: CMTime) -> CGFloat {
+        guard slowPush else { return 1 }
+        let length = (end - start).seconds
+        guard length > 0 else { return 1 }
+        let p = min(max((time - start).seconds / length, 0), 1)
+        return 1 + 0.04 * p
+    }
+}
+
+/// Custom instruction for one output range (a segment, a piece of one split at cutaway bounds, or a black gap).
 /// Immutable, so it is safely Sendable.
 final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol, Sendable {
     let timeRange: CMTimeRange
@@ -28,18 +64,24 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let renderID: UUID
     /// Captions overlapping `timeRange`; the compositor picks the one containing the frame time.
     let captions: [CaptionSpan]
+    /// Cutaway covering all of `timeRange`, if any.
+    let cutaway: CutawayLayer?
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
-         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan]) {
+         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaway: CutawayLayer? = nil) {
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform
         self.naturalSize = naturalSize
         self.renderID = renderID
         self.captions = captions
+        self.cutaway = cutaway
     }
 
     var requiredSourceTrackIDs: [NSValue]? {
-        trackID == kCMPersistentTrackID_Invalid ? [] : [NSNumber(value: trackID)]
+        var ids: [NSValue] = []
+        if trackID != kCMPersistentTrackID_Invalid { ids.append(NSNumber(value: trackID)) }
+        if let b = cutaway?.trackID { ids.append(NSNumber(value: b)) }
+        return ids
     }
 }

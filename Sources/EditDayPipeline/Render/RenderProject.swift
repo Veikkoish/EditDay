@@ -33,6 +33,10 @@ public struct RenderSummary: Codable, Sendable, Equatable {
     public var elapsed: Double
     /// Rendered seconds per wall-clock second.
     public var speed: Double
+    /// Cutaways drawn (skipped ones are listed in `notes`).
+    public var cutaways: Int? = nil
+    /// Skipped cutaways and similar render notes, one line each.
+    public var notes: [String]? = nil
 
     public var humanLines: [String] {
         func f(_ v: Double?) -> String { v.map { Format.number($0, 1) } ?? "-" }
@@ -42,7 +46,9 @@ public struct RenderSummary: Codable, Sendable, Equatable {
             "\(Format.number(seconds, 1)) s, \(mb) MB, \(codec) \(width)×\(height), \(captions) captions",
             "LUFS \(f(lufsIn)) → \(f(lufsOut)), TP \(f(truePeakOut)) dBTP, gain \(Format.number(gainDB, 1)) dB",
         ]
+        if let cutaways, cutaways > 0 { lines.append("\(cutaways) cutaway\(cutaways == 1 ? "" : "s")") }
         if let note = levelNote { lines.append("note: \(note)") }
+        lines += (notes ?? []).prefix(5).map { "note: \($0)" }
         lines.append("elapsed \(Format.number(elapsed, 1)) s (\(Format.number(speed, 1))× realtime)")
         return lines
     }
@@ -78,14 +84,16 @@ public struct RenderProject: Sendable {
 
         let target = out ?? Self.outputURL(project: project, preview: preview, projectDir: projectDir)
         let renderID = UUID()
-        OverlayRegistry.register(CaptionOverlay(style: style.caption), for: renderID)
-        defer { OverlayRegistry.unregister(renderID) }
+        let layers = RenderLayers.register(inputs: inputs, renderID: renderID)
+        defer { layers.unregister() }  // also keeps the registration alive until the export is done
 
         let report: ExportReport
+        let notes: [String]
         do {
             let built = try await CompositionBuilder.build(
-                timeline: timeline, sources: sources, renderSize: preview ? CGSize(width: 540, height: 960) : nil,
-                renderID: renderID)
+                timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
+                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID)
+            notes = built.cutawayNotes
             report = try await Exporter.export(
                 built: built, timeline: timeline, to: target, preset: preview ? .preview : .final, audio: style.audio,
                 progress: progress)
@@ -103,7 +111,13 @@ public struct RenderProject: Sendable {
             codec: preview ? "h264" : "hevc", width: dims.0, height: dims.1, preview: preview,
             captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
-            gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0)
+            gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
+            cutaways: timeline.cutaways.count - notes.count, notes: Self.summaryNotes(inputs: inputs, render: notes))
+    }
+
+    /// Cutaways dropped before rendering, then those the composition skipped.
+    static func summaryNotes(inputs: RenderInputs, render: [String]) -> [String] {
+        inputs.detailed.droppedCutaways.map(\.note) + render
     }
 
     static func display(_ url: URL, projectDir: URL) -> String {

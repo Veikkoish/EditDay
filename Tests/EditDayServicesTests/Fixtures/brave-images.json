@@ -1,0 +1,4 @@
+{"results":[
+ {"title":"A desk","url":"https://example.com/desk","source":"example.com","thumbnail":{"src":"https://img.example.com/t.jpg"},"properties":{"url":"https://img.example.com/desk.jpg","width":1200,"height":800}},
+ {"title":"No image url","url":"https://example.com/none","properties":{}}
+]}

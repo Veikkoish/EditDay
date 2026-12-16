@@ -1,0 +1,170 @@
+import AVFoundation
+import EditDayCore
+import Foundation
+import ImageIO
+
+extension CompositionBuilder {
+    /// Cutaways ready for the instructions, plus the muted composition tracks added for video cutaways.
+    struct LoadedCutaways {
+        var layers: [CutawayLayer] = []
+        var tracks: [AVMutableCompositionTrack] = []
+        /// Retained for the duration of the build: AVAssetTrack does not keep its asset alive.
+        var assets: [AVURLAsset] = []
+        var notes: [String] = []
+    }
+
+    /// Resolves `timeline.cutaways` (sorted, non-overlapping) on the tick grid, clamped to `[0, total]`.
+    /// - photo: no track; the compositor asks the `LayerProvider` for the image.
+    /// - video: one composition video track per cutaway and never an audio track (muted, PLAN §1). The asset range
+    ///   `[assetIn, assetIn + duration]` is clamped to the asset's length and the cutaway ends with it.
+    /// A missing or unreadable asset, an unknown kind or an empty range skips the cutaway (A shows) with a note.
+    static func loadCutaways(_ cutaways: [RenderTimeline.Cutaway], assets: [String: URL],
+                             into composition: AVMutableComposition, total: CMTime) async -> LoadedCutaways {
+        var result = LoadedCutaways()
+        for c in cutaways {
+            let start = max(time(c.outputStart), .zero)
+            let end = min(time(c.outputEnd), total)
+            guard end > start else {
+                result.notes.append("cutaway \(c.id) skipped: outside the output")
+                continue
+            }
+            guard c.kind == "photo" || c.kind == "video" else {
+                result.notes.append("cutaway \(c.id) skipped: kind \(c.kind) is not rendered")
+                continue
+            }
+            guard let url = assets[c.id], FileManager.default.fileExists(atPath: url.path) else {
+                result.notes.append("cutaway \(c.id) skipped: asset missing (\(c.asset))")
+                continue
+            }
+            let push = c.motion == "slow-push"
+            if c.kind == "photo" {
+                guard isReadableStill(url) else {
+                    result.notes.append("cutaway \(c.id) skipped: photo unreadable")
+                    continue
+                }
+                result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
+                                                  box: c.placement.box))
+                continue
+            }
+            do {
+                let loaded = try await loadVideo(c, url: url, start: start, end: end, into: composition)
+                result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
+                                                  slowPush: push, box: c.placement.box))
+                result.tracks.append(loaded.track)
+                result.assets.append(loaded.asset)
+            } catch {
+                result.notes.append("cutaway \(c.id) skipped: \(error.description)")
+            }
+        }
+        return result
+    }
+
+    /// True when ImageIO sees a complete first image with non-zero dimensions.
+    static func isReadableStill(_ url: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetStatus(source) == .statusComplete, CGImageSourceGetCount(source) >= 1,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+        else { return false }
+        return width > 0 && height > 0
+    }
+
+    private struct LoadedVideo {
+        let asset: AVURLAsset
+        let track: AVMutableCompositionTrack
+        let source: CutawayLayer.Source
+        let end: CMTime
+    }
+
+    private static func loadVideo(_ c: RenderTimeline.Cutaway, url: URL, start: CMTime, end: CMTime,
+                                  into composition: AVMutableComposition) async throws(CutawayLoadError)
+        -> LoadedVideo
+    {
+        let asset = AVURLAsset(url: url)
+        let video: AVAssetTrack
+        let transform: CGAffineTransform, natural: CGSize, available: CMTimeRange
+        do {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                throw CutawayLoadError.noVideo
+            }
+            video = track
+            (transform, natural, available) = try await track.load(.preferredTransform, .naturalSize, .timeRange)
+        } catch let error as CutawayLoadError {
+            throw error
+        } catch {
+            throw .unreadable(error.localizedDescription)
+        }
+        let assetIn = available.start + time(max(c.assetIn, 0))
+        let duration = min(end - start, available.end - assetIn)
+        guard duration > .zero else { throw .pastEnd(c.assetIn) }
+        guard duration >= time(TimelineBuilder.minCutawayDuration) else { throw .tooShort }
+        guard let track = composition.addMutableTrack(withMediaType: .video,
+                                                      preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { throw .unreadable("cannot add a video track") }
+        do {
+            if start > .zero { track.insertEmptyTimeRange(CMTimeRange(start: .zero, end: start)) }
+            try track.insertTimeRange(CMTimeRange(start: assetIn, duration: duration), of: video, at: start)
+        } catch {
+            composition.removeTrack(track)
+            throw .unreadable(error.localizedDescription)
+        }
+        return LoadedVideo(asset: asset, track: track,
+                           source: .video(trackID: track.trackID, preferredTransform: transform, naturalSize: natural),
+                           end: start + duration)
+    }
+
+    /// Instructions tile [0, total) with no gaps: one per segment, plus black gap instructions, each split at
+    /// cutaway bounds so that a cutaway covers whole instructions.
+    static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
+                                 cutaways: [CutawayLayer], total: CMTime, renderID: UUID) -> [EditDayInstruction] {
+        let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
+            let s = time(c.start), e = time(c.end)
+            return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
+        }
+        let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
+        var result: [EditDayInstruction] = []
+        func append(_ range: CMTimeRange, _ src: Source?) {
+            var cuts = [range.start]
+            cuts += bounds.filter { $0 > range.start && $0 < range.end }
+            cuts.append(range.end)
+            for (a, b) in zip(cuts, cuts.dropFirst()) where b > a {
+                let piece = CMTimeRange(start: a, end: b)
+                result.append(EditDayInstruction(
+                    timeRange: piece, trackID: src?.compVideo.trackID ?? kCMPersistentTrackID_Invalid,
+                    preferredTransform: src?.transform ?? .identity, naturalSize: src?.naturalSize ?? .zero,
+                    renderID: renderID,
+                    captions: spans.filter { $0.start < b && $0.end > a },
+                    cutaway: cutaways.first { $0.start <= a && a < $0.end }))
+            }
+        }
+        var cursor = CMTime.zero
+        let segments = zip(timeline.segments, placed).sorted { $0.1.start < $1.1.start }
+        for (seg, output) in segments {
+            let start = output.start, end = output.end
+            if start > cursor { append(CMTimeRange(start: cursor, end: start), nil) }
+            let from = max(start, cursor)
+            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId]) }
+            cursor = max(cursor, end)
+        }
+        if total > cursor { append(CMTimeRange(start: cursor, end: total), nil) }
+        return result
+    }
+}
+
+/// Why a video cutaway was skipped (reported as a note; never fails the render).
+enum CutawayLoadError: Error, CustomStringConvertible {
+    case noVideo
+    case unreadable(String)
+    case pastEnd(Double)
+    case tooShort
+
+    var description: String {
+        switch self {
+        case .noVideo: "asset has no video track"
+        case .unreadable(let message): "asset unreadable: \(message)"
+        case .pastEnd(let assetIn): "in point \(assetIn) s is past the asset's end"
+        case .tooShort: "shorter than \(TimelineBuilder.minCutawayDuration) s after clamping to the asset"
+        }
+    }
+}

@@ -4,14 +4,13 @@ import EditDayCore
 import EditDayMedia
 import Foundation
 
-/// A preview player item with its caption overlay registered. The overlay is unregistered when this object is
+/// A preview player item with its render layers (captions, cutaway stills) registered. The overlay is unregistered when this object is
 /// released, so keep it alive as long as the item plays and drop it when replacing the item.
 ///
 /// Main-actor isolated, like `AVPlayerItem` itself.
 @MainActor
 public final class PreviewItem {
     public let playerItem: AVPlayerItem
-    public let renderID: UUID
     /// Project version the item was built from.
     public let projectVersion: Int
     /// Output duration (s).
@@ -25,17 +24,19 @@ public final class PreviewItem {
     /// True when the final render is louder than the preview can play (show "preview plays at raw level").
     public var playsAtRawLevel: Bool { renderGainDB > 0.05 }
 
-    init(playerItem: AVPlayerItem, renderID: UUID, projectVersion: Int, duration: Double, map: TimelineMap,
-         renderGainDB: Double, volume: Float) {
-        self.playerItem = playerItem; self.renderID = renderID; self.projectVersion = projectVersion
+    /// Keeps the item's layers registered; released (and so unregistered) with the item.
+    private let layers: RenderLayers.Registration
+    public var renderID: UUID { layers.renderID }
+
+    init(playerItem: AVPlayerItem, layers: RenderLayers.Registration, projectVersion: Int, duration: Double,
+         map: TimelineMap, renderGainDB: Double, volume: Float) {
+        self.playerItem = playerItem; self.layers = layers; self.projectVersion = projectVersion
         self.duration = duration; self.map = map; self.renderGainDB = renderGainDB; self.volume = volume
     }
-
-    isolated deinit { OverlayRegistry.unregister(renderID) }
 }
 
 /// Builds preview player items and still frames with the same TimelineBuilder → CompositionBuilder → compositor
-/// path as the export (render size 540×960, captions via `CaptionOverlay`).
+/// path as the export (render size 540×960, layers via `RenderLayers`).
 public enum PreviewBuilder {
     public static let renderSize = CGSize(width: 540, height: 960)
 
@@ -59,14 +60,14 @@ public enum PreviewBuilder {
     {
         let timeline = content.timeline
         guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the project has no sources") }
-        let renderID = UUID()
-        OverlayRegistry.register(CaptionOverlay(style: content.inputs.style), for: renderID)
+        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID())
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
-                                                       renderSize: renderSize, renderID: renderID)
+                                                       cutawayAssets: content.inputs.cutawayAssets,
+                                                       renderSize: renderSize, renderID: layers.renderID)
         } catch {
-            OverlayRegistry.unregister(renderID)
+            layers.unregister()
             throw .render(error)
         }
         let item = AVPlayerItem(asset: built.composition)
@@ -81,13 +82,13 @@ public enum PreviewBuilder {
             }
             item.audioMix = mix
         }
-        return PreviewItem(playerItem: item, renderID: renderID, projectVersion: projectVersion,
+        return PreviewItem(playerItem: item, layers: layers, projectVersion: projectVersion,
                            duration: timeline.duration, map: content.map, renderGainDB: content.renderGainDB,
                            volume: volume)
     }
 }
 
-/// Still frames of the edited output (for `--snapshot` and thumbnails), with captions.
+/// Still frames of the edited output (for `--snapshot` and thumbnails), with cutaways and captions.
 public enum StillFrame {
     public static func image(_ session: ProjectSession, atOutput time: Double,
                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
@@ -99,13 +100,13 @@ public enum StillFrame {
                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
         let timeline = content.timeline
         guard !timeline.segments.isEmpty else { throw .user("nothing to show: the project has no sources") }
-        let renderID = UUID()
-        OverlayRegistry.register(CaptionOverlay(style: content.inputs.style), for: renderID)
-        defer { OverlayRegistry.unregister(renderID) }
+        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID())
+        defer { layers.unregister() }  // also keeps the registration alive until the frame is generated
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
-                                                       renderSize: size, renderID: renderID)
+                                                       cutawayAssets: content.inputs.cutawayAssets,
+                                                       renderSize: size, renderID: layers.renderID)
         } catch { throw .render(error) }
         let generator = AVAssetImageGenerator(asset: built.composition)
         generator.videoComposition = built.videoComposition

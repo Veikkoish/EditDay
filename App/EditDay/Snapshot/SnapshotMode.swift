@@ -3,7 +3,8 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>]` renders a view to PNG and exits.
+/// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>] [--time <s>]` renders a view to PNG and exits.
+/// `--time` is the output time of the phone still (default: the middle of the first caption).
 /// The project is opened without watching and is never marked active or modified.
 enum SnapshotMode {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
@@ -12,7 +13,7 @@ enum SnapshotMode {
     static func run() -> Never {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--snapshot"), args.count > i + 2 else {
-            fail("usage: --snapshot <view> <out.png> [--project <path>]", code: 2)
+            fail("usage: --snapshot <view> <out.png> [--project <path>] [--time <s>]", code: 2)
         }
         let name = args[i + 1], out = args[i + 2]
         guard let kind = SnapshotKind(rawValue: name) else {
@@ -23,13 +24,21 @@ enum SnapshotMode {
             guard args.count > p + 1 else { fail("--project needs a path", code: 2) }
             project = args[p + 1]
         }
+        var time: Double?
+        if let t = args.firstIndex(of: "--time") {
+            guard args.count > t + 1, let value = Double(args[t + 1]), value.isFinite, value >= 0 else {
+                fail("--time needs seconds >= 0", code: 2)
+            }
+            time = value
+        }
+        let timeArg = time
         _ = NSApplication.shared
         NSApp.appearance = NSAppearance(named: .darkAqua)
         DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
         let projectArg = project
         Task { @MainActor in
             do {
-                let view = try await kind.makeView(projectDir: try resolve(projectArg))
+                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg)
                 try write(view, to: out)
                 exit(0)
             } catch let error as PipelineError {

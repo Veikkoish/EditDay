@@ -89,16 +89,22 @@ enum RenderTestSupport {
     }
 }
 
-/// Solid red 40×20 caption (placed by the compositor's non-canvas-size rule).
-struct RedCaptionProvider: OverlayProvider {
-    func captionImage(index: Int, text: String, canvas: CGSize) -> CGImage? {
-        guard let ctx = CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+/// Solid red caption: a 20×10 bitmap drawn scaled into the 40×20 frame at (70, 214) (center (90, 224), top-left
+/// origin), which also checks that the compositor scales images into their frames.
+struct RedCaptionProvider: LayerProvider {
+    var stills: [String: OverlayImage] = [:]
+
+    func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage? {
+        guard let ctx = CGContext(data: nil, width: 20, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
-        ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
-        return ctx.makeImage()
+        ctx.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+        guard let image = ctx.makeImage() else { return nil }
+        return OverlayImage(image: image, frame: CGRect(x: 70, y: 214, width: 40, height: 20))
     }
+
+    func still(cutawayID: String, canvas: CGSize) -> OverlayImage? { stills[cutawayID] }
 }
 
 @Suite struct RenderExportTests {

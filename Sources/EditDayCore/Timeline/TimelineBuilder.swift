@@ -18,6 +18,8 @@ public enum TimelineBuilder {
         /// The grouped cards the captions were mapped from (`captions` argument or the style's grouping).
         public var cards: [CaptionCard]
         public var map: TimelineMap
+        /// Project cutaways that are not in `timeline.cutaways`, with the reason.
+        public var droppedCutaways: [DroppedCutaway] = []
     }
 
     public static let minCardDuration = 0.25
@@ -55,9 +57,13 @@ public enum TimelineBuilder {
             }
         }
         let closed = closeGaps(out.map(\.caption))
+        let cutaways = mapCutaways(project.cutaways, words: words, map: map,
+                                   talentSourceId: talentSource(project)?.id ?? speechSource)
         let timeline = RenderTimeline(width: project.format.width, height: project.format.height,
-                                      fps: project.format.fps, segments: segments, captions: closed)
-        return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map)
+                                      fps: project.format.fps, segments: segments, captions: closed,
+                                      cutaways: cutaways.kept)
+        return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
+                        droppedCutaways: cutaways.dropped)
     }
 
     /// A mapped caption and its grouped-card index.

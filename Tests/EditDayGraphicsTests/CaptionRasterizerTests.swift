@@ -33,7 +33,7 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 @Test func rendersCenteredTightCaption() throws {
     let r = CaptionRasterizer()
     let style = CaptionStyle.default
-    let out = r.render(text: "called Ki", style: style, canvas: canvas)
+    let out = r.render(text: "called Ki", style: style, placement: .fullFrame, canvas: canvas)
     let font = CaptionRasterizer.resolvedFont(style: style, size: 80)
     print("RESOLVED FONT:", CTFontCopyFullName(font), "family:", CTFontCopyFamilyName(font))
     #expect(Double(out.image.width) <= 0.84 * 1080)
@@ -65,7 +65,7 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 
 @Test func longTextShrinksToFit() {
     let r = CaptionRasterizer()
-    let out = r.render(text: "extraordinarily long caption text", style: .default, canvas: canvas)
+    let out = r.render(text: "extraordinarily long caption text", style: .default, placement: .fullFrame, canvas: canvas)
     #expect(Double(out.image.width) <= 0.84 * 1080)
     #expect(out.image.width > 600)
     #expect(abs(out.frame.midX - 540) <= 1)
@@ -73,26 +73,26 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 
 @Test func cacheReturnsSameImage() {
     let r = CaptionRasterizer()
-    let a = r.render(text: "hello", style: .default, canvas: canvas)
-    let b = r.render(text: "hello", style: .default, canvas: canvas)
+    let a = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: canvas)
+    let b = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: canvas)
     #expect(a.image === b.image)
-    let c = r.render(text: "hello", style: .default, canvas: CGSize(width: 720, height: 1280))
+    let c = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: CGSize(width: 720, height: 1280))
     #expect(a.image !== c.image)
 }
 
 @Test func lowercaseOption() {
     let r = CaptionRasterizer()
     var lower = CaptionStyle.default; lower.lowercase = true
-    let a = r.render(text: "HELLO", style: lower, canvas: canvas)
-    let b = r.render(text: "hello", style: .default, canvas: canvas)
-    let c = r.render(text: "HELLO", style: .default, canvas: canvas)
+    let a = r.render(text: "HELLO", style: lower, placement: .fullFrame, canvas: canvas)
+    let b = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: canvas)
+    let c = r.render(text: "HELLO", style: .default, placement: .fullFrame, canvas: canvas)
     #expect(a.image.width == b.image.width && a.image.height == b.image.height)
     #expect(c.image.width != b.image.width)
 }
 
 @Test func boxAndColors() {
     var s = CaptionStyle.default; s.box = true; s.color = "#FF0000FF"
-    let out = CaptionRasterizer().render(text: "box", style: s, canvas: canvas)
+    let out = CaptionRasterizer().render(text: "box", style: s, placement: .fullFrame, canvas: canvas)
     let p = pixels(out.image)
     let mid = (p.h / 2 * p.w + 4) * 4
     #expect(p.data[mid + 3] > 100) // box region left edge is 60% black
@@ -100,7 +100,7 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 
 @Test func writesSamplePNG() throws {
     let r = CaptionRasterizer()
-    let out = r.render(text: "called Ki", style: .default, canvas: canvas)
+    let out = r.render(text: "called Ki", style: .default, placement: .fullFrame, canvas: canvas)
     let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     let ctx = try #require(CGContext(data: nil, width: 1080, height: 1920, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -120,14 +120,35 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 @Test func canvasImageIsCanvasSizedAndCached() {
     let r = CaptionRasterizer()
     let canvas = CGSize(width: 540, height: 960)
-    let a = r.canvasImage(text: "Hello world", style: .default, canvas: canvas)
+    let a = r.canvasImage(text: "Hello world", style: .default, placement: .fullFrame, canvas: canvas)
     #expect(a.width == 540 && a.height == 960)
-    #expect(r.canvasImage(text: "Hello world", style: .default, canvas: canvas) === a)
-    #expect(r.canvasImage(text: "Other", style: .default, canvas: canvas) !== a)
+    #expect(r.canvasImage(text: "Hello world", style: .default, placement: .fullFrame, canvas: canvas) === a)
+    #expect(r.canvasImage(text: "Other", style: .default, placement: .fullFrame, canvas: canvas) !== a)
 }
 
 @Test func defaultStyleSizes() throws {
     #expect(CaptionStyle.default.size == 0.048 && CaptionStyle.default.maxChars == 16)
     let loaded = try StyleLoader.load(name: "default").caption
     #expect(loaded.size == 0.048 && loaded.maxChars == 16)
+}
+
+@Test func safeBoxPlacementShiftsAndShrinks() throws {
+    let placement = SafeArea.captionPlacement(style: .default, platforms: try PlatformLoader.loadAll())
+    let r = CaptionRasterizer()
+    let short = r.render(text: "called Ki", style: .default, placement: placement, canvas: canvas)
+    #expect(abs(short.frame.midX - 0.416 * 1080) <= 2)
+    for text in ["called Ki", "extraordinarily long caption text"] {
+        let f = r.render(text: text, style: .default, placement: placement, canvas: canvas).frame
+        #expect(f.minX >= placement.box.x * 1080 - 1 && f.maxX <= placement.box.maxX * 1080 + 1)
+        #expect(f.minY >= placement.box.y * 1920 && f.maxY <= placement.box.maxY * 1920)
+    }
+}
+
+@Test func placementIsPartOfTheCacheKey() throws {
+    let placement = SafeArea.captionPlacement(style: .default, platforms: try PlatformLoader.loadAll())
+    let r = CaptionRasterizer()
+    let a = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: canvas)
+    let b = r.render(text: "hello", style: .default, placement: placement, canvas: canvas)
+    #expect(a.frame != b.frame)
+    #expect(r.render(text: "hello", style: .default, placement: placement, canvas: canvas).image === b.image)
 }

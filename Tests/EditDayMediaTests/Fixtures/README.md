@@ -11,3 +11,10 @@ ffmpeg -f lavfi -i testsrc=size=64x36:rate=30:duration=1 \
 ffmpeg -display_rotation -90 -i in.mp4 -c copy rotated.mp4
 ffprobe -v error -show_entries stream_side_data=rotation -of compact rotated.mp4   # rotation=-90
 ```
+
+`still64.png`: 64x64 RGB, blue (0x2040C0) with a centered 32x32 white square (cutaway still + slow-push tests).
+
+```sh
+ffmpeg -f lavfi -i color=c=0x2040C0:s=64x64 -vf "drawbox=x=16:y=16:w=32:h=32:color=white:t=fill" \
+  -frames:v 1 -pix_fmt rgb24 still64.png
+```

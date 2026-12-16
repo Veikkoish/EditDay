@@ -16,7 +16,11 @@ public struct EvalSummary: Codable, Sendable, Equatable {
         var lines = all
         while lines.last == "" { lines.removeLast() }
         if lines.count > 30 {
-            lines = Array(lines.prefix(28)) + ["… truncated, full report in \(reportFile)"]
+            // The Phase 5 scores sit near the end of the report; keep them visible when it is cut short.
+            let scores = (report.cutawayTiming?.markdownLines ?? []) + (report.broll?.markdownLines ?? [])
+            let kept = scores.filter { !$0.isEmpty }
+            let head = lines.prefix(28 - kept.count).filter { !kept.contains($0) }
+            lines = head + kept + ["… truncated, full report in \(reportFile)"]
         }
         return lines
     }
@@ -28,7 +32,9 @@ public struct Eval: Sendable {
 
     struct TermsFile: Decodable { var terms: [String] }
 
-    public func run(reference: URL, projectDir: URL) async throws(PipelineError) -> EvalSummary {
+    /// `broll` (a finished vertical edit) and `footage` (the folder its cutaways came from) add the B-roll match score.
+    public func run(reference: URL, projectDir: URL, broll: URL? = nil,
+                    footage: URL? = nil) async throws(PipelineError) -> EvalSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let fm = FileManager.default
@@ -105,8 +111,11 @@ public struct Eval: Sendable {
         let loudness = try await loudnessReport(project: project, projectDir: projectDir, notes: &notes)
         let cuts = try cutsReport(project: project, reference: reference, notes: &notes)
         let safeZones = try safeZoneReport(project: project, projectDir: projectDir, notes: &notes)
+        let timing = await cutawayTimingReport(project: project, reference: reference, projectDir: projectDir, notes: &notes)
+        var brollScore: BrollReport?
+        if let broll, let footage { brollScore = try await brollReport(edit: broll, footage: footage, notes: &notes) }
         let report = EvalReport(reference: reference.path, engines: rows, captions: captionReport, loudness: loudness,
-                                cuts: cuts, safeZones: safeZones)
+                                cuts: cuts, safeZones: safeZones, cutawayTiming: timing, broll: brollScore)
         let mdURL = projectDir.appendingPathComponent("eval/report.md")
         let jsonURL = projectDir.appendingPathComponent("eval/report.json")
         do { try EvalReportWriter.write(report, markdownTo: mdURL, jsonTo: jsonURL) } catch {
@@ -143,7 +152,7 @@ public struct Eval: Sendable {
         }
         let platforms: [Platform]
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
-        let rects = CaptionBounds.normalized(timeline: timeline, style: style)
+        let rects = CaptionBounds.normalized(timeline: timeline, style: style, placement: inputs.captionPlacement)
         let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
         return SafeZoneCheck.evaluate(captions: frames, platforms: platforms)
     }

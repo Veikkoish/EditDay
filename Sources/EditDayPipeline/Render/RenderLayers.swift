@@ -1,0 +1,91 @@
+import CoreGraphics
+import EditDayCore
+import EditDayGraphics
+import EditDayMedia
+import Foundation
+import ImageIO
+
+/// The only factory for the compositor's layer provider (captions + cutaway stills). Preview, still frames and
+/// export all register through it, so the three render the same layers.
+public enum RenderLayers {
+    /// Keeps the provider registered for `renderID`; unregisters on `unregister()` or deinit, whichever is first.
+    /// Hold it for as long as the composition renders (player item alive, export running).
+    public final class Registration: Sendable {
+        public let renderID: UUID
+
+        init(renderID: UUID) { self.renderID = renderID }
+
+        public func unregister() { OverlayRegistry.unregister(renderID) }
+
+        deinit { OverlayRegistry.unregister(renderID) }
+    }
+
+    public static func register(inputs: RenderInputs, renderID: UUID) -> Registration {
+        var stills: [String: RenderLayerProvider.Still] = [:]
+        for c in inputs.timeline.cutaways where c.kind == "photo" {
+            guard let url = inputs.cutawayAssets[c.id] else { continue }
+            stills[c.id] = .init(url: url, placement: c.placement)
+        }
+        let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement,
+                                           stills: stills)
+        OverlayRegistry.register(provider, for: renderID)
+        return Registration(renderID: renderID)
+    }
+}
+
+/// Captions from `CaptionRasterizer` (framed by `SafeArea.captionFrame`), stills decoded with ImageIO and framed by
+/// `SafeArea.coverRect`. Called on the compositor's serial queue, never on the cooperative pool.
+final class RenderLayerProvider: LayerProvider {
+    struct Still: Sendable {
+        let url: URL
+        let placement: LayerPlacement
+    }
+
+    /// Stills are decoded this much larger than their frame so the slow push (up to 1.04×) never upsamples.
+    static let pushHeadroom = 1.04
+    /// Upper bound of a still's decoded long side, whatever the image's aspect.
+    static let maxDecodeSide = 4096.0
+
+    static func decodeSide(frame: CGSize) -> Double {
+        min(maxDecodeSide, max(1, (max(frame.width, frame.height) * pushHeadroom).rounded(.up)))
+    }
+
+    private let style: CaptionStyle
+    private let captionPlacement: LayerPlacement
+    private let stills: [String: Still]
+    private let rasterizer = CaptionRasterizer()
+
+    init(style: CaptionStyle, captionPlacement: LayerPlacement, stills: [String: Still]) {
+        self.style = style; self.captionPlacement = captionPlacement; self.stills = stills
+    }
+
+    func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage? {
+        let r = rasterizer.render(text: text, style: style, placement: captionPlacement, canvas: canvas)
+        return OverlayImage(image: r.image, frame: r.frame)
+    }
+
+    /// Nil for an unknown id or a missing/unreadable file (the A roll then shows through).
+    func still(cutawayID: String, canvas: CGSize) -> OverlayImage? {
+        guard let still = stills[cutawayID], canvas.width > 0, canvas.height > 0,
+              let source = CGImageSourceCreateWithURL(still.url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let pw = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let ph = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, pw > 0, ph > 0
+        else { return nil }
+        // EXIF orientations 5–8 swap width and height once applied.
+        let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        let aspect = (5...8).contains(orientation) ? ph / pw : pw / ph
+        let W = Double(canvas.width), H = Double(canvas.height)
+        let rect = SafeArea.coverRect(imageAspect: aspect, box: still.placement.box, canvasAspect: W / H)
+        let frame = CGRect(x: rect.x * W, y: rect.y * H, width: rect.width * W, height: rect.height * H)
+        let maxSide = Self.decodeSide(frame: frame.size)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return OverlayImage(image: image, frame: frame)
+    }
+}

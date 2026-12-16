@@ -1,0 +1,4 @@
+{"query":{"pages":{
+ "2":{"title":"File:Second.png","index":2,"imageinfo":[{"url":"https://upload.example.org/second.png","width":640,"height":480}]},
+ "1":{"title":"File:First.jpg","index":1,"imageinfo":[{"url":"https://upload.example.org/first.jpg","thumburl":"https://upload.example.org/1920px-first.jpg","descriptionurl":"https://commons.example.org/wiki/File:First.jpg","thumbwidth":1920,"thumbheight":1080,"extmetadata":{"LicenseShortName":{"value":"CC BY-SA 4.0"},"Artist":{"value":"<a href=\"x\">Ada</a>"}}}]}
+}}}

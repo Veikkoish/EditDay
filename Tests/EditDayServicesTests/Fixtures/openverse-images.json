@@ -1,0 +1,4 @@
+{"result_count":2,"results":[
+ {"id":"abc","title":"Harbor","url":"https://img.example.org/harbor.jpg","thumbnail":"https://img.example.org/t.jpg","foreign_landing_url":"https://example.org/harbor","width":1024,"height":768,"license":"by","license_version":"2.0","creator":"someone","attribution":"Harbor by someone, CC BY 2.0"},
+ {"id":"def","title":"No url"}
+]}

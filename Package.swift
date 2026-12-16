@@ -32,10 +32,10 @@ let package = Package(
         .testTarget(name: "EditDayCoreTests", dependencies: ["EditDayCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayMediaTests", dependencies: ["EditDayMedia"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDaySpeechTests", dependencies: ["EditDaySpeech"]),
-        .testTarget(name: "EditDayVisionTests", dependencies: ["EditDayVision"]),
+        .testTarget(name: "EditDayVisionTests", dependencies: ["EditDayVision"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayGraphicsTests", dependencies: ["EditDayGraphics"]),
-        .testTarget(name: "EditDayServicesTests", dependencies: ["EditDayServices"]),
-        .testTarget(name: "EditDayPipelineTests", dependencies: ["EditDayPipeline"]),
+        .testTarget(name: "EditDayServicesTests", dependencies: ["EditDayServices"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDayPipelineTests", dependencies: ["EditDayPipeline"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayEvalTests", dependencies: ["EditDayEval"]),
     ],
     swiftLanguageModes: [.v6]

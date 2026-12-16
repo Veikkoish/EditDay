@@ -85,3 +85,13 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - Caption overrides anchor on the card's source-time `start` and `end`; an override whose card was regrouped is orphaned, not moved.
 - Safe zones are estimated organic margins (`docs/research/platform-safe-zones.md`). A caption also fails if it intersects a platform's right action column. Zones are never loosened to make the eval pass.
 **Consequences:** a mutation may advance the version by 2. Default caption placement currently fails the action-column check; fixing placement is open work (STATUS).
+
+## 0016 Layer placement, caption safe box and cutaway assets (2026-12-16, accepted)
+**Context:** Phase 5 adds full-frame cutaways under the captions. Centered captions at centerY 0.70 crossed the platforms' right action columns (ADR 0015), and placement was split between the rasterizer and the compositor.
+**Decision:**
+- Placement is one explicit contract: `LayerPlacement {box, fit}` in CANVAS space. Pipeline computes it; rasterizer, render, preview, stills and `fb eval` all take it from `RenderInputs`.
+- The caption box is computed from the platform JSON (`SafeArea.captionPlacement`): the intersection of all safe zones, clipped by the right action columns that overlap the caption's y-band, inset by 0.01 (1 px at 1080 is 0.00093, more than the eval's 0.0005 tolerance). Today: x 0.070–0.761, y 0.135–0.740. Cards are centered in the box (center x ≈ 0.42) and shrink to fit. Zones are unchanged. Symmetric centering (width ≤ 0.54) was rejected as the default and stays a user option.
+- Every asset has a provenance sidecar `<asset>.source.json` (`AssetSource`: service, url, pageURL, license, attribution, query, fetched); inbox files use `service: "local"`.
+- `kind: motion` / `text` and non-`full` placements stay in project.json and are skipped in the render timeline with a note (`TimelineBuilder.Detailed.droppedCutaways`).
+- New folders: `Sources/EditDayServices/Search/` (network clients), `Sources/EditDayPipeline/Cutaways/` (use cases + footage index) and `~/.editday/cache/footage/` (index cache). No new dependency.
+**Consequences:** captions sit left of center on every export, including projects without cutaways. The look needs the user's approval.

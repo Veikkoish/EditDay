@@ -8,9 +8,11 @@ import Foundation
 public struct BuiltComposition {
     public let composition: AVComposition
     public let videoComposition: AVVideoComposition
-    /// Composition video tracks (one per source), for AVAssetReaderVideoCompositionOutput.
+    /// Composition video tracks (one per source, then one per video cutaway), for
+    /// AVAssetReaderVideoCompositionOutput. Every track an instruction requires must be listed here.
     public let videoTracks: [AVAssetTrack]
     /// Composition audio tracks (one per source with audio), for AVAssetReaderAudioMixOutput.
+    /// Cutaways never add audio tracks (muted, PLAN §1).
     public let audioTracks: [AVAssetTrack]
     public var audioTrackIDs: [CMPersistentTrackID] { audioTracks.map(\.trackID) }
     /// Max source channel count, clamped to 1...2 (mono stays mono).
@@ -21,6 +23,8 @@ public struct BuiltComposition {
     public let fps: Double
     /// Output range of each segment (in `RenderTimeline.segments` order), on the builder's tick grid.
     let segmentRanges: [CMTimeRange]
+    /// Cutaways that were skipped (missing/unreadable asset, unknown kind, empty range), one line each.
+    public let cutawayNotes: [String]
 }
 
 public enum CompositionBuilder {
@@ -56,7 +60,7 @@ public enum CompositionBuilder {
         return CMTime(value: 1001, timescale: CMTimeScale((fps * 1001).rounded()))
     }
 
-    private struct Source {
+    struct Source {
         /// Retained for the duration of the build: AVAssetTrack does not keep its asset alive.
         let asset: AVURLAsset
         let video: AVAssetTrack
@@ -69,9 +73,12 @@ public enum CompositionBuilder {
     }
 
     /// Builds the composition. `renderSize` defaults to the timeline size (preview passes 540×960).
-    /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions.
-    public static func build(timeline: RenderTimeline, sources: [String: URL], renderSize: CGSize? = nil,
-                             renderID: UUID) async throws(RenderError) -> BuiltComposition {
+    /// `cutawayAssets` maps `RenderTimeline.Cutaway.id` to the asset file; a missing file skips that cutaway.
+    /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions and stills.
+    public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
+                             renderSize: CGSize? = nil, renderID: UUID) async throws(RenderError)
+        -> BuiltComposition
+    {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
             throw .invalidTimeline("bad canvas \(timeline.width)x\(timeline.height) @ \(timeline.fps)")
         }
@@ -101,8 +108,9 @@ public enum CompositionBuilder {
         }
 
         let total = placed.map(\.end).max() ?? .zero
-        let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded, total: total,
-                                            renderID: renderID)
+        let cutaways = await loadCutaways(timeline.cutaways, assets: cutawayAssets, into: composition, total: total)
+        let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
+                                            cutaways: cutaways.layers, total: total, renderID: renderID)
         let config = AVVideoComposition.Configuration(
             colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
             colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,
@@ -117,10 +125,10 @@ public enum CompositionBuilder {
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
         return BuiltComposition(
             composition: composition, videoComposition: videoComposition,
-            videoTracks: ordered.compactMap { loaded[$0]?.compVideo },
+            videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks,
             audioTracks: ordered.compactMap { loaded[$0]?.compAudio },
             audioChannels: min(max(channels, 1), 2), renderSize: size, renderID: renderID,
-            duration: total, fps: timeline.fps, segmentRanges: placed)
+            duration: total, fps: timeline.fps, segmentRanges: placed, cutawayNotes: cutaways.notes)
     }
 
     private static func uniqueSourceIDs(_ timeline: RenderTimeline) -> [String] {
@@ -171,33 +179,5 @@ public enum CompositionBuilder {
             throw .invalidTimeline("insert \(range.start.seconds)+\(range.duration.seconds) failed: \(error.localizedDescription)")
         }
         ends[comp.trackID] = at + range.duration
-    }
-
-    /// Instructions tile [0, total) with no gaps: one per segment, plus black gap instructions.
-    private static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
-                                         total: CMTime, renderID: UUID) -> [EditDayInstruction] {
-        let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
-            let s = time(c.start), e = time(c.end)
-            return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
-        }
-        func make(_ range: CMTimeRange, _ src: Source?) -> EditDayInstruction {
-            EditDayInstruction(
-                timeRange: range, trackID: src?.compVideo.trackID ?? kCMPersistentTrackID_Invalid,
-                preferredTransform: src?.transform ?? .identity, naturalSize: src?.naturalSize ?? .zero,
-                renderID: renderID,
-                captions: spans.filter { $0.start < range.end && $0.end > range.start })
-        }
-        var result: [EditDayInstruction] = []
-        var cursor = CMTime.zero
-        let segments = zip(timeline.segments, placed).sorted { $0.1.start < $1.1.start }
-        for (seg, output) in segments {
-            let start = output.start, end = output.end
-            if start > cursor { result.append(make(CMTimeRange(start: cursor, end: start), nil)) }
-            let from = max(start, cursor)
-            if end > from { result.append(make(CMTimeRange(start: from, end: end), sources[seg.sourceId])) }
-            cursor = max(cursor, end)
-        }
-        if total > cursor { result.append(make(CMTimeRange(start: cursor, end: total), nil)) }
-        return result
     }
 }

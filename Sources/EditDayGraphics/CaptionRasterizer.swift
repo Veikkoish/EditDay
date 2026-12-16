@@ -17,6 +17,7 @@ public final class CaptionRasterizer: Sendable {
     private struct Key: Hashable, Sendable {
         let text: String
         let style: String
+        let placement: LayerPlacement
         let width: Double
         let height: Double
     }
@@ -56,24 +57,25 @@ public final class CaptionRasterizer: Sendable {
         makeFont(style: style, size: size)
     }
 
-    private static func key(_ text: String, _ style: CaptionStyle, _ canvas: CGSize) -> Key {
-        Key(text: text, style: "\(style)", width: canvas.width, height: canvas.height)
+    private static func key(_ text: String, _ style: CaptionStyle, _ placement: LayerPlacement, _ canvas: CGSize) -> Key {
+        Key(text: text, style: "\(style)", placement: placement, width: canvas.width, height: canvas.height)
     }
 
-    public func render(text: String, style: CaptionStyle, canvas: CGSize) -> CaptionImage {
-        let key = Self.key(text, style, canvas)
+    /// Tight caption bitmap, shrunk to fit the placement box and framed by `SafeArea.captionFrame`.
+    public func render(text: String, style: CaptionStyle, placement: LayerPlacement, canvas: CGSize) -> CaptionImage {
+        let key = Self.key(text, style, placement, canvas)
         if let hit = cache.withLock({ $0.get(key) }) { return hit }
-        let result = Self.draw(text: text, style: style, canvas: canvas)
+        let result = Self.draw(text: text, style: style, placement: placement, canvas: canvas)
         cache.withLock { $0.put(key, result) }
         return result
     }
 
     /// Transparent canvas-sized image with the caption drawn at its `frame` (for compositors that draw
     /// full-canvas overlays at the origin). Cached.
-    public func canvasImage(text: String, style: CaptionStyle, canvas: CGSize) -> CGImage {
-        let key = Self.key(text, style, canvas)
+    public func canvasImage(text: String, style: CaptionStyle, placement: LayerPlacement, canvas: CGSize) -> CGImage {
+        let key = Self.key(text, style, placement, canvas)
         if let hit = canvasCache.withLock({ $0.get(key) }) { return hit }
-        let tight = render(text: text, style: style, canvas: canvas)
+        let tight = render(text: text, style: style, placement: placement, canvas: canvas)
         let w = Int(canvas.width.rounded()), h = Int(canvas.height.rounded())
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         guard w > 0, h > 0,
@@ -90,9 +92,10 @@ public final class CaptionRasterizer: Sendable {
 
     // MARK: - Drawing
 
-    private static func draw(text rawText: String, style: CaptionStyle, canvas: CGSize) -> CaptionImage {
+    private static func draw(text rawText: String, style: CaptionStyle, placement: LayerPlacement,
+                             canvas: CGSize) -> CaptionImage {
         let text = style.lowercase ? rawText.lowercased() : rawText
-        let maxW = max(1, style.maxWidth * canvas.width)
+        let maxW = max(1, min(style.maxWidth, placement.box.width) * canvas.width)
         var fontSize = max(1, style.size * canvas.height)
         var layout = Layout(text: text, style: style, fontSize: fontSize)
         if layout.imageWidth > maxW {
@@ -104,8 +107,10 @@ public final class CaptionRasterizer: Sendable {
         }
         let w = max(1, Int(layout.imageWidth.rounded(.up)))
         let h = max(1, Int(layout.imageHeight.rounded(.up)))
-        let frame = CGRect(x: ((canvas.width - CGFloat(w)) / 2).rounded(),
-                           y: (style.centerY * canvas.height - CGFloat(h) / 2).rounded(),
+        let n = SafeArea.captionFrame(imagePixels: CGSize(width: w, height: h), centerY: style.centerY,
+                                      placement: placement, canvas: canvas)
+        // The origin is whole pixels already; rounding again removes the normalize/denormalize float error.
+        let frame = CGRect(x: (n.x * canvas.width).rounded(), y: (n.y * canvas.height).rounded(),
                            width: CGFloat(w), height: CGFloat(h))
 
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()

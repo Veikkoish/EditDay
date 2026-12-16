@@ -112,8 +112,9 @@ import Testing
 
     // MARK: Overlay registry
 
-    struct NoCaption: OverlayProvider {
-        func captionImage(index: Int, text: String, canvas: CGSize) -> CGImage? { nil }
+    struct NoCaption: LayerProvider {
+        func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage? { nil }
+        func still(cutawayID: String, canvas: CGSize) -> OverlayImage? { nil }
     }
 
     @Test func overlayRegistryGenerations() {

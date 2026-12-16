@@ -8,6 +8,8 @@ struct TranscriptFlow: View {
     let selection: ClosedRange<Int>?
     let current: Int?
     let changed: Set<Int>
+    /// Word index → asset of the cutaway covering it.
+    var cutaways: [Int: String] = [:]
     var onSelect: (ClosedRange<Int>?) -> Void = { _ in }
     var onClick: (TranscriptWord) -> Void = { _ in }
 
@@ -19,7 +21,7 @@ struct TranscriptFlow: View {
         FlowLayout {
             ForEach(words) { word in
                 WordChip(word: word, selected: selection?.contains(word.index) ?? false,
-                         current: word.index == current, changed: changed.contains(word.index))
+                         current: word.index == current, changed: changed.contains(word.index), cutaway: cutaways[word.index])
                     .id(word.index)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("transcript")) } action: {
                         frames[word.index] = $0
@@ -68,8 +70,17 @@ struct WordChip: View {
     let selected: Bool
     let current: Bool
     let changed: Bool
+    var cutaway: String?
 
     var body: some View {
+        if let cutaway {
+            chip.help("Cutaway: \(cutaway)")
+        } else {
+            chip
+        }
+    }
+
+    private var chip: some View {
         Text(word.text)
             .font(.system(size: 13))
             .strikethrough(!word.kept)
@@ -84,6 +95,7 @@ struct WordChip: View {
         if current { return .accentColor }
         if selected { return .accentColor.opacity(0.28) }
         if changed { return .yellow.opacity(0.4) }
+        if cutaway != nil { return .teal.opacity(0.28) }
         return .clear
     }
 }
@@ -113,7 +125,7 @@ struct TranscriptView: View {
     private var flow: some View {
         TranscriptFlow(
             words: model.content.transcript, selection: model.selection, current: model.currentWord,
-            changed: model.changedWords,
+            changed: model.changedWords, cutaways: model.content.cutawayAssetsByWord,
             onSelect: { range in
                 NSApp?.keyWindow?.makeFirstResponder(nil)
                 model.selection = range
@@ -139,5 +151,20 @@ struct EmptyHint: View {
             .multilineTextAlignment(.center)
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension SessionContent {
+    /// Word index → asset of the cutaway on screen at the word's output midpoint.
+    var cutawayAssetsByWord: [Int: String] {
+        let cutaways = timeline.cutaways
+        guard !cutaways.isEmpty else { return [:] }
+        var out: [Int: String] = [:]
+        for word in transcript where word.kept {
+            guard let start = word.outputStart, let end = word.outputEnd else { continue }
+            let mid = (start + end) / 2
+            if let c = cutaways.first(where: { mid >= $0.outputStart && mid < $0.outputEnd }) { out[word.index] = c.asset }
+        }
+        return out
     }
 }

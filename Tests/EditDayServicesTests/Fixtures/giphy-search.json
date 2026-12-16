@@ -1,0 +1,4 @@
+{"data":[
+ {"id":"g1","title":"Cat typing","url":"https://giphy.example.com/gifs/g1","username":"catlab","images":{"original":{"mp4":"https://media.giphy.example.com/g1.mp4","width":"480","height":"270"}}},
+ {"id":"g2","title":"No mp4","images":{"original":{"width":"10"}}}
+],"meta":{"status":200}}

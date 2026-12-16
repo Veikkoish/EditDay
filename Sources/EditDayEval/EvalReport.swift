@@ -24,12 +24,16 @@ public struct EvalReport: Codable, Sendable, Equatable {
     public var loudness: LoudnessReport?
     public var cuts: CutReport?
     public var safeZones: SafeZoneReport?
+    public var cutawayTiming: CutawayTimingReport?
+    public var broll: BrollReport?
 
     public init(reference: String, engines: [EngineRow], captions: CaptionReport? = nil,
-                loudness: LoudnessReport? = nil, cuts: CutReport? = nil, safeZones: SafeZoneReport? = nil) {
+                loudness: LoudnessReport? = nil, cuts: CutReport? = nil, safeZones: SafeZoneReport? = nil,
+                cutawayTiming: CutawayTimingReport? = nil, broll: BrollReport? = nil) {
         self.reference = reference; self.engines = engines; self.captions = captions
         self.loudness = loudness; self.cuts = cuts
         self.safeZones = safeZones
+        self.cutawayTiming = cutawayTiming; self.broll = broll
     }
 
     /// Engine with the lowest corrected (else raw) WER.
@@ -68,6 +72,8 @@ public enum EvalReportWriter {
                   + (c.unmatchedEditWords.map { ", \($0) edit words unmatched" } ?? "")]
         }
         if let s = r.safeZones { l += s.markdownLines() }
+        if let t = r.cutawayTiming { l += t.markdownLines }
+        if let b = r.broll { l += b.markdownLines }
         if let b = r.best, !b.topSubstitutions.isEmpty {
             l += ["", "Top substitutions (\(b.engine), ref -> hyp):"]
             l += b.topSubstitutions.prefix(10).map { "- \($0.ref) -> \($0.hyp) x\($0.count)" }

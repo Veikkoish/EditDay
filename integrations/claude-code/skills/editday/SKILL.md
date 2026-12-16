@@ -20,8 +20,9 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 4. `fb roughcut --dry-run`, check the plan against `fb transcript`, then `fb roughcut`.
 5. `fb captions`: groups the words into 1–3 word cards.
 6. `fb render --preview` for a fast look, `fb render` for the final file.
-7. `fb eval --ref <dir>` only when a reference folder exists (loudness, cuts, captions, safe zones).
-8. Report briefly: what changed, new duration, output path, warnings. The user reviews in the app.
+7. Cutaways, only when asked or clearly useful: see "Cutaways" below. Add them before the final render.
+8. `fb eval --ref <dir>` only when a reference folder exists (loudness, cuts, captions, safe zones).
+9. Report briefly: what changed, new duration, output path, warnings. The user reviews in the app.
 
 ## Commands
 | Command | What it does |
@@ -39,15 +40,29 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 | `fb render [--preview] [--out F]` | Export to `renders/`; `--preview` is 540×960 and fast. |
 | `fb sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `fb eval --ref <dir>` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. |
+| `fb cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |
+| `fb cutaway list` | Cutaways with output times, plus any the render will skip and why. |
+| `fb cutaway remove <id>` | Remove a cutaway; the asset file stays. |
+| `fb cutaways suggest` | Word ranges from the script's `[broll: …]` markers, inbox file names and indexed footage, with ready-to-run commands. |
+| `fb broll index --dir <folder>` | Index local footage for search (incremental; can take a while). |
+| `fb broll "<query>" [--limit 5]` | Search the indexed footage by file name and on-screen text. |
+| `fb assets search "<q>" [--source openverse\|wikipedia\|giphy\|brave]` | Find images or clips on the web. `brave` costs money per query: ask first. `giphy` and `brave` need keys. |
+| `fb assets fetch <n>` | Download result n of the last search into `assets/` with its license/source sidecar. |
 | `fb history [--limit 20]` | List versions with command, summary and time. `--limit` is capped at 27. |
 | `fb history --revert <N>` | Restore version N as a new version. |
 | `fb usage [--month YYYY-MM]` | Metered API usage and cost. |
 | `fb doctor` | Check tools, keys, disk and this skill's install state. |
 
-Every command takes `--json` and `--project <dir>`. `fb <command> --help` is the source of truth.
+Every command takes `--json`; project commands also take `--project <dir>`. `fb <command> --help` is the source of truth.
 
-Not available yet: cutaways (Phase 5), motion graphics and publishing (later). If asked for them, say so; don't
+Not available yet: motion graphics and publishing (later). If asked for them, say so; don't
 improvise with ffmpeg or hand-edited JSON.
+
+## Cutaways
+- Prefer the user's own material, in this order: `assets/inbox/`, indexed footage (`fb broll`), then `fb assets search`.
+- Start from `fb cutaways suggest`, pick word ranges with `fb transcript`, keep each cutaway about 2–4 s (under 0.5 s is dropped).
+- After adding or re-cutting, run `fb cutaway list`: it says which cutaways will not render.
+- Web images and clips may not be free to publish. Tell the user the license and attribution of anything fetched.
 
 ## Style (binds every choice)
 - The stories are the point. Authentic, calm, not sensational: no clickbait hooks, shaking zooms, flashing text or emoji.

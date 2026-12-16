@@ -2,7 +2,7 @@ import Foundation
 
 /// A pure description of what to render, in OUTPUT time. Built from project.json + words by
 /// `TimelineBuilder` (Core) and consumed by `EditDayMedia.CompositionBuilder` (preview + export).
-/// Phase 5+ adds cutaway layers; Phase 7 adds segmentation. Keep it additive.
+/// Phase 7 adds segmentation. Keep it additive.
 public struct RenderTimeline: Codable, Sendable, Equatable {
     /// One contiguous piece of a source placed on the output timeline.
     public struct Segment: Codable, Sendable, Equatable {
@@ -28,14 +28,54 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public init(text: String, start: Double, end: Double) { self.text = text; self.start = start; self.end = end }
     }
 
+    /// A B-roll layer in output time. Ranges do not overlap and are sorted by `outputStart`.
+    public struct Cutaway: Codable, Sendable, Equatable, Identifiable {
+        public var id: String
+        /// "photo" or "video".
+        public var kind: String
+        /// Project-relative asset path.
+        public var asset: String
+        public var outputStart: Double
+        public var outputEnd: Double
+        /// Seconds into the asset where playback starts (`params.in`).
+        public var assetIn: Double
+        /// "slow-push" or nil.
+        public var motion: String?
+        public var placement: LayerPlacement
+        public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
+                    assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame) {
+            self.id = id; self.kind = kind; self.asset = asset
+            self.outputStart = outputStart; self.outputEnd = outputEnd
+            self.assetIn = assetIn; self.motion = motion; self.placement = placement
+        }
+        public var duration: Double { outputEnd - outputStart }
+    }
+
     public var width: Int
     public var height: Int
     public var fps: Double
     public var segments: [Segment]
     public var captions: [Caption]
+    public var cutaways: [Cutaway]
 
-    public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption]) {
+    public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
+                cutaways: [Cutaway] = []) {
         self.width = width; self.height = height; self.fps = fps; self.segments = segments; self.captions = captions
+        self.cutaways = cutaways
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case width, height, fps, segments, captions, cutaways
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        width = try c.decode(Int.self, forKey: .width)
+        height = try c.decode(Int.self, forKey: .height)
+        fps = try c.decode(Double.self, forKey: .fps)
+        segments = try c.decode([Segment].self, forKey: .segments)
+        captions = try c.decode([Caption].self, forKey: .captions)
+        cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
     }
 
     public var duration: Double { segments.last?.outputEnd ?? 0 }

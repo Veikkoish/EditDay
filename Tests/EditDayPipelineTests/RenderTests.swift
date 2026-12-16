@@ -143,33 +143,17 @@ private struct RenderFixture {
         }
     }
 
-    @Test func overlayPlacesCaptionAtFrame() throws {
+    @Test func layerProviderFramesCaption() throws {
         let canvas = CGSize(width: 540, height: 960)
         let style = CaptionStyle.default
-        let overlay = CaptionOverlay(style: style)
-        let image = try #require(overlay.captionImage(index: 0, text: "Hello world", canvas: canvas))
-        #expect(image.width == 540 && image.height == 960)
-
-        let frame = CaptionRasterizer().render(text: "Hello world", style: style, canvas: canvas).frame
-        var pixels = [UInt8](repeating: 0, count: 540 * 960 * 4)
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        try pixels.withUnsafeMutableBytes { buf in
-            let ctx = try #require(CGContext(data: buf.baseAddress, width: 540, height: 960, bitsPerComponent: 8, bytesPerRow: 540 * 4,
-                                             space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: 540, height: 960))
-        }
-        // Rows in `pixels` run top to bottom.
-        func alphaCount(_ r: CGRect) -> Int {
-            var n = 0
-            for y in Int(r.minY.rounded(.down))..<Int(r.maxY.rounded(.up)) {
-                for x in Int(r.minX.rounded(.down))..<Int(r.maxX.rounded(.up)) where pixels[(y * 540 + x) * 4 + 3] > 0 { n += 1 }
-            }
-            return n
-        }
-        let inside = alphaCount(frame.intersection(CGRect(x: 0, y: 0, width: 540, height: 960)))
-        let total = alphaCount(CGRect(x: 0, y: 0, width: 540, height: 960))
-        #expect(inside > 100)
-        #expect(total == inside, "pixels drawn outside the caption frame")
+        let placement = SafeArea.captionPlacement(style: style, platforms: try PlatformLoader.loadAll())
+        let provider = RenderLayerProvider(style: style, captionPlacement: placement, stills: [:])
+        let layer = try #require(provider.caption(index: 0, text: "Hello world", canvas: canvas))
+        let expected = CaptionRasterizer().render(text: "Hello world", style: style, placement: placement, canvas: canvas)
+        #expect(layer.frame == expected.frame)
+        #expect(layer.image.width == expected.image.width && layer.image.height == expected.image.height)
+        #expect(layer.frame.minX >= placement.box.x * 540 - 0.5 && layer.frame.maxX <= placement.box.maxX * 540 + 0.5)
+        #expect(provider.still(cutawayID: "nope", canvas: canvas) == nil)
     }
 }
 

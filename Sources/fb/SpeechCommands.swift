@@ -89,12 +89,19 @@ struct EvalCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "eval", abstract: "Score transcripts and captions against a reference folder.")
     @OptionGroup var global: GlobalOptions
     @Option(help: "Reference folder (transcript.gold.json, terms.json, captions.ref.json).") var ref: String
+    @Option(help: "Finished edit to score B-roll matching against (needs --footage).") var broll: String?
+    @Option(help: "Footage folder the edit's cutaways come from (needs --broll).") var footage: String?
+
+    func validate() throws {
+        guard (broll == nil) == (footage == nil) else { throw ValidationError("--broll and --footage go together") }
+    }
 
     func run() async throws {
         let paths = EditDayPaths()
+        let edit = broll.map { fileURL($0) }, folder = footage.map { paths.expand($0) }
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try await Eval(paths: paths).run(reference: fileURL(ref), projectDir: dir)
+            return try await Eval(paths: paths).run(reference: fileURL(ref), projectDir: dir, broll: edit, footage: folder)
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

@@ -147,7 +147,7 @@
         "kind": { "type": "string", "description": "Known: photo, video, motion, text." },
         "asset": { "type": "string" },
         "motion": { "type": "string" },
-        "params": {}
+        "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0)." }
       }
     }
   }

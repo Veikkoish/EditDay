@@ -11,14 +11,14 @@ enum SnapshotKind: String, CaseIterable {
     case phoneRaw = "phone-raw"
 
     @MainActor
-    func makeView(projectDir: URL) async throws -> AnyView {
+    func makeView(projectDir: URL, time: Double? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
         let model = try await ProjectModel.open(projectDir, paths: paths, live: false)
         switch self {
-        case .phoneTikTok: return try await phone(model, .tiktok)
-        case .phoneReels: return try await phone(model, .reels)
-        case .phoneShorts: return try await phone(model, .shorts)
-        case .phoneRaw: return try await phone(model, .raw)
+        case .phoneTikTok: return try await phone(model, .tiktok, time: time)
+        case .phoneReels: return try await phone(model, .reels, time: time)
+        case .phoneShorts: return try await phone(model, .shorts, time: time)
+        case .phoneRaw: return try await phone(model, .raw, time: time)
         case .transcript:
             model.selection = sampleSelection(model)
             return AnyView(BottomPanel(model: model, scrollable: false).frame(width: 900, height: 560))
@@ -32,7 +32,7 @@ enum SnapshotKind: String, CaseIterable {
                 UsagePanel(paths: paths, preloaded: report)
             }.frame(width: 340, height: 460))
         case .main:
-            return try await main(model, paths: paths)
+            return try await main(model, paths: paths, time: time)
         }
     }
 
@@ -48,14 +48,16 @@ enum SnapshotKind: String, CaseIterable {
     }
 
     @MainActor
-    private func stillTime(_ model: ProjectModel) -> Double {
+    private func stillTime(_ model: ProjectModel, _ time: Double?) -> Double {
+        if let time { return min(time, max(0, model.content.duration - 0.001)) }
         guard let c = model.content.captions.first else { return 0 }
         return (c.outputStart + c.outputEnd) / 2
     }
 
     @MainActor
-    private func phoneContent(_ model: ProjectModel, _ mode: PreviewMode) async throws -> PhonePreviewContent {
-        let t = stillTime(model)
+    private func phoneContent(_ model: ProjectModel, _ mode: PreviewMode,
+                              time: Double?) async throws -> PhonePreviewContent {
+        let t = stillTime(model, time)
         let image = try await StillFrame.image(model.session, atOutput: t)
         let caption = model.caption(at: t)
         let rect = caption.flatMap { c in model.captionRects.indices.contains(c.id) ? model.captionRects[c.id] : nil }
@@ -64,14 +66,14 @@ enum SnapshotKind: String, CaseIterable {
     }
 
     @MainActor
-    private func phone(_ model: ProjectModel, _ mode: PreviewMode) async throws -> AnyView {
-        AnyView(try await phoneContent(model, mode).frame(width: 470, height: 900))
+    private func phone(_ model: ProjectModel, _ mode: PreviewMode, time: Double?) async throws -> AnyView {
+        AnyView(try await phoneContent(model, mode, time: time).frame(width: 470, height: 900))
     }
 
     @MainActor
-    private func main(_ model: ProjectModel, paths: EditDayPaths) async throws -> AnyView {
+    private func main(_ model: ProjectModel, paths: EditDayPaths, time: Double?) async throws -> AnyView {
         let listed = try await Task.detached { try ProjectLibrary.list(paths: paths) }.value
-        let phone = try await phoneContent(model, .tiktok)
+        let phone = try await phoneContent(model, .tiktok, time: time)
         return AnyView(
             HStack(spacing: 0) {
                 SidebarContent(projects: listed, selectedPath: listed.first { $0.title == model.title }?.path,
@@ -80,7 +82,7 @@ enum SnapshotKind: String, CaseIterable {
                 Divider()
                 VStack(spacing: 0) {
                     phone.frame(height: 610)
-                    TransportBar(playback: model.playback, still: (stillTime(model), model.content.duration))
+                    TransportBar(playback: model.playback, still: (stillTime(model, time), model.content.duration))
                     Divider()
                     BottomPanel(model: model, scrollable: false)
                 }
