@@ -1,0 +1,50 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.creds
+client_secret*.json
+
+# media and generated
+refs/**/*.mov
+refs/**/*.mp4
+refs/**/*.m4a
+refs/**/*.wav
+*.mov
+*.MOV
+*.mp4
+*.MP4
+*.m4a
+*.wav
+workspace/
+experiments/**/renders/
+experiments/**/*.mov
+experiments/**/*.mp4
+
+# build
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+!Package.swift
+
+# agent / os
+.agent/
+.DS_Store
+
+# local-only planning docs and notes (not published)
+AGENTS.local.md
+docs/PLAN.md
+docs/STATUS.md
+docs/DEBT.md
+docs/overnight*.md
+docs/morning-review.md
+docs/*feedback*.md
+docs/phases/
+docs/rubric.md
+docs/research/sim-*
+docs/research/speech-bakeoff.md
+experiments/
+refs/README.md
+refs/ui/

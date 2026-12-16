@@ -1,0 +1,39 @@
+# Decisions (lightweight ADR log)
+
+Format: `## NNNN Title (date, status)`, then context, decision, consequences in a few lines. Append only; supersede rather than edit.
+
+## 0001 Native Swift, no Python/Node (2026-12-16, accepted)
+**Context:** a native Mac app was requested; disk is tight; preview and export must match.
+**Decision:** Swift 6 for everything (SwiftPM kit + `fb` CLI + SwiftUI app). External binaries only for ffmpeg and whisper.cpp.
+**Consequences:** no PyTorch/WhisperX; forced alignment comes from engine word timings + script correction. Motion graphics are rendered with WebKit, not Node/Remotion.
+
+## 0002 One compositor for preview and export (2026-12-16, accepted)
+**Decision:** a custom `AVVideoCompositing` on Core Image/Metal drives both AVPlayer preview and export.
+**Consequences:** WYSIWYG; segmentation masks and overlays live in one place; the compositor is the highest-risk code, so it is Opus-owned.
+
+## 0003 project.json holds decisions only (2026-12-16, accepted)
+**Decision:** derived data (words, analysis, assets, renders) is regenerable and lives outside `project.json`. Times are anchored to word indexes where possible.
+
+## 0004 CLI over MCP for Claude (2026-12-16, accepted)
+**Decision:** Claude uses `fb` via Bash, guided by `CLAUDE.md`. MCP tool schemas would cost context every turn. A thin MCP wrapper can come later if useful.
+
+## 0005 Motion graphics = deterministic HTML/SVG rendered to alpha video (2026-12-16, proposed; Phase 5 spike decides)
+**Decision:** motion pieces are self-contained HTML following the `window.ed.render(t)` contract, rendered offscreen by WKWebView into HEVC-with-alpha. Templates first, bespoke only when needed.
+**Fallback:** Core Animation templates in Swift if the spike fails (speed or frame exactness).
+
+## 0006 XcodeGen for the app project (2026-12-16, accepted)
+**Decision:** `project.yml` is the source of truth; the `.xcodeproj` is generated and gitignored. Avoids pbxproj churn and makes the project agent-editable.
+
+## 0007 Storage/transcode behind protocols for VidConvert (2026-12-16, accepted)
+**Decision:** `MediaStore` and `TranscodeService` protocols; local implementations now, VidConvert (home server) later. Sources are identified by content hash.
+
+## 0008 Claude Code is the runtime brain; no Anthropic API (2026-12-16, accepted)
+**Context:** the user operates EditDay through Claude Code and doesn't want API spend.
+**Decision:** no LLM API calls from the app or `fb`. Creative decisions happen in the user's Claude Code session via `fb`, guided by a global `editday` skill. An optional app button may run `claude -p` headless. The app is the live view: active project, file watching, activity feed, history-based undo.
+**Consequences:** `fb` output must be compact and self-explanatory; every mutation is logged and reversible.
+
+## 0009 v1 output scope: A/B roll + floating cutout (2026-12-16, accepted; supersedes the split-section default)
+**Decision:** v1 renders only `ab-roll` (talking head ↔ full-frame cutaways: footage, stills, motion graphics) and `cutout` (segmented talent over a background). Split sections, PiP, headroom overlays and build montages are deferred; the placement/layout enums must allow adding them later.
+
+## 0010 Metered API usage ledger (2026-12-16, accepted)
+**Decision:** every metered external call goes through `UsageLedger` (`~/.editday/usage.jsonl`) with estimated cost from `pricing.json`; optional budget caps; shown in the app and via `fb usage`.
