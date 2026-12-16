@@ -187,7 +187,7 @@ struct SpeechFixture {
         try FileManager.default.createDirectory(at: ref, withIntermediateDirectories: true)
         let cards = [CaptionCard(text: "inside the sim", start: 0, end: 1), CaptionCard(text: "is a secret", start: 1, end: 2)]
         try TranscriptFiles.write(cards, to: ref.appendingPathComponent("captions.ref.json"))
-        let noGold = try Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
+        let noGold = try await Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
         #expect(noGold.report.engines.isEmpty && noGold.report.captions != nil)
         #expect(noGold.markdown.contains("no gold transcript"))
 
@@ -198,7 +198,7 @@ struct SpeechFixture {
         let g = WordTranscript(engine: "gold", words: gold)
         try TranscriptFiles.write(g, to: ref.appendingPathComponent("transcript.gold.json"))
         try Data(#"{"terms":["Ki"]}"#.utf8).write(to: ref.appendingPathComponent("terms.json"))
-        let s = try Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
+        let s = try await Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
         let row = try #require(s.report.engines.first)
         #expect(row.engine == "fake")
         #expect(abs(row.werRaw - 1.0 / 27) < 1e-9)

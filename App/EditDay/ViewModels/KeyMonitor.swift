@@ -1,0 +1,63 @@
+import AppKit
+
+/// Single-key editing shortcuts (space, J/K/L, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
+/// is being edited or a sheet/alert is up, so they never steal typing.
+@MainActor
+final class KeyMonitor {
+    private var monitor: Any?
+
+    func install(app: AppModel) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak app] event in
+            let handled = MainActor.assumeIsolated {
+                guard let app else { return false }
+                return Self.handle(event, app: app)
+            }
+            return handled ? nil : event
+        }
+    }
+
+    func remove() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    static var isEditingText: Bool {
+        NSApp.keyWindow?.firstResponder is NSText
+    }
+
+    private static func handle(_ event: NSEvent, app: AppModel) -> Bool {
+        guard let window = event.window, window === NSApp.mainWindow,
+              window.attachedSheet == nil, NSApp.modalWindow == nil,
+              !(window.firstResponder is NSText) else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags == .command, key == "v" { return app.pasteFiles() }
+        guard let project = app.project else { return false }
+        if flags == [.command, .shift], key == "r" {
+            project.restoreSelection()
+            return true
+        }
+        guard flags.isEmpty else { return false }
+        switch event.keyCode {
+        case 51, 117: // delete, forward delete
+            guard project.selection != nil, project.bottomTab == .transcript else { return false }
+            if !event.isARepeat { project.cutSelection() }
+            return true
+        case 53: // escape
+            guard project.selection != nil else { return false }
+            project.selection = nil
+            return true
+        default:
+            break
+        }
+        switch key {
+        case " ": if !event.isARepeat { project.playback.togglePlay() }
+        case "j": project.playback.backward()
+        case "k": project.playback.pause()
+        case "l": project.playback.forward()
+        default: return false
+        }
+        return true
+    }
+}

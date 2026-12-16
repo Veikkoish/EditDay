@@ -21,9 +21,15 @@ public struct EvalReport: Codable, Sendable, Equatable {
     public var reference: String
     public var engines: [EngineRow]
     public var captions: CaptionReport?
+    public var loudness: LoudnessReport?
+    public var cuts: CutReport?
+    public var safeZones: SafeZoneReport?
 
-    public init(reference: String, engines: [EngineRow], captions: CaptionReport? = nil) {
+    public init(reference: String, engines: [EngineRow], captions: CaptionReport? = nil,
+                loudness: LoudnessReport? = nil, cuts: CutReport? = nil, safeZones: SafeZoneReport? = nil) {
         self.reference = reference; self.engines = engines; self.captions = captions
+        self.loudness = loudness; self.cuts = cuts
+        self.safeZones = safeZones
     }
 
     /// Engine with the lowest corrected (else raw) WER.
@@ -49,6 +55,19 @@ public enum EvalReportWriter {
             let t = e.termAccuracyPercent.map { String(format: "%.0f%%", $0) } ?? "-"
             l.append("| \(e.engine) | \(e.words) | \(pct(e.werRaw)) | \(pct(e.werCorrected)) | \(t) |")
         }
+        if let x = r.loudness {
+            func f(_ v: Double) -> String { String(format: "%.1f", v) }
+            l += ["", "Loudness: \(x.pass ? "PASS" : "FAIL")",
+                  "- out \(f(x.outputLUFS)) LUFS / \(f(x.outputTruePeak)) dBTP vs in \(f(x.inputLUFS)) LUFS (target \(f(x.targetLUFS)) ±\(f(x.tolerance)), TP ≤ \(f(x.ceilingDBTP)))",
+                  "- in range \(x.inRange ? "ok" : "FAIL"), peak \(x.peakOK ? "ok" : "FAIL"), not quieter \(x.notQuieter ? "ok" : "FAIL")"]
+        }
+        if let c = r.cuts {
+            l += ["", "Cuts (vs reference, raw time over \(String(format: "%.1f", c.duration)) s):",
+                  "- IoU \(pct(c.iou)), precision \(pct(c.precision)), recall \(pct(c.recall)); kept ours \(String(format: "%.1f", c.oursKept)) s"
+                  + (c.wholeSource ? " (no cuts: whole source)" : "") + ", ref \(String(format: "%.1f", c.refKept)) s"
+                  + (c.unmatchedEditWords.map { ", \($0) edit words unmatched" } ?? "")]
+        }
+        if let s = r.safeZones { l += s.markdownLines() }
         if let b = r.best, !b.topSubstitutions.isEmpty {
             l += ["", "Top substitutions (\(b.engine), ref -> hyp):"]
             l += b.topSubstitutions.prefix(10).map { "- \($0.ref) -> \($0.hyp) x\($0.count)" }

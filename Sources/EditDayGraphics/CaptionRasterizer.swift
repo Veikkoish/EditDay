@@ -1,0 +1,217 @@
+import AppKit
+import CoreGraphics
+import CoreText
+import EditDayCore
+import Foundation
+import Synchronization
+
+/// A tight caption bitmap plus where to place it on the canvas.
+public struct CaptionImage: Sendable {
+    public let image: CGImage
+    /// Placement in canvas coordinates, origin top-left (y measured from the top).
+    public let frame: CGRect
+}
+
+/// Renders caption text (outline under fill) into tight premultiplied-RGBA images. Results are cached.
+public final class CaptionRasterizer: Sendable {
+    private struct Key: Hashable, Sendable {
+        let text: String
+        let style: String
+        let width: Double
+        let height: Double
+    }
+
+    /// Small LRU keyed by `Key`.
+    private struct LRU<Value: Sendable>: Sendable {
+        let capacity: Int
+        var items: [Key: Value] = [:]
+        var order: [Key] = []
+
+        mutating func get(_ key: Key) -> Value? {
+            guard let v = items[key] else { return nil }
+            if let i = order.firstIndex(of: key) { order.remove(at: i); order.append(key) }
+            return v
+        }
+
+        mutating func put(_ key: Key, _ value: Value) {
+            if items[key] != nil, let i = order.firstIndex(of: key) { order.remove(at: i) }
+            if items[key] == nil, items.count >= capacity, let oldest = order.first {
+                items[oldest] = nil
+                order.removeFirst()
+            }
+            items[key] = value
+            order.append(key)
+        }
+    }
+
+    /// Tight images are small; canvas images are full-frame (~8 MB at 1080×1920), so only a few are kept.
+    /// The compositor walks captions in time order, so a short LRU suffices.
+    private let cache = Mutex(LRU<CaptionImage>(capacity: 256))
+    private let canvasCache = Mutex(LRU<CGImage>(capacity: 8))
+
+    public init() {}
+
+    /// Name of the font resolved for a style at a given size (diagnostics).
+    public static func resolvedFont(style: CaptionStyle, size: CGFloat) -> CTFont {
+        makeFont(style: style, size: size)
+    }
+
+    private static func key(_ text: String, _ style: CaptionStyle, _ canvas: CGSize) -> Key {
+        Key(text: text, style: "\(style)", width: canvas.width, height: canvas.height)
+    }
+
+    public func render(text: String, style: CaptionStyle, canvas: CGSize) -> CaptionImage {
+        let key = Self.key(text, style, canvas)
+        if let hit = cache.withLock({ $0.get(key) }) { return hit }
+        let result = Self.draw(text: text, style: style, canvas: canvas)
+        cache.withLock { $0.put(key, result) }
+        return result
+    }
+
+    /// Transparent canvas-sized image with the caption drawn at its `frame` (for compositors that draw
+    /// full-canvas overlays at the origin). Cached.
+    public func canvasImage(text: String, style: CaptionStyle, canvas: CGSize) -> CGImage {
+        let key = Self.key(text, style, canvas)
+        if let hit = canvasCache.withLock({ $0.get(key) }) { return hit }
+        let tight = render(text: text, style: style, canvas: canvas)
+        let w = Int(canvas.width.rounded()), h = Int(canvas.height.rounded())
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard w > 0, h > 0,
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return Self.fallbackImage() }
+        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
+        let f = tight.frame
+        ctx.draw(tight.image, in: CGRect(x: f.minX, y: CGFloat(h) - f.maxY, width: f.width, height: f.height))
+        let image = ctx.makeImage() ?? Self.fallbackImage()
+        canvasCache.withLock { $0.put(key, image) }
+        return image
+    }
+
+    // MARK: - Drawing
+
+    private static func draw(text rawText: String, style: CaptionStyle, canvas: CGSize) -> CaptionImage {
+        let text = style.lowercase ? rawText.lowercased() : rawText
+        let maxW = max(1, style.maxWidth * canvas.width)
+        var fontSize = max(1, style.size * canvas.height)
+        var layout = Layout(text: text, style: style, fontSize: fontSize)
+        if layout.imageWidth > maxW {
+            // Width scales ~linearly with font size; iterate to absorb rounding.
+            for _ in 0..<4 where layout.imageWidth > maxW {
+                fontSize = max(1, fontSize * maxW / layout.imageWidth * 0.995)
+                layout = Layout(text: text, style: style, fontSize: fontSize)
+            }
+        }
+        let w = max(1, Int(layout.imageWidth.rounded(.up)))
+        let h = max(1, Int(layout.imageHeight.rounded(.up)))
+        let frame = CGRect(x: ((canvas.width - CGFloat(w)) / 2).rounded(),
+                           y: (style.centerY * canvas.height - CGFloat(h) / 2).rounded(),
+                           width: CGFloat(w), height: CGFloat(h))
+
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: space, bitmapInfo: info) else {
+            return CaptionImage(image: fallbackImage(), frame: frame)
+        }
+        ctx.setAllowsAntialiasing(true); ctx.setShouldAntialias(true)
+        ctx.setAllowsFontSmoothing(false)
+        ctx.interpolationQuality = .high
+
+        if style.box {
+            ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.6))
+            let r = min(CGFloat(h) / 2, fontSize * 0.3)
+            ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: r, cornerHeight: r, transform: nil))
+            ctx.fillPath()
+        }
+
+        ctx.textPosition = layout.origin
+        ctx.setLineJoin(.round); ctx.setLineCap(.round)
+        ctx.setLineWidth(style.outlineWidth * fontSize)
+        ctx.setStrokeColor(parseColor(style.outlineColor, fallback: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)))
+        ctx.setTextDrawingMode(.stroke)
+        CTLineDraw(layout.line, ctx)
+        ctx.setFillColor(parseColor(style.color, fallback: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)))
+        ctx.setTextDrawingMode(.fill)
+        ctx.textPosition = layout.origin
+        CTLineDraw(layout.line, ctx)
+
+        return CaptionImage(image: ctx.makeImage() ?? fallbackImage(), frame: frame)
+    }
+
+    private struct Layout {
+        let line: CTLine
+        let origin: CGPoint
+        let imageWidth: CGFloat
+        let imageHeight: CGFloat
+
+        init(text: String, style: CaptionStyle, fontSize: CGFloat) {
+            let font = CaptionRasterizer.makeFont(style: style, size: fontSize)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            ]
+            line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+            let b = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            let stroke = style.outlineWidth * fontSize
+            let boxPad = style.box ? fontSize * 0.3 : 0
+            let pad = stroke / 2 + 2 + boxPad
+            imageWidth = max(1, b.width) + 2 * pad
+            imageHeight = max(1, b.height) + 2 * pad
+            origin = CGPoint(x: pad - b.minX, y: pad - b.minY)
+        }
+    }
+
+    static func makeFont(style: CaptionStyle, size: CGFloat) -> CTFont {
+        let rounded = roundedSystemFont(weight: weight(style.weight), size: size)
+        if style.font != "SF Pro Rounded", let custom = NSFont(name: style.font, size: size) {
+            return custom as CTFont
+        }
+        return rounded as CTFont
+    }
+
+    private static func roundedSystemFont(weight: NSFont.Weight, size: CGFloat) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        if let desc = base.fontDescriptor.withDesign(.rounded), let f = NSFont(descriptor: desc, size: size) {
+            return f
+        }
+        return base
+    }
+
+    private static func weight(_ name: String) -> NSFont.Weight {
+        switch name.lowercased() {
+        case "ultralight": .ultraLight
+        case "thin": .thin
+        case "light": .light
+        case "regular": .regular
+        case "medium": .medium
+        case "semibold": .semibold
+        case "bold": .bold
+        case "heavy": .heavy
+        case "black": .black
+        default: .semibold
+        }
+    }
+
+    /// `#RRGGBB` or `#RRGGBBAA` in sRGB.
+    static func parseColor(_ hex: String, fallback: CGColor) -> CGColor {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6 || s.count == 8, let v = UInt64(s, radix: 16) else { return fallback }
+        let hasAlpha = s.count == 8
+        let r = CGFloat((v >> (hasAlpha ? 24 : 16)) & 0xFF) / 255
+        let g = CGFloat((v >> (hasAlpha ? 16 : 8)) & 0xFF) / 255
+        let b = CGFloat((v >> (hasAlpha ? 8 : 0)) & 0xFF) / 255
+        let a = hasAlpha ? CGFloat(v & 0xFF) / 255 : 1
+        return CGColor(srgbRed: r, green: g, blue: b, alpha: a)
+    }
+
+    private static func fallbackImage() -> CGImage {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)
+        // 1x1 RGBA context creation cannot realistically fail; guard keeps this free of force unwraps.
+        guard let image = ctx?.makeImage() else { preconditionFailure("CGContext unavailable") }
+        return image
+    }
+}

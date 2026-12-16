@@ -107,12 +107,12 @@ extension SpeechFixture {
         let ref = fx.sb.root.appendingPathComponent("ref", isDirectory: true)
         try FileManager.default.createDirectory(at: ref, withIntermediateDirectories: true)
         try TranscriptFiles.write([CaptionCard(text: "inside the sim", start: 0, end: 0.85)], to: ref.appendingPathComponent("captions.ref.json"))
-        let s = try Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
+        let s = try await Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
         #expect(s.notes.contains("captions.json older than words.json; regrouped"))
         let fresh = try #require(s.report.captions)
         // Newer captions.json is used as-is.
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: captions.path)
-        let s2 = try Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
+        let s2 = try await Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
         #expect(!s2.notes.contains { $0.contains("regrouped") })
         #expect(s2.report.captions != fresh)
     }

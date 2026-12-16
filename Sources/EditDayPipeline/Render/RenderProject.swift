@@ -1,0 +1,114 @@
+import CoreGraphics
+import EditDayCore
+import EditDayGraphics
+import EditDayMedia
+import Foundation
+
+/// The last export: `derived/render.json` for final renders, `derived/render.preview.json` for previews.
+public struct RenderRecord: Codable, Sendable, Equatable {
+    public var report: ExportReport
+    /// "final" or "preview".
+    public var preset: String
+    public var preview: Bool
+    public var timelineDuration: Double
+    public var captionCount: Int
+    public var projectVersion: Int
+}
+
+public struct RenderSummary: Codable, Sendable, Equatable {
+    public var file: String
+    public var seconds: Double
+    public var bytes: Int
+    public var codec: String
+    public var width: Int
+    public var height: Int
+    public var preview: Bool
+    public var captions: Int
+    public var lufsIn: Double?
+    public var lufsOut: Double?
+    public var truePeakOut: Double?
+    public var gainDB: Double
+    /// Mastering target (LUFS).
+    public var targetLUFS: Double?
+    public var elapsed: Double
+    /// Rendered seconds per wall-clock second.
+    public var speed: Double
+
+    public var humanLines: [String] {
+        func f(_ v: Double?) -> String { v.map { Format.number($0, 1) } ?? "-" }
+        let mb = Format.number(Double(bytes) / 1_048_576, 1)
+        var lines = [
+            "rendered \(file)",
+            "\(Format.number(seconds, 1)) s, \(mb) MB, \(codec) \(width)×\(height), \(captions) captions",
+            "LUFS \(f(lufsIn)) → \(f(lufsOut)), TP \(f(truePeakOut)) dBTP, gain \(Format.number(gainDB, 1)) dB",
+        ]
+        if let note = levelNote { lines.append("note: \(note)") }
+        lines.append("elapsed \(Format.number(elapsed, 1)) s (\(Format.number(speed, 1))× realtime)")
+        return lines
+    }
+
+    /// The exporter never turns audio down: with the input already above target it keeps the level and only
+    /// limits peaks, which can measure slightly quieter than the input.
+    public var levelNote: String? {
+        guard abs(gainDB) < 0.05, let lufsIn, let targetLUFS, lufsIn > targetLUFS else { return nil }
+        return "input already above target; kept level (limited peaks)"
+    }
+}
+
+public struct RenderProject: Sendable {
+    public var paths: EditDayPaths
+    public static let recordFile = "derived/render.json"
+    public static let previewRecordFile = "derived/render.preview.json"
+
+    public init(paths: EditDayPaths) { self.paths = paths }
+
+    public static func outputURL(project: Project, preview: Bool, projectDir: URL) -> URL {
+        projectDir.appendingPathComponent("renders/\(project.id)-v\(project.version)\(preview ? "-preview" : "").mp4")
+    }
+
+    /// `progress` receives 0…1 from the exporter (called on an arbitrary thread).
+    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL,
+                    progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
+        let inputs = try RenderInputs.load(projectDir: projectDir)
+        let project = inputs.project
+        let style = (caption: inputs.style, audio: inputs.audio)
+        let timeline = inputs.timeline
+        guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
+        let sources = inputs.sources
+
+        let target = out ?? Self.outputURL(project: project, preview: preview, projectDir: projectDir)
+        let renderID = UUID()
+        OverlayRegistry.register(CaptionOverlay(style: style.caption), for: renderID)
+        defer { OverlayRegistry.unregister(renderID) }
+
+        let report: ExportReport
+        do {
+            let built = try await CompositionBuilder.build(
+                timeline: timeline, sources: sources, renderSize: preview ? CGSize(width: 540, height: 960) : nil,
+                renderID: renderID)
+            report = try await Exporter.export(
+                built: built, timeline: timeline, to: target, preset: preview ? .preview : .final, audio: style.audio,
+                progress: progress)
+        } catch { throw .render(error) }
+
+        let record = RenderRecord(
+            report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
+            projectVersion: project.version)
+        try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile))
+
+        let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
+        let dims = preview ? (540, 960) : (timeline.width, timeline.height)
+        return RenderSummary(
+            file: Self.display(target, projectDir: projectDir), seconds: report.duration, bytes: bytes,
+            codec: preview ? "h264" : "hevc", width: dims.0, height: dims.1, preview: preview,
+            captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
+            lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
+            gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0)
+    }
+
+    static func display(_ url: URL, projectDir: URL) -> String {
+        let base = projectDir.standardizedFileURL.path + "/"
+        let p = url.standardizedFileURL.path
+        return p.hasPrefix(base) ? String(p.dropFirst(base.count)) : p
+    }
+}

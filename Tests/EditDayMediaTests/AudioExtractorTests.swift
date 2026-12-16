@@ -5,7 +5,6 @@ import Testing
 
 private let repoRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-private let ffmpegPath = "/opt/homebrew/bin/ffmpeg"
 private let simRaw = repoRoot.appendingPathComponent("refs/sim/raw.mp4")
 
 private func makeTempDir() throws -> URL {
@@ -16,7 +15,7 @@ private func makeTempDir() throws -> URL {
 
 private func runFFmpeg(_ args: [String]) throws {
     let p = Process()
-    p.executableURL = URL(fileURLWithPath: ffmpegPath)
+    p.executableURL = URL(fileURLWithPath: try #require(testFFmpeg))
     p.arguments = ["-hide_banner", "-loglevel", "error", "-y"] + args
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
@@ -35,7 +34,7 @@ private func runFFmpeg(_ args: [String]) throws {
         #expect(h[24] == 0x80 && h[25] == 0x3E)  // 16000 little-endian
     }
 
-    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: ffmpegPath)))
+    @Test(.enabled(if: testFFmpeg != nil))
     func extractsToneTo16kMono() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

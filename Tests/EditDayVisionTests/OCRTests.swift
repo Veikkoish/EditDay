@@ -44,7 +44,10 @@ private func frames(_ texts: [String], dt: Double = 0.1) -> [OCRFrame] {
 }
 
 private func ffmpegPath() -> String? {
-    ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+    let dirs = path.split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin"]
+    return dirs.map { ($0 as NSString).appendingPathComponent("ffmpeg") }
+        .first { FileManager.default.isExecutableFile(atPath: $0) }
 }
 
 @Test func ocrOnSyntheticVideo() async throws {

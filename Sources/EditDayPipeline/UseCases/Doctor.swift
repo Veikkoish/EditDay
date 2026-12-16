@@ -1,3 +1,4 @@
+import CryptoKit
 import EditDayCore
 import EditDayServices
 import Foundation
@@ -34,14 +35,25 @@ public struct Doctor: Sendable {
     public var paths: EditDayPaths
     public var secrets: Secrets
     public var searchDirs: [String]
+    /// Directory holding Claude Code skills (`$CLAUDE_SKILLS_DIR`, else `~/.claude/skills`).
+    public var skillsDir: URL
+
+    /// SHA-256 of `integrations/claude-code/skills/editday/SKILL.md`. A test keeps it in sync with the file.
+    public static let skillHash = "c301fce1915cff5a7be632fab75e7acfcb25b3313287addb860d908e9f19f158"
 
     public init(
         paths: EditDayPaths, secrets: Secrets,
-        searchDirs: [String] = Doctor.defaultSearchDirs()
+        searchDirs: [String] = Doctor.defaultSearchDirs(),
+        environment: [String: String] = ProcessInfo.processInfo.environment
     ) {
         self.paths = paths
         self.secrets = secrets
         self.searchDirs = searchDirs
+        if let custom = environment["CLAUDE_SKILLS_DIR"], !custom.isEmpty {
+            self.skillsDir = paths.expand(custom)
+        } else {
+            self.skillsDir = paths.userHome.appendingPathComponent(".claude/skills", isDirectory: true)
+        }
     }
 
     /// Production wiring: secrets resolved from the process environment.
@@ -100,10 +112,21 @@ public struct Doctor: Sendable {
     }
 
     private func skillCheck() -> DoctorSummary.Check {
-        let skill = paths.userHome.appendingPathComponent(".claude/skills/editday/SKILL.md")
-        return FileManager.default.fileExists(atPath: skill.path)
-            ? .init(name: "editday skill", level: .ok, detail: skill.path)
-            : .init(name: "editday skill", level: .warn, detail: "not installed at \(skill.path)")
+        let skill = skillsDir.appendingPathComponent("editday/SKILL.md")
+        let name = "editday skill"
+        guard FileManager.default.fileExists(atPath: skill.path) else {
+            return .init(name: name, level: .warn, detail: "missing at \(skill.path); run scripts/install-claude-skill.sh from the EditDay repo")
+        }
+        guard let data = try? Data(contentsOf: skill) else {
+            return .init(name: name, level: .warn, detail: "unreadable at \(skill.path)")
+        }
+        return Self.contentHash(data) == Self.skillHash
+            ? .init(name: name, level: .ok, detail: "installed at \(skill.path)")
+            : .init(name: name, level: .warn, detail: "outdated at \(skill.path); run scripts/install-claude-skill.sh from the EditDay repo")
+    }
+
+    static func contentHash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private func configCheck() -> DoctorSummary.Check {

@@ -80,3 +80,10 @@ public enum CaptionGrouper {
         return cards
     }
 }
+
+extension CaptionOptions {
+    /// The grouping a caption style asks for.
+    public init(style: CaptionStyle) {
+        self.init(maxWords: style.maxWords, maxChars: style.maxChars, lowercase: style.lowercase)
+    }
+}

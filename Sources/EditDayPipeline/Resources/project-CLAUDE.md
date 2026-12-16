@@ -1,6 +1,9 @@
 # EditDay project: {{title}}
 
-Edit this video with `fb`, never by editing files directly. Start with `fb status`.
-Typical flow: `fb transcribe` → `fb roughcut` → `fb cutaways suggest` → `fb render`.
-Every `fb` mutation is logged and reversible (`fb history`). Keep output small: use `--json` + `jq` for detail.
-Style: authentic, calm, no SFX, captions 1–3 words.
+Edit this video with `fb`, never by editing files directly. Start with `fb status`. The full workflow is in the global `editday` skill.
+
+- Flow: `fb transcribe` (auto-links a matching script) → `fb roughcut --dry-run` → `fb roughcut` → `fb captions` → `fb render --preview` → `fb render`.
+- Read the words with `fb transcript [--from N --to M]`; use `--json` + `jq` for detail and `fb sheet <from> <to>` only for visual questions.
+- Every mutation is logged and reversible: `fb history`, `fb history --revert <N>`. The user may be editing in EditDay.app at the same time.
+- Style: authentic, calm, no SFX, light cutting, captions 1–3 words.
+- Cutaways are not available yet (Phase 5).

@@ -1,0 +1,52 @@
+import ArgumentParser
+import EditDayCore
+import EditDayPipeline
+import Foundation
+
+struct RoughcutCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "roughcut", abstract: "Cut silences, head/tail and retakes from the transcript.")
+    @OptionGroup var global: GlobalOptions
+    @Flag(name: .customLong("dry-run"), help: "Show the plan without writing cuts.") var dryRun = false
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded { () throws(PipelineError) in
+            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            return try await PlanRoughcut(paths: paths).run(dryRun: dryRun, projectDir: dir)
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct RenderCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "render", abstract: "Render the project to renders/<id>-v<version>.mp4.")
+    @OptionGroup var global: GlobalOptions
+    @Flag(help: "540×960 H.264 fast path.") var preview = false
+    @Option(help: "Output file (default: renders/<id>-v<version>[-preview].mp4).") var out: String?
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded { () throws(PipelineError) in
+            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir)
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct SheetCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "sheet", abstract: "4×4 contact sheet of a render between two times.")
+    @OptionGroup var global: GlobalOptions
+    @Argument(help: "Start, seconds.") var from: Double
+    @Argument(help: "End, seconds.") var to: Double
+    @Option(help: "Render file (default: the latest in renders/).") var render: String?
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded { () throws(PipelineError) in
+            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            return try await ContactSheet(paths: paths).run(from: from, to: to, render: render.map(fileURL), projectDir: dir)
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}

@@ -50,6 +50,7 @@ public struct ReferenceCaptionOCR: Sendable {
             for await part in group { all += part.frames; decoded += part.decoded }
             return (all, decoded)
         }
+        if Task.isCancelled { throw .failed(message: "cancelled") }
         if result.decoded == 0 && count > 0 { throw .failed(message: "no frames could be decoded") }
         return result.frames.sorted { $0.time < $1.time }
     }
@@ -64,13 +65,16 @@ public struct ReferenceCaptionOCR: Sendable {
         var out: [OCRFrame] = []
         var decoded = 0
         for i in indices {
+            if Task.isCancelled { break }
             let t = Double(i) / fps
             let time = CMTime(seconds: t, preferredTimescale: 600)
             // An undecodable frame stays in the sequence as empty text so CardCollapse can bridge it.
             let text: String
             if let image = try? await gen.image(at: time).image {
                 decoded += 1
-                text = recognize(image, band: band, minConfidence: minConfidence, minBoxHeight: minBoxHeight)
+                text = await BlockingIO.run {
+                    recognize(image, band: band, minConfidence: minConfidence, minBoxHeight: minBoxHeight)
+                }
             } else {
                 text = ""
             }

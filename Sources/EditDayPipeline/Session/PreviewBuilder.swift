@@ -1,0 +1,124 @@
+import AVFoundation
+import CoreGraphics
+import EditDayCore
+import EditDayMedia
+import Foundation
+
+/// A preview player item with its caption overlay registered. The overlay is unregistered when this object is
+/// released, so keep it alive as long as the item plays and drop it when replacing the item.
+///
+/// Main-actor isolated, like `AVPlayerItem` itself.
+@MainActor
+public final class PreviewItem {
+    public let playerItem: AVPlayerItem
+    public let renderID: UUID
+    /// Project version the item was built from.
+    public let projectVersion: Int
+    /// Output duration (s).
+    public let duration: Double
+    /// Source ↔ output mapping of this item (keep it to map the playhead to the next item).
+    public let map: TimelineMap
+    /// Gain the last final render applied (dB, from `derived/render.json`; 0 if none).
+    public let renderGainDB: Double
+    /// Volume applied in the preview: `min(1, 10^(gain/20))` (AVAudioMix cannot boost).
+    public let volume: Float
+    /// True when the final render is louder than the preview can play (show "preview plays at raw level").
+    public var playsAtRawLevel: Bool { renderGainDB > 0.05 }
+
+    init(playerItem: AVPlayerItem, renderID: UUID, projectVersion: Int, duration: Double, map: TimelineMap,
+         renderGainDB: Double, volume: Float) {
+        self.playerItem = playerItem; self.renderID = renderID; self.projectVersion = projectVersion
+        self.duration = duration; self.map = map; self.renderGainDB = renderGainDB; self.volume = volume
+    }
+
+    isolated deinit { OverlayRegistry.unregister(renderID) }
+}
+
+/// Builds preview player items and still frames with the same TimelineBuilder → CompositionBuilder → compositor
+/// path as the export (render size 540×960, captions via `CaptionOverlay`).
+public enum PreviewBuilder {
+    public static let renderSize = CGSize(width: 540, height: 960)
+
+    /// Preview volume for a final-render gain in dB.
+    public static func volume(forGainDB gain: Double) -> Float {
+        Float(min(1, pow(10, gain / 20)))
+    }
+
+    @MainActor
+    public static func makePlayerItem(_ session: ProjectSession) async throws(PipelineError) -> PreviewItem {
+        let content = await session.content
+        let version = await session.snapshot.version
+        return try await makePlayerItem(content: content, projectVersion: version)
+    }
+
+    /// Everything (composition, player item, audio mix) is built in this one function: `BuiltComposition` is not
+    /// Sendable, so it never leaves it.
+    @MainActor
+    public static func makePlayerItem(content: SessionContent, projectVersion: Int) async throws(PipelineError)
+        -> PreviewItem
+    {
+        let timeline = content.timeline
+        guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the project has no sources") }
+        let renderID = UUID()
+        OverlayRegistry.register(CaptionOverlay(style: content.inputs.style), for: renderID)
+        let built: BuiltComposition
+        do {
+            built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
+                                                       renderSize: renderSize, renderID: renderID)
+        } catch {
+            OverlayRegistry.unregister(renderID)
+            throw .render(error)
+        }
+        let item = AVPlayerItem(asset: built.composition)
+        item.videoComposition = built.videoComposition
+        let volume = volume(forGainDB: content.renderGainDB)
+        if volume < 1, !built.audioTracks.isEmpty {
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = built.audioTracks.map { track in
+                let p = AVMutableAudioMixInputParameters(track: track)
+                p.setVolume(volume, at: .zero)
+                return p
+            }
+            item.audioMix = mix
+        }
+        return PreviewItem(playerItem: item, renderID: renderID, projectVersion: projectVersion,
+                           duration: timeline.duration, map: content.map, renderGainDB: content.renderGainDB,
+                           volume: volume)
+    }
+}
+
+/// Still frames of the edited output (for `--snapshot` and thumbnails), with captions.
+public enum StillFrame {
+    public static func image(_ session: ProjectSession, atOutput time: Double,
+                             size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
+        try await image(content: await session.content, atOutput: time, size: size)
+    }
+
+    /// Frame at output time `time` (clamped into the timeline), rendered at `size` through the compositor.
+    public static func image(content: SessionContent, atOutput time: Double,
+                             size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
+        let timeline = content.timeline
+        guard !timeline.segments.isEmpty else { throw .user("nothing to show: the project has no sources") }
+        let renderID = UUID()
+        OverlayRegistry.register(CaptionOverlay(style: content.inputs.style), for: renderID)
+        defer { OverlayRegistry.unregister(renderID) }
+        let built: BuiltComposition
+        do {
+            built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
+                                                       renderSize: size, renderID: renderID)
+        } catch { throw .render(error) }
+        let generator = AVAssetImageGenerator(asset: built.composition)
+        generator.videoComposition = built.videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.maximumSize = size
+        let frame = 1 / max(timeline.fps, 1)
+        let t = min(max(time, 0), max(timeline.duration - frame, 0))
+        do {
+            let (image, _) = try await generator.image(at: CMTime(seconds: t, preferredTimescale: 30_000))
+            return image
+        } catch {
+            throw .render(.reader("still frame at \(t) s: \(error.localizedDescription)"))
+        }
+    }
+}

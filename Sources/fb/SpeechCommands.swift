@@ -94,7 +94,7 @@ struct EvalCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try Eval(paths: paths).run(reference: fileURL(ref), projectDir: dir)
+            return try await Eval(paths: paths).run(reference: fileURL(ref), projectDir: dir)
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

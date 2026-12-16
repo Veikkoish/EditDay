@@ -147,7 +147,11 @@ public struct Ingest: Sendable {
                 launch()
             }
         }
-        return results.map { $0! }
+        return results.enumerated().map { i, result in
+            // Every index is launched and awaited above; report a gap as a failure instead of trapping.
+            guard let result else { return .failure(.io(path: "\(inputs[i])", message: "no result for this file")) }
+            return result
+        }
     }
 
     /// "a"…"z", then "s27", "s28"…

@@ -128,7 +128,12 @@
       "type": "object",
       "additionalProperties": true,
       "required": ["card", "text"],
-      "properties": { "card": { "type": "integer" }, "text": { "type": "string" } }
+      "properties": {
+        "card": { "type": "integer", "description": "Card index in the grouped-card space." },
+        "text": { "type": "string", "description": "Replacement text; empty hides the card." },
+        "start": { "type": "number", "description": "Source-time start of the card; re-anchors the override by time." },
+        "end": { "type": "number", "description": "Source-time end of the card; if set, must also match for the override to apply." }
+      }
     },
     "cutaway": {
       "type": "object",

@@ -4,7 +4,8 @@ import Foundation
 ///
 /// Every write takes `.lock` (`flock`), bumps `version`, snapshots `.history/NNNN-<command>.json`,
 /// durably replaces `project.json` and appends `derived/activity.jsonl` (best-effort).
-/// Conflict detection in `save` is version-based (content-digest detection is deferred).
+/// `save(_:expectedVersion:)` detects conflicts by version; `save(_:expectedVersion:expectedDigest:)` (see
+/// `ProjectSnapshot`) also rejects a file whose bytes changed without a version bump.
 public struct ProjectStore: Sendable {
     public static let projectFileName = "project.json"
     /// Subfolders created by `create(at:project:)` (ARCHITECTURE §3).
@@ -67,14 +68,15 @@ public struct ProjectStore: Sendable {
     // MARK: - Writes
 
     /// Locks, loads, applies `body` (which returns a one-line summary), bumps `version` and commits.
-    /// If `body` throws, nothing is written; a non-`StoreError` becomes `.mutationFailed`.
+    /// If `body` throws, nothing is written; a non-`StoreError` becomes `.mutationFailed`. If `project.json` was
+    /// hand-edited, the hand edit is committed first as its own version (see `recordExternalEdit`).
     @discardableResult
     public func mutate(
         command: String, _ body: (inout Project) throws -> String
     ) throws(StoreError) -> Project {
         let lock = try acquireLock()
         defer { lock.release() }
-        let current = try load()
+        let (current, bytes) = try loadWithBytes()
         var project = current
         let summary: String
         do {
@@ -84,30 +86,71 @@ public struct ProjectStore: Sendable {
         } catch {
             throw .mutationFailed(command: command, message: String(describing: error))
         }
-        project.version = current.version + 1
+        project.version = try recordExternalEdit(current, bytes: bytes) + 1
         try commit(project, command: command, summary: summary)
         return project
     }
 
     /// Writes `project` if the on-disk version equals `expectedVersion` (else `.conflict`).
-    /// The saved project gets `version = expectedVersion + 1` and is returned.
+    /// The saved project is returned with `version = expectedVersion + 1`, or `+ 2` if a hand edit of the file had
+    /// to be committed first (see `recordExternalEdit`); read the version from the result.
     @discardableResult
     public func save(
         _ project: Project, expectedVersion: Int, command: String = "save", summary: String = "saved"
     ) throws(StoreError) -> Project {
         let lock = try acquireLock()
         defer { lock.release() }
-        let onDisk = try load()
+        let (onDisk, bytes) = try loadWithBytes()
         guard onDisk.version == expectedVersion else {
             throw .conflict(expected: expectedVersion, found: onDisk.version)
         }
         var saved = project
-        saved.version = expectedVersion + 1
+        saved.version = try recordExternalEdit(onDisk, bytes: bytes) + 1
         try commit(saved, command: command, summary: summary)
         return saved
     }
 
+    private func loadWithBytes() throws(StoreError) -> (Project, Data) {
+        sweepTempFiles()
+        let data = try FileIO.read(projectFile)
+        return (try ProjectCoding.decode(data, path: projectFile.path), data)
+    }
+
+    /// Caller must hold the lock. If `bytes` (the current `project.json`, decoded as `current`) differ from the
+    /// `.history` snapshot of its version, someone edited the file without bumping the version: commit that
+    /// content as `external-edit` first, so the next write doesn't fold it in and undo can't drop it.
+    /// Returns the version now on disk.
+    func recordExternalEdit(_ current: Project, bytes: Data) throws(StoreError) -> Int {
+        if let name = try historyFiles()[current.version],
+           let snapshot = try? Data(contentsOf: historyDir.appendingPathComponent(name)), snapshot == bytes {
+            return current.version
+        }
+        var recorded = current
+        recorded.version = current.version + 1
+        try commit(recorded, command: "external-edit", summary: "recorded hand edit of v\(current.version)")
+        return recorded.version
+    }
+
     // MARK: - History / activity
+
+    /// Version → name of its `.history` snapshot (the newest file when a version has several: by modification
+    /// date, then name length). The one lookup shared by writes, undo/redo and history listings.
+    public func historyFiles() throws(StoreError) -> [Int: String] {
+        let dir = historyDir
+        let names: [String]
+        do { names = try FileManager.default.contentsOfDirectory(atPath: dir.path) } catch {
+            throw .io(path: dir.path, message: error.localizedDescription)
+        }
+        var byVersion: [Int: (name: String, date: Date)] = [:]
+        for name in names where !name.hasPrefix(".") && name.hasSuffix(".json") {
+            guard let dash = name.firstIndex(of: "-"), let version = Int(name[..<dash]) else { continue }
+            let path = dir.appendingPathComponent(name).path
+            let date = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
+            if let existing = byVersion[version], (existing.date, existing.name.count) > (date, name.count) { continue }
+            byVersion[version] = (name, date)
+        }
+        return byVersion.mapValues(\.name)
+    }
 
     /// `.history/NNNN-<command>.json` file name for a version and command.
     public static func historyFileName(version: Int, command: String) -> String {
@@ -163,7 +206,8 @@ public struct ProjectStore: Sendable {
 
     /// Caller must hold the lock. Order: history snapshot (never overwrites; `-2`, `-3`, … on
     /// collision) → atomic replace of `project.json` → activity line (best-effort).
-    private func commit(_ project: Project, command: String, summary: String) throws(StoreError) {
+    @discardableResult
+    func commit(_ project: Project, command: String, summary: String) throws(StoreError) -> Data {
         let data = try ProjectCoding.encode(project)
         try writeHistorySnapshot(data, version: project.version, command: command)
         try FileIO.writeAtomically(data, to: projectFile)
@@ -173,6 +217,7 @@ public struct ProjectStore: Sendable {
         if let line = try? ProjectCoding.encodeLine(entry) {
             try? FileIO.appendLine(line, to: activityFile)
         }
+        return data
     }
 
     /// Writes `.history/NNNN-<command>.json`, or `NNNN-<command>-2.json`, `-3`, … if taken.

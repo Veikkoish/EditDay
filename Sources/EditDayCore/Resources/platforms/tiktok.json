@@ -1,1 +1,15 @@
-{ "id": "tiktok", "canvas": { "width": 1080, "height": 1920 }, "safeZone": { "top": 0, "bottom": 0, "left": 0, "right": 0 }, "note": "placeholder; measured in Phase 4" }
+{
+  "id": "tiktok",
+  "name": "TikTok",
+  "screen": {"width": 9, "height": 19.5},
+  "video": {"rect": {"x": 0, "y": 0, "width": 1, "height": 0.909}, "fill": "aspectFill"},
+  "overlays": [
+    {"id": "status", "kind": "statusBar", "rect": {"x": 0, "y": 0, "width": 1, "height": 0.052}},
+    {"id": "top-tabs", "kind": "tabs", "rect": {"x": 0.04, "y": 0.052, "width": 0.92, "height": 0.048}},
+    {"id": "actions", "kind": "rightColumn", "rect": {"x": 0.8, "y": 0.475, "width": 0.15, "height": 0.422}},
+    {"id": "post-text", "kind": "bottomText", "rect": {"x": 0.04, "y": 0.743, "width": 0.74, "height": 0.154}},
+    {"id": "nav-bar", "kind": "nav", "rect": {"x": 0, "y": 0.909, "width": 1, "height": 0.091}}
+  ],
+  "safeZone": {"x": 0.0556, "y": 0.1146, "width": 0.8333, "height": 0.6771},
+  "source": {"urls": ["https://www.manypixels.co/blog/social-media-design/tiktok-ad-specs", "https://adaptlypost.com/blog/social-media-safe-zones-2026-complete-guide", "https://reap.video/blog/short-form-video-safe-zones"], "date": "2026-12-16", "note": "Organic working zone. Sides from third-party guides (60/120 px); top/bottom widened to clear the tabs and post text measured on refs/ui/tiktok-ui.png. All values estimated; no official organic spec."}
+}

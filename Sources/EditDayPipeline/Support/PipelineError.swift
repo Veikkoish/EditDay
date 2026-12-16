@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayGraphics
 import EditDayMedia
 import EditDayServices
 import Foundation
@@ -13,11 +14,14 @@ public enum PipelineError: Error, Equatable, Sendable {
     case toolMissing(String)
     case speech(SpeechError)
     case usage(UsageError)
+    case audio(AudioDSPError)
+    case render(RenderError)
+    case graphics(GraphicsError)
 
     /// 1 user error, 2 conflict/locked, 3 required tool missing.
     public var exitCode: Int32 {
         switch self {
-        case .store(.conflict), .store(.locked): 2
+        case .store(.conflict), .store(.locked), .store(.modifiedExternally): 2
         case .toolMissing: 3
         case .speech(.engineUnavailable), .speech(.modelMissing), .speech(.permissionDenied): 3
         default: 1
@@ -37,6 +41,9 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .toolMissing(let t): "required tool missing: \(t)"
         case .speech(let e): Self.describe(e)
         case .usage(let e): Self.describe(e)
+        case .audio(let e): Self.describe(e)
+        case .render(let e): Self.describe(e)
+        case .graphics(let e): "style error: \(e)"
         }
     }
 
@@ -47,6 +54,26 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .permissionDenied(let e): "speech engine \(e): speech recognition permission denied (System Settings > Privacy & Security)"
         case .failed(let e, let m): "speech engine \(e) failed: \(m)"
         case .budgetExceeded(let s): "budget exceeded for \(s)"
+        }
+    }
+
+    static func describe(_ error: AudioDSPError) -> String {
+        switch error {
+        case .unreadable(let p, let m): "cannot read audio \(p): \(m)"
+        case .noAudioTrack(let p): "no audio track in \(p)"
+        case .unsupportedFormat(let p, let m): "unsupported audio format in \(p): \(m)"
+        }
+    }
+
+    static func describe(_ error: RenderError) -> String {
+        switch error {
+        case .missingSource(let id): "render: source '\(id)' is not in the project"
+        case .unreadableSource(let p, let m): "render: cannot open source \(p): \(m)"
+        case .invalidTimeline(let m): "render: invalid timeline: \(m)"
+        case .reader(let m): "render: decode failed: \(m)"
+        case .writer(let p, let m): "render: cannot write \(p): \(m)"
+        case .audioTooLong(let s): "render: audio too long to process (\(Int(s)) s)"
+        case .cancelled: "render cancelled"
         }
     }
 
@@ -66,6 +93,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .decode(let p, let m): "cannot decode \(p): \(m)"
         case .unsupportedSchemaVersion(let v): "unsupported schema version \(v)"
         case .conflict(let e, let f): "version conflict (expected \(e), found \(f)); retry"
+        case .modifiedExternally(let p): "\(p) changed on disk since it was loaded; reload and retry"
         case .locked(let pid): "project is locked" + (pid.map { " by pid \($0)" } ?? "")
         case .io(let p, let m): "I/O error at \(p): \(m)"
         case .mutationFailed(let c, let m): "\(c) failed: \(m)"

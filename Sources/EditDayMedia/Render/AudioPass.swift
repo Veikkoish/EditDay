@@ -1,0 +1,144 @@
+import AVFoundation
+import EditDayCore
+import Foundation
+
+/// Pass 1: decode the composition's mixed audio to interleaved Float32 at 48 kHz, measure it and master it.
+enum AudioPass {
+    static let sampleRate = 48_000.0
+    /// In-memory limit for the decoded audio (≈ 23 min of stereo, ≈ 46 min of mono). The SIM raw is ~22 MB.
+    /// TODO: stream longer programs (two decode passes, measure then gain+limit per chunk) — see Known debt.
+    static let maxInMemoryBytes = 512 * 1024 * 1024
+
+    struct Mastered: Sendable {
+        var samples: [Float]
+        let channels: Int
+        let loudnessIn: Loudness
+        let gainDB: Double
+    }
+
+    static func pcmSettings(channels: Int) -> [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+    }
+
+    /// Reads the mixed audio of `built`, exactly `frames` long (padded with silence / truncated), off the
+    /// cooperative pool (see `BlockingIO`).
+    static func read(_ built: BuiltComposition, frames: Int) async throws(RenderError) -> [Float] {
+        let channels = built.audioChannels
+        let bytes = frames * channels * MemoryLayout<Float>.size
+        guard bytes <= maxInMemoryBytes else { throw .audioTooLong(seconds: Double(frames) / sampleRate) }
+        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks))
+        return try await BlockingIO.run { (flag) throws(RenderError) -> [Float] in
+            try decode(source.value.composition, tracks: source.value.tracks, channels: channels, frames: frames,
+                       flag: flag)
+        }
+    }
+
+    /// Blocking decode loop; runs on the `BlockingIO` queue.
+    private static func decode(_ composition: AVComposition, tracks: [AVAssetTrack], channels: Int, frames: Int,
+                               flag: CancelFlag) throws(RenderError) -> [Float] {
+        var samples: [Float] = []
+        samples.reserveCapacity(frames * channels)
+        if !tracks.isEmpty {
+            let reader: AVAssetReader
+            do { reader = try AVAssetReader(asset: composition) } catch {
+                throw .reader("audio reader: \(error.localizedDescription)")
+            }
+            let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: pcmSettings(channels: channels))
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { throw .reader("cannot add audio mix output") }
+            reader.add(output)
+            guard reader.startReading() else {
+                throw .reader("audio read failed to start: \(reader.error?.localizedDescription ?? "?")")
+            }
+            while let buffer = output.copyNextSampleBuffer() {
+                if flag.isCancelled { reader.cancelReading(); throw .cancelled }
+                try append(buffer, to: &samples)
+            }
+            if flag.isCancelled { throw .cancelled }
+            if reader.status == .failed {
+                throw .reader("audio decode failed: \(reader.error?.localizedDescription ?? "?")")
+            }
+        }
+        let wanted = frames * channels
+        if samples.count > wanted { samples.removeLast(samples.count - wanted) }
+        if samples.count < wanted { samples.append(contentsOf: repeatElement(0, count: wanted - samples.count)) }
+        return samples
+    }
+
+    /// Join fade length: 4 ms.
+    static let joinFadeSeconds = 0.004
+
+    /// Applies a raised-cosine fade-in at the start and fade-out at the end of every segment (output time), so cut
+    /// points don't click. `ranges` are in seconds; fades are clamped to half the segment length.
+    static func applyJoinFades(_ samples: inout [Float], channels: Int, ranges: [Range<Double>],
+                               sampleRate: Double = sampleRate) {
+        let channels = max(1, channels)
+        let total = samples.count / channels
+        let fadeFrames = max(1, Int((joinFadeSeconds * sampleRate).rounded()))
+        let ramp = (0..<fadeFrames).map { k in Float(0.5 - 0.5 * cos(Double.pi * (Double(k) + 0.5) / Double(fadeFrames))) }
+        samples.withUnsafeMutableBufferPointer { s in
+            for range in ranges {
+                let start = max(0, min(total, Int((range.lowerBound * sampleRate).rounded())))
+                let end = max(start, min(total, Int((range.upperBound * sampleRate).rounded())))
+                let n = min(fadeFrames, (end - start) / 2)
+                guard n > 0 else { continue }
+                for k in 0..<n {
+                    let g = n == fadeFrames ? ramp[k] : Float(0.5 - 0.5 * cos(Double.pi * (Double(k) + 0.5) / Double(n)))
+                    for c in 0..<channels {
+                        s[(start + k) * channels + c] *= g
+                        s[(end - 1 - k) * channels + c] *= g
+                    }
+                }
+            }
+        }
+    }
+
+    private static func append(_ buffer: CMSampleBuffer, to samples: inout [Float]) throws(RenderError) {
+        guard let block = CMSampleBufferGetDataBuffer(buffer) else { return }
+        let length = CMBlockBufferGetDataLength(block)
+        let count = length / MemoryLayout<Float>.size
+        guard count > 0 else { return }
+        let start = samples.count
+        samples.append(contentsOf: repeatElement(0, count: count))
+        let status = samples.withUnsafeMutableBytes { raw -> OSStatus in
+            guard let base = raw.baseAddress else { return -1 }
+            return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size,
+                                              destination: base + start * MemoryLayout<Float>.size)
+        }
+        guard status == noErr else { throw .reader("CMBlockBuffer copy failed (\(status))") }
+    }
+
+    /// AAC encoding overshoots inter-sample peaks by a few tenths of a dB (measured +0.07 dB on the SIM raw at a
+    /// −1 dBTP limit, enough to fail TP ≤ −1), so the limiter runs this far below the target ceiling.
+    static let codecHeadroomDB = 0.5
+
+    /// Measures, applies gain, limits to the ceiling (minus codec headroom), and nudges the gain (≤ 3 more tries)
+    /// if limiting pulled the integrated loudness more than 0.15 LU under the target.
+    static func master(_ input: [Float], channels: Int, target: AudioTarget, using dsp: any AudioMastering)
+        -> Mastered
+    {
+        let loudnessIn = dsp.measure(samples: input, sampleRate: sampleRate, channels: channels)
+        var gain = GainRule.gainDB(measured: loudnessIn, target: target)
+        var output = input
+        for attempt in 0..<4 {
+            output = input
+            let linear = Float(pow(10, gain / 20))
+            if gain != 0 { for i in output.indices { output[i] *= linear } }
+            dsp.limit(&output, sampleRate: sampleRate, channels: channels, ceilingDBTP: target.truePeakDBTP - codecHeadroomDB)
+            guard gain > 0, attempt < 3 else { break }
+            let after = dsp.measure(samples: output, sampleRate: sampleRate, channels: channels).integratedLUFS
+            let shortfall = target.integratedLUFS - after
+            guard shortfall > 0.15, gain < GainRule.maxGainDB else { break }
+            gain = min(gain + shortfall, GainRule.maxGainDB)
+        }
+        return Mastered(samples: output, channels: channels, loudnessIn: loudnessIn, gainDB: gain)
+    }
+}

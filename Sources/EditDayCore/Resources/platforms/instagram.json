@@ -1,1 +1,15 @@
-{ "id": "instagram", "canvas": { "width": 1080, "height": 1920 }, "safeZone": { "top": 0, "bottom": 0, "left": 0, "right": 0 }, "note": "placeholder; measured in Phase 4" }
+{
+  "id": "instagram",
+  "name": "Reels",
+  "screen": {"width": 9, "height": 19.5},
+  "video": {"rect": {"x": 0, "y": 0, "width": 1, "height": 0.909}, "fill": "aspectFill"},
+  "overlays": [
+    {"id": "status", "kind": "statusBar", "rect": {"x": 0, "y": 0, "width": 1, "height": 0.052}},
+    {"id": "camera", "kind": "topButton", "rect": {"x": 0.87, "y": 0.072, "width": 0.1, "height": 0.04}},
+    {"id": "actions", "kind": "rightColumn", "rect": {"x": 0.86, "y": 0.55, "width": 0.12, "height": 0.345}},
+    {"id": "post-text", "kind": "bottomText", "rect": {"x": 0.03, "y": 0.75, "width": 0.71, "height": 0.147}},
+    {"id": "nav-bar", "kind": "nav", "rect": {"x": 0, "y": 0.909, "width": 1, "height": 0.091}}
+  ],
+  "safeZone": {"x": 0.0602, "y": 0.125, "width": 0.8287, "height": 0.6562},
+  "source": {"urls": ["https://www.socialync.io/tools/safe-zones/instagram-reels", "https://www.ignitesocialmedia.com/content-creation/what-are-the-safe-zones-for-tiktoks-and-instagram-reels/", "https://reap.video/blog/short-form-video-safe-zones"], "date": "2026-12-16", "note": "Organic working zone: 420 px bottom (third-party), 6% left (from Meta ad guidance as reported), 120 px right, 240 px top to clear the camera button on refs/ui/instagram-reels-ui.png. All values estimated; Meta's ad zone is stricter (~14%/35%)."}
+}

@@ -1,0 +1,43 @@
+import Foundation
+
+/// Caption look. Loaded from `EditDayGraphics/Resources/styles/<name>.json` (`captions` object).
+/// Sizes are relative to the canvas so one style works for preview and export.
+public struct CaptionStyle: Codable, Sendable, Equatable {
+    public var font: String            // "SF Pro Rounded"
+    public var weight: String          // "semibold"
+    public var color: String           // "#FFFFFF"
+    public var outlineColor: String    // "#000000"
+    /// Outline width as a fraction of the font size.
+    public var outlineWidth: Double
+    /// Font size as a fraction of the canvas height.
+    public var size: Double
+    /// Vertical center of the caption as a fraction of the canvas height from the top.
+    public var centerY: Double
+    /// Max text width as a fraction of the canvas width (text shrinks to fit).
+    public var maxWidth: Double
+    public var box: Bool
+    public var maxWords: Int
+    public var maxChars: Int
+    public var lowercase: Bool
+
+    public init(font: String = "SF Pro Rounded", weight: String = "semibold", color: String = "#FFFFFF",
+                outlineColor: String = "#000000", outlineWidth: Double = 0.12, size: Double = 0.048,
+                centerY: Double = 0.70, maxWidth: Double = 0.84, box: Bool = false, maxWords: Int = 3,
+                maxChars: Int = 16, lowercase: Bool = false) {
+        self.font = font; self.weight = weight; self.color = color; self.outlineColor = outlineColor
+        self.outlineWidth = outlineWidth; self.size = size; self.centerY = centerY; self.maxWidth = maxWidth
+        self.box = box; self.maxWords = maxWords; self.maxChars = maxChars; self.lowercase = lowercase
+    }
+
+    public static let `default` = CaptionStyle()
+}
+
+/// Audio mastering targets (PLAN §1): −14 LUFS integrated, ≤ −1 dBTP, never quieter than the input.
+public struct AudioTarget: Codable, Sendable, Equatable {
+    public var integratedLUFS: Double
+    public var truePeakDBTP: Double
+    public init(integratedLUFS: Double = -14, truePeakDBTP: Double = -1) {
+        self.integratedLUFS = integratedLUFS; self.truePeakDBTP = truePeakDBTP
+    }
+    public static let `default` = AudioTarget()
+}

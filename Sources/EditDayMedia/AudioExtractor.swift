@@ -37,7 +37,10 @@ public struct AudioExtractor: Sendable {
         }
         defer { try? fm.removeItem(at: temp) }
 
-        let dataBytes = try readPCM(asset: asset, track: track, sourcePath: path, into: temp)
+        let input = BlockingTransfer(value: (asset: asset, track: track))
+        let dataBytes = try await BlockingIO.run { (flag) throws(MediaError) -> Int in
+            try readPCM(asset: input.value.asset, track: input.value.track, sourcePath: path, into: temp, flag: flag)
+        }
         do {
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.moveItem(at: temp, to: destination)
@@ -63,9 +66,10 @@ public struct AudioExtractor: Sendable {
         return Double(file.length) / Double(sampleRate)
     }
 
-    /// Streams resampled PCM into `url` (header + data) and returns the number of data bytes.
-    private static func readPCM(asset: AVURLAsset, track: AVAssetTrack, sourcePath: String, into url: URL)
-        throws(MediaError) -> Int
+    /// Streams resampled PCM into `url` (header + data) and returns the number of data bytes. Blocking: runs on the
+    /// `BlockingIO` queue.
+    private static func readPCM(asset: AVURLAsset, track: AVAssetTrack, sourcePath: String, into url: URL,
+                                flag: CancelFlag) throws(MediaError) -> Int
     {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -102,7 +106,7 @@ public struct AudioExtractor: Sendable {
         do {
             try handle.seekToEnd()
             while let buffer = output.copyNextSampleBuffer() {
-                if Task.isCancelled {
+                if flag.isCancelled {
                     reader.cancelReading()
                     throw MediaError.io(path: url.path, message: "cancelled")
                 }

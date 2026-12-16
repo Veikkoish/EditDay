@@ -66,3 +66,22 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 **Consequences:**
 - Transcribing a take takes ~12 s per 2 min of audio on an M4.
 - The model (1.6 GB) lives in `~/.editday/models/`, and `fb doctor` warns if it is missing.
+
+## 0014 Token budget: Sonnet orchestrator, one phase per session (2026-12-16, accepted)
+**Context:** Phases 1–3 ran in one Opus main session with Opus for most implementation, reviews and fixes; about 90 % of usage was Opus.
+**Decision:**
+- The main session is Sonnet and runs one phase per session, ending with a hand-off.
+- Opus subagents only for phase plans/contracts, high-risk code (compositor/exporter, AV/concurrency, speech engines, the motion spike), the scoped end-of-phase review, and high-severity concurrency/AV/data-safety fixes.
+- Sonnet does all other implementation, fix rounds and first-pass reviews.
+- 3–4 subagents per phase.
+**Consequences:** expected roughly 40–50 % fewer tokens overall, with Opus down to about a quarter to a third. The Opus review remains the quality gate.
+
+## 0015 App/CLI shared history and safe-zone semantics (2026-12-16, accepted)
+**Context:** Phase 4 lets the app, `fb` and hand edits write the same `project.json`.
+**Decision:**
+- Undo, redo and revert are new versions built from `.history` snapshots, shared by the app and `fb history`.
+- A hand edit that kept the version number is recorded as its own `external-edit` version before the next `fb` mutation, undo or revert.
+- App edits carry the transcript digest / caption card they were made against and are refused if that changed.
+- Caption overrides anchor on the card's source-time `start` and `end`; an override whose card was regrouped is orphaned, not moved.
+- Safe zones are estimated organic margins (`docs/research/platform-safe-zones.md`). A caption also fails if it intersects a platform's right action column. Zones are never loosened to make the eval pass.
+**Consequences:** a mutation may advance the version by 2. Default caption placement currently fails the action-column check; fixing placement is open work (STATUS).

@@ -4,7 +4,6 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-private let ffmpegPath = "/opt/homebrew/bin/ffmpeg"
 
 /// Temp EDITDAY_HOME + projects dir, removed on deinit.
 final class Sandbox: @unchecked Sendable {
@@ -36,7 +35,7 @@ final class Sandbox: @unchecked Sendable {
     func makeClip(name: String = "clip.mp4") throws -> URL {
         let out = root.appendingPathComponent(name)
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: ffmpegPath)
+        p.executableURL = URL(fileURLWithPath: try #require(ffmpegPath))
         p.arguments = ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=1",
                        "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-shortest", "-pix_fmt", "yuv420p", out.path]
         try p.run()
@@ -46,7 +45,6 @@ final class Sandbox: @unchecked Sendable {
     }
 }
 
-private let hasFFmpeg = FileManager.default.isExecutableFile(atPath: ffmpegPath)
 
 @Suite struct NewProjectTests {
     @Test func createsTreeAndActive() throws {

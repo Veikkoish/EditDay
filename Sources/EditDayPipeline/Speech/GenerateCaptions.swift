@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayGraphics
 import Foundation
 
 public struct CaptionsSummary: Codable, Sendable, Equatable {
@@ -31,7 +32,12 @@ public struct GenerateCaptions: Sendable {
     public func run(lowercase: Bool = false, projectDir: URL) throws(PipelineError) -> CaptionsSummary {
         let words = try TranscriptFiles.read(
             WordTranscript.self, projectDir.appendingPathComponent(TranscriptFiles.wordsFile))
-        let cards = CaptionGrouper.group(words.words, options: CaptionOptions(lowercase: lowercase))
+        let store = ProjectStore(directory: projectDir)
+        let project = try wrapStore { () throws(StoreError) in try store.load() }
+        var style: CaptionStyle
+        do { style = try StyleLoader.load(name: project.style).caption } catch { throw .graphics(error) }
+        style.lowercase = style.lowercase || lowercase
+        let cards = CaptionGrouper.group(words.words, options: CaptionOptions(style: style))
         try TranscriptFiles.write(cards, to: projectDir.appendingPathComponent(TranscriptFiles.captionsFile))
         var hist = [0, 0, 0, 0]
         var total = 0

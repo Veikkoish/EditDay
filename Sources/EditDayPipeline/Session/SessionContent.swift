@@ -1,0 +1,101 @@
+import EditDayCore
+import Foundation
+
+/// One transcript word for the transcript view.
+public struct TranscriptWord: Sendable, Equatable, Identifiable {
+    public var id: Int { index }
+    /// Index into `derived/words.json` (pass ranges of these to `ProjectSession.removeWords/restoreWords(_:wordsDigest:)`).
+    public var index: Int
+    public var text: String
+    public var sourceStart: Double
+    public var sourceEnd: Double
+    /// The word's midpoint is in a kept range.
+    public var kept: Bool
+    /// Output (edited timeline) times; nil when removed.
+    public var outputStart: Double?
+    public var outputEnd: Double?
+}
+
+/// One caption card as it appears in the edited output.
+public struct CaptionItem: Sendable, Equatable, Identifiable {
+    /// Position in `SessionContent.captions` (output order).
+    public var id: Int
+    /// Grouped-card index (pass to `ProjectSession.setCaptionText(card:text:wordsDigest:start:end:)`).
+    public var card: Int
+    /// The text shown (override or generated).
+    public var text: String
+    /// The generated card text before any override.
+    public var originalText: String
+    public var overridden: Bool
+    public var outputStart: Double
+    public var outputEnd: Double
+}
+
+/// Derived view of one project version: render inputs plus per-word and per-card output times.
+public struct SessionContent: Sendable, Equatable {
+    public var inputs: RenderInputs
+    /// FNV-1a digest of `derived/words.json` (nil without a transcript).
+    public var wordsDigest: String?
+    /// The speech source the words belong to.
+    public var sourceId: String
+    public var transcript: [TranscriptWord]
+    public var captions: [CaptionItem]
+    /// Gain the last final render applied (`derived/render.json`), 0 if none.
+    public var renderGainDB: Double
+
+    public var timeline: RenderTimeline { inputs.timeline }
+    public var map: TimelineMap { inputs.detailed.map }
+    public var duration: Double { inputs.timeline.duration }
+
+    /// Index of the word spoken at output time `t` (for highlighting while playing).
+    public func wordIndex(atOutput t: Double) -> Int? {
+        guard let words = inputs.words?.words else { return nil }
+        return map.wordIndex(atOutput: t, in: words, sourceId: sourceId)
+    }
+
+    /// Blocking file reads: call off the cooperative pool.
+    public static func load(project: Project, projectDir: URL) throws(PipelineError) -> SessionContent {
+        let inputs = try RenderInputs.load(project: project, projectDir: projectDir)
+        let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
+        let digest = (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:))
+        let sourceId = inputs.words?.source
+            ?? (project.sources.first { $0.role == .talent } ?? project.sources.first)?.id
+            ?? TimelineBuilder.effectiveCuts(project).first?.source ?? ""
+        let map = inputs.detailed.map
+        let transcript = (inputs.words?.words ?? []).enumerated().map { i, w -> TranscriptWord in
+            var item = TranscriptWord(index: i, text: w.text, sourceStart: w.start, sourceEnd: w.end, kept: false)
+            if let e = map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) {
+                let entry = map.entries[e]
+                item.kept = true
+                item.outputStart = entry.outputStart + (min(max(w.start, entry.sourceIn), entry.sourceOut) - entry.sourceIn)
+                item.outputEnd = entry.outputStart + (min(max(w.end, entry.sourceIn), entry.sourceOut) - entry.sourceIn)
+            }
+            return item
+        }
+        let cards = inputs.detailed.cards
+        let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards)
+        let captions = zip(inputs.timeline.captions, inputs.detailed.captionCards).enumerated().map { i, pair in
+            let (caption, card) = pair
+            return CaptionItem(id: i, card: card, text: caption.text,
+                               originalText: cards.indices.contains(card) ? cards[card].text : caption.text,
+                               overridden: overrides[card] != nil, outputStart: caption.start, outputEnd: caption.end)
+        }
+        let record = try? TranscriptFiles.read(RenderRecord.self, projectDir.appendingPathComponent(RenderProject.recordFile))
+        return SessionContent(inputs: inputs, wordsDigest: digest, sourceId: sourceId, transcript: transcript,
+                              captions: captions, renderGainDB: record?.report.gainDB ?? 0)
+    }
+}
+
+/// What the session emits. Read `ProjectSession.content` / `.historyState` after a change for derived data.
+public enum SessionEvent: Sendable {
+    /// `project.json` changed (any writer, including this session). `activity` holds the log entries with
+    /// versions in `(old.version, new.version]` that were already written (the line can land slightly after the
+    /// file; it then arrives via `.activityAppended`).
+    case projectChanged(old: ProjectSnapshot, new: ProjectSnapshot, activity: [ProjectStore.Activity])
+    /// New lines in `derived/activity.jsonl` (every line exactly once; use this to build the feed).
+    case activityAppended([ProjectStore.Activity])
+    /// Derived files (words/captions/render record) changed without a project change; `content` was rebuilt.
+    case contentChanged
+    /// Reloading failed (e.g. a hand edit left invalid JSON); the session keeps the last good state.
+    case reloadFailed(PipelineError)
+}

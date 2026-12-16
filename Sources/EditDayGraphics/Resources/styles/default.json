@@ -1,6 +1,10 @@
 {
   "name": "default",
-  "captions": { "font": "SF Pro Rounded", "weight": "semibold", "color": "#FFFFFF", "outline": { "color": "#000000", "width": 3 }, "box": false, "maxWords": 3 },
+  "captions": {
+    "font": "SF Pro Rounded", "weight": "semibold", "color": "#FFFFFF",
+    "outlineColor": "#000000", "outlineWidth": 0.12, "size": 0.048,
+    "centerY": 0.70, "maxWidth": 0.84, "box": false, "maxWords": 3, "maxChars": 16, "lowercase": false
+  },
   "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
   "sfx": false
 }

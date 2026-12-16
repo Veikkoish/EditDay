@@ -1,0 +1,69 @@
+import AppKit
+import EditDayCore
+import EditDayPipeline
+import SwiftUI
+
+/// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>]` renders a view to PNG and exits.
+/// The project is opened without watching and is never marked active or modified.
+enum SnapshotMode {
+    static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
+
+    @MainActor
+    static func run() -> Never {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--snapshot"), args.count > i + 2 else {
+            fail("usage: --snapshot <view> <out.png> [--project <path>]", code: 2)
+        }
+        let name = args[i + 1], out = args[i + 2]
+        guard let kind = SnapshotKind(rawValue: name) else {
+            fail("unknown snapshot view '\(name)' (supported: \(SnapshotKind.allCases.map(\.rawValue).joined(separator: ", ")))", code: 2)
+        }
+        var project: String?
+        if let p = args.firstIndex(of: "--project") {
+            guard args.count > p + 1 else { fail("--project needs a path", code: 2) }
+            project = args[p + 1]
+        }
+        _ = NSApplication.shared
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
+        let projectArg = project
+        Task { @MainActor in
+            do {
+                let view = try await kind.makeView(projectDir: try resolve(projectArg))
+                try write(view, to: out)
+                exit(0)
+            } catch let error as PipelineError {
+                fail(error.message, code: 1)
+            } catch {
+                fail("\(error)", code: 1)
+            }
+        }
+        // Keep the real main thread running the main queue: ImageRenderer and AppKit need it.
+        RunLoop.main.run()
+        fail("run loop ended", code: 1)
+    }
+
+    private static func resolve(_ path: String?) throws -> URL {
+        if let path { return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL }
+        guard let active = try ActiveProject.load(paths: EditDayPaths()) else { throw PipelineError.noActiveProject }
+        return active.url
+    }
+
+    @MainActor
+    private static func write(_ view: AnyView, to path: String) throws {
+        let renderer = ImageRenderer(content: view
+            .background(Color(white: 0.12))
+            .environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        guard let cg = renderer.cgImage,
+              let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
+            throw PipelineError.user("render failed")
+        }
+        try png.write(to: URL(fileURLWithPath: path))
+    }
+
+    static func fail(_ message: String, code: Int32) -> Never {
+        FileHandle.standardError.write(Data("EditDay: \(message)\n".utf8))
+        exit(code)
+    }
+}

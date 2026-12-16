@@ -1,5 +1,7 @@
 import EditDayCore
 import EditDayEval
+import EditDayGraphics
+import EditDayMedia
 import Foundation
 
 public struct EvalSummary: Codable, Sendable, Equatable {
@@ -26,7 +28,7 @@ public struct Eval: Sendable {
 
     struct TermsFile: Decodable { var terms: [String] }
 
-    public func run(reference: URL, projectDir: URL) throws(PipelineError) -> EvalSummary {
+    public func run(reference: URL, projectDir: URL) async throws(PipelineError) -> EvalSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let fm = FileManager.default
@@ -100,7 +102,11 @@ public struct Eval: Sendable {
             captionReport = CaptionMetrics.compute(reference: refCards, ours: ours, ourWords: words, normalize: normalize)
         }
 
-        let report = EvalReport(reference: reference.path, engines: rows, captions: captionReport)
+        let loudness = try await loudnessReport(project: project, projectDir: projectDir, notes: &notes)
+        let cuts = try cutsReport(project: project, reference: reference, notes: &notes)
+        let safeZones = try safeZoneReport(project: project, projectDir: projectDir, notes: &notes)
+        let report = EvalReport(reference: reference.path, engines: rows, captions: captionReport, loudness: loudness,
+                                cuts: cuts, safeZones: safeZones)
         let mdURL = projectDir.appendingPathComponent("eval/report.md")
         let jsonURL = projectDir.appendingPathComponent("eval/report.json")
         do { try EvalReportWriter.write(report, markdownTo: mdURL, jsonTo: jsonURL) } catch {
@@ -118,5 +124,88 @@ public struct Eval: Sendable {
             throw .user("cannot write eval report: \(error.localizedDescription)")
         }
         return EvalSummary(report: report, notes: notes, reportFile: "eval/report.md", jsonFile: "eval/report.json", markdown: md)
+    }
+
+    /// Every caption the renderer would draw, rasterized and checked against each platform's safe zone.
+    /// Captions come from `RenderInputs`, the same loader `fb render` and the app preview use.
+    func safeZoneReport(project: Project, projectDir: URL, notes: inout [String]) throws(PipelineError) -> SafeZoneReport? {
+        let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
+        guard FileManager.default.fileExists(atPath: wordsURL.path) else {
+            notes.append("no derived/words.json; safe zones skipped")
+            return nil
+        }
+        let inputs = try RenderInputs.load(project: project, projectDir: projectDir)
+        let style = inputs.style
+        let timeline = inputs.timeline
+        guard timeline.width > 0, timeline.height > 0 else {
+            notes.append("invalid project format; safe zones skipped")
+            return nil
+        }
+        let platforms: [Platform]
+        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
+        let rects = CaptionBounds.normalized(timeline: timeline, style: style)
+        let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
+        return SafeZoneCheck.evaluate(captions: frames, platforms: platforms)
+    }
+
+    /// Final-render loudness vs the raw talent source. Uses `derived/render.json` only when it records a final
+    /// render of the current project version; otherwise measures the newest final render file for that version
+    /// (`renders/*-v<N>.mp4`, previews excluded). Preview renders never count.
+    func loudnessReport(project: Project, projectDir: URL, notes: inout [String]) async throws(PipelineError) -> LoudnessReport? {
+        let fm = FileManager.default
+        var out: Loudness?
+        var gain: Double?
+        var renderFile: URL?
+        let recordURL = projectDir.appendingPathComponent(RenderProject.recordFile)
+        if fm.fileExists(atPath: recordURL.path), let record = try? TranscriptFiles.read(RenderRecord.self, recordURL),
+           record.preset == "final", record.projectVersion == project.version,
+           fm.fileExists(atPath: record.report.file.path), let o = record.report.loudnessOut {
+            out = o; gain = record.report.gainDB; renderFile = record.report.file
+        } else if let latest = Self.latestFinalRender(projectDir: projectDir, version: project.version) {
+            do { out = try await LoudnessMeter.measure(file: latest) } catch { throw .audio(error) }
+            renderFile = latest
+        }
+        guard let out, let renderFile else {
+            notes.append("no final render for v\(project.version); loudness skipped (run fb render)")
+            return nil
+        }
+        guard let src = project.sources.first(where: { $0.role == .talent }) ?? project.sources.first else {
+            notes.append("no source; loudness skipped")
+            return nil
+        }
+        let input: Loudness
+        do { input = try await LoudnessMeter.measure(file: projectDir.appendingPathComponent(src.path)) } catch { throw .audio(error) }
+        return LoudnessCheck.evaluate(
+            inputLUFS: input.integratedLUFS, inputTruePeak: input.truePeakDBTP, outputLUFS: out.integratedLUFS,
+            outputTruePeak: out.truePeakDBTP, gainDB: gain, file: RenderProject.display(renderFile, projectDir: projectDir))
+    }
+
+    /// Newest `renders/*-v<version>.mp4|mov` that is not a preview.
+    static func latestFinalRender(projectDir: URL, version: Int) -> URL? {
+        let dir = projectDir.appendingPathComponent("renders", isDirectory: true)
+        let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return urls.filter { u in
+            let ext = u.pathExtension.lowercased()
+            return (ext == "mp4" || ext == "mov") && u.deletingPathExtension().lastPathComponent.hasSuffix("-v\(version)")
+        }.max { (TranscriptFiles.mtime($0) ?? .distantPast) < (TranscriptFiles.mtime($1) ?? .distantPast) }
+    }
+
+    /// Kept raw-time ranges of the project vs `<reference>/cuts.ref.json`.
+    func cutsReport(project: Project, reference: URL, notes: inout [String]) throws(PipelineError) -> CutReport? {
+        let url = reference.appendingPathComponent("cuts.ref.json")
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            notes.append("no cuts.ref.json; cut agreement skipped")
+            return nil
+        }
+        let ref = try TranscriptFiles.read(CutsReference.self, url)
+        guard let src = project.sources.first(where: { $0.id == ref.source }) else {
+            notes.append("cuts.ref.json source '\(ref.source)' not in project; cut agreement skipped")
+            return nil
+        }
+        let whole = project.cuts.isEmpty
+        let ours = whole ? [0...src.duration] : TimelineMap(cuts: project.cuts).keptRanges(for: src.id)
+        return CutAgreement.compute(
+            ours: ours, reference: ref.ranges, duration: src.duration, source: src.id,
+            unmatchedEditWords: ref.unmatchedEditWords, wholeSource: whole)
     }
 }
