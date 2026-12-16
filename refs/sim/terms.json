@@ -1,0 +1,4 @@
+{
+  "note": "Script terms whose recognition matters for the SIM video. Matching is case-insensitive after TextNormalizer; 'Ki' is the known failure (CapCut wrote 'Kai').",
+  "terms": ["Ki", "SIM", "SIMs", "eSIM", "cellular", "carrier", "credentials", "challenge", "response", "one-way", "eighties", "supercomputer", "trillions", "authentication", "algorithm"]
+}

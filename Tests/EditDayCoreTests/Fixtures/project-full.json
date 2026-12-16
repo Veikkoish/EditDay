@@ -1,0 +1,165 @@
+{
+  "background" : null,
+  "captions" : {
+    "font" : "Inter",
+    "mode" : "auto",
+    "overrides" : [
+      {
+        "card" : 17,
+        "emphasis" : true,
+        "text" : "Ki can't be"
+      }
+    ]
+  },
+  "cutaways" : [
+    {
+      "asset" : "assets/photo/st-chip.png",
+      "credit" : {
+        "author" : "ST",
+        "license" : "CC-BY-4.0"
+      },
+      "end" : {
+        "word" : 52
+      },
+      "id" : "k1",
+      "kind" : "photo",
+      "motion" : "slow-push",
+      "placement" : "full",
+      "start" : {
+        "word" : 40
+      }
+    },
+    {
+      "end" : {
+        "t" : 20
+      },
+      "id" : "k7",
+      "kind" : "hologram",
+      "params" : {
+        "template" : "challenge-response",
+        "values" : {
+          "challenge" : "259023",
+          "on" : true,
+          "ratio" : 0.5,
+          "rounds" : 3
+        }
+      },
+      "placement" : "corner",
+      "start" : {
+        "t" : 12.3
+      }
+    }
+  ],
+  "cuts" : [
+    {
+      "crop" : {
+        "mode" : "auto-face",
+        "smoothing" : 0.8
+      },
+      "id" : "c1",
+      "in" : 0.42,
+      "out" : 6.1,
+      "source" : "a",
+      "speed" : 1.25,
+      "tags" : [
+        "intro",
+        3,
+        null
+      ]
+    },
+    {
+      "id" : "c2",
+      "in" : 7,
+      "out" : 15.5,
+      "source" : "a"
+    }
+  ],
+  "format" : {
+    "colorSpace" : "rec709",
+    "fps" : 29.97,
+    "height" : 1920,
+    "width" : 1080
+  },
+  "id" : "sim-card",
+  "layout" : "split-screen",
+  "music" : {
+    "gainDb" : -18,
+    "track" : "assets/music/bed.m4a"
+  },
+  "notes" : "top-level unknown",
+  "publish" : {
+    "ig" : {
+
+    },
+    "tt" : {
+
+    },
+    "yt" : {
+      "tags" : [
+        "sim",
+        "crypto"
+      ],
+      "title" : "SIM keys"
+    }
+  },
+  "review" : {
+    "bigId" : 9007199254740993,
+    "count" : 2,
+    "score" : 7.5,
+    "status" : "draft"
+  },
+  "schemaVersion" : 1,
+  "script" : {
+    "matchedBy" : "shingles",
+    "origin" : "/Users/me/scripts/sim.md",
+    "path" : "script.md",
+    "score" : 0.71
+  },
+  "sources" : [
+    {
+      "display" : {
+        "height" : 1920,
+        "sar" : "1:1",
+        "width" : 1080
+      },
+      "duration" : 115.2,
+      "fps" : 30,
+      "hasAudio" : true,
+      "id" : "a",
+      "lens" : {
+        "aperture" : 1.8,
+        "focal" : 24
+      },
+      "mediaId" : "sha256:9f2c4e1b7a",
+      "notes" : "front camera",
+      "path" : "media/raw.mp4",
+      "role" : "talent",
+      "rotation" : -90
+    },
+    {
+      "duration" : 12,
+      "id" : "b",
+      "mediaId" : "sha256:00ff",
+      "path" : "media/broll/chip.mov",
+      "role" : "drone",
+      "rotation" : 0
+    }
+  ],
+  "style" : "default",
+  "title" : "How SIM cards prove you hold a key — “Ki”",
+  "transcript" : {
+    "corrections" : [
+      {
+        "by" : "user",
+        "original" : "Kai",
+        "start" : 61.5,
+        "text" : "Ki",
+        "word" : 213
+      }
+    ],
+    "engine" : "apple",
+    "file" : "derived/words.json",
+    "locale" : "en-US"
+  },
+  "version" : 42
+}

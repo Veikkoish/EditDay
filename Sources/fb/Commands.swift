@@ -1,0 +1,91 @@
+import ArgumentParser
+import EditDayCore
+import EditDayPipeline
+import Foundation
+
+struct NewCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "new", abstract: "Create a project and make it active.")
+    @OptionGroup var global: GlobalOptions
+    @Argument(help: "Project name (slugified for the folder).") var name: String
+    @Option(help: "Display title.") var title: String?
+    @Option(help: "ab-roll or cutout.") var layout = "ab-roll"
+    @Option(help: "Script file to copy to script.md.") var script: String?
+    @Option(name: .customLong("projects-dir"), help: "Parent folder (default: config projectsDir).") var projectsDir: String?
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded {
+            () throws(PipelineError) in
+            try NewProject(paths: paths).run(
+                name: name, title: title, layout: layout, scriptFile: script.map(fileURL),
+                projectsDir: projectsDir.map(fileURL))
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct IngestCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "ingest", abstract: "Add media files as sources.")
+    @OptionGroup var global: GlobalOptions
+    @Argument(help: "Media files.") var files: [String]
+    @Flag(help: "Copy instead of symlinking into media/.") var copy = false
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded { () throws(PipelineError) in
+            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            return try await Ingest(paths: paths).run(files: files.map(fileURL), copy: copy, projectDir: dir)
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct StatusCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "status", abstract: "Show a compact project overview.")
+    @OptionGroup var global: GlobalOptions
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = try await guarded { () throws(PipelineError) in
+            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            return try Status().run(projectDir: dir)
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct OpenCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "open", abstract: "Set the active project and open EditDay.app.")
+    @OptionGroup var global: GlobalOptions
+    @Argument(help: "Project name (under projectsDir) or path.") var target: String?
+    @Flag(name: .customLong("no-launch"), help: "Do not launch EditDay.app.") var noLaunch = false
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        var summary = try await guarded { () throws(PipelineError) in
+            try OpenProject(paths: paths).run(nameOrPath: target ?? global.project)
+        }
+        if !noLaunch, summary.appPath != nil {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            process.arguments = ["-a", summary.appPath ?? "EditDay", summary.path]
+            if (try? process.run()) != nil { summary.launched = true }
+        }
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+struct DoctorCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "doctor", abstract: "Check tools, keys, disk and setup.")
+    @OptionGroup var global: GlobalOptions
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let summary = Doctor.live(paths: paths).run()
+        try Output.emit(summary, lines: summary.humanLines, json: global.json)
+        if summary.level == .fail {
+            FileHandle.standardError.write(Data("fb: required tool missing (ffmpeg/ffprobe)\n".utf8))
+            throw ExitCode(3)
+        }
+    }
+}

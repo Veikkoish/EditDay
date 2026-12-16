@@ -1,0 +1,687 @@
+[
+  {
+    "end" : 0.6,
+    "start" : 0.1,
+    "text" : "how would you"
+  },
+  {
+    "end" : 1.3,
+    "start" : 0.6,
+    "text" : "prove you hold"
+  },
+  {
+    "end" : 2.4,
+    "start" : 1.3,
+    "text" : "a key without"
+  },
+  {
+    "end" : 3.3,
+    "start" : 2.4,
+    "text" : "revealing it"
+  },
+  {
+    "end" : 4.1,
+    "start" : 3.5,
+    "text" : "l've been working"
+  },
+  {
+    "end" : 5,
+    "start" : 4.1,
+    "text" : "with cellular tech"
+  },
+  {
+    "end" : 5.3,
+    "start" : 5,
+    "text" : "recently"
+  },
+  {
+    "end" : 6,
+    "start" : 5.3,
+    "text" : "and ran into"
+  },
+  {
+    "end" : 6.8,
+    "start" : 6,
+    "text" : "the problem of"
+  },
+  {
+    "end" : 7.1,
+    "start" : 6.8,
+    "text" : "why"
+  },
+  {
+    "end" : 8.5,
+    "start" : 7.1,
+    "text" : "the network credentials"
+  },
+  {
+    "end" : 9.3,
+    "start" : 8.5,
+    "text" : "can't just be"
+  },
+  {
+    "end" : 9.8,
+    "start" : 9.3,
+    "text" : "stored"
+  },
+  {
+    "end" : 10.7,
+    "start" : 9.8,
+    "text" : "with other secrets"
+  },
+  {
+    "end" : 11.7,
+    "start" : 10.7,
+    "text" : "or passwords"
+  },
+  {
+    "end" : 12.5,
+    "start" : 11.7,
+    "text" : "but a separate"
+  },
+  {
+    "end" : 13.4,
+    "start" : 12.5,
+    "text" : "SIM card or"
+  },
+  {
+    "end" : 14.4,
+    "start" : 13.4,
+    "text" : "esim chip is"
+  },
+  {
+    "end" : 15.3,
+    "start" : 14.4,
+    "text" : "always needed"
+  },
+  {
+    "end" : 17.1,
+    "start" : 15.4,
+    "text" : "here's why inside"
+  },
+  {
+    "end" : 17.6,
+    "start" : 17.1,
+    "text" : "the SIM is"
+  },
+  {
+    "end" : 18.4,
+    "start" : 17.6,
+    "text" : "a secret key"
+  },
+  {
+    "end" : 19.2,
+    "start" : 18.4,
+    "text" : "called Ki"
+  },
+  {
+    "end" : 20.4,
+    "start" : 19.3,
+    "text" : "your carrier holds"
+  },
+  {
+    "end" : 21,
+    "start" : 20.4,
+    "text" : "the only other"
+  },
+  {
+    "end" : 21.7,
+    "start" : 21,
+    "text" : "сору"
+  },
+  {
+    "end" : 22.4,
+    "start" : 21.8,
+    "text" : "the chip is"
+  },
+  {
+    "end" : 22.9,
+    "start" : 22.4,
+    "text" : "built so that"
+  },
+  {
+    "end" : 23.5,
+    "start" : 22.9,
+    "text" : "Ki can never"
+  },
+  {
+    "end" : 24.2,
+    "start" : 23.5,
+    "text" : "leave it"
+  },
+  {
+    "end" : 24.9,
+    "start" : 24.2,
+    "text" : "it's never sent"
+  },
+  {
+    "end" : 25.4,
+    "start" : 24.9,
+    "text" : "over the air"
+  },
+  {
+    "end" : 26.3,
+    "start" : 25.4,
+    "text" : "and even your"
+  },
+  {
+    "end" : 27.5,
+    "start" : 26.3,
+    "text" : "phone's own processor"
+  },
+  {
+    "end" : 27.8,
+    "start" : 27.5,
+    "text" : "can't read it"
+  },
+  {
+    "end" : 28.5,
+    "start" : 27.8,
+    "text" : "can't readit"
+  },
+  {
+    "end" : 29.2,
+    "start" : 28.6,
+    "text" : "so how does"
+  },
+  {
+    "end" : 29.8,
+    "start" : 29.2,
+    "text" : "the network know"
+  },
+  {
+    "end" : 30.8,
+    "start" : 29.8,
+    "text" : "it's really you"
+  },
+  {
+    "end" : 32,
+    "start" : 30.9,
+    "text" : "well it sends"
+  },
+  {
+    "end" : 32.8,
+    "start" : 32,
+    "text" : "you a challenge"
+  },
+  {
+    "end" : 33.2,
+    "start" : 32.8,
+    "text" : "in the form"
+  },
+  {
+    "end" : 33.8,
+    "start" : 33.2,
+    "text" : "of a random"
+  },
+  {
+    "end" : 34.5,
+    "start" : 33.8,
+    "text" : "number"
+  },
+  {
+    "end" : 35.5,
+    "start" : 34.5,
+    "text" : "your SIM mixes"
+  },
+  {
+    "end" : 36.4,
+    "start" : 35.5,
+    "text" : "this number with"
+  },
+  {
+    "end" : 37.3,
+    "start" : 36.4,
+    "text" : "Kai using a"
+  },
+  {
+    "end" : 38.5,
+    "start" : 37.3,
+    "text" : "one way function"
+  },
+  {
+    "end" : 39.4,
+    "start" : 38.5,
+    "text" : "and your phone"
+  },
+  {
+    "end" : 40.5,
+    "start" : 39.4,
+    "text" : "sends back only"
+  },
+  {
+    "end" : 41.3,
+    "start" : 40.5,
+    "text" : "the result"
+  },
+  {
+    "end" : 43.5,
+    "start" : 42.1,
+    "text" : "meanwhile the network"
+  },
+  {
+    "end" : 44.2,
+    "start" : 43.5,
+    "text" : "does the exact"
+  },
+  {
+    "end" : 44.3,
+    "start" : 44.2,
+    "text" : "same math with"
+  },
+  {
+    "end" : 44.5,
+    "start" : 44.3,
+    "text" : "samemath with"
+  },
+  {
+    "end" : 45,
+    "start" : 44.5,
+    "text" : "same math with"
+  },
+  {
+    "end" : 45.7,
+    "start" : 45,
+    "text" : "its copy of"
+  },
+  {
+    "end" : 46.1,
+    "start" : 45.7,
+    "text" : "Kai"
+  },
+  {
+    "end" : 46.8,
+    "start" : 46.1,
+    "text" : "if the answers"
+  },
+  {
+    "end" : 47.7,
+    "start" : 46.8,
+    "text" : "match you get"
+  },
+  {
+    "end" : 48.3,
+    "start" : 47.7,
+    "text" : "connected"
+  },
+  {
+    "end" : 49.6,
+    "start" : 48.4,
+    "text" : "pretty cool but"
+  },
+  {
+    "end" : 49.7,
+    "start" : 49.6,
+    "text" : "thewildthing"
+  },
+  {
+    "end" : 50,
+    "start" : 49.7,
+    "text" : "thewild thing"
+  },
+  {
+    "end" : 50.1,
+    "start" : 50,
+    "text" : "thewildthing"
+  },
+  {
+    "end" : 50.3,
+    "start" : 50.1,
+    "text" : "the wildthing"
+  },
+  {
+    "end" : 50.9,
+    "start" : 50.3,
+    "text" : "about this"
+  },
+  {
+    "end" : 51.6,
+    "start" : 50.9,
+    "text" : "is that it"
+  },
+  {
+    "end" : 52.4,
+    "start" : 51.6,
+    "text" : "was designed in"
+  },
+  {
+    "end" : 53.3,
+    "start" : 52.4,
+    "text" : "the 80s to"
+  },
+  {
+    "end" : 54.1,
+    "start" : 53.3,
+    "text" : "run on very"
+  },
+  {
+    "end" : 54.5,
+    "start" : 54.1,
+    "text" : "cheap"
+  },
+  {
+    "end" : 54.9,
+    "start" : 54.5,
+    "text" : "tiny chipsand"
+  },
+  {
+    "end" : 55.6,
+    "start" : 54.9,
+    "text" : "tiny chips and"
+  },
+  {
+    "end" : 55.8,
+    "start" : 55.6,
+    "text" : "tiny chipsand"
+  },
+  {
+    "end" : 56.6,
+    "start" : 55.8,
+    "text" : "it works just"
+  },
+  {
+    "end" : 57.6,
+    "start" : 56.6,
+    "text" : "as well today"
+  },
+  {
+    "end" : 58.6,
+    "start" : 57.9,
+    "text" : "the forward step"
+  },
+  {
+    "end" : 59.2,
+    "start" : 58.6,
+    "text" : "of getting the"
+  },
+  {
+    "end" : 59.9,
+    "start" : 59.2,
+    "text" : "result is easy"
+  },
+  {
+    "end" : 60.8,
+    "start" : 59.9,
+    "text" : "on purpose"
+  },
+  {
+    "end" : 61,
+    "start" : 60.9,
+    "text" : "but going the"
+  },
+  {
+    "end" : 61.4,
+    "start" : 61,
+    "text" : "but goingthe"
+  },
+  {
+    "end" : 61.6,
+    "start" : 61.4,
+    "text" : "but going the"
+  },
+  {
+    "end" : 62.5,
+    "start" : 61.6,
+    "text" : "other way is"
+  },
+  {
+    "end" : 64.3,
+    "start" : 62.5,
+    "text" : "still practically impossible"
+  },
+  {
+    "end" : 65.9,
+    "start" : 64.7,
+    "text" : "meaning if someone"
+  },
+  {
+    "end" : 66.6,
+    "start" : 65.9,
+    "text" : "were to snoop"
+  },
+  {
+    "end" : 67.6,
+    "start" : 66.6,
+    "text" : "the network traffic"
+  },
+  {
+    "end" : 68.1,
+    "start" : 67.6,
+    "text" : "for boththe"
+  },
+  {
+    "end" : 68.5,
+    "start" : 68.1,
+    "text" : "for both the"
+  },
+  {
+    "end" : 69.6,
+    "start" : 68.5,
+    "text" : "random number and"
+  },
+  {
+    "end" : 70.4,
+    "start" : 69.6,
+    "text" : "the result"
+  },
+  {
+    "end" : 71.3,
+    "start" : 70.4,
+    "text" : "Ki can't be"
+  },
+  {
+    "end" : 72.2,
+    "start" : 71.3,
+    "text" : "figured out directly"
+  },
+  {
+    "end" : 73,
+    "start" : 72.2,
+    "text" : "from those"
+  },
+  {
+    "end" : 73.9,
+    "start" : 73.4,
+    "text" : "they would have"
+  },
+  {
+    "end" : 74.5,
+    "start" : 73.9,
+    "text" : "to run the"
+  },
+  {
+    "end" : 75.9,
+    "start" : 74.5,
+    "text" : "forward algorithm again"
+  },
+  {
+    "end" : 76.3,
+    "start" : 75.9,
+    "text" : "and again"
+  },
+  {
+    "end" : 77.9,
+    "start" : 76.3,
+    "text" : "with different guesses"
+  },
+  {
+    "end" : 78,
+    "start" : 77.9,
+    "text" : "until they get"
+  },
+  {
+    "end" : 78.6,
+    "start" : 78,
+    "text" : "untilthey get"
+  },
+  {
+    "end" : 79.7,
+    "start" : 78.6,
+    "text" : "the right result"
+  },
+  {
+    "end" : 80.7,
+    "start" : 80,
+    "text" : "the number of"
+  },
+  {
+    "end" : 81.5,
+    "start" : 80.7,
+    "text" : "guesses would be"
+  },
+  {
+    "end" : 83,
+    "start" : 81.5,
+    "text" : "so high that"
+  },
+  {
+    "end" : 84.5,
+    "start" : 83,
+    "text" : "even with today's"
+  },
+  {
+    "end" : 85.8,
+    "start" : 84.5,
+    "text" : "fastest supercomputer"
+  },
+  {
+    "end" : 86.5,
+    "start" : 85.8,
+    "text" : "it would take"
+  },
+  {
+    "end" : 88,
+    "start" : 86.5,
+    "text" : "trillions of years"
+  },
+  {
+    "end" : 88.2,
+    "start" : 88.1,
+    "text" : "l'll include the"
+  },
+  {
+    "end" : 88.6,
+    "start" : 88.2,
+    "text" : "l'il include the"
+  },
+  {
+    "end" : 88.8,
+    "start" : 88.6,
+    "text" : "l'll include the"
+  },
+  {
+    "end" : 89.1,
+    "start" : 88.8,
+    "text" : "back of the"
+  },
+  {
+    "end" : 89.3,
+    "start" : 89.1,
+    "text" : "back ofthe"
+  },
+  {
+    "end" : 90.7,
+    "start" : 89.3,
+    "text" : "envelope calculation below"
+  },
+  {
+    "end" : 91.4,
+    "start" : 90.7,
+    "text" : "in case you're"
+  },
+  {
+    "end" : 91.8,
+    "start" : 91.4,
+    "text" : "interested"
+  },
+  {
+    "end" : 93.5,
+    "start" : 92.3,
+    "text" : "this idea of"
+  },
+  {
+    "end" : 94.3,
+    "start" : 93.5,
+    "text" : "proving you know"
+  },
+  {
+    "end" : 95,
+    "start" : 94.3,
+    "text" : "a secret without"
+  },
+  {
+    "end" : 95.5,
+    "start" : 95,
+    "text" : "saying it"
+  },
+  {
+    "end" : 96.7,
+    "start" : 95.5,
+    "text" : "is everywhere in"
+  },
+  {
+    "end" : 97.7,
+    "start" : 96.7,
+    "text" : "authentication"
+  },
+  {
+    "end" : 98.8,
+    "start" : 97.9,
+    "text" : "because leaking a"
+  },
+  {
+    "end" : 99.8,
+    "start" : 98.8,
+    "text" : "secret is really"
+  },
+  {
+    "end" : 100.1,
+    "start" : 99.8,
+    "text" : "reallybad"
+  },
+  {
+    "end" : 100.5,
+    "start" : 100.1,
+    "text" : "really bad"
+  },
+  {
+    "end" : 100.6,
+    "start" : 100.5,
+    "text" : "reallybad"
+  },
+  {
+    "end" : 101.5,
+    "start" : 100.6,
+    "text" : "but the challenge"
+  },
+  {
+    "end" : 102.5,
+    "start" : 101.5,
+    "text" : "response scheme works"
+  },
+  {
+    "end" : 103,
+    "start" : 102.5,
+    "text" : "like a one"
+  },
+  {
+    "end" : 104.2,
+    "start" : 103,
+    "text" : "time access code"
+  },
+  {
+    "end" : 105.2,
+    "start" : 104.2,
+    "text" : "without the secret"
+  },
+  {
+    "end" : 106.3,
+    "start" : 105.2,
+    "text" : "itself needing to"
+  },
+  {
+    "end" : 107.1,
+    "start" : 106.3,
+    "text" : "be changed"
+  }
+]

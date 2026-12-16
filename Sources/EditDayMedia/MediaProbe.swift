@@ -1,0 +1,72 @@
+import AVFoundation
+import EditDayCore
+import Foundation
+
+public enum MediaError: Error, Equatable, Sendable {
+    case unreadable(path: String, message: String)
+    case noTracks(path: String)
+    case io(path: String, message: String)
+}
+
+/// Probes a media file with AVFoundation.
+public struct MediaProbe: Sendable {
+    public static func probe(_ url: URL) async throws(MediaError) -> MediaInfo {
+        let path = url.path
+        let asset = AVURLAsset(url: url)
+        do {
+            let duration = try await asset.load(.duration).seconds
+            let videoTracks = try await asset.loadTracks(withMediaType: .video)
+            let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            guard !videoTracks.isEmpty || !audioTracks.isEmpty else { throw MediaError.noTracks(path: path) }
+
+            var coded: MediaInfo.Size?
+            var display: MediaInfo.Size?
+            var rotation = 0
+            var fps: Double?
+            if let video = videoTracks.first {
+                let (size, transform, rate) = try await video.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+                coded = MediaInfo.Size(width: Int(size.width.rounded()), height: Int(size.height.rounded()))
+                let rect = CGRect(origin: .zero, size: size).applying(transform)
+                display = MediaInfo.Size(width: Int(abs(rect.width).rounded()), height: Int(abs(rect.height).rounded()))
+                rotation = rotationDegrees(transform)
+                if rate > 0 { fps = Double(rate) }
+            }
+
+            var sampleRate: Double?
+            var channels: Int?
+            if let audio = audioTracks.first {
+                let formats = try await audio.load(.formatDescriptions)
+                if let desc = formats.first,
+                   let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee {
+                    sampleRate = asbd.mSampleRate
+                    channels = Int(asbd.mChannelsPerFrame)
+                }
+            }
+            return MediaInfo(
+                duration: duration.isFinite ? duration : 0, codedSize: coded, displaySize: display,
+                rotation: rotation, fps: fps, hasVideo: !videoTracks.isEmpty, hasAudio: !audioTracks.isEmpty,
+                audioSampleRate: sampleRate, audioChannels: channels)
+        } catch let error as MediaError {
+            throw error
+        } catch {
+            throw MediaError.unreadable(path: path, message: error.localizedDescription)
+        }
+    }
+
+    /// True when the transform flips the image (negative determinant), e.g. a mirrored front-camera clip.
+    /// `MediaInfo` (EditDayCore) has no mirrored field, so callers that care must check the track transform themselves;
+    /// `rotationDegrees` ignores the flip and reports only the rotation component.
+    public static func isMirrored(_ t: CGAffineTransform) -> Bool {
+        t.a * t.d - t.b * t.c < 0
+    }
+
+    /// ffprobe display-matrix rotation (counter-clockwise positive), normalized to (-180, 180].
+    /// A portrait iPhone clip has preferredTransform (a=0,b=1,c=-1,d=0) and ffprobe reports -90,
+    /// so rotation = -atan2(b, a).
+    static func rotationDegrees(_ t: CGAffineTransform) -> Int {
+        var deg = Int((-atan2(Double(t.b), Double(t.a)) * 180 / .pi).rounded())
+        while deg > 180 { deg -= 360 }
+        while deg <= -180 { deg += 360 }
+        return deg
+    }
+}

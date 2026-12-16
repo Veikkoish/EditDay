@@ -37,3 +37,32 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 
 ## 0010 Metered API usage ledger (2026-12-16, accepted)
 **Decision:** every metered external call goes through `UsageLedger` (`~/.editday/usage.jsonl`) with estimated cost from `pricing.json`; optional budget caps; shown in the app and via `fb usage`.
+
+## 0011 Phase 1 contract details (2026-12-16, accepted)
+**Decision:**
+- `rotation` uses the ffprobe display-matrix convention (SIM raw = −90).
+- Every model type keeps unknown JSON keys in `extras`, and encoding is canonical (sorted keys, pretty).
+- ProjectStore locks with `flock` on a persistent `.lock` plus an in-process registry, so there's no stale-lock takeover.
+- Commit order: history snapshot, then atomic + fsynced `project.json`, then activity (best-effort).
+- History files are never overwritten.
+- The dev/test runtime home comes from `EDITDAY_HOME`.
+- Schema validation runs outside the package (`uvx check-jsonschema`), so no Swift validator dependency.
+**Consequences:** the app (Phase 4) must use the same ProjectStore. The async/digest API is tracked as known debt.
+
+## 0012 OpenAI engine lives in EditDayServices; SpeechEngine protocol in Core (2026-12-16, accepted; amends ARCHITECTURE §1)
+**Context:** ARCHITECTURE listed `OpenAIWhisperEngine` under EditDaySpeech, but network code may only live in EditDayServices.
+**Decision:**
+- `SpeechEngine`, `Word`, `WordTranscript`, `Vocabulary` and `SpeechError` are in Core.
+- The Apple and whisper.cpp engines are in EditDaySpeech; the OpenAI engine is in Services and records usage before parsing.
+- Pipeline also depends on EditDayEval (for `fb eval`); Eval depends on Core only.
+- `project.json` gains an optional `script {path, origin, score}`. Transcript corrections gain optional `original`/`start`, are re-anchored by time across engines, and are never deleted (orphans are reported).
+
+## 0013 Default speech engine: whisper.cpp large-v3-turbo + DTW (2026-12-16, accepted)
+**Context:** Phase 2 bake-off (`docs/research/speech-bakeoff.md`). Corrected WER: Apple 1.6 %, OpenAI 1.6 %, whisper 2.8 %. Word timing: whisper DTW is clearly best (4.4 % of word time in silence vs Apple 13 %).
+**Decision:**
+- `config.speechEngine` defaults to `whisper`, and script correction always runs when a script is linked.
+- Apple is available for fast drafts.
+- OpenAI `whisper-1` runs only on explicit request (paid, ledger + budget).
+**Consequences:**
+- Transcribing a take takes ~12 s per 2 min of audio on an M4.
+- The model (1.6 GB) lives in `~/.editday/models/`, and `fb doctor` warns if it is missing.

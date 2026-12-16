@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://editday.local/schemas/project.schema.json",
+  "title": "EditDay project.json",
+  "description": "EditDay timeline contract, schemaVersion 1. Unknown fields are allowed and preserved.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schemaVersion", "id", "title", "version", "layout", "format", "style", "sources", "cuts", "captions", "cutaways", "publish"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "version": { "type": "integer", "minimum": 0 },
+    "layout": { "type": "string", "description": "Known: ab-roll, cutout. Unknown values are allowed." },
+    "format": { "$ref": "#/$defs/format" },
+    "style": { "type": "string" },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "transcript": { "$ref": "#/$defs/transcript" },
+    "script": { "$ref": "#/$defs/scriptLink" },
+    "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
+    "captions": { "$ref": "#/$defs/captions" },
+    "cutaways": { "type": "array", "items": { "$ref": "#/$defs/cutaway" } },
+    "background": { "description": "Free-form; layout cutout uses { kind: image|video|motion, ... }." },
+    "music": { "description": "Free-form." },
+    "publish": { "type": "object", "additionalProperties": true }
+  },
+  "$defs": {
+    "anchor": {
+      "oneOf": [
+        { "type": "object", "required": ["word"], "properties": { "word": { "type": "integer", "minimum": 0 } } },
+        { "type": "object", "required": ["t"], "properties": { "t": { "type": "number" } } }
+      ]
+    },
+    "pixelSize": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer" },
+        "height": { "type": "integer" }
+      }
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["width", "height", "fps"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "fps": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "mediaId", "path", "role", "rotation", "duration"],
+      "properties": {
+        "id": { "type": "string" },
+        "mediaId": { "type": "string", "pattern": "^sha256:[0-9a-f]+$" },
+        "path": { "type": "string" },
+        "role": { "type": "string", "description": "Known: talent, broll, other." },
+        "rotation": { "type": "integer" },
+        "duration": { "type": "number", "minimum": 0 },
+        "display": { "$ref": "#/$defs/pixelSize" },
+        "fps": { "type": "number" },
+        "hasAudio": { "type": "boolean" }
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["engine", "file", "corrections"],
+      "properties": {
+        "engine": { "type": "string" },
+        "file": { "type": "string" },
+        "corrections": { "type": "array", "items": { "$ref": "#/$defs/correction" } }
+      }
+    },
+    "scriptLink": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string", "description": "Project-relative path of the script copy." },
+        "origin": { "type": "string", "description": "Absolute path the script was matched from." },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "correction": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["word", "text"],
+      "properties": {
+        "word": { "type": "integer", "description": "Word index; re-anchored by start/original on rebuild." },
+        "text": { "type": "string" },
+        "original": { "type": "string", "description": "Text of the corrected word before the correction." },
+        "start": { "type": "number", "minimum": 0, "description": "Start time (s) of the corrected word." }
+      }
+    },
+    "crop": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["mode"],
+      "properties": { "mode": { "type": "string" }, "params": {} }
+    },
+    "cut": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "source", "in", "out"],
+      "properties": {
+        "id": { "type": "string" },
+        "source": { "type": "string" },
+        "in": { "type": "number", "minimum": 0 },
+        "out": { "type": "number", "minimum": 0 },
+        "crop": { "$ref": "#/$defs/crop" }
+      }
+    },
+    "captions": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["mode", "overrides"],
+      "properties": {
+        "mode": { "type": "string" },
+        "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } }
+      }
+    },
+    "captionOverride": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["card", "text"],
+      "properties": { "card": { "type": "integer" }, "text": { "type": "string" } }
+    },
+    "cutaway": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id", "start", "end", "placement", "kind"],
+      "properties": {
+        "id": { "type": "string" },
+        "start": { "$ref": "#/$defs/anchor" },
+        "end": { "$ref": "#/$defs/anchor" },
+        "placement": { "type": "string", "description": "Known: full, top, bottom, pip." },
+        "kind": { "type": "string", "description": "Known: photo, video, motion, text." },
+        "asset": { "type": "string" },
+        "motion": { "type": "string" },
+        "params": {}
+      }
+    }
+  }
+}

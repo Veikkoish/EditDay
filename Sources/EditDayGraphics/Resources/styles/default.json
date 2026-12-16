@@ -1,0 +1,6 @@
+{
+  "name": "default",
+  "captions": { "font": "SF Pro Rounded", "weight": "semibold", "color": "#FFFFFF", "outline": { "color": "#000000", "width": 3 }, "box": false, "maxWords": 3 },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

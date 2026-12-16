@@ -1,0 +1,1618 @@
+{
+  "engine": "gold",
+  "language": "en",
+  "model": "reviewed:whisper+apple+openai+script+edit-captions",
+  "source": "a",
+  "words": [
+    {
+      "end": 9.02,
+      "start": 8.84,
+      "text": "how"
+    },
+    {
+      "end": 9.12,
+      "start": 9.02,
+      "text": "would"
+    },
+    {
+      "end": 9.48,
+      "start": 9.12,
+      "text": "you"
+    },
+    {
+      "end": 9.68,
+      "start": 9.48,
+      "text": "prove"
+    },
+    {
+      "end": 9.86,
+      "start": 9.68,
+      "text": "you"
+    },
+    {
+      "end": 9.98,
+      "start": 9.86,
+      "text": "hold"
+    },
+    {
+      "end": 10.22,
+      "start": 9.98,
+      "text": "a"
+    },
+    {
+      "end": 10.62,
+      "start": 10.22,
+      "text": "key"
+    },
+    {
+      "end": 10.83,
+      "start": 10.62,
+      "text": "without"
+    },
+    {
+      "end": 11.4,
+      "start": 11.14,
+      "text": "revealing"
+    },
+    {
+      "end": 11.62,
+      "start": 11.4,
+      "text": "it?"
+    },
+    {
+      "end": 12.12,
+      "start": 11.98,
+      "text": "I've"
+    },
+    {
+      "end": 12.32,
+      "start": 12.12,
+      "text": "been"
+    },
+    {
+      "end": 12.46,
+      "start": 12.34,
+      "text": "working"
+    },
+    {
+      "end": 12.73,
+      "start": 12.52,
+      "text": "with"
+    },
+    {
+      "end": 13.14,
+      "start": 12.78,
+      "text": "cellular"
+    },
+    {
+      "end": 13.31,
+      "start": 13.14,
+      "text": "tech"
+    },
+    {
+      "end": 13.9,
+      "start": 13.58,
+      "text": "recently"
+    },
+    {
+      "end": 14.08,
+      "start": 13.9,
+      "text": "and"
+    },
+    {
+      "end": 14.28,
+      "start": 14.1,
+      "text": "ran"
+    },
+    {
+      "end": 14.42,
+      "start": 14.3,
+      "text": "into"
+    },
+    {
+      "end": 14.52,
+      "start": 14.42,
+      "text": "a"
+    },
+    {
+      "end": 14.94,
+      "start": 14.74,
+      "text": "problem"
+    },
+    {
+      "end": 15.04,
+      "start": 14.94,
+      "text": "of"
+    },
+    {
+      "end": 15.33,
+      "start": 15.18,
+      "text": "why"
+    },
+    {
+      "end": 15.54,
+      "start": 15.34,
+      "text": "the"
+    },
+    {
+      "end": 16.08,
+      "start": 15.64,
+      "text": "network"
+    },
+    {
+      "end": 16.76,
+      "start": 16.18,
+      "text": "credentials"
+    },
+    {
+      "end": 16.98,
+      "start": 16.76,
+      "text": "can't"
+    },
+    {
+      "end": 17.16,
+      "start": 16.98,
+      "text": "just"
+    },
+    {
+      "end": 17.34,
+      "start": 17.16,
+      "text": "be"
+    },
+    {
+      "end": 17.82,
+      "start": 17.56,
+      "text": "stored"
+    },
+    {
+      "end": 18.04,
+      "start": 17.82,
+      "text": "with"
+    },
+    {
+      "end": 18.23,
+      "start": 18.04,
+      "text": "your"
+    },
+    {
+      "end": 18.82,
+      "start": 18.44,
+      "text": "data"
+    },
+    {
+      "end": 19,
+      "start": 18.88,
+      "text": "but"
+    },
+    {
+      "end": 19.1,
+      "start": 19,
+      "text": "a"
+    },
+    {
+      "end": 19.6,
+      "start": 19.3,
+      "text": "separate"
+    },
+    {
+      "end": 19.83,
+      "start": 19.6,
+      "text": "SIM"
+    },
+    {
+      "end": 20.12,
+      "start": 19.92,
+      "text": "card"
+    },
+    {
+      "end": 20.26,
+      "start": 20.12,
+      "text": "or"
+    },
+    {
+      "end": 20.69,
+      "start": 20.46,
+      "text": "eSIM"
+    },
+    {
+      "end": 21.1,
+      "start": 20.84,
+      "text": "chip"
+    },
+    {
+      "end": 21.26,
+      "start": 21.1,
+      "text": "is"
+    },
+    {
+      "end": 21.66,
+      "start": 21.32,
+      "text": "always"
+    },
+    {
+      "end": 22.12,
+      "start": 21.66,
+      "text": "needed."
+    },
+    {
+      "end": 22.59,
+      "start": 22.34,
+      "text": "Here's"
+    },
+    {
+      "end": 22.89,
+      "start": 22.66,
+      "text": "why."
+    },
+    {
+      "end": 23.86,
+      "start": 23.66,
+      "text": "Inside"
+    },
+    {
+      "end": 24.08,
+      "start": 23.86,
+      "text": "the"
+    },
+    {
+      "end": 24.31,
+      "start": 24.08,
+      "text": "SIM"
+    },
+    {
+      "end": 24.5,
+      "start": 24.32,
+      "text": "there's"
+    },
+    {
+      "end": 24.71,
+      "start": 24.5,
+      "text": "a"
+    },
+    {
+      "end": 25.02,
+      "start": 24.78,
+      "text": "secret"
+    },
+    {
+      "end": 25.22,
+      "start": 25.02,
+      "text": "key"
+    },
+    {
+      "end": 25.62,
+      "start": 25.28,
+      "text": "called"
+    },
+    {
+      "end": 25.82,
+      "start": 25.62,
+      "text": "Ki."
+    },
+    {
+      "end": 26.59,
+      "start": 26.32,
+      "text": "Your"
+    },
+    {
+      "end": 27.08,
+      "start": 26.74,
+      "text": "carrier"
+    },
+    {
+      "end": 27.3,
+      "start": 27.16,
+      "text": "holds"
+    },
+    {
+      "end": 27.48,
+      "start": 27.3,
+      "text": "the"
+    },
+    {
+      "end": 27.68,
+      "start": 27.48,
+      "text": "only"
+    },
+    {
+      "end": 28.02,
+      "start": 27.68,
+      "text": "other"
+    },
+    {
+      "end": 28.38,
+      "start": 28.12,
+      "text": "copy."
+    },
+    {
+      "end": 28.87,
+      "start": 28.68,
+      "text": "The"
+    },
+    {
+      "end": 29.02,
+      "start": 28.88,
+      "text": "chip"
+    },
+    {
+      "end": 29.16,
+      "start": 29.02,
+      "text": "is"
+    },
+    {
+      "end": 29.48,
+      "start": 29.28,
+      "text": "built"
+    },
+    {
+      "end": 29.61,
+      "start": 29.48,
+      "text": "so"
+    },
+    {
+      "end": 29.89,
+      "start": 29.62,
+      "text": "that"
+    },
+    {
+      "end": 30.1,
+      "start": 29.9,
+      "text": "Ki"
+    },
+    {
+      "end": 30.3,
+      "start": 30.1,
+      "text": "can"
+    },
+    {
+      "end": 30.58,
+      "start": 30.32,
+      "text": "never"
+    },
+    {
+      "end": 30.8,
+      "start": 30.58,
+      "text": "leave"
+    },
+    {
+      "end": 30.9,
+      "start": 30.8,
+      "text": "it."
+    },
+    {
+      "end": 31.2,
+      "start": 31.02,
+      "text": "It's"
+    },
+    {
+      "end": 31.52,
+      "start": 31.3,
+      "text": "never"
+    },
+    {
+      "end": 31.72,
+      "start": 31.52,
+      "text": "sent"
+    },
+    {
+      "end": 31.88,
+      "start": 31.72,
+      "text": "over"
+    },
+    {
+      "end": 32.03,
+      "start": 31.88,
+      "text": "the"
+    },
+    {
+      "end": 32.24,
+      "start": 32.08,
+      "text": "air"
+    },
+    {
+      "end": 32.51,
+      "start": 32.36,
+      "text": "and"
+    },
+    {
+      "end": 32.8,
+      "start": 32.6,
+      "text": "even"
+    },
+    {
+      "end": 33,
+      "start": 32.8,
+      "text": "your"
+    },
+    {
+      "end": 33.26,
+      "start": 33.04,
+      "text": "phone's"
+    },
+    {
+      "end": 33.48,
+      "start": 33.32,
+      "text": "own"
+    },
+    {
+      "end": 34.08,
+      "start": 33.8,
+      "text": "processor"
+    },
+    {
+      "end": 34.3,
+      "start": 34.08,
+      "text": "can't"
+    },
+    {
+      "end": 34.55,
+      "start": 34.34,
+      "text": "read"
+    },
+    {
+      "end": 34.66,
+      "start": 34.56,
+      "text": "it."
+    },
+    {
+      "end": 35.72,
+      "start": 35.36,
+      "text": "So"
+    },
+    {
+      "end": 36.18,
+      "start": 35.94,
+      "text": "how"
+    },
+    {
+      "end": 36.32,
+      "start": 36.18,
+      "text": "does"
+    },
+    {
+      "end": 36.52,
+      "start": 36.32,
+      "text": "the"
+    },
+    {
+      "end": 37.06,
+      "start": 36.68,
+      "text": "network"
+    },
+    {
+      "end": 37.26,
+      "start": 37.06,
+      "text": "know"
+    },
+    {
+      "end": 37.44,
+      "start": 37.26,
+      "text": "it's"
+    },
+    {
+      "end": 37.78,
+      "start": 37.52,
+      "text": "really"
+    },
+    {
+      "end": 37.95,
+      "start": 37.78,
+      "text": "you?"
+    },
+    {
+      "end": 38.86,
+      "start": 38.72,
+      "text": "It"
+    },
+    {
+      "end": 39.06,
+      "start": 38.92,
+      "text": "sends"
+    },
+    {
+      "end": 39.16,
+      "start": 39.06,
+      "text": "a"
+    },
+    {
+      "end": 39.72,
+      "start": 39.46,
+      "text": "challenge"
+    },
+    {
+      "end": 39.8,
+      "start": 39.72,
+      "text": "in"
+    },
+    {
+      "end": 39.96,
+      "start": 39.8,
+      "text": "the"
+    },
+    {
+      "end": 40.12,
+      "start": 39.96,
+      "text": "form"
+    },
+    {
+      "end": 40.2,
+      "start": 40.12,
+      "text": "of"
+    },
+    {
+      "end": 40.3,
+      "start": 40.2,
+      "text": "a"
+    },
+    {
+      "end": 40.82,
+      "start": 40.42,
+      "text": "random"
+    },
+    {
+      "end": 41.06,
+      "start": 40.82,
+      "text": "number."
+    },
+    {
+      "end": 41.76,
+      "start": 41.52,
+      "text": "Your"
+    },
+    {
+      "end": 42,
+      "start": 41.76,
+      "text": "SIM"
+    },
+    {
+      "end": 42.44,
+      "start": 42.18,
+      "text": "mixes"
+    },
+    {
+      "end": 42.78,
+      "start": 42.44,
+      "text": "this"
+    },
+    {
+      "end": 43.22,
+      "start": 42.82,
+      "text": "number"
+    },
+    {
+      "end": 43.56,
+      "start": 43.22,
+      "text": "with"
+    },
+    {
+      "end": 43.77,
+      "start": 43.56,
+      "text": "Ki"
+    },
+    {
+      "end": 44.36,
+      "start": 44.12,
+      "text": "using"
+    },
+    {
+      "end": 44.46,
+      "start": 44.36,
+      "text": "a"
+    },
+    {
+      "end": 45.03,
+      "start": 44.66,
+      "text": "keyed"
+    },
+    {
+      "end": 45.24,
+      "start": 45.06,
+      "text": "one"
+    },
+    {
+      "end": 45.42,
+      "start": 45.24,
+      "text": "way"
+    },
+    {
+      "end": 46.7,
+      "start": 45.94,
+      "text": "algorithm"
+    },
+    {
+      "end": 47.04,
+      "start": 46.74,
+      "text": "burned"
+    },
+    {
+      "end": 47.18,
+      "start": 47.04,
+      "text": "into"
+    },
+    {
+      "end": 47.43,
+      "start": 47.18,
+      "text": "the"
+    },
+    {
+      "end": 47.8,
+      "start": 47.46,
+      "text": "chip"
+    },
+    {
+      "end": 48.19,
+      "start": 47.94,
+      "text": "and"
+    },
+    {
+      "end": 48.54,
+      "start": 48.32,
+      "text": "produces"
+    },
+    {
+      "end": 48.76,
+      "start": 48.54,
+      "text": "a"
+    },
+    {
+      "end": 49.32,
+      "start": 48.98,
+      "text": "response."
+    },
+    {
+      "end": 50.26,
+      "start": 49.94,
+      "text": "The"
+    },
+    {
+      "end": 50.91,
+      "start": 50.3,
+      "text": "phone"
+    },
+    {
+      "end": 51.06,
+      "start": 50.91,
+      "text": "sends"
+    },
+    {
+      "end": 51.3,
+      "start": 51.06,
+      "text": "the"
+    },
+    {
+      "end": 51.78,
+      "start": 51.3,
+      "text": "only,"
+    },
+    {
+      "end": 52.5,
+      "start": 51.78,
+      "text": "the"
+    },
+    {
+      "end": 52.68,
+      "start": 52.5,
+      "text": "phone"
+    },
+    {
+      "end": 53.18,
+      "start": 52.86,
+      "text": "only"
+    },
+    {
+      "end": 53.42,
+      "start": 53.18,
+      "text": "sends"
+    },
+    {
+      "end": 53.91,
+      "start": 53.42,
+      "text": "that"
+    },
+    {
+      "end": 54.24,
+      "start": 53.94,
+      "text": "response"
+    },
+    {
+      "end": 54.4,
+      "start": 54.24,
+      "text": "back."
+    },
+    {
+      "end": 55.06,
+      "start": 54.8,
+      "text": "Meanwhile"
+    },
+    {
+      "end": 55.23,
+      "start": 55.06,
+      "text": "the"
+    },
+    {
+      "end": 55.84,
+      "start": 55.44,
+      "text": "network"
+    },
+    {
+      "end": 55.98,
+      "start": 55.84,
+      "text": "does"
+    },
+    {
+      "end": 56.14,
+      "start": 55.98,
+      "text": "the"
+    },
+    {
+      "end": 56.56,
+      "start": 56.32,
+      "text": "exact"
+    },
+    {
+      "end": 56.86,
+      "start": 56.56,
+      "text": "same"
+    },
+    {
+      "end": 57.12,
+      "start": 56.88,
+      "text": "math"
+    },
+    {
+      "end": 57.33,
+      "start": 57.12,
+      "text": "with"
+    },
+    {
+      "end": 57.58,
+      "start": 57.36,
+      "text": "its"
+    },
+    {
+      "end": 57.84,
+      "start": 57.66,
+      "text": "copy"
+    },
+    {
+      "end": 57.99,
+      "start": 57.84,
+      "text": "of"
+    },
+    {
+      "end": 58.26,
+      "start": 58.04,
+      "text": "Ki."
+    },
+    {
+      "end": 58.78,
+      "start": 58.68,
+      "text": "If"
+    },
+    {
+      "end": 58.99,
+      "start": 58.78,
+      "text": "the"
+    },
+    {
+      "end": 59.34,
+      "start": 59.04,
+      "text": "answers"
+    },
+    {
+      "end": 59.66,
+      "start": 59.34,
+      "text": "match"
+    },
+    {
+      "end": 59.84,
+      "start": 59.66,
+      "text": "you"
+    },
+    {
+      "end": 60.06,
+      "start": 59.84,
+      "text": "get"
+    },
+    {
+      "end": 60.8,
+      "start": 60.24,
+      "text": "connected."
+    },
+    {
+      "end": 61.56,
+      "start": 61.24,
+      "text": "Pretty"
+    },
+    {
+      "end": 61.78,
+      "start": 61.56,
+      "text": "cool."
+    },
+    {
+      "end": 62.36,
+      "start": 62.2,
+      "text": "But"
+    },
+    {
+      "end": 62.58,
+      "start": 62.36,
+      "text": "the"
+    },
+    {
+      "end": 62.88,
+      "start": 62.64,
+      "text": "wild"
+    },
+    {
+      "end": 63.12,
+      "start": 62.88,
+      "text": "thing"
+    },
+    {
+      "end": 63.26,
+      "start": 63.12,
+      "text": "is"
+    },
+    {
+      "end": 63.48,
+      "start": 63.26,
+      "text": "that"
+    },
+    {
+      "end": 63.64,
+      "start": 63.48,
+      "text": "this"
+    },
+    {
+      "end": 63.83,
+      "start": 63.64,
+      "text": "was"
+    },
+    {
+      "end": 64.32,
+      "start": 64.12,
+      "text": "designed"
+    },
+    {
+      "end": 64.44,
+      "start": 64.32,
+      "text": "in"
+    },
+    {
+      "end": 64.63,
+      "start": 64.44,
+      "text": "the"
+    },
+    {
+      "end": 65.04,
+      "start": 64.72,
+      "text": "80s"
+    },
+    {
+      "end": 65.34,
+      "start": 65.2,
+      "text": "and"
+    },
+    {
+      "end": 65.47,
+      "start": 65.34,
+      "text": "it"
+    },
+    {
+      "end": 66.02,
+      "start": 65.7,
+      "text": "works"
+    },
+    {
+      "end": 66.28,
+      "start": 66.02,
+      "text": "just"
+    },
+    {
+      "end": 66.47,
+      "start": 66.34,
+      "text": "as"
+    },
+    {
+      "end": 66.8,
+      "start": 66.54,
+      "text": "well"
+    },
+    {
+      "end": 67.16,
+      "start": 66.84,
+      "text": "today."
+    },
+    {
+      "end": 67.79,
+      "start": 67.6,
+      "text": "The"
+    },
+    {
+      "end": 68.14,
+      "start": 67.86,
+      "text": "forward"
+    },
+    {
+      "end": 68.32,
+      "start": 68.14,
+      "text": "step"
+    },
+    {
+      "end": 68.45,
+      "start": 68.32,
+      "text": "of"
+    },
+    {
+      "end": 68.68,
+      "start": 68.52,
+      "text": "getting"
+    },
+    {
+      "end": 68.86,
+      "start": 68.68,
+      "text": "the"
+    },
+    {
+      "end": 69.18,
+      "start": 68.96,
+      "text": "result"
+    },
+    {
+      "end": 69.33,
+      "start": 69.18,
+      "text": "is"
+    },
+    {
+      "end": 69.78,
+      "start": 69.56,
+      "text": "cheap"
+    },
+    {
+      "end": 69.93,
+      "start": 69.78,
+      "text": "on"
+    },
+    {
+      "end": 70.75,
+      "start": 70.22,
+      "text": "purpose"
+    },
+    {
+      "end": 71.14,
+      "start": 70.92,
+      "text": "but"
+    },
+    {
+      "end": 71.36,
+      "start": 71.2,
+      "text": "going"
+    },
+    {
+      "end": 71.49,
+      "start": 71.36,
+      "text": "the"
+    },
+    {
+      "end": 71.78,
+      "start": 71.5,
+      "text": "other"
+    },
+    {
+      "end": 72,
+      "start": 71.78,
+      "text": "way"
+    },
+    {
+      "end": 72.25,
+      "start": 72.1,
+      "text": "is"
+    },
+    {
+      "end": 73.26,
+      "start": 72.68,
+      "text": "practically"
+    },
+    {
+      "end": 73.68,
+      "start": 73.26,
+      "text": "impossible."
+    },
+    {
+      "end": 74.5,
+      "start": 74.16,
+      "text": "Meaning"
+    },
+    {
+      "end": 74.65,
+      "start": 74.5,
+      "text": "if"
+    },
+    {
+      "end": 75.1,
+      "start": 74.88,
+      "text": "someone"
+    },
+    {
+      "end": 75.32,
+      "start": 75.1,
+      "text": "were"
+    },
+    {
+      "end": 75.5,
+      "start": 75.32,
+      "text": "to"
+    },
+    {
+      "end": 75.72,
+      "start": 75.5,
+      "text": "snoop"
+    },
+    {
+      "end": 75.9,
+      "start": 75.72,
+      "text": "the"
+    },
+    {
+      "end": 76.45,
+      "start": 76.02,
+      "text": "network"
+    },
+    {
+      "end": 76.78,
+      "start": 76.48,
+      "text": "traffic"
+    },
+    {
+      "end": 76.96,
+      "start": 76.78,
+      "text": "for"
+    },
+    {
+      "end": 77.3,
+      "start": 77.12,
+      "text": "both"
+    },
+    {
+      "end": 77.48,
+      "start": 77.3,
+      "text": "the"
+    },
+    {
+      "end": 78,
+      "start": 77.68,
+      "text": "challenge"
+    },
+    {
+      "end": 78.12,
+      "start": 78,
+      "text": "and"
+    },
+    {
+      "end": 78.3,
+      "start": 78.12,
+      "text": "the"
+    },
+    {
+      "end": 78.99,
+      "start": 78.58,
+      "text": "result"
+    },
+    {
+      "end": 79.42,
+      "start": 79.2,
+      "text": "Ki"
+    },
+    {
+      "end": 79.64,
+      "start": 79.44,
+      "text": "can't"
+    },
+    {
+      "end": 79.79,
+      "start": 79.64,
+      "text": "be"
+    },
+    {
+      "end": 80.14,
+      "start": 79.92,
+      "text": "figured"
+    },
+    {
+      "end": 80.3,
+      "start": 80.14,
+      "text": "out"
+    },
+    {
+      "end": 80.44,
+      "start": 80.3,
+      "text": "of"
+    },
+    {
+      "end": 81.06,
+      "start": 80.64,
+      "text": "those"
+    },
+    {
+      "end": 81.5,
+      "start": 81.2,
+      "text": "directly."
+    },
+    {
+      "end": 82.6,
+      "start": 82.46,
+      "text": "They"
+    },
+    {
+      "end": 82.76,
+      "start": 82.6,
+      "text": "would"
+    },
+    {
+      "end": 82.9,
+      "start": 82.76,
+      "text": "have"
+    },
+    {
+      "end": 83.03,
+      "start": 82.9,
+      "text": "to"
+    },
+    {
+      "end": 83.3,
+      "start": 83.14,
+      "text": "run"
+    },
+    {
+      "end": 83.53,
+      "start": 83.3,
+      "text": "the"
+    },
+    {
+      "end": 84.02,
+      "start": 83.56,
+      "text": "forward"
+    },
+    {
+      "end": 84.52,
+      "start": 84.1,
+      "text": "algorithm"
+    },
+    {
+      "end": 84.74,
+      "start": 84.52,
+      "text": "again"
+    },
+    {
+      "end": 84.93,
+      "start": 84.74,
+      "text": "and"
+    },
+    {
+      "end": 85.38,
+      "start": 85.06,
+      "text": "again"
+    },
+    {
+      "end": 85.68,
+      "start": 85.42,
+      "text": "with"
+    },
+    {
+      "end": 86.08,
+      "start": 85.74,
+      "text": "different"
+    },
+    {
+      "end": 86.52,
+      "start": 86.08,
+      "text": "guesses"
+    },
+    {
+      "end": 86.76,
+      "start": 86.52,
+      "text": "until"
+    },
+    {
+      "end": 86.92,
+      "start": 86.76,
+      "text": "they"
+    },
+    {
+      "end": 87.06,
+      "start": 86.92,
+      "text": "get"
+    },
+    {
+      "end": 87.24,
+      "start": 87.06,
+      "text": "the"
+    },
+    {
+      "end": 87.6,
+      "start": 87.24,
+      "text": "right"
+    },
+    {
+      "end": 87.86,
+      "start": 87.62,
+      "text": "result."
+    },
+    {
+      "end": 88.61,
+      "start": 88.38,
+      "text": "The"
+    },
+    {
+      "end": 89.02,
+      "start": 88.7,
+      "text": "search"
+    },
+    {
+      "end": 89.34,
+      "start": 89.02,
+      "text": "space"
+    },
+    {
+      "end": 89.48,
+      "start": 89.34,
+      "text": "is"
+    },
+    {
+      "end": 89.78,
+      "start": 89.64,
+      "text": "so"
+    },
+    {
+      "end": 90.34,
+      "start": 90.06,
+      "text": "vast"
+    },
+    {
+      "end": 90.96,
+      "start": 90.68,
+      "text": "that"
+    },
+    {
+      "end": 91.08,
+      "start": 90.96,
+      "text": "even"
+    },
+    {
+      "end": 91.26,
+      "start": 91.08,
+      "text": "the"
+    },
+    {
+      "end": 91.52,
+      "start": 91.26,
+      "text": "world's"
+    },
+    {
+      "end": 92.24,
+      "start": 91.7,
+      "text": "fastest"
+    },
+    {
+      "end": 92.64,
+      "start": 92.24,
+      "text": "supercomputer"
+    },
+    {
+      "end": 92.86,
+      "start": 92.64,
+      "text": "would"
+    },
+    {
+      "end": 93.09,
+      "start": 92.86,
+      "text": "take"
+    },
+    {
+      "end": 93.64,
+      "start": 93.16,
+      "text": "trillions"
+    },
+    {
+      "end": 93.75,
+      "start": 93.64,
+      "text": "of"
+    },
+    {
+      "end": 94.06,
+      "start": 93.88,
+      "text": "years"
+    },
+    {
+      "end": 94.17,
+      "start": 94.06,
+      "text": "to"
+    },
+    {
+      "end": 94.5,
+      "start": 94.28,
+      "text": "solve"
+    },
+    {
+      "end": 94.6,
+      "start": 94.5,
+      "text": "it."
+    },
+    {
+      "end": 95.43,
+      "start": 95.14,
+      "text": "I'll"
+    },
+    {
+      "end": 95.62,
+      "start": 95.48,
+      "text": "include"
+    },
+    {
+      "end": 95.78,
+      "start": 95.62,
+      "text": "the"
+    },
+    {
+      "end": 95.92,
+      "start": 95.8,
+      "text": "back"
+    },
+    {
+      "end": 96.03,
+      "start": 95.92,
+      "text": "of"
+    },
+    {
+      "end": 96.21,
+      "start": 96.04,
+      "text": "the"
+    },
+    {
+      "end": 96.82,
+      "start": 96.36,
+      "text": "envelope"
+    },
+    {
+      "end": 97.14,
+      "start": 96.88,
+      "text": "calculation"
+    },
+    {
+      "end": 97.24,
+      "start": 97.14,
+      "text": "in"
+    },
+    {
+      "end": 97.36,
+      "start": 97.24,
+      "text": "the"
+    },
+    {
+      "end": 97.78,
+      "start": 97.62,
+      "text": "comments"
+    },
+    {
+      "end": 97.89,
+      "start": 97.78,
+      "text": "in"
+    },
+    {
+      "end": 98.06,
+      "start": 97.94,
+      "text": "case"
+    },
+    {
+      "end": 98.27,
+      "start": 98.06,
+      "text": "you're"
+    },
+    {
+      "end": 98.74,
+      "start": 98.42,
+      "text": "interested."
+    },
+    {
+      "end": 99.61,
+      "start": 99.42,
+      "text": "The"
+    },
+    {
+      "end": 100,
+      "start": 99.76,
+      "text": "idea,"
+    },
+    {
+      "end": 100.66,
+      "start": 100.5,
+      "text": "proving"
+    },
+    {
+      "end": 100.76,
+      "start": 100.66,
+      "text": "you"
+    },
+    {
+      "end": 100.92,
+      "start": 100.76,
+      "text": "know"
+    },
+    {
+      "end": 101.02,
+      "start": 100.92,
+      "text": "a"
+    },
+    {
+      "end": 101.4,
+      "start": 101.14,
+      "text": "secret"
+    },
+    {
+      "end": 101.76,
+      "start": 101.4,
+      "text": "without"
+    },
+    {
+      "end": 102,
+      "start": 101.76,
+      "text": "saying"
+    },
+    {
+      "end": 102.11,
+      "start": 102,
+      "text": "it,"
+    },
+    {
+      "end": 102.47,
+      "start": 102.36,
+      "text": "is"
+    },
+    {
+      "end": 102.96,
+      "start": 102.74,
+      "text": "used"
+    },
+    {
+      "end": 103.46,
+      "start": 103.2,
+      "text": "everywhere"
+    },
+    {
+      "end": 103.57,
+      "start": 103.46,
+      "text": "in"
+    },
+    {
+      "end": 104.44,
+      "start": 103.96,
+      "text": "authentication."
+    },
+    {
+      "end": 105.16,
+      "start": 105.02,
+      "text": "Because"
+    },
+    {
+      "end": 105.26,
+      "start": 105.16,
+      "text": "a"
+    },
+    {
+      "end": 105.88,
+      "start": 105.48,
+      "text": "leaked"
+    },
+    {
+      "end": 106.16,
+      "start": 105.88,
+      "text": "secret"
+    },
+    {
+      "end": 106.3,
+      "start": 106.16,
+      "text": "can"
+    },
+    {
+      "end": 106.4,
+      "start": 106.3,
+      "text": "be"
+    },
+    {
+      "end": 106.5,
+      "start": 106.4,
+      "text": "a"
+    },
+    {
+      "end": 107.38,
+      "start": 106.9,
+      "text": "disaster"
+    },
+    {
+      "end": 107.52,
+      "start": 107.38,
+      "text": "but"
+    },
+    {
+      "end": 107.62,
+      "start": 107.52,
+      "text": "a"
+    },
+    {
+      "end": 108.19,
+      "start": 107.8,
+      "text": "leaked"
+    },
+    {
+      "end": 108.66,
+      "start": 108.26,
+      "text": "answer"
+    },
+    {
+      "end": 109.13,
+      "start": 108.66,
+      "text": "is"
+    },
+    {
+      "end": 109.68,
+      "start": 109.28,
+      "text": "worthless."
+    },
+    {
+      "end": 110.65,
+      "start": 110.24,
+      "text": "Every"
+    },
+    {
+      "end": 111.18,
+      "start": 110.66,
+      "text": "response"
+    },
+    {
+      "end": 111.59,
+      "start": 111.18,
+      "text": "works"
+    },
+    {
+      "end": 112.14,
+      "start": 111.7,
+      "text": "exactly"
+    },
+    {
+      "end": 112.46,
+      "start": 112.14,
+      "text": "once"
+    },
+    {
+      "end": 112.6,
+      "start": 112.46,
+      "text": "and"
+    },
+    {
+      "end": 112.84,
+      "start": 112.6,
+      "text": "the"
+    },
+    {
+      "end": 113.26,
+      "start": 112.98,
+      "text": "secret"
+    },
+    {
+      "end": 113.42,
+      "start": 113.26,
+      "text": "is"
+    },
+    {
+      "end": 113.93,
+      "start": 113.6,
+      "text": "kept"
+    },
+    {
+      "end": 114.22,
+      "start": 113.96,
+      "text": "safe."
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+import Foundation
+
+/// An overlay between two anchors (photo, motion graphic, …). Unknown JSON fields are kept in `extras`.
+public struct Cutaway: Codable, Sendable, Equatable {
+    public var id: String
+    public var start: Anchor
+    public var end: Anchor
+    public var placement: CutawayPlacement
+    public var kind: CutawayKind
+    /// Project-relative asset path.
+    public var asset: String?
+    /// Motion preset name, e.g. `slow-push`.
+    public var motion: String?
+    /// Kind-specific parameters (e.g. motion template values).
+    public var params: JSONValue?
+    public var extras: [String: JSONValue]
+
+    public init(
+        id: String, start: Anchor, end: Anchor, placement: CutawayPlacement = .full,
+        kind: CutawayKind, asset: String? = nil, motion: String? = nil, params: JSONValue? = nil,
+        extras: [String: JSONValue] = [:]
+    ) {
+        self.id = id; self.start = start; self.end = end; self.placement = placement
+        self.kind = kind; self.asset = asset; self.motion = motion; self.params = params
+        self.extras = extras
+    }
+
+    enum CodingKeys: String, ExtrasCodingKeys {
+        case id, start, end, placement, kind, asset, motion, params
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        start = try c.decode(Anchor.self, forKey: .start)
+        end = try c.decode(Anchor.self, forKey: .end)
+        placement = try c.decode(CutawayPlacement.self, forKey: .placement)
+        kind = try c.decode(CutawayKind.self, forKey: .kind)
+        asset = try c.decodeIfPresent(String.self, forKey: .asset)
+        motion = try c.decodeIfPresent(String.self, forKey: .motion)
+        params = try c.decodeJSONIfPresent(forKey: .params)
+        extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(start, forKey: .start)
+        try c.encode(end, forKey: .end)
+        try c.encode(placement, forKey: .placement)
+        try c.encode(kind, forKey: .kind)
+        try c.encodeIfPresent(asset, forKey: .asset)
+        try c.encodeIfPresent(motion, forKey: .motion)
+        try c.encodeIfPresent(params, forKey: .params)
+        try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+    }
+}

@@ -23,6 +23,7 @@ experiments/**/*.mp4
 
 # build
 .build/
+.build-*/
 .swiftpm/
 DerivedData/
 *.xcodeproj/
@@ -32,6 +33,12 @@ DerivedData/
 # agent / os
 .agent/
 .DS_Store
+
+# committed small test fixtures
+!Tests/Fixtures/**
+!Tests/**/Fixtures/**
+
+.build-xcode/
 
 # local-only planning docs and notes (not published)
 AGENTS.local.md

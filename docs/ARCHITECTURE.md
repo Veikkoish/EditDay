@@ -50,8 +50,8 @@ editday/                          ← its own git repo (ignored by the parent Co
 ### Module dependency rules (contract)
 ```
 EditDayCore  ←  EditDayMedia, EditDaySpeech, EditDayVision, EditDayGraphics, EditDayServices
-             ←  EditDayPipeline (depends on all of the above)
-             ←  EditDayEval (Core, Media, Vision, Speech)
+             ←  EditDayEval (Core)
+             ←  EditDayPipeline (depends on all of the above, incl. Eval)
 fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb or the app.
 ```
 - `EditDayCore` imports Foundation only, so it is fast to test.
