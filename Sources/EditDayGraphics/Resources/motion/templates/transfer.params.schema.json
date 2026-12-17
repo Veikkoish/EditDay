@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "string"
+    },
+    "fromIcon": {
+      "type": "string",
+      "enum": [
+        "tower",
+        "phone",
+        "chip",
+        "key",
+        "person"
+      ]
+    },
+    "toIcon": {
+      "type": "string",
+      "enum": [
+        "tower",
+        "phone",
+        "chip",
+        "key",
+        "person"
+      ]
+    },
+    "item": {
+      "type": "string"
+    },
+    "result": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to",
+    "item"
+  ]
+}

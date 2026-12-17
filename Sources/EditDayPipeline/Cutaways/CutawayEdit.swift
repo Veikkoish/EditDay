@@ -105,6 +105,24 @@ public struct CutawayEdit: Sendable {
         return notes
     }
 
+    /// Brings a photo or video into the project (files outside are copied to `assets/<kind>/`), with a `local`
+    /// sidecar if it has none. Does not touch `project.json`.
+    public func importAsset(_ file: URL, kind: String?, projectDir: URL) throws(PipelineError) -> (relative: String, kind: String) {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isDir), !isDir.boolValue else {
+            throw .user("asset not found: \(file.path)")
+        }
+        let kind = try Self.kind(of: file, explicit: kind)
+        let (relative, _) = try place(file, kind: kind, projectDir: projectDir)
+        let sidecar = AssetSource.sidecarURL(for: projectDir.appendingPathComponent(relative))
+        if !FileManager.default.fileExists(atPath: sidecar.path) {
+            do { try Self.writeLocalSidecar(to: sidecar) } catch {
+                throw .user("cannot write \(sidecar.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        return (relative, kind)
+    }
+
     /// Removes the cutaway; its asset file stays in the project (undo needs it).
     public func remove(id: String, projectDir: URL) throws(PipelineError) -> CutawayEditSummary {
         let store = ProjectStore(directory: projectDir)
@@ -152,6 +170,7 @@ public struct CutawayEdit: Sendable {
     }
 
     static func kind(of file: URL, explicit: String?) throws(PipelineError) -> String {
+        guard explicit != "motion" else { throw .user("motion graphics are added with fb motion add") }
         let type = UTType(filenameExtension: file.pathExtension)
         let inferred: String? = type.flatMap {
             if $0.conforms(to: .image), !$0.conforms(to: .svg) { return "photo" }

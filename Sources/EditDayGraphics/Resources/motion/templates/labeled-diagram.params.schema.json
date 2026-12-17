@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string",
+      "enum": [
+        "tower",
+        "phone",
+        "chip",
+        "key",
+        "person"
+      ]
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "labels"
+  ]
+}

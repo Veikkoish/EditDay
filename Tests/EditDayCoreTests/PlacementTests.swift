@@ -81,7 +81,7 @@ import Testing
 
     @Test func dropsWithReasons() {
         let r = run([cut("cut", .word(4), .word(5)), cut("short", .t(1), .t(1.3)),
-                     cut("motion", .t(1), .t(3), kind: CutawayKind(rawValue: "motion")),
+                     cut("motion", .t(1), .t(3), kind: CutawayKind(rawValue: "text")),
                      cut("pip", .t(1), .t(3), placement: CutawayPlacement(rawValue: "pip")),
                      cut("none", .t(1), .t(3), asset: nil), cut("range", .word(1), .word(99))], words: words)
         #expect(r.kept.isEmpty)

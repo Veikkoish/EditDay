@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Spike gate page (a3/a4/a5/b3/d3). Frame N = round(t * fps) is drawn as a 4x3 grid of 48 px opaque
+     black/white blocks at (24, 24), bit i = (N >> i) & 1, i = row * 4 + col. Everything else is transparent.
+     Probes (all rows are page pixels, top-left origin):
+       y 200-232  green 32 px square, CSS @keyframes translateX 0 -> 200 px over 5 s, linear: left = 16 + 40 t
+       y 240-256  <canvas> red bar, width = N px
+       y 264-280  blue bar,    width = round(performance.now() / 1000 * fps)
+       y 284-300  magenta bar, width = round((Date.now() - epoch at load) / 1000 * fps)
+       y 304-320  cyan bar,    width = number of requestAnimationFrame callbacks so far - 1
+     Fits 270x480 and 1080x1920. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  .b { position: absolute; width: 48px; height: 48px; }
+  .bar { position: absolute; left: 16px; height: 16px; width: 0; }
+  #mover { position: absolute; left: 16px; top: 200px; width: 32px; height: 32px; background: #00ff00;
+           animation: slide 5s linear 0s 1 forwards; }
+  @keyframes slide { from { transform: translateX(0px); } to { transform: translateX(200px); } }
+  #cv { position: absolute; left: 16px; top: 240px; }
+</style></head><body>
+<div id="grid"></div>
+<div id="mover"></div>
+<canvas id="cv" width="250" height="16"></canvas>
+<div id="perf" class="bar" style="top:264px;background:#0000ff"></div>
+<div id="date" class="bar" style="top:284px;background:#ff00ff"></div>
+<div id="raf" class="bar" style="top:304px;background:#00ffff"></div>
+<script>
+  const host = window.edHost || {};
+  const fps = host.fps || 30;
+  const blocks = [];
+  const grid = document.getElementById('grid');
+  for (let i = 0; i < 12; i++) {
+    const d = document.createElement('div');
+    d.className = 'b';
+    d.style.left = (24 + (i % 4) * 48) + 'px';
+    d.style.top = (24 + Math.floor(i / 4) * 48) + 'px';
+    grid.appendChild(d);
+    blocks.push(d);
+  }
+  const epoch = Date.now();
+  let rafCount = 0;
+  function tick() {
+    rafCount += 1;
+    document.getElementById('raf').style.width = (rafCount - 1) + 'px';
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  const ctx = document.getElementById('cv').getContext('2d');
+  window.ed = {
+    duration: host.duration || 5, fps: fps, width: host.width || 1080, height: host.height || 1920,
+    render(t) {
+      const n = Math.round(t * fps);
+      for (let i = 0; i < 12; i++) blocks[i].style.background = ((n >> i) & 1) ? '#ffffff' : '#000000';
+      ctx.clearRect(0, 0, 250, 16);
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(0, 0, n, 16);
+      document.getElementById('perf').style.width = Math.round(performance.now() / 1000 * fps) + 'px';
+      document.getElementById('date').style.width = Math.round((Date.now() - epoch) / 1000 * fps) + 'px';
+      return new Promise(resolve => setTimeout(resolve, 0));
+    }
+  };
+</script></body></html>

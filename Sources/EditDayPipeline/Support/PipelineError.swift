@@ -17,12 +17,13 @@ public enum PipelineError: Error, Equatable, Sendable {
     case audio(AudioDSPError)
     case render(RenderError)
     case graphics(GraphicsError)
+    case motion(MotionError)
 
     /// 1 user error, 2 conflict/locked, 3 required tool missing.
     public var exitCode: Int32 {
         switch self {
         case .store(.conflict), .store(.locked), .store(.modifiedExternally): 2
-        case .toolMissing: 3
+        case .toolMissing, .motion(.unavailable): 3
         case .speech(.engineUnavailable), .speech(.modelMissing), .speech(.permissionDenied): 3
         default: 1
         }
@@ -44,6 +45,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .audio(let e): Self.describe(e)
         case .render(let e): Self.describe(e)
         case .graphics(let e): "style error: \(e)"
+        case .motion(let e): e.description
         }
     }
 

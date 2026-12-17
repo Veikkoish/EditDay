@@ -9,7 +9,7 @@ struct FB: AsyncParsableCommand {
         subcommands: [NewCommand.self, IngestCommand.self, StatusCommand.self, OpenCommand.self, DoctorCommand.self,
             TranscribeCommand.self, ScriptCommand.self, CaptionsCommand.self, TranscriptCommand.self, EvalCommand.self,
             UsageCommand.self, RoughcutCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
-            CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self,
+            CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
         ]
     )
 }

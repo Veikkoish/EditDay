@@ -12,7 +12,7 @@ extension EditDayCompositor {
         }
     }
 
-    /// The cutaway frame: cover-fit into its box, slow push applied per frame (never cached), cropped to the box.
+    /// The cutaway frame: (video) cropped to `cutaway.crop` in the upright frame, cover-fit into its box, slow push applied per frame (never cached), cropped to the box.
     /// Nil when the video frame or the still is unavailable, so the A roll shows through.
     func cutawayImage(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
                       canvas: CGSize) -> CIImage? {
@@ -24,10 +24,11 @@ extension EditDayCompositor {
                 $0.still(cutawayID: cutaway.id, canvas: canvas)
             }) else { return nil }
             image = still
-        case .video(let trackID, let transform, let naturalSize):
+        case .video(let trackID, let transform, let naturalSize, let alpha):
             guard let source = request.sourceReadOnlyPixelBuffer(byTrackID: trackID) else { return nil }
-            let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
-            image = Self.fill(frame, transform: transform, naturalSize: naturalSize, into: box)
+            var frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+            if alpha == .straight { frame = frame.premultiplyingAlpha() }
+            image = Self.fill(frame, transform: transform, naturalSize: naturalSize, into: box, crop: cutaway.crop)
         }
         let scale = cutaway.scale(at: request.compositionTime)
         if scale != 1 {

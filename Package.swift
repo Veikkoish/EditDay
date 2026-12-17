@@ -17,7 +17,8 @@ let package = Package(
         .target(name: "EditDayMedia", dependencies: ["EditDayCore"]),
         .target(name: "EditDaySpeech", dependencies: ["EditDayCore"]),
         .target(name: "EditDayVision", dependencies: ["EditDayCore"]),
-        .target(name: "EditDayGraphics", dependencies: ["EditDayCore"], resources: [.copy("Resources/styles")]),
+        .target(name: "EditDayGraphics", dependencies: ["EditDayCore"],
+                resources: [.copy("Resources/styles"), .copy("Resources/motion")]),
         .target(name: "EditDayServices", dependencies: ["EditDayCore"], resources: [.copy("Resources/pricing.json")]),
         .target(
             name: "EditDayPipeline",
@@ -33,7 +34,7 @@ let package = Package(
         .testTarget(name: "EditDayMediaTests", dependencies: ["EditDayMedia"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDaySpeechTests", dependencies: ["EditDaySpeech"]),
         .testTarget(name: "EditDayVisionTests", dependencies: ["EditDayVision"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayGraphicsTests", dependencies: ["EditDayGraphics"]),
+        .testTarget(name: "EditDayGraphicsTests", dependencies: ["EditDayGraphics"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayServicesTests", dependencies: ["EditDayServices"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayPipelineTests", dependencies: ["EditDayPipeline"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EditDayEvalTests", dependencies: ["EditDayEval"]),

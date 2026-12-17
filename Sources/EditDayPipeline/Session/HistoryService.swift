@@ -158,10 +158,16 @@ public struct HistoryService: Sendable {
         let target = try pick(state)
         let content = try project(atVersion: target)
         let summary = "\(command) v\(current.version): restored v\(target)"
-        return try wrapStore { () throws(StoreError) in
+        let saved = try wrapStore { () throws(StoreError) in
             try store.save(content, expectedVersion: current.version, expectedDigest: current.digest,
                            command: command, summary: summary)
         }
+        // The restore is committed; bring words.json's manual text along (ADR 0018). A failure here is healed by
+        // the next reconcile (app refresh or another history command), so it does not fail the undo.
+        if saved.project.transcript?.corrections != current.project.transcript?.corrections {
+            _ = try? ManualTextSync.reconcile(projectDir: projectDir, project: saved.project)
+        }
+        return saved
     }
 
     // MARK: - Replay

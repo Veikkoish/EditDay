@@ -26,7 +26,7 @@ public actor ProjectSession {
 
     public static let debounce: Duration = .milliseconds(40)
 
-    private let io: SessionIO
+    let io: SessionIO
     private var derived: [String]
     private var activityOffset: UInt64
     private var watchers: [FileWatcher] = []
@@ -35,6 +35,8 @@ public actor ProjectSession {
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var closed = false
+    /// A reconcile of the derived word text failed; retried on every refresh until it succeeds.
+    private var reconcilePending = true
 
     /// Loads the project and (with `watch`) starts watching it.
     public static func open(_ directory: URL, watch: Bool = true) async throws(PipelineError) -> ProjectSession {
@@ -45,6 +47,8 @@ public actor ProjectSession {
         }
         guard let content = loaded.content else { throw .user("cannot load \(dir.path)") }
         let session = ProjectSession(directory: dir, io: io, loaded: loaded, content: content)
+        // Heals a crash between saving a word-text edit and reconciling words.json (ADR 0018).
+        await session.reload()
         if watch { await session.startWatching() }
         return session
     }
@@ -122,6 +126,15 @@ public actor ProjectSession {
         await exclusive { await self.refreshLocked() }
     }
 
+    /// Rebuilds `content` even though no watched file changed: a motion render landed in `assets/motion/`, which
+    /// changes which file `RenderInputs` resolves for the preview. Publishes `.contentChanged`.
+    public func reloadContent() async {
+        _ = await exclusive {
+            self.derived = []
+            return await self.refreshLocked()
+        }
+    }
+
     // MARK: - Exclusive operations
 
     private func acquire() async {
@@ -136,26 +149,44 @@ public actor ProjectSession {
         if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
 
-    private func exclusive<T: Sendable>(_ body: () async -> T) async -> T {
+    func exclusive<T: Sendable>(_ body: () async -> T) async -> T {
         await acquire()
         defer { release() }
         return await body()
     }
 
-    private func exclusive<T: Sendable>(_ body: () async throws(PipelineError) -> T) async throws(PipelineError) -> T {
+    func exclusive<T: Sendable>(_ body: () async throws(PipelineError) -> T) async throws(PipelineError) -> T {
         await acquire()
         defer { release() }
         return try await body()
     }
 
     /// Reads disk state and publishes differences. Caller holds the exclusive slot.
+    /// When the corrections changed (any writer: this session, undo/redo/revert, fb, a hand edit), first makes
+    /// `words.json` match them (`ManualTextSync`), so `content` never shows stale word text.
     @discardableResult
-    private func refreshLocked() async -> Bool {
+    func refreshLocked() async -> Bool {
         let dir = directory, digest = snapshot.digest, derived = self.derived, offset = activityOffset
-        let loaded: SessionFiles.Loaded
+        let load: @Sendable () throws(PipelineError) -> SessionFiles.Loaded = { () throws(PipelineError) in
+            try SessionFiles.load(projectDir: dir, previousDigest: digest, previousDerived: derived, activityOffset: offset)
+        }
+        var loaded: SessionFiles.Loaded
         do {
-            loaded = try await io.run { () throws(PipelineError) in
-                try SessionFiles.load(projectDir: dir, previousDigest: digest, previousDerived: derived, activityOffset: offset)
+            loaded = try await io.run(load)
+            let corrections = loaded.snapshot.project.transcript?.corrections
+            if reconcilePending || corrections != snapshot.project.transcript?.corrections {
+                let project = loaded.snapshot.project
+                let wrote: Bool
+                do {
+                    wrote = try await io.run { () throws(PipelineError) in
+                        try ManualTextSync.reconcile(projectDir: dir, project: project)
+                    }
+                    reconcilePending = false
+                } catch {
+                    reconcilePending = true
+                    wrote = false
+                }
+                if wrote { loaded = try await io.run(load) }
             }
         } catch {
             emit(.reloadFailed(error))
@@ -179,105 +210,6 @@ public actor ProjectSession {
         }
         if !loaded.activity.entries.isEmpty { emit(.activityAppended(loaded.activity.entries)) }
         return projectChanged
-    }
-
-    // MARK: - Manual edits
-
-    /// Removes words `range` (indices into `content.transcript`) from the cut list. Command `cut`.
-    @discardableResult
-    public func removeWords(_ range: ClosedRange<Int>, wordsDigest: String?) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "cut") { project, content throws(PipelineError) in
-            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let words = try Self.words(content, range)
-            project.cuts = CutEditor.removeWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
-                                                 sourceId: content.sourceId)
-            return "cut words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
-        }
-    }
-
-    /// Restores words `range` into the cut list. Command `restore`.
-    @discardableResult
-    public func restoreWords(_ range: ClosedRange<Int>, wordsDigest: String?) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "restore") { project, content throws(PipelineError) in
-            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let words = try Self.words(content, range)
-            let duration = project.sources.first { $0.id == content.sourceId }?.duration
-            project.cuts = CutEditor.restoreWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
-                                                  sourceId: content.sourceId, sourceDuration: duration)
-            return "restored words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
-        }
-    }
-
-    /// Sets the text of grouped card `card` (see `CaptionItem.card`); nil removes the override, "" hides the card.
-    /// Command `caption-text`.
-    @discardableResult
-    public func setCaptionText(
-        card: Int, text: String?, wordsDigest: String?, start: Double, end: Double
-    ) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "caption-text") { project, content throws(PipelineError) in
-            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let cards = content.inputs.detailed.cards
-            guard cards.indices.contains(card) else { throw .user("no caption card \(card)") }
-            guard abs(cards[card].start - start) < 1e-6, abs(cards[card].end - end) < 1e-6 else {
-                throw Self.captionsChanged
-            }
-            if let text {
-                project.captions.overrides = CaptionOverrides.setting(text, card: card, in: project.captions.overrides,
-                                                                      cards: cards) ?? project.captions.overrides
-                return "caption \(card): \"\(text)\""
-            }
-            project.captions.overrides = CaptionOverrides.clearing(card: card, in: project.captions.overrides, cards: cards)
-            return "caption \(card): reset"
-        }
-    }
-
-    static let transcriptChanged = PipelineError.user("the transcript changed; nothing was changed, try again")
-    static let captionsChanged = PipelineError.user("the captions changed; nothing was changed, try again")
-
-    private static func words(_ content: SessionContent, _ range: ClosedRange<Int>) throws(PipelineError) -> [Word] {
-        guard let words = content.inputs.words?.words else { throw .user("no transcript; run fb transcribe") }
-        guard range.lowerBound >= 0, range.upperBound < words.count else {
-            throw .user("word range \(range.lowerBound)–\(range.upperBound) is outside 0–\(words.count - 1)")
-        }
-        return words
-    }
-
-    private static func excerpt(_ words: [Word], _ range: ClosedRange<Int>) -> String {
-        let text = words[range].map(\.text).joined(separator: " ")
-        return text.count > 60 ? String(text.prefix(57)) + "..." : text
-    }
-
-    /// Applies `body` to the current snapshot and saves with digest check; on conflict reloads and rebases once.
-    private func edit(
-        command: String, _ body: @escaping (inout Project, SessionContent) throws(PipelineError) -> String
-    ) async throws(PipelineError) -> ProjectSnapshot {
-        try await exclusive { () throws(PipelineError) -> ProjectSnapshot in
-            // `body` checks what the UI saw against `content`, so it rejects stale edits on both attempts.
-            for attempt in 0..<2 {
-                let base = snapshot
-                var project = base.project
-                let summary = try body(&project, content)
-                let store = ProjectStore(directory: directory)
-                let edited = project
-                do throws(StoreError) {
-                    let saved = try await io.run { () throws(StoreError) in
-                        try store.save(edited, expectedVersion: base.version, expectedDigest: base.digest,
-                                       command: command, summary: summary)
-                    }
-                    await refreshLocked()
-                    return saved
-                } catch {
-                    switch error {
-                    case .conflict, .modifiedExternally:
-                        await refreshLocked()
-                        if attempt == 1 { throw .store(.conflict(expected: base.version, found: snapshot.version)) }
-                    default:
-                        throw .store(error)
-                    }
-                }
-            }
-            throw .store(.conflict(expected: snapshot.version, found: snapshot.version))
-        }
     }
 
     // MARK: - History

@@ -4,7 +4,8 @@ import EditDayPipeline
 import SwiftUI
 
 /// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>] [--time <s>]` renders a view to PNG and exits.
-/// `--time` is the output time of the phone still (default: the middle of the first caption).
+/// `--time` is the output time of the phone still or the timeline playhead (default: the middle of the first caption).
+/// `timeline` also takes `--select <cutaway-id|card:N>` (N = grouped-card index) for the inspector.
 /// The project is opened without watching and is never marked active or modified.
 enum SnapshotMode {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
@@ -32,13 +33,19 @@ enum SnapshotMode {
             time = value
         }
         let timeArg = time
+        var select: String?
+        if let s = args.firstIndex(of: "--select") {
+            guard args.count > s + 1 else { fail("--select needs a cutaway id or card:N", code: 2) }
+            select = args[s + 1]
+        }
+        let selectArg = select
         _ = NSApplication.shared
         NSApp.appearance = NSAppearance(named: .darkAqua)
         DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
         let projectArg = project
         Task { @MainActor in
             do {
-                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg)
+                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg, select: selectArg)
                 try write(view, to: out)
                 exit(0)
             } catch let error as PipelineError {

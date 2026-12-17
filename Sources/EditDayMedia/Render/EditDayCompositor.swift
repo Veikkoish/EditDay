@@ -118,9 +118,10 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas))
     }
 
-    /// Source frame → upright → scale-to-fill `rect` (CI space, bottom-left origin) → center crop to `rect`.
-    static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect)
-        -> CIImage
+    /// Source frame → upright → `crop` (normalized, top-left origin, of the upright frame; nil = all) →
+    /// scale-to-fill `rect` (CI space, bottom-left origin) → center crop to `rect`.
+    static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect,
+                     crop: NormalizedRect? = nil) -> CIImage
     {
         var image = frame
         // Decoders may hand out padded buffers (e.g. 1920×1088 for 1080p HEVC). The padding is at the bottom of the
@@ -137,11 +138,20 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         let upright = CGAffineTransform(a: t.a, b: -t.b, c: -t.c, d: t.d, tx: 0, ty: 0)
         image = image.transformed(by: upright)
         image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        if let crop { image = Self.crop(image, to: crop) }
         let w = image.extent.width, h = image.extent.height
         guard w > 0, h > 0 else { return image }
         let scale = max(rect.width / w, rect.height / h)
         let tx = rect.minX + (rect.width - w * scale) / 2, ty = rect.minY + (rect.height - h * scale) / 2
         image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty))
         return image.cropped(to: rect)
+    }
+
+    /// The part `crop` (normalized, top-left origin) of `image` (extent at the origin), moved back to the origin.
+    static func crop(_ image: CIImage, to crop: NormalizedRect) -> CIImage {
+        let w = image.extent.width, h = image.extent.height
+        let rect = CGRect(x: crop.x * w, y: h - crop.maxY * h, width: crop.width * w, height: crop.height * h)
+        let cropped = image.cropped(to: rect)
+        return cropped.transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
     }
 }

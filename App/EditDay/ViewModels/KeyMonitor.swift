@@ -33,7 +33,7 @@ final class KeyMonitor {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if flags == .command, key == "v" { return app.pasteFiles() }
-        guard let project = app.project else { return false }
+        guard let project = app.project, project.editingWord == nil else { return false }
         if flags == [.command, .shift], key == "r" {
             project.restoreSelection()
             return true
@@ -41,10 +41,19 @@ final class KeyMonitor {
         guard flags.isEmpty else { return false }
         switch event.keyCode {
         case 51, 117: // delete, forward delete
+            if case .cutaway(let id) = project.timeline.selected {
+                if !event.isARepeat { project.timeline.deleteCutaway(id) }
+                return true
+            }
             guard project.selection != nil, project.bottomTab == .transcript else { return false }
             if !event.isARepeat { project.cutSelection() }
             return true
         case 53: // escape
+            if project.timeline.cancelDrag() { return true }
+            if project.timeline.selected != nil {
+                project.timeline.selected = nil
+                return true
+            }
             guard project.selection != nil else { return false }
             project.selection = nil
             return true

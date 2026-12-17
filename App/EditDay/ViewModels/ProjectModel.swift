@@ -9,7 +9,7 @@ enum BottomTab: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
-    case activity = "Activity", usage = "Usage"
+    case selection = "Selection", activity = "Activity", usage = "Usage"
     var id: String { rawValue }
 }
 
@@ -21,6 +21,13 @@ struct CaptionTarget: Sendable, Equatable {
     var end: Double
 }
 
+/// An in-place transcript word edit, with the state it started on.
+struct WordEdit: Equatable, Sendable {
+    var index: Int
+    var base: EditBase
+    var wordsDigest: String?
+}
+
 /// View model of one open project: mirrors the `ProjectSession` and forwards edits to it.
 @MainActor @Observable
 final class ProjectModel {
@@ -28,9 +35,12 @@ final class ProjectModel {
     let directory: URL
     let paths: EditDayPaths
     let playback = PlaybackController()
+    let timeline = TimelineModel()
 
     private(set) var title = ""
     private(set) var version = 0
+    /// The project state `content` belongs to; gestures capture it when they start.
+    private(set) var base = EditBase(version: 0, digest: "")
     private(set) var content: SessionContent
     private(set) var historyState: HistoryState
     private(set) var activity: [ProjectStore.Activity] = []
@@ -39,7 +49,7 @@ final class ProjectModel {
     private(set) var changedCards: Set<Int> = []
     private(set) var reloadError: String?
     private(set) var renderProgress: Double?
-    private(set) var statusLine: String?
+    var statusLine: String?
     var errorMessage: String?
 
     let platforms: [Platform]
@@ -47,7 +57,10 @@ final class ProjectModel {
     var showSafeZones = false
     var bottomTab: BottomTab = .transcript
     var inspectorTab: InspectorTab = .activity
-    var selection: ClosedRange<Int>?
+    var selection: ClosedRange<Int>? {
+        didSet { if selection != nil { timeline.selected = nil } }
+    }
+    var editingWord: WordEdit?
     /// `CaptionItem.id` being edited in the captions list.
     var editingCaption: Int?
 
@@ -61,9 +74,13 @@ final class ProjectModel {
         let events = live ? await session.events() : nil
         let model = ProjectModel(session: session, paths: paths, content: await session.content,
                                  history: await session.historyState)
-        let snapshot = await session.snapshot
-        model.title = snapshot.project.title
-        model.version = snapshot.version
+        let state = await session.state()
+        model.title = state.title
+        model.version = state.base.version
+        model.base = state.base
+        model.content = state.content
+        model.timeline.project = model
+        model.timeline.contentChanged(state.content)
         model.activity = await session.activity
         if let events {
             model.listen(to: events)
@@ -86,6 +103,7 @@ final class ProjectModel {
         eventTask?.cancel()
         highlightTask?.cancel()
         playback.shutdown()
+        timeline.close()
         let session = session
         Task { await session.close() }
     }
@@ -105,25 +123,77 @@ final class ProjectModel {
         switch event {
         case .projectChanged, .contentChanged:
             reloadError = nil
-            let old = content
-            let snapshot = await session.snapshot
-            let new = await session.content
-            historyState = await session.historyState
-            title = snapshot.project.title
-            version = snapshot.version
-            guard new != old else { return }
-            content = new
-            markChanges(from: old, to: new)
-            if old.wordsDigest != new.wordsDigest { selection = nil }
-            if old.captions != new.captions { editingCaption = nil }
-            playback.rebuild(session: session)
-            await refreshCaptionRects()
+            await sync()
         case .activityAppended(let entries):
             let fresh = entries.filter { entry in !activity.contains(entry) }
             activity += fresh
             historyState = await session.historyState
         case .reloadFailed(let error):
             reloadError = error.message
+        }
+    }
+
+    /// Mirrors the session's current state (one actor hop, so `base` and `content` belong together).
+    func sync() async {
+        let state = await session.state()
+        let old = content, new = state.content
+        historyState = state.history
+        title = state.title
+        version = state.base.version
+        base = state.base
+        timeline.stateChanged(base: state.base, wordsDigest: new.wordsDigest)
+        if let edit = editingWord, edit.wordsDigest != new.wordsDigest {
+            editingWord = nil
+            statusLine = "Transcript changed outside the app; word edit cancelled"
+        }
+        guard new != old else { return }
+        content = new
+        timeline.contentChanged(new)
+        markChanges(from: old, to: new)
+        if old.wordsDigest != new.wordsDigest { selection = nil }
+        if old.captions != new.captions { editingCaption = nil }
+        playback.rebuild(session: session)
+        await refreshCaptionRects()
+    }
+
+    /// Runs a strict edit and mirrors its result before returning. False if it was refused.
+    func commit(
+        _ operation: @Sendable (ProjectSession) async throws(PipelineError) -> ProjectSnapshot
+    ) async -> Bool {
+        var ok = true
+        do throws(PipelineError) {
+            _ = try await operation(session)
+        } catch {
+            errorMessage = error.message
+            ok = false
+        }
+        await sync()
+        return ok
+    }
+
+    func reloadAfterMotionRender() async {
+        await session.reloadContent()
+        await sync()
+        await timeline.loadMotionStatus()
+    }
+
+    // MARK: - Word text
+
+    func beginWordEdit(_ index: Int) {
+        guard editingWord == nil, content.transcript.indices.contains(index) else { return }
+        playback.pause()
+        editingWord = WordEdit(index: index, base: base, wordsDigest: content.wordsDigest)
+    }
+
+    /// Ends the edit of word `index`; `text` nil cancels. Only the first call per edit does anything.
+    func endWordEdit(_ index: Int, text: String?) {
+        guard let edit = editingWord, edit.index == index else { return }
+        editingWord = nil
+        guard let text, content.transcript.indices.contains(index) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != content.transcript[index].text else { return }
+        perform { s throws(PipelineError) in
+            try await s.setWordText(index, text: trimmed, wordsDigest: edit.wordsDigest, expected: edit.base)
         }
     }
 

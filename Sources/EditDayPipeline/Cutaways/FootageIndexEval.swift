@@ -7,15 +7,21 @@ import Foundation
 extension Eval {
     static let cutawaysRefFile = "cutaways.ref.json"
 
-    /// Scores our cutaways against the face-absent runs of the reference edit. `cutaways.ref.json` is computed from
-    /// `<reference>/edit.mov` and written once when it is missing.
-    func cutawayTimingReport(project: Project, reference: URL, projectDir: URL,
+    /// Scores our cutaways against the face-absent runs of the reference edit, or against `cutawayRef` when given.
+    /// The runs come from `cutawayRef`, else `<reference>/cutaways.ref.json`, else they are computed from
+    /// `<reference>/edit.mov` and cached in `<project>/eval/`. The reference folder is never written to.
+    func cutawayTimingReport(project: Project, reference: URL, projectDir: URL, cutawayRef: URL? = nil,
                              notes: inout [String]) async -> CutawayTimingReport? {
         let fm = FileManager.default
-        let refURL = reference.appendingPathComponent(Self.cutawaysRefFile)
-        let edit = reference.appendingPathComponent("edit.mov")
         let cardsURL = reference.appendingPathComponent("captions.ref.json")
-        guard fm.fileExists(atPath: refURL.path) || fm.fileExists(atPath: edit.path) else {
+        let edit = reference.appendingPathComponent("edit.mov")
+        var refURL = cutawayRef ?? reference.appendingPathComponent(Self.cutawaysRefFile)
+        let cached = projectDir.appendingPathComponent("eval/\(Self.cutawaysRefFile)")
+        if cutawayRef == nil, !fm.fileExists(atPath: refURL.path), fm.fileExists(atPath: cached.path),
+           (TranscriptFiles.mtime(cached) ?? .distantPast) >= (TranscriptFiles.mtime(edit) ?? .distantFuture) {
+            refURL = cached
+        }
+        guard cutawayRef != nil || fm.fileExists(atPath: refURL.path) || fm.fileExists(atPath: edit.path) else {
             notes.append("no cutaways.ref.json or edit.mov; cutaway timing skipped")
             return nil
         }
@@ -24,9 +30,9 @@ extension Eval {
             return nil
         }
         let ref: CutawaysReference
-        if fm.fileExists(atPath: refURL.path) {
+        if cutawayRef != nil || fm.fileExists(atPath: refURL.path) {
             guard let read = try? TranscriptFiles.read(CutawaysReference.self, refURL) else {
-                notes.append("cutaways.ref.json unreadable; cutaway timing skipped")
+                notes.append("\(refURL.lastPathComponent) missing or unreadable; cutaway timing skipped")
                 return nil
             }
             ref = read
@@ -39,10 +45,11 @@ extension Eval {
             ref = CutawaysReference(fps: 5, minDuration: 0.5, duration: (faces.duration * 100).rounded() / 100,
                                     runs: CutawaysReference.absentRuns(present: faces.present, duration: faces.duration, minDuration: 0.5))
             do {
+                try fm.createDirectory(at: cached.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let enc = JSONEncoder()
                 enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-                try enc.encode(ref).write(to: refURL, options: .atomic)
-            } catch { notes.append("cannot write \(refURL.path): \(error.localizedDescription)") }
+                try enc.encode(ref).write(to: cached, options: .atomic)
+            } catch { notes.append("cannot write \(cached.path): \(error.localizedDescription)") }
         }
         guard let cards = try? TranscriptFiles.read([CaptionCard].self, cardsURL),
               let content = try? SessionContent.load(project: project, projectDir: projectDir) else {

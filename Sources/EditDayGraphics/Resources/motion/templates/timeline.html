@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- EditDay motion template "timeline" (contract: README.md). Self-contained on purpose: the render cache hashes this file only.
+     A vertical line with up to four dated events that appear in order.
+     Cues: event0 ... event3. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  text { font-family: ui-rounded; font-weight: 600; fill: #fff; stroke: #111; stroke-width: 5px; stroke-linejoin: round;
+         paint-order: stroke fill; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+  .l { fill: none; stroke: #fff; stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
+  .a { fill: #9dbfd9; }
+  .dim { fill: #c9c9c9; font-weight: 500; }
+</style></head><body><script>
+const H = window.edHost || {}, V = H.values || {}, C = H.cues || {};
+const W = H.width || 1080, HT = H.height || 1920, D = H.duration || 6, BD = H.backdrop || 'scrim';
+const S = H.safeBox || { x: .07 * W, y: .135 * HT, w: .69 * W, h: .5 * HT };
+const LW = 750, LH = 940, K = Math.min(S.w / LW, S.h / LH);   // content is drawn in a 750 x 940 space fitted into safeBox
+const clamp = x => Math.min(1, Math.max(0, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2; };
+const cue = (n, frac) => Math.min(D, Math.max(0, typeof C[n] === 'number' ? C[n] : frac * D));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const T = (x, y, size, s, cls = '', maxw = 680) =>
+  `<text x="${x}" y="${y}" font-size="${size}" class="${cls}" data-maxw="${maxw}">${esc(s)}</text>`;
+// A layer fades in at `at` and, when `out` is given, is gone again by `out`.
+const L = (at, out, inner) => `<g data-at="${at}"${out == null ? '' : ` data-out="${out}"`}>${inner}</g>`;
+// A stroke that draws on from `at`.
+const P = (at, d, dur = .4) => `<path class="l" d="${d}" pathLength="1" stroke-dasharray="1 2" data-draw="${at},${dur}"/>`;
+const I = (x, y, s, inner) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
+const ICON = {
+  tower: '<path class="l" d="M-70 110 L0 -55 L70 110 M-45 50 H45 M-25 3 H25 M-55 -30 A62 62 0 0 1 -55 -110 M55 -30 A62 62 0 0 0 55 -110 M-95 0 A110 110 0 0 1 -95 -140 M95 0 A110 110 0 0 0 95 -140"/><circle cx="0" cy="-72" r="15" fill="#fff"/>',
+  phone: '<rect class="l" x="-75" y="-130" width="150" height="260" rx="28"/><path class="l" d="M-22 -100 H22 M-32 -28 H12 L32 -8 V48 H-32 Z"/>',
+  chip: '<path class="l" d="M-105 -130 H55 L105 -80 V130 H-105 Z"/><rect class="l" x="-60" y="-35" width="120" height="110" rx="18"/><path class="l" d="M-60 20 H-15 M15 20 H60 M0 -35 V75"/>',
+  key: '<circle class="l" cx="-60" cy="0" r="55"/><path class="l" d="M-5 0 H120 M80 0 V45 M118 0 V55"/>',
+  person: '<circle class="l" cx="0" cy="-60" r="58"/><path class="l" d="M-115 125 C-110 -25 110 -25 115 125"/>'
+};
+
+function scene() {
+  const ev = (Array.isArray(V.events) ? V.events : []).slice(0, 4), n = Math.max(1, ev.length);
+  const top = V.title ? 150 : 40, step = (900 - top) / n;
+  let out = V.title ? L(0, null, T(375, 65, 54, V.title, 'dim')) : '', last = 0, prev = null;
+  ev.forEach((e, i) => {
+    last = Math.max(last, cue('event' + i, .08 + .65 * i / n));
+    const y = top + step * (i + .5);
+    if (prev != null) out += P(Math.max(0, last - .5), `M90 ${prev + 34} V${y - 34}`, .5);
+    out += L(last, null, `<circle cx="90" cy="${y}" r="24" fill="${i === n - 1 ? '#9dbfd9' : '#fff'}"/>`
+      + `<g transform="translate(40 0)">${T(375, y - 45, 92, e.when, i === n - 1 ? 'a' : '', 540)}${T(375, y + 52, 48, e.what, 'dim', 560)}</g>`);
+    prev = y;
+  });
+  return out;
+}
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.createElementNS(NS, 'svg');
+svg.setAttribute('width', W); svg.setAttribute('height', HT);
+svg.setAttribute('style', 'position:absolute;left:0;top:0');
+const bg = BD === 'none' ? '' : `<rect id="bg" width="${W}" height="${HT}" fill="${BD === 'solid' ? '#111214' : '#000'}"/>`;
+svg.innerHTML = bg + `<g id="all"><g transform="translate(${S.x + (S.w - LW * K) / 2} ${S.y + (S.h - LH * K) / 2}) scale(${K})">${scene()}</g></g>`;
+document.body.appendChild(svg);
+let fitted = false;
+function fit() {
+  for (const e of svg.querySelectorAll('text[data-maxw]')) {
+    const w = e.getComputedTextLength(), m = +e.dataset.maxw;
+    if (w > m) e.setAttribute('font-size', e.getAttribute('font-size') * m / w);
+  }
+  fitted = true;
+}
+window.ed = { duration: D, fps: H.fps || 30, width: W, height: HT, render(t) {
+  if (typeof frame === 'function') frame(t);
+  if (!fitted) fit();
+  const env = BD === 'none' ? 1 : ease(t / .3) * ease((D - t) / .3);
+  svg.getElementById('all').setAttribute('opacity', env);
+  const b = svg.getElementById('bg');
+  if (b) b.setAttribute('opacity', (BD === 'solid' ? 1 : .65) * env);
+  for (const e of svg.querySelectorAll('[data-at]')) {
+    let a = ease((t - +e.dataset.at) / .35);
+    if (e.dataset.out != null) a *= 1 - ease((t - (+e.dataset.out - .25)) / .25);
+    e.setAttribute('opacity', a);
+  }
+  for (const e of svg.querySelectorAll('[data-draw]')) {
+    const [at, dur] = e.dataset.draw.split(',').map(Number), p = ease((t - at) / dur);
+    e.setAttribute('stroke-dashoffset', 1 - p);
+    e.setAttribute('opacity', p > 0 ? 1 : 0);
+  }
+  for (const e of svg.querySelectorAll('[data-move]')) {
+    const [y0, y1, at, dur] = e.dataset.move.split(',').map(Number);
+    e.setAttribute('transform', `translate(0 ${y0 + (y1 - y0) * ease((t - at) / dur)})`);
+  }
+} };
+</script></body></html>

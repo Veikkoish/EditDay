@@ -38,6 +38,29 @@ public enum SafeArea {
                               fit: .contain)
     }
 
+    /// CANVAS-space box motion graphics must stay inside: from the platforms' shared safe top down to 0.02 above the
+    /// caption card (`centerY − size`, the band `captionPlacement` uses). The x range is the safe intersection,
+    /// clipped by every `rightColumn` overlay that overlaps that y range, inset by `margin`.
+    public static func motionBox(captionPlacement: LayerPlacement, style: CaptionStyle, platforms: [Platform],
+                                 margin: Double = 0.01) -> NormalizedRect {
+        var minX = 0.0, minY = 0.0, maxX = 1.0, maxY = 1.0
+        for p in platforms {
+            minX = max(minX, p.safeZone.x); maxX = min(maxX, p.safeZone.maxX)
+            minY = max(minY, p.safeZone.y); maxY = min(maxY, p.safeZone.maxY)
+        }
+        let caption = captionPlacement.box
+        let center = min(max(style.centerY, caption.y), max(caption.y, caption.maxY))
+        let top = minY + margin
+        let bottom = max(top, min(maxY - margin, center - style.size - 0.02))
+        for p in platforms {
+            for overlay in p.overlays where overlay.kind == "rightColumn" {
+                let o = p.canvasRect(fromScreen: overlay.rect)
+                if o.y < bottom && top < o.maxY { maxX = min(maxX, o.x) }
+            }
+        }
+        return NormalizedRect(x: minX + margin, y: top, width: max(0, maxX - minX - 2 * margin), height: bottom - top)
+    }
+
     /// Frame of a caption bitmap of `imagePixels` on `canvas`: centered in the box horizontally, vertical center at
     /// `centerY` (the style's) clamped so the frame stays inside the box. The origin is rounded to whole pixels.
     public static func captionFrame(imagePixels: CGSize, centerY: Double, placement: LayerPlacement,

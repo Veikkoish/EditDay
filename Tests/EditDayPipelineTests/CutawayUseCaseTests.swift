@@ -138,15 +138,15 @@ import Testing
         let file = try outsideFile(f, "desk.png")
         _ = try CutawayEdit(paths: f.sb.paths).add(.init(startWord: 0, endWord: 0, asset: file.path), projectDir: f.dir)
         try f.store.mutate(command: "test") { p in
-            p.cutaways.append(Cutaway(id: "m1", start: .word(3), end: .word(6), kind: CutawayKind(rawValue: "motion")))
-            return "motion"
+            p.cutaways.append(Cutaway(id: "m1", start: .word(3), end: .word(6), kind: CutawayKind(rawValue: "text")))
+            return "text"
         }
         let list = try CutawayList().run(projectDir: f.dir)
         #expect(Set(list.dropped.map(\.reason)) == [.tooShort, .unsupportedKind])
         #expect(list.cutaways.allSatisfy { $0.outputStart == nil })
         let lines = list.humanLines
         #expect(lines.contains { $0.hasPrefix("not rendered: cutaway c1: shorter than") && $0.hasSuffix("[tooShort]") })
-        #expect(lines.contains { $0.hasPrefix("not rendered: cutaway m1: kind motion") })
+        #expect(lines.contains { $0.hasPrefix("not rendered: cutaway m1: kind text") })
         let json = String(decoding: try JSONEncoder().encode(list), as: UTF8.self)
         #expect(json.contains("unsupportedKind"))
     }

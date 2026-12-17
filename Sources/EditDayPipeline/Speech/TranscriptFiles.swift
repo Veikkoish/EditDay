@@ -85,6 +85,8 @@ enum TranscriptFiles {
         var corrections: [Transcript.Correction]
         var appliedCorrections: Int
         var orphanedCorrections: Int
+        /// The corrections baked into `transcript` (the `words.manual.json` marker).
+        var applied: [AppliedCorrection] = []
         /// Why script correction did not run (e.g. transcript too long), if it was attempted.
         var correctionSkipped: String?
     }
@@ -108,13 +110,20 @@ enum TranscriptFiles {
         let manual = ManualCorrections.apply(corrections, to: current, previousEngine: previousEngine)
         return Rebuilt(
             transcript: manual.transcript, scriptChanges: changes, corrections: manual.corrections,
-            appliedCorrections: manual.applied, orphanedCorrections: manual.orphaned, correctionSkipped: skipped)
+            appliedCorrections: manual.applied, orphanedCorrections: manual.orphaned, applied: manual.appliedList,
+            correctionSkipped: skipped)
     }
 
-    /// Writes `derived/words.json` and removes `derived/captions.json`, whose word indices/texts are now stale
-    /// (`fb captions` regenerates it).
-    static func writeWords(_ transcript: WordTranscript, projectDir: URL) throws(PipelineError) {
+    /// Writes `derived/words.json` + its manual-text marker (`applied`: the corrections baked in, see
+    /// `ManualTextSync`) under the project lock, and removes `derived/captions.json`, whose word indices/texts
+    /// are now stale (`fb captions` regenerates it).
+    static func writeWords(_ transcript: WordTranscript, applied: [AppliedCorrection],
+                           projectDir: URL) throws(PipelineError) {
+        let store = ProjectStore(directory: projectDir)
+        let held = try wrapStore { () throws(StoreError) in try store.acquireExclusive() }
+        defer { held.release() }
         try write(transcript, to: projectDir.appendingPathComponent(wordsFile))
+        try ManualTextSync.writeMarker(applied, projectDir: projectDir)
         try? FileManager.default.removeItem(at: projectDir.appendingPathComponent(captionsFile))
     }
 

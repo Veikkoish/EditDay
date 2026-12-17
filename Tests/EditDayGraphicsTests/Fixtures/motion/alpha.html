@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- Spike gate page (a2/b2, d4 "mostly transparent"). Five 100x100 patches in a column at x 40-140,
+     y = 40 + i * 120 (page pixels, top-left origin); the rest of the page is transparent.
+       0 fully transparent   1 opaque white   2 opaque #808080   3 opaque #3366CC   4 rgba(255,0,0,0.5) -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  .p { position: absolute; left: 40px; width: 100px; height: 100px; }
+</style></head><body>
+<div class="p" style="top:40px;background:transparent"></div>
+<div class="p" style="top:160px;background:#ffffff"></div>
+<div class="p" style="top:280px;background:#808080"></div>
+<div class="p" style="top:400px;background:#3366cc"></div>
+<div class="p" style="top:520px;background:rgba(255,0,0,0.5)"></div>
+<script>
+  const host = window.edHost || {};
+  window.ed = { duration: host.duration || 5, fps: host.fps || 30, width: host.width || 1080,
+                height: host.height || 1920, render(t) {} };
+</script></body></html>

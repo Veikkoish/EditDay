@@ -44,12 +44,27 @@ public struct CutawayList: Sendable {
             if let asset = c.asset, !FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(asset).path) {
                 warnings.append("cutaway \(c.id): asset file \(asset) is missing")
             }
+            if c.kind == .motion, let warning = Self.motionWarning(c, inputs: inputs, projectDir: projectDir) {
+                warnings.append(warning)
+            }
             let r = rendered[c.id]
             return CutawayListSummary.Item(
                 id: c.id, kind: c.kind.rawValue, range: "\(Self.describe(c.start))–\(Self.describe(c.end))", asset: c.asset,
                 outputStart: r?.outputStart, outputEnd: r?.outputEnd)
         }
         return CutawayListSummary(cutaways: items, dropped: inputs.detailed.droppedCutaways, warnings: warnings)
+    }
+
+    static func motionWarning(_ c: Cutaway, inputs: RenderInputs, projectDir: URL) -> String? {
+        let pipeline = MotionPipeline()
+        do throws(PipelineError) {
+            let piece = try MotionPieces.resolve(c, inputs: inputs, projectDir: projectDir,
+                                                 templates: pipeline.templatesDirectory, backend: pipeline.renderer.backend)
+            guard piece.hash != c.params?["hash"]?.stringValue else { return nil }
+            return "cutaway \(c.id): motion render is stale; run fb motion render \(c.id)"
+        } catch {
+            return "cutaway \(c.id): motion piece cannot render: \(error.message)"
+        }
     }
 
     static func describe(_ anchor: Anchor) -> String {

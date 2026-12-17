@@ -147,6 +147,7 @@ struct InspectorView: View {
                 .padding(.vertical, 8)
             Divider()
             switch model.inspectorTab {
+            case .selection: SelectionInspector(model: model)
             case .activity: ActivityFeed(entries: model.activity) { model.revert(before: $0) }
             case .usage: UsagePanel(paths: model.paths)
             }

@@ -94,8 +94,10 @@ struct EditorView: View {
                 if let message = model.playback.error ?? model.reloadError {
                     Text(message).font(.caption).foregroundStyle(.red).padding(.bottom, 6)
                 }
+                Divider()
+                TimelinePanel(model: model)
             }
-            .frame(minHeight: 320, idealHeight: 560, maxHeight: .infinity)
+            .frame(minHeight: 450, idealHeight: 640, maxHeight: .infinity)
             BottomPanel(model: model)
                 .frame(minHeight: 120, idealHeight: 230, maxHeight: .infinity)
         }

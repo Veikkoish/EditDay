@@ -74,15 +74,33 @@ public struct SessionContent: Sendable, Equatable {
         }
         let cards = inputs.detailed.cards
         let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards)
+        let generated = overrides.isEmpty ? [:] : generatedTexts(inputs: inputs)
         let captions = zip(inputs.timeline.captions, inputs.detailed.captionCards).enumerated().map { i, pair in
             let (caption, card) = pair
             return CaptionItem(id: i, card: card, text: caption.text,
-                               originalText: cards.indices.contains(card) ? cards[card].text : caption.text,
+                               originalText: overrides[card] != nil
+                                   ? generated[card] ?? (cards.indices.contains(card) ? cards[card].text : caption.text)
+                                   : caption.text,
                                overridden: overrides[card] != nil, outputStart: caption.start, outputEnd: caption.end)
         }
         let record = try? TranscriptFiles.read(RenderRecord.self, projectDir.appendingPathComponent(RenderProject.recordFile))
         return SessionContent(inputs: inputs, wordsDigest: digest, sourceId: sourceId, transcript: transcript,
                               captions: captions, renderGainDB: record?.report.gainDB ?? 0)
+    }
+
+    /// The text each card shows without overrides, from the current word texts (a frozen captions.json keeps the
+    /// text from before a word edit).
+    static func generatedTexts(inputs: RenderInputs) -> [Int: String] {
+        guard let words = inputs.words else { return [:] }
+        var plain = inputs.project
+        plain.captions.overrides = []
+        plain.cutaways = []
+        let built = TimelineBuilder.buildDetailed(project: plain, words: words, captions: inputs.cards, style: inputs.style)
+        var out: [Int: String] = [:]
+        for (caption, card) in zip(built.timeline.captions, built.captionCards) {
+            out[card] = out[card].map { $0 + " " + caption.text } ?? caption.text
+        }
+        return out
     }
 }
 

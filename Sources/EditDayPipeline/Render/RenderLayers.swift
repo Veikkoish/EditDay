@@ -24,7 +24,7 @@ public enum RenderLayers {
         var stills: [String: RenderLayerProvider.Still] = [:]
         for c in inputs.timeline.cutaways where c.kind == "photo" {
             guard let url = inputs.cutawayAssets[c.id] else { continue }
-            stills[c.id] = .init(url: url, placement: c.placement)
+            stills[c.id] = .init(url: url, placement: c.placement, crop: c.validCrop)
         }
         let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement,
                                            stills: stills)
@@ -39,6 +39,8 @@ final class RenderLayerProvider: LayerProvider {
     struct Still: Sendable {
         let url: URL
         let placement: LayerPlacement
+        /// Validated `params.crop` of the upright image (applied before cover-fit), nil = whole image.
+        var crop: NormalizedRect? = nil
     }
 
     /// Stills are decoded this much larger than their frame so the slow push (up to 1.04×) never upsamples.
@@ -74,11 +76,13 @@ final class RenderLayerProvider: LayerProvider {
         else { return nil }
         // EXIF orientations 5–8 swap width and height once applied.
         let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        let aspect = (5...8).contains(orientation) ? ph / pw : pw / ph
+        let crop = still.crop ?? .full
+        let aspect = ((5...8).contains(orientation) ? ph / pw : pw / ph) * crop.width / crop.height
         let W = Double(canvas.width), H = Double(canvas.height)
         let rect = SafeArea.coverRect(imageAspect: aspect, box: still.placement.box, canvasAspect: W / H)
         let frame = CGRect(x: rect.x * W, y: rect.y * H, width: rect.width * W, height: rect.height * H)
-        let maxSide = Self.decodeSide(frame: frame.size)
+        // Decoded so that the cropped part (not the whole image) reaches the frame's size.
+        let maxSide = min(Self.maxDecodeSide, Self.decodeSide(frame: frame.size) / min(crop.width, crop.height))
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -86,6 +90,10 @@ final class RenderLayerProvider: LayerProvider {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return OverlayImage(image: image, frame: frame)
+        guard still.crop != nil else { return OverlayImage(image: image, frame: frame) }
+        let w = Double(image.width), h = Double(image.height)
+        let part = CGRect(x: crop.x * w, y: crop.y * h, width: crop.width * w, height: crop.height * h).integral
+        guard let cropped = image.cropping(to: part) else { return nil }
+        return OverlayImage(image: cropped, frame: frame)
     }
 }

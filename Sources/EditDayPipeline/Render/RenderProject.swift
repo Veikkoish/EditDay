@@ -75,6 +75,8 @@ public struct RenderProject: Sendable {
     /// `progress` receives 0…1 from the exporter (called on an arbitrary thread).
     public func run(preview: Bool = false, out: URL? = nil, projectDir: URL,
                     progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
+        // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.
+        var motionNotes = preview ? [] : try await MotionPipeline().ensureRendered(projectDir: projectDir)
         let inputs = try RenderInputs.load(projectDir: projectDir)
         let project = inputs.project
         let style = (caption: inputs.style, audio: inputs.audio)
@@ -104,6 +106,13 @@ public struct RenderProject: Sendable {
             projectVersion: project.version)
         try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile))
 
+        if !preview {
+            do throws(PipelineError) {
+                let swept = try MotionGC.autoGC(projectDir: projectDir)
+                if !swept.removed.isEmpty { motionNotes += ["motion cache over 1 GB: " + (swept.humanLines.first ?? "")] }
+            } catch { motionNotes.append("motion cache not cleaned: \(error.message)") }
+        }
+
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
         let dims = preview ? (540, 960) : (timeline.width, timeline.height)
         return RenderSummary(
@@ -112,7 +121,7 @@ public struct RenderProject: Sendable {
             captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
-            cutaways: timeline.cutaways.count - notes.count, notes: Self.summaryNotes(inputs: inputs, render: notes))
+            cutaways: timeline.cutaways.count - notes.count, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes))
     }
 
     /// Cutaways dropped before rendering, then those the composition skipped.

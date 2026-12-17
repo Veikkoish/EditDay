@@ -33,8 +33,9 @@ public struct Eval: Sendable {
     struct TermsFile: Decodable { var terms: [String] }
 
     /// `broll` (a finished vertical edit) and `footage` (the folder its cutaways came from) add the B-roll match score.
+    /// `cutawayRef` scores cutaway timing against that file instead of `<reference>/cutaways.ref.json`.
     public func run(reference: URL, projectDir: URL, broll: URL? = nil,
-                    footage: URL? = nil) async throws(PipelineError) -> EvalSummary {
+                    footage: URL? = nil, cutawayRef: URL? = nil) async throws(PipelineError) -> EvalSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let fm = FileManager.default
@@ -111,7 +112,8 @@ public struct Eval: Sendable {
         let loudness = try await loudnessReport(project: project, projectDir: projectDir, notes: &notes)
         let cuts = try cutsReport(project: project, reference: reference, notes: &notes)
         let safeZones = try safeZoneReport(project: project, projectDir: projectDir, notes: &notes)
-        let timing = await cutawayTimingReport(project: project, reference: reference, projectDir: projectDir, notes: &notes)
+        let timing = await cutawayTimingReport(project: project, reference: reference, projectDir: projectDir,
+                                               cutawayRef: cutawayRef, notes: &notes)
         var brollScore: BrollReport?
         if let broll, let footage { brollScore = try await brollReport(edit: broll, footage: footage, notes: &notes) }
         let report = EvalReport(reference: reference.path, engines: rows, captions: captionReport, loudness: loudness,

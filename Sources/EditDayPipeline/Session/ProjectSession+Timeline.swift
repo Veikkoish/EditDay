@@ -1,0 +1,221 @@
+import EditDayCore
+import EditDayGraphics
+import Foundation
+
+/// Timeline and inspector edits. All are strict (`edit(expected:)`): one gesture, one version, never rebased.
+extension ProjectSession {
+    /// Writes a cutaway drag's word anchors. `command` is `cutaway-move` or `cutaway-trim`.
+    @discardableResult
+    public func setCutawayRange(id: String, proposal: CutawayDrag.Proposal, command: String,
+                                expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: command, expected: expected) { project, content throws(PipelineError) in
+            let i = try Self.cutawayIndex(id, in: project)
+            guard let words = content.inputs.words?.words, words.indices.contains(proposal.startWord),
+                  words.indices.contains(proposal.endWord), proposal.startWord <= proposal.endWord
+            else { throw Self.transcriptChanged }
+            project.cutaways[i] = CutawayDrag.apply(proposal, to: project.cutaways[i])
+            return "cutaway \(id): words \(proposal.startWord)–\(proposal.endWord)"
+        }
+    }
+
+    /// Replaces a photo or video cutaway's asset (copied into the project if needed). A photo ↔ video swap changes
+    /// the kind. `crop` and `in` are dropped (they belong to the old file); `motion` is dropped for a video.
+    /// The file is copied before the version check, so a stale swap can leave an unused copy in `assets/<kind>/`.
+    @discardableResult
+    public func swapCutawayAsset(id: String, file: URL,
+                                 expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        guard let current = snapshot.project.cutaways.first(where: { $0.id == id }) else {
+            throw .user("no cutaway '\(id)'")
+        }
+        guard current.kind != .motion else { throw .user("a motion piece has no asset to swap") }
+        let dir = directory
+        let asset = try await io.run { () throws(PipelineError) in
+            try CutawayEdit(paths: EditDayPaths()).importAsset(file, kind: nil, projectDir: dir)
+        }
+        return try await edit(command: "cutaway-swap", expected: expected) { project, _ throws(PipelineError) in
+            let i = try Self.cutawayIndex(id, in: project)
+            var c = project.cutaways[i]
+            guard c.kind != .motion else { throw .user("a motion piece has no asset to swap") }
+            c.kind = CutawayKind(rawValue: asset.kind)
+            c.asset = asset.relative
+            if asset.kind != "photo" { c.motion = nil }
+            if var params = c.params?.objectValue {
+                params["crop"] = nil
+                params["in"] = nil
+                c.params = params.isEmpty ? nil : .object(params)
+            }
+            project.cutaways[i] = c
+            return "cutaway \(id): \(asset.kind) \(asset.relative)"
+        }
+    }
+
+    /// Removes a cutaway (its asset file stays; undo needs it). Command `cutaway remove`, as `fb`.
+    @discardableResult
+    public func removeCutaway(id: String, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "cutaway remove", expected: expected) { project, _ throws(PipelineError) in
+            let i = try Self.cutawayIndex(id, in: project)
+            project.cutaways.remove(at: i)
+            return "removed cutaway \(id)"
+        }
+    }
+
+    /// Replaces a cutaway's `params` (crop; motion template, backdrop, values). Motion params are validated
+    /// against the template first, so an inspector edit cannot leave a piece that does not render.
+    @discardableResult
+    public func setCutawayParams(id: String, params: JSONValue,
+                                 expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        let dir = directory
+        return try await edit(command: "cutaway-params", expected: expected) { project, content throws(PipelineError) in
+            let i = try Self.cutawayIndex(id, in: project)
+            var c = project.cutaways[i]
+            guard params.objectValue != nil else { throw .user("cutaway params must be an object") }
+            c.params = params
+            if c.kind == .motion {
+                var inputs = content.inputs
+                inputs.project = project
+                do throws(PipelineError) {
+                    _ = try MotionPieces.resolve(c, inputs: inputs, projectDir: dir,
+                                                 templates: MotionRenderers.templatesDirectory,
+                                                 backend: MotionRenderers.defaultBackend)
+                } catch {
+                    throw .user("cutaway \(id): \(error.message)")
+                }
+            }
+            project.cutaways[i] = c
+            return "cutaway \(id): params"
+        }
+    }
+
+    /// Commits a cut-edge drag: one word range removed (`cut`) or restored (`restore`).
+    @discardableResult
+    public func applyCutEdge(_ change: CutEdgeDrag.Change, wordsDigest: String?,
+                             expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        let range: ClosedRange<Int>, command: String
+        switch change {
+        case .remove(let r): (range, command) = (r, "cut")
+        case .restore(let r): (range, command) = (r, "restore")
+        }
+        return try await edit(command: command, expected: expected) { project, content throws(PipelineError) in
+            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
+            let words = try Self.words(content, range)
+            let cuts = TimelineBuilder.effectiveCuts(project)
+            switch change {
+            case .remove:
+                project.cuts = CutEditor.removeWords(range, words: words, cuts: cuts, sourceId: content.sourceId)
+            case .restore:
+                let duration = project.sources.first { $0.id == content.sourceId }?.duration
+                project.cuts = CutEditor.restoreWords(range, words: words, cuts: cuts, sourceId: content.sourceId,
+                                                      sourceDuration: duration)
+            }
+            let verb = command == "cut" ? "cut" : "restored"
+            return "\(verb) words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
+        }
+    }
+
+    // MARK: - Captions
+
+    /// Splits grouped card `card` before word index `beforeWord`. Command `caption-split`.
+    @discardableResult
+    public func splitCaption(card: Int, beforeWord: Int, wordsDigest: String?,
+                             expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "caption-split", expected: expected) { project, content throws(PipelineError) in
+            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
+            guard let boundaries = Self.splitBoundaries(card: card, beforeWord: beforeWord, project: project, content: content)
+            else { throw .user("cannot split caption \(card) there (each half needs at least \(TimelineBuilder.minCardDuration) s on screen)") }
+            let cards = content.inputs.detailed.cards
+            let before = project.captions.overrides
+            project.captions.overrides = CaptionOverrides.clearing(card: card, in: before, cards: cards)
+            project.captions.boundaries = boundaries
+            let note = project.captions.overrides.count < before.count ? "; its text override was cleared" : ""
+            return "caption \(card): split before word \(beforeWord)\(note)"
+        }
+    }
+
+    /// Merges grouped cards `card` and `card + 1`. Command `caption-merge`.
+    @discardableResult
+    public func mergeCaption(card: Int, wordsDigest: String?,
+                             expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "caption-merge", expected: expected) { project, content throws(PipelineError) in
+            guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
+            let cards = content.inputs.detailed.cards
+            guard let words = content.inputs.words?.words,
+                  let boundaries = CaptionBoundaries.merging(card: card, cards: cards, words: words,
+                                                             in: project.captions.boundaries)
+            else { throw .user("there is no caption after \(card) to merge with") }
+            let before = project.captions.overrides
+            let first = CaptionOverrides.clearing(card: card, in: before, cards: cards)
+            project.captions.overrides = CaptionOverrides.clearing(card: card + 1, in: first, cards: cards)
+            project.captions.boundaries = boundaries
+            let note = project.captions.overrides.count < before.count ? "; text overrides of both were cleared" : ""
+            return "caption \(card): merged with \(card + 1)\(note)"
+        }
+    }
+
+    /// Boundaries for a split that leaves both halves visible, or nil (bad word, or a half would be dropped).
+    static func splitBoundaries(card: Int, beforeWord: Int, project: Project,
+                                content: SessionContent) -> [Captions.Boundary]? {
+        let inputs = content.inputs
+        guard let words = inputs.words,
+              let boundaries = CaptionBoundaries.splitting(card: card, beforeWord: beforeWord, cards: inputs.detailed.cards,
+                                                           words: words.words, in: project.captions.boundaries)
+        else { return nil }
+        // Without overrides: a hidden card must not make the visibility check fail.
+        var trial = project
+        trial.cutaways = []
+        trial.captions.overrides = []
+        trial.captions.boundaries = boundaries
+        let after = TimelineBuilder.buildDetailed(project: trial, words: words, captions: inputs.cards, style: inputs.style)
+        guard after.cards.count == inputs.detailed.cards.count + 1,
+              after.captionCards.contains(card), after.captionCards.contains(card + 1) else { return nil }
+        return boundaries
+    }
+
+    /// Whether `splitCaption(card:beforeWord:)` would be accepted for `content` (for enabling UI).
+    public static func canSplit(card: Int, beforeWord: Int, content: SessionContent) -> Bool {
+        splitBoundaries(card: card, beforeWord: beforeWord, project: content.inputs.project, content: content) != nil
+    }
+
+    static func cutawayIndex(_ id: String, in project: Project) throws(PipelineError) -> Int {
+        guard let i = project.cutaways.firstIndex(where: { $0.id == id }) else { throw .user("no cutaway '\(id)'") }
+        return i
+    }
+}
+
+/// The session state one UI refresh needs, read in a single actor hop so base and content belong together.
+public struct SessionState: Sendable {
+    public var base: EditBase
+    public var title: String
+    public var content: SessionContent
+    public var history: HistoryState
+}
+
+/// How a motion cutaway's cached render relates to its current spec.
+public struct MotionStatus: Sendable, Equatable {
+    /// No cached file exists for the current hash: the preview shows an older render (or nothing).
+    public var stale: Bool
+    /// Cue notes (dropped cues), or why the piece cannot render.
+    public var notes: [String]
+}
+
+extension ProjectSession {
+    public func state() -> SessionState {
+        SessionState(base: EditBase(snapshot), title: snapshot.project.title, content: content, history: historyState)
+    }
+
+    /// Status per motion cutaway id. Hashes template pages: call off the main actor, once per content version.
+    public static func motionStatus(content: SessionContent, projectDir: URL) -> [String: MotionStatus] {
+        var out: [String: MotionStatus] = [:]
+        for c in content.inputs.project.cutaways where c.kind == .motion {
+            do throws(PipelineError) {
+                let piece = try MotionPieces.resolve(c, inputs: content.inputs, projectDir: projectDir,
+                                                     templates: MotionRenderers.templatesDirectory,
+                                                     backend: MotionRenderers.defaultBackend)
+                let cached = FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(piece.asset).path)
+                out[c.id] = MotionStatus(stale: !cached, notes: piece.notes)
+            } catch {
+                out[c.id] = MotionStatus(stale: false, notes: [error.message])
+            }
+        }
+        return out
+    }
+}

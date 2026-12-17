@@ -76,7 +76,7 @@ public struct ScriptMatch: Sendable {
             let r = TranscriptFiles.rebuild(
                 raw: raw, scriptPath: link.path, corrections: project.transcript?.corrections ?? [],
                 previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
-            try TranscriptFiles.writeWords(r.transcript, projectDir: projectDir)
+            try TranscriptFiles.writeWords(r.transcript, applied: r.applied, projectDir: projectDir)
             rebuilt = r
             rawEngine = raw.engine
         }

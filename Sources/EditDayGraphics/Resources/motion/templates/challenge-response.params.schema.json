@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "challenge": {
+      "type": "string"
+    },
+    "response": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string"
+    },
+    "networkLabel": {
+      "type": "string"
+    },
+    "phoneLabel": {
+      "type": "string"
+    },
+    "simLabel": {
+      "type": "string"
+    },
+    "sameLabel": {
+      "type": "string"
+    },
+    "sendLabel": {
+      "type": "string"
+    },
+    "yourAnswer": {
+      "type": "string"
+    },
+    "networkAnswer": {
+      "type": "string"
+    },
+    "connected": {
+      "type": "string"
+    }
+  }
+}

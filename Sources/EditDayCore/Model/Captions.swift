@@ -43,20 +43,54 @@ public struct Captions: Codable, Sendable, Equatable {
         }
     }
 
-    public var mode: String
-    public var overrides: [Override]
-    public var extras: [String: JSONValue]
+    /// A manual caption card split or merge. Unknown JSON fields are kept in `extras`.
+    /// Applied by `TimelineBuilder` via `CaptionBoundaries`, before overrides.
+    public struct Boundary: Codable, Sendable, Equatable {
+        public enum Op: String, Codable, Sendable { case split, merge }
+        public var op: Op
+        /// Source time: split = start of the first word of the new card; merge = start of the second card.
+        public var at: Double
+        public var extras: [String: JSONValue]
 
-    public init(mode: String = "auto", overrides: [Override] = [], extras: [String: JSONValue] = [:]) {
-        self.mode = mode; self.overrides = overrides; self.extras = extras
+        public init(op: Op, at: Double, extras: [String: JSONValue] = [:]) {
+            self.op = op; self.at = at; self.extras = extras
+        }
+
+        enum CodingKeys: String, ExtrasCodingKeys { case op, at }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            op = try c.decode(Op.self, forKey: .op)
+            at = try c.decode(Double.self, forKey: .at)
+            extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(op, forKey: .op)
+            try c.encode(at, forKey: .at)
+            try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+        }
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides }
+    public var mode: String
+    public var overrides: [Override]
+    /// Manual splits and merges, in the order they were made. Omitted from JSON when empty.
+    public var boundaries: [Boundary]
+    public var extras: [String: JSONValue]
+
+    public init(mode: String = "auto", overrides: [Override] = [], boundaries: [Boundary] = [],
+                extras: [String: JSONValue] = [:]) {
+        self.mode = mode; self.overrides = overrides; self.boundaries = boundaries; self.extras = extras
+    }
+
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mode = try c.decode(String.self, forKey: .mode)
         overrides = try c.decode([Override].self, forKey: .overrides)
+        boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -64,6 +98,7 @@ public struct Captions: Codable, Sendable, Equatable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(mode, forKey: .mode)
         try c.encode(overrides, forKey: .overrides)
+        if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

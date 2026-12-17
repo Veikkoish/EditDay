@@ -17,6 +17,9 @@ extension CompositionBuilder {
     /// - photo: no track; the compositor asks the `LayerProvider` for the image.
     /// - video: one composition video track per cutaway and never an audio track (muted, PLAN §1). The asset range
     ///   `[assetIn, assetIn + duration]` is clamped to the asset's length and the cutaway ends with it.
+    /// - motion: a rendered HEVC-with-alpha piece; same path as video with `assetIn` ignored (always 0). The alpha
+    ///   mode comes from the track's format description, so a hand-added alpha `.mov` keeps its alpha as `video`.
+    ///   (Unrelated to `Cutaway.motion`, which is the photo camera move "slow-push".)
     /// A missing or unreadable asset, an unknown kind or an empty range skips the cutaway (A shows) with a note.
     static func loadCutaways(_ cutaways: [RenderTimeline.Cutaway], assets: [String: URL],
                              into composition: AVMutableComposition, total: CMTime) async -> LoadedCutaways {
@@ -28,7 +31,7 @@ extension CompositionBuilder {
                 result.notes.append("cutaway \(c.id) skipped: outside the output")
                 continue
             }
-            guard c.kind == "photo" || c.kind == "video" else {
+            guard c.kind == "photo" || c.kind == "video" || c.kind == "motion" else {
                 result.notes.append("cutaway \(c.id) skipped: kind \(c.kind) is not rendered")
                 continue
             }
@@ -37,6 +40,7 @@ extension CompositionBuilder {
                 continue
             }
             let push = c.motion == "slow-push"
+            if let note = c.invalidCropNote { result.notes.append(note) }
             if c.kind == "photo" {
                 guard isReadableStill(url) else {
                     result.notes.append("cutaway \(c.id) skipped: photo unreadable")
@@ -49,7 +53,8 @@ extension CompositionBuilder {
             do {
                 let loaded = try await loadVideo(c, url: url, start: start, end: end, into: composition)
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
-                                                  slowPush: push, box: c.placement.box))
+                                                  slowPush: push, box: c.placement.box,
+                                                  crop: c.kind == "motion" ? nil : c.validCrop))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
             } catch {
@@ -84,18 +89,22 @@ extension CompositionBuilder {
         let asset = AVURLAsset(url: url)
         let video: AVAssetTrack
         let transform: CGAffineTransform, natural: CGSize, available: CMTimeRange
+        let alpha: CutawayLayer.AlphaMode
         do {
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
                 throw CutawayLoadError.noVideo
             }
             video = track
-            (transform, natural, available) = try await track.load(.preferredTransform, .naturalSize, .timeRange)
+            let formats: [CMFormatDescription]
+            (transform, natural, available, formats) = try await track.load(
+                .preferredTransform, .naturalSize, .timeRange, .formatDescriptions)
+            alpha = alphaMode(formats.first)
         } catch let error as CutawayLoadError {
             throw error
         } catch {
             throw .unreadable(error.localizedDescription)
         }
-        let assetIn = available.start + time(max(c.assetIn, 0))
+        let assetIn = available.start + time(c.kind == "motion" ? 0 : max(c.assetIn, 0))
         let duration = min(end - start, available.end - assetIn)
         guard duration > .zero else { throw .pastEnd(c.assetIn) }
         guard duration >= time(TimelineBuilder.minCutawayDuration) else { throw .tooShort }
@@ -110,8 +119,20 @@ extension CompositionBuilder {
             throw .unreadable(error.localizedDescription)
         }
         return LoadedVideo(asset: asset, track: track,
-                           source: .video(trackID: track.trackID, preferredTransform: transform, naturalSize: natural),
+                           source: .video(trackID: track.trackID, preferredTransform: transform, naturalSize: natural,
+                                          alpha: alpha),
                            end: start + duration)
+    }
+
+    /// Alpha mode of a video format: `.none` unless the description says it carries alpha; HEVC alpha without an
+    /// explicit mode is VideoToolbox's default, straight.
+    static func alphaMode(_ format: CMFormatDescription?) -> CutawayLayer.AlphaMode {
+        guard let format,
+              let ext = CMFormatDescriptionGetExtensions(format) as? [String: Any],
+              (ext[kCMFormatDescriptionExtension_ContainsAlphaChannel as String] as? Bool) == true
+        else { return .none }
+        let mode = ext[kCMFormatDescriptionExtension_AlphaChannelMode as String] as? String
+        return mode == (kCMFormatDescriptionAlphaChannelMode_PremultipliedAlpha as String) ? .premultiplied : .straight
     }
 
     /// Instructions tile [0, total) with no gaps: one per segment, plus black gap instructions, each split at

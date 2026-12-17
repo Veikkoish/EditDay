@@ -39,7 +39,7 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 | `fb captions [--lowercase]` | Regroup the transcript into caption cards. |
 | `fb render [--preview] [--out F]` | Export to `renders/`; `--preview` is 540×960 and fast. |
 | `fb sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
-| `fb eval --ref <dir>` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. |
+| `fb eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
 | `fb cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |
 | `fb cutaway list` | Cutaways with output times, plus any the render will skip and why. |
 | `fb cutaway remove <id>` | Remove a cutaway; the asset file stays. |
@@ -48,6 +48,10 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 | `fb broll "<query>" [--limit 5]` | Search the indexed footage by file name and on-screen text. |
 | `fb assets search "<q>" [--source openverse\|wikipedia\|giphy\|brave]` | Find images or clips on the web. `brave` costs money per query: ask first. `giphy` and `brave` need keys. |
 | `fb assets fetch <n>` | Download result n of the last search into `assets/` with its license/source sidecar. |
+| `fb motion templates` | Built-in motion graphic templates and their params (`*` = required). |
+| `fb motion add --template T --start-word N --end-word M [--values JSON\|--values-file F] [--cue name=WORD …]` | Render a motion graphic and show it over words N–M. `--backdrop scrim` (default), `solid` or `none`. `--html F` instead of `--template` for a bespoke page. |
+| `fb motion render [<id>] [--force]` | Re-render pieces that are missing or stale (after a recut). `fb render` does this itself. |
+| `fb motion gc [--dry-run]` | Delete cached motion renders that the project and its last 20 versions don't use. |
 | `fb history [--limit 20]` | List versions with command, summary and time. `--limit` is capped at 27. |
 | `fb history --revert <N>` | Restore version N as a new version. |
 | `fb usage [--month YYYY-MM]` | Metered API usage and cost. |
@@ -55,14 +59,20 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 
 Every command takes `--json`; project commands also take `--project <dir>`. `fb <command> --help` is the source of truth.
 
-Not available yet: motion graphics and publishing (later). If asked for them, say so; don't
-improvise with ffmpeg or hand-edited JSON.
+Not available yet: publishing (later). If asked for it, say so; don't improvise with ffmpeg or hand-edited JSON.
 
 ## Cutaways
 - Prefer the user's own material, in this order: `assets/inbox/`, indexed footage (`fb broll`), then `fb assets search`.
 - Start from `fb cutaways suggest`, pick word ranges with `fb transcript`, keep each cutaway about 2–4 s (under 0.5 s is dropped).
 - After adding or re-cutting, run `fb cutaway list`: it says which cutaways will not render.
 - Web images and clips may not be free to publish. Tell the user the license and attribution of anything fetched.
+
+## Motion graphics
+- Only when a diagram, number or sequence explains the idea better than the face. One idea per piece.
+- Templates first (`fb motion templates`). Bespoke `--html` only when no template fits: one self-contained page, no network.
+- Put each beat on the word that says it: `--cue name=WORD`, with indices from `fb transcript`. Cues follow recuts.
+- Keep it calm: default scrim, white strokes, at most one muted accent, fades and draw-ons. No bounce, flash, shake or sound.
+- Remove with `fb cutaway remove <id>`. `fb cutaway list` warns when a piece is stale; previews show the old render until `fb motion render` or `fb render`.
 
 ## Style (binds every choice)
 - The stories are the point. Authentic, calm, not sensational: no clickbait hooks, shaking zooms, flashing text or emoji.

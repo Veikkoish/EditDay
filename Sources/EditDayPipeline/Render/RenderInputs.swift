@@ -18,7 +18,9 @@ public struct RenderInputs: Sendable, Equatable {
     public var sources: [String: URL]
     /// Where captions are drawn: the platforms' shared safe box for `style` (ADR 0016).
     public var captionPlacement: LayerPlacement
-    /// Cutaway id (of `timeline.cutaways`) → absolute asset URL. The file is not checked for existence.
+    /// Cutaway id (of `timeline.cutaways`) → absolute asset URL. The file is not checked for existence, except for
+    /// `motion`: `assets/motion/<current hash>.mov` when that file exists (a `prepare`d piece), else the recorded
+    /// `asset` (D6: hash-resolved preview assets; nothing is written).
     public var cutawayAssets: [String: URL]
 
     public var timeline: RenderTimeline { detailed.timeline }
@@ -29,8 +31,18 @@ public struct RenderInputs: Sendable, Equatable {
         return try load(project: project, projectDir: projectDir)
     }
 
+    static func load(projectDir: URL, motionTemplates: URL?) throws(PipelineError) -> RenderInputs {
+        let store = ProjectStore(directory: projectDir)
+        let project = try wrapStore { () throws(StoreError) in try store.load() }
+        return try load(project: project, projectDir: projectDir, motionTemplates: motionTemplates)
+    }
+
     /// Loads derived files and style for an already-loaded `project`.
     public static func load(project: Project, projectDir: URL) throws(PipelineError) -> RenderInputs {
+        try load(project: project, projectDir: projectDir, motionTemplates: MotionRenderers.templatesDirectory)
+    }
+
+    static func load(project: Project, projectDir: URL, motionTemplates: URL?) throws(PipelineError) -> RenderInputs {
         let style: (caption: CaptionStyle, audio: AudioTarget)
         do { style = try StyleLoader.load(name: project.style) } catch { throw .graphics(error) }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
@@ -60,10 +72,25 @@ public struct RenderInputs: Sendable, Equatable {
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         var cutawayAssets: [String: URL] = [:]
         for c in detailed.timeline.cutaways { cutawayAssets[c.id] = projectDir.appendingPathComponent(c.asset) }
-        return RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
-                            detailed: detailed, sources: sources,
-                            captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
-                            cutawayAssets: cutawayAssets)
+        var inputs = RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
+                                  detailed: detailed, sources: sources,
+                                  captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
+                                  cutawayAssets: cutawayAssets)
+        inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
+        return inputs
+    }
+
+    /// Points each motion cutaway at the cached file for its current hash when that file exists.
+    /// A piece that does not resolve keeps its recorded asset.
+    mutating func resolveMotionAssets(projectDir: URL, templates: URL?) {
+        for c in timeline.cutaways where c.kind == "motion" {
+            guard let cutaway = project.cutaways.first(where: { $0.id == c.id }),
+                  let piece = try? MotionPieces.resolve(cutaway, inputs: self, projectDir: projectDir,
+                                                        templates: templates, backend: MotionRenderers.defaultBackend)
+            else { continue }
+            let url = projectDir.appendingPathComponent(piece.asset)
+            if FileManager.default.fileExists(atPath: url.path) { cutawayAssets[c.id] = url }
+        }
     }
 
     /// True for an existing asset that resolves (symlinks, `..`) outside the project. Missing files are left to the

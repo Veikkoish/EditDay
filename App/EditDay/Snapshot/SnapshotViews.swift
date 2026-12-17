@@ -4,14 +4,14 @@ import SwiftUI
 
 /// Fixed-size, non-scrolling compositions of the app's views for `--snapshot`.
 enum SnapshotKind: String, CaseIterable {
-    case main, transcript, activity, usage
+    case main, transcript, activity, usage, timeline
     case phoneTikTok = "phone-tiktok"
     case phoneReels = "phone-reels"
     case phoneShorts = "phone-shorts"
     case phoneRaw = "phone-raw"
 
     @MainActor
-    func makeView(projectDir: URL, time: Double? = nil) async throws -> AnyView {
+    func makeView(projectDir: URL, time: Double? = nil, select: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
         let model = try await ProjectModel.open(projectDir, paths: paths, live: false)
         switch self {
@@ -31,9 +31,47 @@ enum SnapshotKind: String, CaseIterable {
             return AnyView(InspectorView.snapshot(tab: .usage) {
                 UsagePanel(paths: paths, preloaded: report)
             }.frame(width: 340, height: 460))
+        case .timeline:
+            return try await timeline(model, time: time, select: select)
         case .main:
             return try await main(model, paths: paths, time: time)
         }
+    }
+
+    @MainActor
+    private func timeline(_ model: ProjectModel, time: Double?, select: String?) async throws -> AnyView {
+        if let select {
+            if select.hasPrefix("card:"), let n = Int(select.dropFirst(5)),
+               model.content.inputs.detailed.cards.indices.contains(n) {
+                model.timeline.selected = .card(n)
+            } else if model.timeline.blocks.contains(where: { $0.id == select }) {
+                model.timeline.selected = .cutaway(select)
+            } else {
+                throw PipelineError.user("--select: no cutaway or caption card '\(select)'")
+            }
+        }
+        model.inspectorTab = .selection
+        await model.timeline.loadMotionStatus()
+        let t = stillTime(model, time)
+        let templates = MotionPipeline().templates()
+        return AnyView(
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    TransportBar(playback: model.playback, still: (t, model.content.duration))
+                    Divider()
+                    TimelinePanel(model: model, still: t)
+                    Spacer(minLength: 0)
+                }
+                .frame(width: 1079)
+                Divider()
+                InspectorView.snapshot(tab: .selection) {
+                    SelectionInspector(model: model, still: true)
+                }
+                .frame(width: 320)
+            }
+            .environment(\.snapshotTemplates, templates)
+            .frame(width: 1400, height: 420, alignment: .top)
+        )
     }
 
     private func usage(_ paths: EditDayPaths) async throws -> UsageReportSummary {

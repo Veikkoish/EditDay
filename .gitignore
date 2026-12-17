@@ -40,6 +40,14 @@ DerivedData/
 
 .build-xcode/
 
+# Phase 6 motion spike: frame dumps and clips (never committed)
+workspace/spike/
+experiments/**/frames/
+experiments/**/*.hevc
+
+# experiment contact sheets stay local
+experiments/**/*.png
+
 # local-only planning docs and notes (not published)
 AGENTS.local.md
 docs/PLAN.md

@@ -1,0 +1,75 @@
+import CoreVideo
+import EditDayCore
+import Foundation
+import Testing
+@testable import EditDayGraphics
+
+/// Layout guard for the six bundled templates: rendered with `backdrop: none` at 270×480, everything a template ever
+/// draws must stay inside `SafeArea.motionBox` (so also out of the caption band and the platforms' right columns).
+@Suite(.serialized, .timeLimit(.minutes(3))) @MainActor
+struct MotionTemplateTests {
+    struct Sample: Sendable, CustomTestStringConvertible {
+        let name: String
+        let values: JSONValue
+        var testDescription: String { name }
+    }
+
+    nonisolated static func strings(_ items: [String]) -> JSONValue { .array(items.map { .string($0) }) }
+
+    /// Long-ish values, so the text fitting is exercised too.
+    nonisolated static let samples: [Sample] = [
+        Sample(name: "challenge-response", values: .object([:])),
+        Sample(name: "counter", values: .object(["note": .string("2¹²⁸ keys ÷ 2×10¹⁸ guesses/s")])),
+        Sample(name: "equation-build", values: .object([
+            "title": .string("a title that is quite a bit longer than usual"),
+            "terms": strings(["random number", "+", "a secret key that is long", "→", "response"]),
+            "note": .string("a note under the equation that needs to shrink to fit")])),
+        Sample(name: "transfer", values: .object([
+            "title": .string("over the air"), "from": .string("your phone"), "to": .string("the network"),
+            "fromIcon": .string("phone"), "toIcon": .string("tower"), "item": .string("a fairly long travelling item"),
+            "result": .string("and a result line that is also fairly long")])),
+        Sample(name: "labeled-diagram", values: .object([
+            "title": .string("the SIM"), "icon": .string("chip"),
+            "labels": strings(["stores Ki", "Ki never leaves", "a label that is much longer than the box", "four"])])),
+        Sample(name: "timeline", values: .object([
+            "title": .string("same idea"),
+            "events": .array([("1980s", "designed"), ("1991", "first GSM call"), ("2016", "eSIM"), ("today", "still works, unchanged")]
+                .map { .object(["when": .string($0.0), "what": .string($0.1)]) })])),
+    ]
+
+    @Test(arguments: samples) func contentStaysInsideTheMotionBox(_ sample: Sample) async throws {
+        let platforms = try PlatformLoader.loadAll()
+        let style = CaptionStyle.default
+        let box = SafeArea.motionBox(captionPlacement: SafeArea.captionPlacement(style: style, platforms: platforms),
+                                     style: style, platforms: platforms)
+        let dir = try MotionRendererTests.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let out = dir.appendingPathComponent("t.mov")
+        let w = 270, h = 480
+        let spec = MotionSpec(template: sample.name, values: sample.values, safeBox: box, backdrop: .none,
+                              width: w, height: h, fps: 10, duration: 5)
+        _ = try await WebKitMotionRenderer().render(spec, to: out, progress: nil)
+
+        // Bounding box of A > 16, over every frame (scenes and moving items included) and for the final frame alone.
+        var minX = w, minY = h, maxX = -1, maxY = -1, last = 0
+        let source = try await AlphaClipReader.Source.load(out)
+        let frames = try AlphaClipReader.decode(source) { _, buffer in
+            last = 0
+            _ = PixelFrames.withView(buffer) { v in
+                for y in 0..<h {
+                    for x in 0..<w where v.rgba(x, y).a > 16 {
+                        minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                        last += 1
+                    }
+                }
+            }
+        }
+        #expect(frames == 50)
+        #expect(last > 100, "the final frame must show content")
+        let slack = 2.0
+        #expect(Double(minX) >= box.x * Double(w) - slack)
+        #expect(Double(maxX) <= box.maxX * Double(w) + slack, "right columns")
+        #expect(Double(minY) >= box.y * Double(h) - slack)
+        #expect(Double(maxY) <= box.maxY * Double(h) + slack, "caption band")
+    }
+}

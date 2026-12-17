@@ -31,7 +31,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     /// A B-roll layer in output time. Ranges do not overlap and are sorted by `outputStart`.
     public struct Cutaway: Codable, Sendable, Equatable, Identifiable {
         public var id: String
-        /// "photo" or "video".
+        /// "photo", "video" or "motion".
         public var kind: String
         /// Project-relative asset path.
         public var asset: String
@@ -42,13 +42,34 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// "slow-push" or nil.
         public var motion: String?
         public var placement: LayerPlacement
+        /// `params.crop` (photo/video only; nil for motion): the part of the upright asset frame to show, normalized,
+        /// top-left origin. Applied before cover-fit. Use `validCrop`: an out-of-range crop is ignored with a note.
+        public var crop: NormalizedRect?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
-                    assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame) {
+                    assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
+                    crop: NormalizedRect? = nil) {
             self.id = id; self.kind = kind; self.asset = asset
             self.outputStart = outputStart; self.outputEnd = outputEnd
-            self.assetIn = assetIn; self.motion = motion; self.placement = placement
+            self.assetIn = assetIn; self.motion = motion; self.placement = placement; self.crop = crop
         }
         public var duration: Double { outputEnd - outputStart }
+
+        /// Smallest crop side (normalized).
+        public static let minCropSide = 0.05
+
+        /// `crop` when it lies inside [0, 1]² with both sides ≥ `minCropSide`, else nil.
+        public var validCrop: NormalizedRect? {
+            guard let c = crop, [c.x, c.y, c.width, c.height].allSatisfy(\.isFinite),
+                  c.x >= 0, c.y >= 0, c.width >= Self.minCropSide, c.height >= Self.minCropSide,
+                  c.maxX <= 1 + 1e-9, c.maxY <= 1 + 1e-9 else { return nil }
+            return c
+        }
+
+        /// Note for a crop that is set but invalid (nil otherwise).
+        public var invalidCropNote: String? {
+            guard crop != nil, validCrop == nil else { return nil }
+            return "cutaway \(id): crop ignored (must lie inside 0–1 with sides ≥ \(Self.minCropSide))"
+        }
     }
 
     public var width: Int

@@ -17,7 +17,7 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 ## 0004 CLI over MCP for Claude (2026-12-16, accepted)
 **Decision:** Claude uses `fb` via Bash, guided by `CLAUDE.md`. MCP tool schemas would cost context every turn. A thin MCP wrapper can come later if useful.
 
-## 0005 Motion graphics = deterministic HTML/SVG rendered to alpha video (2026-12-16, proposed; Phase 5 spike decides)
+## 0005 Motion graphics = deterministic HTML/SVG rendered to alpha video (2026-12-16, accepted 2026-12-17; detailed by ADR 0017)
 **Decision:** motion pieces are self-contained HTML following the `window.ed.render(t)` contract, rendered offscreen by WKWebView into HEVC-with-alpha. Templates first, bespoke only when needed.
 **Fallback:** Core Animation templates in Swift if the spike fails (speed or frame exactness).
 
@@ -95,3 +95,62 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - `kind: motion` / `text` and non-`full` placements stay in project.json and are skipped in the render timeline with a note (`TimelineBuilder.Detailed.droppedCutaways`).
 - New folders: `Sources/EditDayServices/Search/` (network clients), `Sources/EditDayPipeline/Cutaways/` (use cases + footage index) and `~/.editday/cache/footage/` (index cache). No new dependency.
 **Consequences:** captions sit left of center on every export, including projects without cutaways. The look needs the user's approval.
+
+## 0017 MotionRenderer backend: WebKit, premultiplied HEVC alpha, the video-cutaway path (2026-12-17, accepted)
+**Context:** ADR 0005 needed a spike. The Phase 6 Task A gates all pass (`experiments/06-motion/spike/verdict.md`). Measured on a debug build: 54–85 fps at 1080×1920; frames are exact and deterministic; decode runs at ≥ 495 fps; 43–55 KB/s for static pages.
+**Decision:**
+- **Backend `webkit-1`** (`WebKitMotionRenderer`, `MotionRenderers.default()`).
+  - An offscreen WKWebView sits in a borderless window that is never ordered front, with activation policy `.prohibited`.
+  - The view is W/scale points with `pageZoom = 1/scale`, so snapshots are exactly W×H. `takeSnapshot` runs with `afterScreenUpdates = false`.
+  - All WebKit work runs on the main actor. There is no run-loop pump: Swift's async main runs the main CFRunLoop in `fb`, and so does the test host.
+- **Transparency** uses the non-public KVC `drawsBackground = false`. The public API alone renders opaque white.
+  - It is guarded by a selector check (`setDrawsBackground:` / `_setDrawsBackground:`); a missing selector throws `.unavailable`.
+  - Two canary tests fail loudly: `drawsBackgroundSelectorStillExists` and `drawsBackgroundKVCKeepsThePageTransparent`.
+  - Fallback order if WebKit breaks it: dual-background capture (`--method dual`), then Core Animation templates.
+- **Virtual clock** (`VirtualClockScript`). `performance.now`, `Date`, rAF and timers follow the host.
+  - Per frame: set t, fire timers, flush rAF, await `ed.render(t)`, seek `document.getAnimations()`, force layout, snapshot.
+  - The page contract is `Resources/motion/templates/README.md` (`edHost`, `ed`).
+- **Writer** (`AlphaVideoWriter`): `.hevcWithAlpha` with `kVTAlphaChannelMode_PremultipliedAlpha` and quality 0.9.
+  - At quality 0.75, HEVC ringing fringes text edges.
+  - It tags 709 and writes no audio. Input is premultiplied sRGB BGRA. It never falls back to straight alpha.
+- **Isolation and liveness**
+  - Pages load from a file URL with read access to their own folder only.
+  - A content rule list blocks http(s), ws(s) and ftp. Non-file navigations are cancelled. The website data store is non-persistent.
+  - Each frame has a 10 s deadline and loading has 20 s (`MainActorDeadline`). On a timeout the WebContent process is SIGKILLed. A crash fails fast.
+  - Output goes to a hidden `.partial-*.mov` and is moved into place only on success. Failure, timeout and cancellation all leave no file, and the previous file stays.
+- **Compositing:** `kind: motion` takes the video-cutaway branch, with `assetIn` ignored.
+  - `CutawayLayer.Source.video` carries `alpha` (`.none` / `.premultiplied` / `.straight`), read from the track's format description.
+  - Only `.straight` is converted (`premultiplyingAlpha()`). CoreImage already treats BGRA as premultiplied, so source-over is correct. Gates c1–c3 pass at 1080×1920 and 540×960, and `MotionAlphaCompositingTests` guards this.
+  - A hand-added alpha `.mov` keeps its alpha as `kind: video`.
+- **Pipeline (B, per the phase plan):**
+  - The hash is `sha256(backend ‖ canonical spec JSON ‖ page bytes)`.
+  - Each piece is cached as `assets/motion/<hash>.mov` plus a sidecar, and gc'ed after 20 history versions or above 1 GB.
+  - A piece is rendered to its slot's duration and re-rendered by `fb render` when its hash changes.
+- **New folders:** `Sources/EditDayGraphics/Motion/`, `Sources/EditDayGraphics/Resources/motion/`, `Sources/EditDayPipeline/Motion/` and `Tests/EditDayGraphicsTests/Fixtures/`. No new top-level folder. The Graphics target and its tests gain resources.
+- **New Apple frameworks:** WebKit and Network (Network in tests only). No new package dependency.
+**Consequences:**
+- One WebContent process runs per render, with a ~45 MB footprint; the GPU process is not measured.
+- The KVC can break with a WebKit update. The canaries catch it, and the fallback is above.
+- Bytes/s is measured on static pages only; animated templates must be re-measured (Task C).
+
+## 0018 Timeline edits: caption boundaries, crop, manual word text, strict edits, motion prepare (2026-12-17, accepted)
+**Context:** Phase 6b adds a timeline editor, inline word-text edits and an inspector to the app. Every edit must be one shared-history version visible to `fb`. Derived files must not drift from `project.json` across undo, `fb history --revert`, hand edits or a crash.
+**Decision:**
+- **`captions.boundaries`** (additive `project.json` field): `[{op: "split"|"merge", at: <source s>}]`, applied to the grouped cards before overrides (tolerance 0.05 s). Non-matching boundaries are orphaned and kept. They are never baked into `derived/captions.json`, so undo reverts them.
+- **`params.crop`** `{x, y, w, h}`: normalized to the upright asset frame, top-left origin, for photo and video only (`motion` ignores it). `RenderTimeline.Cutaway.crop` carries it.
+  - A crop outside [0, 1] or with a side under 0.05 is ignored with a render note.
+  - It is applied before cover-fit, with slow push after: the layer provider crops stills, and the compositor crops video. Preview, stills and export share the path.
+- **Manual word text:** `project.json` `transcript.corrections` is the truth, and `derived/words.json` follows it.
+  - The marker `derived/words.manual.json` lists the corrections baked into `words.json`: `[{word, start, original, text}]`. `writeWords` (transcribe/script) writes it under the project lock. A missing marker (legacy) means "all current corrections are applied".
+  - `ManualTextSync.reconcile` diffs the marker against the corrections (`ManualCorrections.reconcile`) under the project lock.
+    - It reverts or sets `.text` only; timings never change. Equal → no write.
+    - `words.json` is written first, then the marker, then `captions.json`. A fresh `captions.json` is rewritten unchanged; an absent or stale one is frozen to the pre-edit (pre-boundary) grouping. A text edit never moves a card.
+    - It runs after `ProjectSession.setWordText` (command `word-text`), in the session's refresh when the corrections changed (and once on open), and after `HistoryService` undo/redo/revert. It is idempotent, so a crash heals on the next run.
+- **Strict edits:** `ProjectSession.edit(command:expected: EditBase)` refreshes, then requires the same version **and** digest, else `staleEdit`. A conflicting save is `staleEdit` too. No rebase. The older transcript/caption edits keep their rebase-once behavior.
+- **Motion prepare / hash-resolved preview:** `MotionPipeline.prepare(projectDir:id:)` renders `assets/motion/<hash>.mov` + sidecar and never mutates `project.json`. `RenderInputs` points a motion cutaway at the file for its current hash when it exists, else at the recorded `asset`. The hash uses `MotionRenderers.defaultBackend` without instantiating WebKit. `fb render` records `asset` + `hash` as before.
+- **Activation policy:** `WebFrameCapture` sets `.prohibited` only when the host is not `.regular`, so inside EditDay.app the app keeps its Dock icon and menu bar.
+- **New public API in Core:** `ProjectStore.acquireExclusive()` (the project `.lock` for derived-file writers; not reentrant).
+**Consequences:**
+- A frozen `captions.json` stops regrouping when the text changes. `fb captions` regenerates it.
+- A prepared but unrecorded motion file can be deleted by `gc` after the 600 s grace period. The next `fb render` re-renders it; no data is lost.
+- A motion cutaway without a recorded `asset` is not previewed (it is dropped before hash resolution).

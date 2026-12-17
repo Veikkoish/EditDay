@@ -18,8 +18,16 @@ struct CutawayLayer: Sendable, Equatable {
     enum Source: Sendable, Equatable {
         /// A photo supplied by `LayerProvider.still(cutawayID:canvas:)`.
         case still
-        /// A muted composition video track (no audio track is ever added for it).
-        case video(trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform, naturalSize: CGSize)
+        /// A muted composition video track (no audio track is ever added for it). `alpha` comes from the asset's
+        /// format description (HEVC with alpha for motion pieces); opaque video is `.none`.
+        case video(trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform, naturalSize: CGSize,
+                   alpha: AlphaMode)
+    }
+
+    /// How a video cutaway's decoded BGRA carries alpha. CoreImage treats BGRA as premultiplied, so only
+    /// `.straight` needs converting (ADR 0017).
+    enum AlphaMode: Sendable, Equatable {
+        case none, premultiplied, straight
     }
 
     let id: String
@@ -31,9 +39,12 @@ struct CutawayLayer: Sendable, Equatable {
     let slowPush: Bool
     /// CANVAS space, top-left origin.
     let box: NormalizedRect
+    /// Video only (a still arrives already cropped from its `LayerProvider`): validated `params.crop` of the
+    /// upright frame, applied before cover-fit; slow push applies after.
+    var crop: NormalizedRect? = nil
 
     var trackID: CMPersistentTrackID? {
-        if case .video(let id, _, _) = source { return id }
+        if case .video(let id, _, _, _) = source { return id }
         return nil
     }
 

@@ -15,7 +15,8 @@ public enum TimelineBuilder {
         public var timeline: RenderTimeline
         /// Parallel to `timeline.captions`.
         public var captionCards: [Int]
-        /// The grouped cards the captions were mapped from (`captions` argument or the style's grouping).
+        /// The cards the captions were mapped from: the `captions` argument or the style's grouping, with
+        /// `project.captions.boundaries` applied. Card indices (overrides, split/merge) index into these.
         public var cards: [CaptionCard]
         public var map: TimelineMap
         /// Project cutaways that are not in `timeline.cutaways`, with the reason.
@@ -45,6 +46,9 @@ public enum TimelineBuilder {
         if cards == nil, let words {
             let opts = CaptionOptions(style: style)
             cards = CaptionGrouper.group(words.words, options: opts)
+        }
+        if let grouped = cards, let words, !project.captions.boundaries.isEmpty {
+            cards = CaptionBoundaries.apply(project.captions.boundaries, to: grouped, words: words.words).cards
         }
         var out: [Mapped] = []
         let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards ?? [])

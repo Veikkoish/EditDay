@@ -18,3 +18,12 @@ ffprobe -v error -show_entries stream_side_data=rotation -of compact rotated.mp4
 ffmpeg -f lavfi -i color=c=0x2040C0:s=64x64 -vf "drawbox=x=16:y=16:w=32:h=32:color=white:t=fill" \
   -frames:v 1 -pix_fmt rgb24 still64.png
 ```
+
+`alpha64.mov`: 64x64 HEVC with premultiplied alpha (`AlphaVideoWriter`, quality 0.9, 709 tags, no audio), 30 fps,
+20 frames (0.67 s, not the planned 10: cutaways shorter than 0.5 s are skipped by `CompositionBuilder`), ~2.5 KB.
+Left half fully transparent, right half opaque white, centered 16x16 50 % red (premultiplied 128,0,0,128, copied
+over both halves). VideoToolbox accepts 64x64. Recipe (Graphics test `AlphaFixtureRecipeTests`):
+
+```sh
+EDITDAY_WRITE_ALPHA64=$PWD/Tests/EditDayMediaTests/Fixtures/alpha64.mov swift test --filter AlphaFixtureRecipeTests
+```

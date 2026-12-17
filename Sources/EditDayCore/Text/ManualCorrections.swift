@@ -17,6 +17,8 @@ public enum ManualCorrections {
         public var corrections: [Transcript.Correction]
         public var applied: Int
         public var orphaned: Int
+        /// What was applied, for the `derived/words.manual.json` marker (`original` = the text before).
+        public var appliedList: [AppliedCorrection] = []
     }
 
     public static let anchorTolerance = 0.25
@@ -29,9 +31,12 @@ public enum ManualCorrections {
         var out = transcript
         var updated: [Transcript.Correction] = []
         var applied = 0, orphaned = 0
+        var list: [AppliedCorrection] = []
         for var c in corrections {
             if let index = locate(&c, in: transcript, previousEngine: previousEngine) {
                 c.word = index
+                list.append(AppliedCorrection(word: index, start: transcript.words[index].start,
+                                              original: transcript.words[index].text, text: c.text))
                 out.words[index].text = c.text
                 applied += 1
             } else {
@@ -39,7 +44,7 @@ public enum ManualCorrections {
             }
             updated.append(c)
         }
-        return Result(transcript: out, corrections: updated, applied: applied, orphaned: orphaned)
+        return Result(transcript: out, corrections: updated, applied: applied, orphaned: orphaned, appliedList: list)
     }
 
     /// The word index `c` applies to, or nil (orphan). May upgrade/pin `c`.
@@ -68,5 +73,102 @@ public enum ManualCorrections {
             if let hit = nearest(window.filter { TextNormalizer.normalize(words[$0].text) == key }) { return hit }
         }
         return nearest(window)
+    }
+}
+
+/// One correction as it was baked into `derived/words.json` (the `derived/words.manual.json` marker).
+/// `original` is the word's text before the correction; `start` locates the word.
+public struct AppliedCorrection: Codable, Sendable, Equatable {
+    public var word: Int
+    public var start: Double
+    public var original: String
+    public var text: String
+
+    public init(word: Int, start: Double, original: String, text: String) {
+        self.word = word; self.start = start; self.original = original; self.text = text
+    }
+}
+
+extension ManualCorrections {
+    /// `c` with the text of word `word` (of `t`, the current `words.json`) set to `text`.
+    /// - A correction the word is showing (same text, anchored within `anchorTolerance`, nearest) keeps its `original`/`start` (the real pre-edit text) and gets the new
+    ///   `text`; setting it back to its `original` removes it.
+    /// - Otherwise a time-anchored correction (`start` + `original` from `t`) is appended.
+    /// Unknown words and unchanged text return `c` unchanged.
+    public static func upsert(_ c: [Transcript.Correction], word: Int, text: String,
+                              in t: WordTranscript) -> [Transcript.Correction] {
+        guard t.words.indices.contains(word) else { return c }
+        let w = t.words[word]
+        var out = c
+        // The correction the word is showing: same text, anchored to this word (nearest start; legacy: index).
+        let showing = out.indices.filter { i in
+            guard out[i].text == w.text else { return false }
+            guard let start = out[i].start else { return out[i].word == word }
+            return abs(start - w.start) <= anchorTolerance + 1e-9
+        }
+        if let i = showing.min(by: { a, b in
+            abs((out[a].start ?? w.start) - w.start) < abs((out[b].start ?? w.start) - w.start)
+        }) {
+            if let original = out[i].original, original == text {
+                out.remove(at: i)
+            } else {
+                out[i].text = text
+                out[i].word = word
+                if out[i].start == nil { out[i].start = w.start }
+            }
+            return out
+        }
+        guard w.text != text else { return c }
+        out.append(Transcript.Correction(word: word, text: text, original: w.text, start: w.start))
+        return out
+    }
+
+    /// Makes `t` (the current `words.json`, with `applied` baked in) carry exactly `corrections`.
+    /// - Every applied entry whose word still shows its `text` is reverted to `original` (on a scratch copy);
+    ///   each correction is then located on that copy the way `apply` does and its text set.
+    /// - Only `.text` ever changes (timings and other fields are copied through), and words that neither an
+    ///   applied entry nor a correction touch are never rewritten.
+    /// `changed` is true when the transcript or the applied list differs from the input.
+    public static func reconcile(_ t: WordTranscript, applied: [AppliedCorrection],
+                                 corrections: [Transcript.Correction])
+        -> (transcript: WordTranscript, applied: [AppliedCorrection], changed: Bool)
+    {
+        var base = t
+        for a in applied.reversed() {
+            guard let i = appliedIndex(a, in: base.words), base.words[i].text == a.text else { continue }
+            base.words[i].text = a.original
+        }
+        var out = base
+        var list: [AppliedCorrection] = []
+        for correction in corrections {
+            var c = correction
+            guard let i = locate(&c, in: base, previousEngine: t.engine) else { continue }
+            list.append(AppliedCorrection(word: i, start: base.words[i].start, original: base.words[i].text, text: c.text))
+            out.words[i].text = c.text
+        }
+        return (out, list, out != t || list != applied)
+    }
+
+    /// The marker a legacy project (no `words.manual.json`) implies: every current correction counts as applied
+    /// where its word in `t` shows its text.
+    public static func assumedApplied(_ t: WordTranscript, corrections: [Transcript.Correction]) -> [AppliedCorrection] {
+        corrections.compactMap { correction in
+            var c = correction
+            let index: Int?
+            if let start = c.start {
+                index = anchor(start: start, original: c.text, in: t.words)
+            } else {
+                index = locate(&c, in: t, previousEngine: t.engine)
+            }
+            guard let i = index, t.words[i].text == correction.text else { return nil }
+            return AppliedCorrection(word: i, start: t.words[i].start, original: correction.original ?? t.words[i].text,
+                                     text: correction.text)
+        }
+    }
+
+    /// Where an applied entry sits: its recorded index when that word still starts at `start`, else by time.
+    static func appliedIndex(_ a: AppliedCorrection, in words: [Word]) -> Int? {
+        if words.indices.contains(a.word), abs(words[a.word].start - a.start) < 1e-6 { return a.word }
+        return anchor(start: a.start, original: a.text, in: words)
     }
 }

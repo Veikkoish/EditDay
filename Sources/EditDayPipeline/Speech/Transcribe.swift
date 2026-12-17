@@ -148,7 +148,7 @@ public struct Transcribe: Sendable {
         let rebuilt = TranscriptFiles.rebuild(
             raw: raw, scriptPath: link?.path, corrections: project.transcript?.corrections ?? [],
             previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
-        try TranscriptFiles.writeWords(rebuilt.transcript, projectDir: projectDir)
+        try TranscriptFiles.writeWords(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
 
         // 6. One mutation.
         let newLink = project.script == nil ? link : nil

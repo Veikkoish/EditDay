@@ -25,6 +25,29 @@ public struct DroppedCutaway: Codable, Sendable, Equatable {
 extension TimelineBuilder {
     public static let minCutawayDuration = 0.5
 
+    /// Output range a cutaway's anchors map to, on its own: no asset check and no overlap truncation.
+    /// Nil when an anchor does not resolve or nothing of the range is kept.
+    public static func soloOutputRange(of c: Cutaway, project: Project, words: WordTranscript?) -> ClosedRange<Double>? {
+        let talent = talentSource(project)?.id ?? words?.source ?? ""
+        guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talent),
+              let end = sourcePoint(c.end, isEnd: true, words: words, talent: talent),
+              start.source == end.source else { return nil }
+        return outputRange(source: start.source, from: start.time, to: end.time,
+                           map: TimelineMap(cuts: effectiveCuts(project)))
+    }
+
+    /// Output time at which an anchor happens; nil when its word (or instant) is cut or out of range.
+    public static func outputTime(of anchor: Anchor, project: Project, words: WordTranscript?) -> Double? {
+        let map = TimelineMap(cuts: effectiveCuts(project))
+        let talent = talentSource(project)?.id ?? words?.source ?? ""
+        switch anchor {
+        case .t(let t): return map.outputTime(forSource: talent, time: t)
+        case .word(let i):
+            guard let words else { return nil }
+            return map.outputStart(ofWord: i, in: words.words, sourceId: words.source ?? talent)
+        }
+    }
+
     /// Maps project cutaways to output time. Word anchors resolve in the transcript's source, `t` anchors in
     /// `talentSourceId`. The range is clamped to kept material: the start moves to the next kept instant, the end
     /// to the previous one. When cutaways overlap, the later start truncates the earlier one.
@@ -36,7 +59,7 @@ extension TimelineBuilder {
             dropped.append(DroppedCutaway(id: id, reason: reason, note: "cutaway \(id): \(note)"))
         }
         for c in cutaways {
-            guard c.kind.rawValue == "photo" || c.kind.rawValue == "video" else {
+            guard ["photo", "video", "motion"].contains(c.kind.rawValue) else {
                 drop(c.id, .unsupportedKind, "kind \(c.kind.rawValue) is not rendered yet; skipped"); continue
             }
             guard c.placement.rawValue == "full" else {
@@ -59,7 +82,8 @@ extension TimelineBuilder {
             let assetIn = c.params?["in"]?.doubleValue ?? 0
             mapped.append(RenderTimeline.Cutaway(
                 id: c.id, kind: c.kind.rawValue, asset: asset, outputStart: range.lowerBound, outputEnd: range.upperBound,
-                assetIn: assetIn.isFinite ? max(0, assetIn) : 0, motion: c.motion == "slow-push" ? c.motion : nil))
+                assetIn: assetIn.isFinite ? max(0, assetIn) : 0, motion: c.motion == "slow-push" ? c.motion : nil,
+                crop: c.kind == .motion ? nil : crop(c.params?["crop"])))
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()
@@ -76,6 +100,14 @@ extension TimelineBuilder {
             kept.append(c)
         }
         return (kept.reversed(), dropped)
+    }
+
+    /// `params.crop` `{x, y, w, h}` as a rect (unvalidated; see `RenderTimeline.Cutaway.validCrop`), nil if absent
+    /// or not four numbers.
+    static func crop(_ value: JSONValue?) -> NormalizedRect? {
+        guard let o = value?.objectValue, let x = o["x"]?.doubleValue, let y = o["y"]?.doubleValue,
+              let w = o["w"]?.doubleValue, let h = o["h"]?.doubleValue else { return nil }
+        return NormalizedRect(x: x, y: y, width: w, height: h)
     }
 
     static func sourcePoint(_ anchor: Anchor, isEnd: Bool, words: WordTranscript?,

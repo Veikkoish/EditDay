@@ -12,16 +12,21 @@ struct TranscriptFlow: View {
     var cutaways: [Int: String] = [:]
     var onSelect: (ClosedRange<Int>?) -> Void = { _ in }
     var onClick: (TranscriptWord) -> Void = { _ in }
+    /// Word index being edited in place.
+    var editing: Int?
+    var onBeginEdit: (Int) -> Void = { _ in }
+    var onEndEdit: (Int, String?) -> Void = { _, _ in }
 
     @State private var frames: [Int: CGRect] = [:]
     @State private var anchor: Int?
     @State private var dragStart: Int?
+    /// The word the previous click restored: the second click of that double-click must not open the editor.
+    @State private var restoredByClick: Int?
 
     var body: some View {
         FlowLayout {
             ForEach(words) { word in
-                WordChip(word: word, selected: selection?.contains(word.index) ?? false,
-                         current: word.index == current, changed: changed.contains(word.index), cutaway: cutaways[word.index])
+                chip(word)
                     .id(word.index)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("transcript")) } action: {
                         frames[word.index] = $0
@@ -33,12 +38,27 @@ struct TranscriptFlow: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named("transcript"))
                 .onChanged { value in
+                    guard editing == nil else { return }
                     if dragStart == nil { dragStart = hit(value.startLocation) }
                     guard let from = dragStart, moved(value), let to = hit(value.location) else { return }
                     onSelect(min(from, to)...max(from, to))
                 }
                 .onEnded { value in
                     defer { dragStart = nil }
+                    if let editing {
+                        // A click outside the field commits it (as focus loss); it does nothing else.
+                        if hit(value.startLocation) != editing { NSApp?.keyWindow?.makeFirstResponder(nil) }
+                        return
+                    }
+                    let clicks = NSApp?.currentEvent?.clickCount ?? 1
+                    if !moved(value), clicks >= 2 {
+                        if clicks == 2, let index = dragStart, index == anchor, index != restoredByClick,
+                           words.first(where: { $0.index == index })?.kept == true {
+                            onBeginEdit(index)
+                        }
+                        return
+                    }
+                    restoredByClick = nil
                     guard let index = dragStart else {
                         onSelect(nil)
                         return
@@ -49,11 +69,21 @@ struct TranscriptFlow: View {
                         onSelect(min(a, index)...max(a, index))
                     } else if let word = words.first(where: { $0.index == index }) {
                         anchor = index
+                        if !word.kept { restoredByClick = index }
                         onSelect(word.kept ? index...index : nil)
                         onClick(word)
                     }
                 }
         )
+    }
+
+    @ViewBuilder private func chip(_ word: TranscriptWord) -> some View {
+        if word.index == editing {
+            WordEditField(text: word.text) { onEndEdit(word.index, $0) }
+        } else {
+            WordChip(word: word, selected: selection?.contains(word.index) ?? false,
+                     current: word.index == current, changed: changed.contains(word.index), cutaway: cutaways[word.index])
+        }
     }
 
     private func moved(_ value: DragGesture.Value) -> Bool {
@@ -62,6 +92,46 @@ struct TranscriptFlow: View {
 
     private func hit(_ point: CGPoint) -> Int? {
         frames.first { $0.value.insetBy(dx: -2, dy: -3).contains(point) }?.key
+    }
+}
+
+/// In-place editor for one word. Return or focus loss commits, Esc cancels; `onEnd` is called once.
+struct WordEditField: View {
+    let text: String
+    let onEnd: (String?) -> Void
+    @State private var draft = ""
+    @State private var finished = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .fixedSize()
+            .frame(minWidth: 30)
+            .padding(.horizontal, 3)
+            .padding(.vertical, 2)
+            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor))
+            .focused($focused)
+            .onAppear {
+                draft = text
+                focused = true
+            }
+            .onSubmit { finish(draft) }
+            .onExitCommand { finish(nil) }
+            .onChange(of: focused) { was, now in
+                if was, !now { finish(draft) }
+            }
+            .onDisappear { finish(draft) }
+    }
+
+    private func finish(_ result: String?) {
+        guard !finished else { return }
+        finished = true
+        // An emptied field is treated as a cancel: a word cannot be empty.
+        if let result, result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return onEnd(nil) }
+        onEnd(result)
     }
 }
 
@@ -136,7 +206,13 @@ struct TranscriptView: View {
                 } else {
                     model.restore(word.index...word.index)
                 }
-            })
+            },
+            editing: model.editingWord?.index,
+            onBeginEdit: { index in
+                model.selection = nil
+                model.beginWordEdit(index)
+            },
+            onEndEdit: { model.endWordEdit($0, text: $1) })
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

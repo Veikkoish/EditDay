@@ -7,3 +7,4 @@ Edit this video with `fb`, never by editing files directly. Start with `fb statu
 - Every mutation is logged and reversible: `fb history`, `fb history --revert <N>`. The user may be editing in EditDay.app at the same time.
 - Style: authentic, calm, no SFX, light cutting, captions 1–3 words.
 - Cutaways: `fb cutaways suggest`, then `fb cutaway add|list|remove`. Material: `assets/inbox/`, `fb broll "<q>"`, `fb assets search|fetch` (Brave is paid; review web licenses before publishing).
+- Motion graphics: `fb motion templates`, then `fb motion add --template T --start-word N --end-word M --cue name=WORD`. Templates first, bespoke `--html` only when none fits; calm visuals, beats on words. `fb render` renders stale pieces itself.

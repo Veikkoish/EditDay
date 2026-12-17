@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "to": {
+      "type": "number"
+    },
+    "prefix": {
+      "type": "string"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "tryLabel": {
+      "type": "string"
+    },
+    "wrongLabel": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    }
+  }
+}
