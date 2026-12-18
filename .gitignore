@@ -51,6 +51,11 @@ experiments/**/*.png
 # local credentials
 secrets/
 
+# old docs (kept locally, not tracked)
+docs/archive/
+docs/phases/*.audit.md
+docs/overnight-codex-prompt.md
+
 # local-only planning docs and notes (not published)
 AGENTS.local.md
 docs/PLAN.md

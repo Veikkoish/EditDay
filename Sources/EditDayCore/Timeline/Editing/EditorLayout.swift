@@ -94,4 +94,18 @@ public enum EditorLayout {
         let wanted = timelineMinHeight + audioRowHeight * Double(Swift.min(max(0, audioRows), audioRowsShown))
         return TimelineHeights(min: lowest, ideal: Swift.min(top, Swift.max(lowest, wanted)), max: top)
     }
+    public static func leftPanelHeight(available: Double, ratio: Double) -> Double {
+        let room = max(0, available.isFinite ? available : 0)
+        let minimum = min(140, room / 2)
+        return min(room - minimum, max(minimum, room * (ratio.isFinite ? ratio : 0.55)))
+    }
+
+    /// Fill unused timeline space, preserving the user's preferred minimum up to a 160 pt cap.
+    public static func waveformHeight(available: Double, laneCount: Int, trackHeight: Double,
+                                      preferred: Double, automatic: Bool = true) -> Double {
+        let fixed = 20 + Double(laneCount + 2) * trackHeight + Double(laneCount + 4) * 3 + 8
+        let room = max(24, available - fixed)
+        return min(160, room, max(24, automatic ? room : preferred))
+    }
+
 }

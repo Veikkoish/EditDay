@@ -10,6 +10,8 @@ public enum PipelineError: Error, Equatable, Sendable {
     case media(MediaError)
     case mediaStore(MediaStoreError)
     case user(String)
+    /// A caption font family that is not installed.
+    case unknownFont(String)
     case noActiveProject
     case toolMissing(String)
     case speech(SpeechError)
@@ -41,6 +43,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .mediaStore(.sourceMissing(let path)): "file not found: \(path)"
         case .mediaStore(.io(let path, let m)): "cannot import \(path): \(m)"
         case .user(let m): m
+        case .unknownFont(let f): "font \"\(f)\" is not installed"
         case .noActiveProject: "no active project; run fb new or fb open"
         case .toolMissing(let t): "required tool missing: \(t)"
         case .speech(let e): Self.describe(e)

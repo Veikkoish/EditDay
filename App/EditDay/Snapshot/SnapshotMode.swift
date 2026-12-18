@@ -3,9 +3,10 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>] [--time <s>]` renders a view to PNG and exits.
+/// Headless snapshot: `EditDay --snapshot <view> <out.png> [--project <path>] [--time <s>] [--preset <id>]` renders a view to PNG and exits.
 /// `--time` is the output time of the phone still or the timeline playhead (default: the middle of the first caption).
 /// `timeline` also takes `--select <cutaway-id|card:N>` (N = grouped-card index) for the inspector.
+/// `--preset <id>` restyles the captions first, on a scratch copy of the project (the real one is never written).
 /// The project is opened without watching and is never marked active or modified.
 enum SnapshotMode {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
@@ -39,13 +40,20 @@ enum SnapshotMode {
             select = args[s + 1]
         }
         let selectArg = select
+        var preset: String?
+        if let r = args.firstIndex(of: "--preset") {
+            guard args.count > r + 1 else { fail("--preset needs a style id", code: 2) }
+            preset = args[r + 1]
+        }
+        let presetArg = preset
         _ = NSApplication.shared
         NSApp.appearance = NSAppearance(named: .darkAqua)
         DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
         let projectArg = project
         Task { @MainActor in
             do {
-                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg, select: selectArg)
+                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg, select: selectArg,
+                                                    preset: presetArg)
                 try write(view, to: out)
                 exit(0)
             } catch let error as PipelineError {

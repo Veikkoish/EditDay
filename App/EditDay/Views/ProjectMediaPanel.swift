@@ -10,29 +10,8 @@ struct ProjectMediaPanel: View {
     @AppStorage("mediaBrowseFolder") private var browseFolder = ""
     @State private var images: [URL] = []
 
-    @State private var addingAudio = false
-    @State private var showMixer = false
-
     var body: some View {
-        VSplitView {
-            VStack(alignment: .leading, spacing: 6) {
-                MusicBrowser(model: model)
-                    .frame(maxHeight: .infinity)
-                HStack(spacing: 6) {
-                    Button("Add Audio…") { chooseAudio(align: false) }
-                    Button("Align Mic…") { chooseAudio(align: true) }
-                        .disabled(model.content.map.entries.isEmpty)
-                    Button("Mixer…") { showMixer = true }
-                        .popover(isPresented: $showMixer) { AudioMixer(model: model) }
-                    if addingAudio { ProgressView().controlSize(.small) }
-                }
-                .controlSize(.small)
-            }
-            .padding(8)
-            .frame(minHeight: 150, idealHeight: 300, maxHeight: .infinity)
-            mediaSection
-                .frame(minHeight: 120, idealHeight: 260, maxHeight: .infinity)
-        }
+        mediaSection
         .task(id: app?.importing) {
             guard app?.importing != true else { return }
             let inbox = model.directory.appending(path: "assets/inbox")
@@ -44,14 +23,17 @@ struct ProjectMediaPanel: View {
     }
 
     private var mediaItems: [URL] {
-        let sources = model.content.inputs.project.sources.map { URL(fileURLWithPath: $0.path) }
+        // Source paths are stored relative to the project folder (e.g. "media/IMG_4580.MOV").
+        let sources = model.content.inputs.project.sources.map { source in
+            source.path.hasPrefix("/") ? URL(fileURLWithPath: source.path)
+                : model.directory.appending(path: source.path).standardizedFileURL
+        }
         return sources + images
     }
 
     private var mediaSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Media").font(.headline)
                 Spacer()
                 Button("Import…") { app?.importFootagePicker() }.controlSize(.small)
                 Menu {
@@ -68,26 +50,6 @@ struct ProjectMediaPanel: View {
                 .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(8)
-    }
-
-    private func chooseAudio(align: Bool) {
-        guard !addingAudio else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .movie]
-        if !browseFolder.isEmpty { panel.directoryURL = URL(fileURLWithPath: browseFolder) }
-        guard panel.runModal() == .OK, let file = panel.url else { return }
-        let time = model.playback.time
-        let entries = model.content.map.entries
-        let current = entries.first(where: { $0.outputStart <= time && time < $0.outputEnd }) ?? entries.last
-        let reference = align ? current?.sourceId : nil
-        let base = model.base
-        addingAudio = true
-        Task {
-            _ = await model.commit { session throws(PipelineError) in
-                try await session.importAudio(file: file, referenceSource: reference, expected: base)
-            }
-            addingAudio = false
-        }
     }
 
     private func chooseFolder() {
@@ -125,9 +87,20 @@ private struct MediaThumbnail: View {
 
     private static func poster(_ url: URL) async -> CGImage? {
         if let still = await Thumbnails.image(url, maxSize: 240) { return still }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 240, height: 240)
-        return try? await generator.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image
+        // Any nearby frame will do; exact-time seeks fail on some codecs and short clips.
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let wanted = duration.isFinite && duration > 0 ? min(1, duration / 2) : 0
+        for seconds in [wanted, 0] {
+            if let frame = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image {
+                return frame
+            }
+        }
+        return nil
     }
 }

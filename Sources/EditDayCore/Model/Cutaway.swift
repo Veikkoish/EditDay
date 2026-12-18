@@ -13,7 +13,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var motion: String?
     /// Kind-specific parameters (e.g. motion template values).
     public var params: JSONValue?
+    /// Stacking lane: `0`/`1` are the graphics lanes G1/G2; negative lanes are the extra video tracks
+    /// (`-1` = V2, `-2` = V3, …) that sit between V1 (the talking head) and the graphics.
     public var lane: Int = 0
+    public static let maxVideoTracks = 8
     public var mediaOffset: Double = 0
     public var manualRange: ClosedRange<Double>?
     public var motionRange: ClosedRange<Double>?

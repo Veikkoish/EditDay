@@ -52,8 +52,8 @@ public struct ScriptMatch: Sendable {
                 version: project.version)
         }
         let plan = ScriptMatching.plan(best: best, project: project, projectDir: projectDir)
-        try ScriptMatching.perform(copy: plan.copy)
-        let result = try Self.relink(plan.link, base: base, store: store, projectDir: projectDir, paths: paths, command: "script-match")
+        let result = try Self.relink(plan.link, base: base, store: store, projectDir: projectDir, paths: paths,
+                                     command: "script-match", script: plan.copy)
         return ScriptMatchSummary(
             scores: top, threshold: config.scriptMatchThreshold, linked: ScriptRef(name: best.name, score: best.score),
             path: plan.link.path, corrections: result.changes.count, examples: TranscriptFiles.examples(result.changes),
@@ -68,20 +68,39 @@ public struct ScriptMatch: Sendable {
     }
 
     /// Re-runs correction against `link` on `base` (the project read at command start), then, in one hold of the
-    /// project lock, checks that `project.json` is still exactly `base` (version + digest), rewrites words.json +
-    /// its marker (dropping the stale captions.json) and saves link + transcript as one version.
-    /// If anything wrote the project meanwhile (e.g. a word-text edit in the app during the long correction), it
-    /// throws `ProjectSession.staleEdit` and writes nothing: the user reruns. Never merges, never overwrites.
+    /// project lock, checks that `project.json` is still exactly `base` (version + digest).
+    /// Guarantees: before that check passes nothing in the project changes (the new words and `script` are only
+    /// staged as temp files, removed on any failure). After it, `project.json` is saved first (link + transcript as
+    /// one version) and only then are the staged words moved over words.json (marker order of
+    /// `ManualTextSync.writeWords`, stale captions.json dropped) and `script` over its destination. A failed save
+    /// leaves words.json and script.md as they were; a crash between the save and the moves leaves project.json
+    /// ahead of those files (rerun to rebuild). If anything wrote the project meanwhile (e.g. a word-text edit in
+    /// the app during the long correction), it throws `ProjectSession.staleEdit`: the user reruns. Never merges.
     static func relink(
-        _ link: ScriptLink, base: ProjectSnapshot, store: ProjectStore, projectDir: URL, paths: EditDayPaths, command: String
+        _ link: ScriptLink, base: ProjectSnapshot, store: ProjectStore, projectDir: URL, paths: EditDayPaths, command: String,
+        script: (from: URL, to: URL)? = nil
     ) throws(PipelineError) -> RelinkResult {
+        let fm = FileManager.default
+        var stagedScript: URL?
+        var stagedWords: URL?
+        defer {
+            if let stagedScript { try? fm.removeItem(at: stagedScript) }
+            if let stagedWords { try? fm.removeItem(at: stagedWords) }
+        }
+        if let script {
+            let tmp = projectDir.appendingPathComponent(".\(script.to.lastPathComponent).\(UUID().uuidString).tmp")
+            do { try fm.copyItem(at: script.from, to: tmp) } catch {
+                throw .user("cannot copy script to \(script.to.path): \(error.localizedDescription)")
+            }
+            stagedScript = tmp
+        }
         let project = base.project
         var rebuilt: TranscriptFiles.Rebuilt?
         var rawEngine: String?
         if let raw = try? TranscriptFiles.loadRaw(projectDir: projectDir, project: project) {
             rebuilt = TranscriptFiles.rebuild(
                 raw: raw, scriptPath: link.path, corrections: project.transcript?.corrections ?? [],
-                previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
+                previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths, scriptFile: stagedScript)
             rawEngine = raw.engine
         }
         var updated = project
@@ -97,9 +116,7 @@ public struct ScriptMatch: Sendable {
         defer { held.release() }
         let onDisk = try wrapStore { () throws(StoreError) in try store.loadSnapshot() }
         guard EditBase(onDisk) == EditBase(base) else { throw ProjectSession.staleEdit }
-        if let rebuilt {
-            try TranscriptFiles.writeWordsLocked(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
-        }
+        if let rebuilt { stagedWords = try TranscriptFiles.stageWords(rebuilt.transcript, projectDir: projectDir) }
         let saved: ProjectSnapshot
         do throws(StoreError) {
             saved = try store.save(updated, expectedVersion: base.version, expectedDigest: base.digest,
@@ -109,6 +126,14 @@ public struct ScriptMatch: Sendable {
             case .conflict, .modifiedExternally: throw ProjectSession.staleEdit
             default: throw .store(error)
             }
+        }
+        if let rebuilt, let staged = stagedWords {
+            try TranscriptFiles.commitStagedWordsLocked(staged, applied: rebuilt.applied, projectDir: projectDir)
+            stagedWords = nil
+        }
+        if let script, let staged = stagedScript {
+            try TranscriptFiles.moveIntoPlace(staged, to: script.to)
+            stagedScript = nil
         }
         return RelinkResult(
             changes: rebuilt?.scriptChanges ?? [], orphaned: rebuilt?.orphanedCorrections ?? 0,
@@ -128,14 +153,13 @@ public struct ScriptSet: Sendable {
         let base = try wrapStore { () throws(StoreError) in try store.loadSnapshot() }
         let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
         let dest = projectDir.appendingPathComponent(TranscriptFiles.scriptFile)
-        if file.standardizedFileURL.path != dest.standardizedFileURL.path {
-            try ScriptMatching.perform(copy: (file, dest))
-        }
+        let copy: (from: URL, to: URL)? = file.standardizedFileURL.path != dest.standardizedFileURL.path ? (file, dest) : nil
         let score = (try? TranscriptFiles.loadCurrent(projectDir: projectDir)).map {
             ScriptMatcher.score(transcript: TranscriptFiles.tokens($0), script: parsed)
         }
         let link = ScriptLink(path: TranscriptFiles.scriptFile, origin: file.standardizedFileURL.path, score: score)
-        let result = try ScriptMatch.relink(link, base: base, store: store, projectDir: projectDir, paths: paths, command: "script-set")
+        let result = try ScriptMatch.relink(link, base: base, store: store, projectDir: projectDir, paths: paths,
+                                            command: "script-set", script: copy)
         let ref = ScriptRef(name: file.lastPathComponent, score: score)
         return ScriptMatchSummary(
             scores: score == nil ? [] : [ref], threshold: config.scriptMatchThreshold, linked: ref, path: link.path,

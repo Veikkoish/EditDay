@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "size": {
+      "type": "number"
+    },
+    "position": {
+      "type": "string",
+      "enum": [
+        "top",
+        "center",
+        "lower-third"
+      ]
+    },
+    "color": {
+      "type": "string"
+    },
+    "box": {
+      "type": "boolean"
+    }
+  }
+}

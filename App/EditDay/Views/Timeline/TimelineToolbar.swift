@@ -168,7 +168,7 @@ struct TimelineToolbar: View {
         let start = grid.frame(at: d.proposed.lowerBound)
         let end = grid.frame(at: d.proposed.upperBound)
         let delta = d.edge == .end ? end - grid.frame(at: d.original.upperBound) : start - grid.frame(at: d.original.lowerBound)
-        let lane = d.edge == nil ? "G\(d.lane + 1) · " : ""
+        let lane = d.edge == nil ? "\(TimelineModel.laneName(d.lane)) · " : ""
         return lane + "F \(start) – \(end)   ·   \(end - start) frames   ·   " +
             String(format: "%+d", delta) + (d.snapped ? "  snapped" : "")
     }

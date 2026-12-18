@@ -95,12 +95,15 @@ enum TranscriptFiles {
     /// `ManualCorrections`). `previousEngine` is the project transcript's engine before this rebuild. Does not write.
     static func rebuild(
         raw: WordTranscript, scriptPath: String?, corrections: [Transcript.Correction], previousEngine: String?,
-        projectDir: URL, paths: EditDayPaths
+        projectDir: URL, paths: EditDayPaths, scriptFile: URL? = nil
     ) -> Rebuilt {
         var current = raw
         var changes: [TranscriptCorrector.Change] = []
         var skipped: String?
-        if let scriptPath, let parsed = parseScript(projectDir: projectDir, path: scriptPath) {
+        // `scriptFile`: read the script from there (a staged copy) instead of `<projectDir>/<scriptPath>`.
+        let parsedScript = scriptFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(ScriptParser.parse)
+            ?? scriptPath.flatMap { parseScript(projectDir: projectDir, path: $0) }
+        if scriptPath != nil, let parsed = parsedScript {
             let vocab = vocabulary(projectDir: projectDir, paths: paths, script: parsed)
             let result = TranscriptCorrector.correct(raw, script: parsed, vocabulary: vocab)
             current = result.transcript
@@ -134,6 +137,42 @@ enum TranscriptFiles {
             ? ManualTextSync.readMarker(projectDir: projectDir) : nil
         try ManualTextSync.writeWords(transcript, applied: applied, previous: previous, projectDir: projectDir)
         try? FileManager.default.removeItem(at: projectDir.appendingPathComponent(captionsFile))
+    }
+
+    /// Writes `transcript` to a temp file next to `words.json` without touching `words.json`, marker or captions.
+    /// Pair with `commitStagedWordsLocked`; the caller removes the temp if it never commits.
+    static func stageWords(_ transcript: WordTranscript, projectDir: URL) throws(PipelineError) -> URL {
+        let words = projectDir.appendingPathComponent(wordsFile)
+        let url = words.deletingLastPathComponent().appendingPathComponent(".\(words.lastPathComponent).\(UUID().uuidString).tmp")
+        try write(transcript, to: url)
+        return url
+    }
+
+    /// Moves a staged words file into place with the same marker order as `ManualTextSync.writeWords` (merged
+    /// marker, words, final marker), then drops the stale captions.json. The caller holds the project lock.
+    static func commitStagedWordsLocked(_ staged: URL, applied: [AppliedCorrection], projectDir: URL) throws(PipelineError) {
+        let words = projectDir.appendingPathComponent(wordsFile)
+        let previous: [AppliedCorrection]? = FileManager.default.fileExists(atPath: words.path)
+            ? ManualTextSync.readMarker(projectDir: projectDir) : nil
+        if let previous, previous != applied {
+            try ManualTextSync.writeMarker(previous + applied, projectDir: projectDir)
+        }
+        try moveIntoPlace(staged, to: words)
+        try ManualTextSync.writeMarker(applied, projectDir: projectDir)
+        try? FileManager.default.removeItem(at: projectDir.appendingPathComponent(captionsFile))
+    }
+
+    /// Atomically replaces `dest` with `staged` (a plain move when `dest` does not exist).
+    static func moveIntoPlace(_ staged: URL, to dest: URL) throws(PipelineError) {
+        do {
+            if FileManager.default.fileExists(atPath: dest.path) {
+                _ = try FileManager.default.replaceItemAt(dest, withItemAt: staged)
+            } else {
+                try FileManager.default.moveItem(at: staged, to: dest)
+            }
+        } catch {
+            throw .user("cannot write \(dest.path): \(error.localizedDescription)")
+        }
     }
 
     static func mtime(_ url: URL) -> Date? {

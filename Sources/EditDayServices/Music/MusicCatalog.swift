@@ -37,10 +37,12 @@ public struct OpenverseMusicClient: Sendable {
             transport: transport, ledger: ledger, project: project, service: "openverse.search", unit: "call", name: "openverse")
     }
 
-    public func search(_ query: String, genre: String? = nil, limit: Int = 20) async throws(SearchError) -> [CatalogTrack] {
+    public func search(_ query: String, genre: String? = nil, artist: String? = nil,
+                       limit: Int = 20) async throws(SearchError) -> [CatalogTrack] {
         let text = [query, genre ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces)
         var parameters = [("category", "music"), ("license_type", "commercial"), ("page_size", "20")]
         if !text.isEmpty { parameters.insert(("q", text), at: 0) }
+        if let artist = artist?.trimmingCharacters(in: .whitespaces), !artist.isEmpty { parameters.append(("creator", artist)) }
         let body = try request.decode(Response.self, from: try await request.get(Self.endpoint, query: parameters))
         return (body.results ?? []).compactMap(Self.track).prefix(limit).map { $0 }
     }

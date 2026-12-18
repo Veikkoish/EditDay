@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @Bindable var app: AppModel
     @State private var keys = KeyMonitor()
+    @AppStorage("didReadQuickStart") private var guideRead = false
     @State private var newName = ""
 
     var body: some View {
@@ -59,20 +60,15 @@ struct ContentView: View {
             Button("Cancel", role: .cancel) { newName = "" }
         }
         .sheet(isPresented: $app.showShortcuts) { ShortcutSheet { app.showShortcuts = false } }
-        .alert("EditDay", isPresented: errorShown) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(app.project?.errorMessage ?? app.errorMessage ?? "")
+        .overlay(alignment: .topLeading) {
+            if !guideRead { QuickStartGuide { guideRead = true }.padding(.leading, 60).padding(.top, 60) }
         }
-    }
-
-    private var errorShown: Binding<Bool> {
-        Binding {
-            app.errorMessage != nil || app.project?.errorMessage != nil
-        } set: { shown in
-            if !shown {
-                app.errorMessage = nil
-                app.project?.errorMessage = nil
+        .overlay(alignment: .topTrailing) {
+            if let message = app.project?.errorMessage ?? app.errorMessage {
+                ErrorToast(message: message) {
+                    app.errorMessage = nil
+                    app.project?.errorMessage = nil
+                }.padding(16).padding(.top, 48)
             }
         }
     }
@@ -83,7 +79,7 @@ struct ContentView: View {
         let heights = EditorLayout.timelineHeights(window: windowHeight, audioRows: project.content.inputs.project.audioMix?.tracks.count ?? 0)
         return VSplitView {
             HSplitView {
-                BottomPanel(model: project)
+                LeftPanelSplit(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.leftMin), idealWidth: CGFloat(layout.left),
                            maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)

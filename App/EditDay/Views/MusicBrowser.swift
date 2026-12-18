@@ -5,48 +5,33 @@ import EditDayServices
 import SwiftUI
 import UniformTypeIdentifiers
 
-private enum MusicProvider: String, Codable, CaseIterable {
-    case catalog = "Catalog", local = "Local", youtube = "YouTube", instagram = "Instagram", tiktok = "TikTok"
-
-    var platform: String { rawValue.lowercased() }
-    var url: URL? {
-        switch self {
-        case .local, .catalog: nil
-        case .youtube: URL(string: "https://studio.youtube.com/")
-        case .instagram: URL(string: "https://www.instagram.com/")
-        case .tiktok: URL(string: "https://www.tiktok.com/music")
-        }
-    }
-}
-
-private struct MusicReference: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var file: URL
-    var title: String
-    var artist = ""
-    var category = ""
-    var license = ""
-    var attribution = ""
-    var provider: MusicProvider
-    var licensedPlatforms: [String]
-}
-
 struct MusicBrowser: View {
     let model: ProjectModel
+    /// Fixed catalog results for `--snapshot` (ImageRenderer cannot draw pickers or scroll views).
+    var still: [CatalogTrack]?
     @AppStorage("musicLibrary.v1") private var library = Data()
     @AppStorage("musicBrowseFolder") private var browseFolder = ""
     @AppStorage("nativeSoundNotes.v1") private var nativeNotes = Data()
     @State private var provider = MusicProvider.catalog
-    @State private var query = ""
+    @State var query = ""
     @State private var draft: MusicReference?
-    @State private var player: AVPlayer?
+    @State var player: AVPlayer?
     @State private var previewID: UUID?
-    @State private var adding = false
+    @State var adding = false
     @State var tracks: [CatalogTrack] = []
-    @State private var searching = false
-    @State private var genre = ""
-    @State private var previewTrack: String?
-    @State private var cacheInfo = (bytes: 0, files: 0)
+    @State var searching = false
+    @State var genre = ""
+    /// Artist chosen from the result list (filters locally) and the one the last search asked Openverse for.
+    @State var artist = ""
+    @State var searchedArtist: String?
+    @State var previewTrack: String?
+    @State var cacheInfo = (bytes: 0, files: 0)
+    init(model: ProjectModel, still: [CatalogTrack]? = nil) {
+        self.model = model
+        self.still = still
+        _tracks = State(initialValue: still ?? [])
+    }
+
     private static let genres = ["Ambient", "Cinematic", "Electronic", "Acoustic", "Pop", "Rock", "Hip hop", "Jazz", "Classical"]
 
     private var records: [MusicReference] {
@@ -61,6 +46,42 @@ struct MusicBrowser: View {
     }
 
     var body: some View {
+        if still != nil { stillBody } else { liveBody }
+    }
+
+    private var stillBody: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Music").font(.headline)
+                chip("Catalog")
+                Spacer()
+                Image(systemName: "plus")
+            }
+            HStack(spacing: 4) {
+                Text("Title, artist or category").foregroundStyle(.tertiary)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                chip("All genres")
+                Image(systemName: "magnifyingglass")
+            }
+            HStack(spacing: 4) {
+                chip(artist.isEmpty ? "All artists" : artist)
+                Image(systemName: "person.crop.circle.badge.plus")
+                Spacer(minLength: 0)
+            }
+            ForEach(MusicLibrary.filter(tracks, artist: artist)) { trackRow($0) }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text + " ▾").padding(.horizontal, 6).padding(.vertical, 2)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+    }
+
+    private var liveBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Music").font(.headline)
@@ -74,18 +95,18 @@ struct MusicBrowser: View {
             }
             HStack(spacing: 4) {
                 TextField("Title, artist or category", text: $query)
-                    .onSubmit { if provider == .catalog { Task { await search() } } }
+                    .onSubmit { if provider == .catalog { newSearch() } }
                 if provider == .catalog {
                     Picker("Genre", selection: $genre) {
                         Text("All genres").tag("")
                         ForEach(Self.genres, id: \.self) { Text($0).tag($0.lowercased()) }
                     }
                     .labelsHidden().fixedSize()
-                    Button { Task { await search() } } label: { Image(systemName: "magnifyingglass") }
+                    Button { newSearch() } label: { Image(systemName: "magnifyingglass") }
                         .disabled(searching).help("Search")
                 }
             }
-            .onChange(of: genre) { Task { await search() } }
+            .onChange(of: genre) { newSearch() }
             if let url = provider.url {
                 Link(provider == .youtube ? "Open YouTube Studio" : "Open " + provider.rawValue, destination: url)
                 if provider == .instagram || provider == .tiktok {
@@ -177,7 +198,7 @@ struct MusicBrowser: View {
         player?.play()
     }
 
-    private func stop() { player?.pause(); player = nil; previewID = nil; previewTrack = nil }
+    func stop() { player?.pause(); player = nil; previewID = nil; previewTrack = nil }
 
     private func add(_ item: MusicReference) {
         guard !adding else { return }
@@ -191,114 +212,5 @@ struct MusicBrowser: View {
                                               licensedPlatforms: item.licensedPlatforms, attribution: item.attribution)
             }
         }
-    }
-}
-
-extension MusicBrowser {
-    private var musicLibrary: MusicLibrary { MusicLibrary(paths: model.paths) }
-
-    @ViewBuilder var catalog: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 4) {
-                if searching && tracks.isEmpty { ProgressView().controlSize(.small) }
-                ForEach(tracks) { track in
-                    HStack(spacing: 4) {
-                        Button { previewCatalog(track) } label: {
-                            Image(systemName: previewTrack == track.id ? "stop.fill" : "play.fill")
-                        }
-                        .help("Preview (streams, nothing is saved)")
-                        VStack(alignment: .leading) {
-                            Text(track.title).lineLimit(1)
-                            Text([track.artist, track.license, Duration.seconds(track.duration).formatted(.time(pattern: .minuteSecond))]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
-                                .foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        Button { addCatalog(track) } label: { Image(systemName: "plus.circle") }
-                            .disabled(adding).help("Download and add to the timeline")
-                    }
-                    .contextMenu {
-                        if let page = track.pageURL { Link("Open Source Page", destination: page) }
-                    }
-                }
-                if !searching && tracks.isEmpty { Text("No usable tracks found.").foregroundStyle(.secondary) }
-            }
-        }
-        .frame(minHeight: 60, maxHeight: .infinity)
-        HStack {
-            Text("Cache " + Int64(cacheInfo.bytes).formatted(.byteCount(style: .file)))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Clear") { musicLibrary.clearCache(); cacheInfo = musicLibrary.cacheUsage() }
-                .disabled(cacheInfo.files == 0).help("Delete downloaded catalog tracks. Tracks already in projects are kept.")
-        }
-    }
-
-    func search() async {
-        searching = true
-        defer { searching = false }
-        do { tracks = try await musicLibrary.search(query, genre: genre.isEmpty ? nil : genre) }
-        catch { model.errorMessage = error.message }
-    }
-
-    func previewCatalog(_ track: CatalogTrack) {
-        let playing = previewTrack == track.id
-        stop()
-        guard !playing else { return }
-        model.playback.pause()
-        player = AVPlayer(url: track.url)
-        previewTrack = track.id
-        player?.play()
-    }
-
-    func addCatalog(_ track: CatalogTrack) {
-        guard !adding else { return }
-        stop()
-        adding = true
-        Task {
-            defer { adding = false }
-            do throws(PipelineError) {
-                let file = try await musicLibrary.file(for: track)
-                cacheInfo = musicLibrary.cacheUsage()
-                let base = model.base
-                _ = await model.commit { session throws(PipelineError) in
-                    try await session.importAudio(file: file, referenceSource: nil, expected: base,
-                                                  licensedPlatforms: CatalogTrack.platforms,
-                                                  attribution: track.credit.isEmpty ? nil : track.credit)
-                }
-            } catch { model.errorMessage = error.message }
-        }
-    }
-}
-
-private struct MusicDetails: View {
-    @State var item: MusicReference
-    let save: (MusicReference) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        Form {
-            TextField("Title", text: $item.title)
-            TextField("Artist", text: $item.artist)
-            TextField("Category", text: $item.category)
-            TextField("License or permission", text: $item.license)
-            TextField("Required credits", text: $item.attribution)
-            ForEach([MusicProvider.youtube, .instagram, .tiktok], id: \.self) { platform in
-                Toggle("Licensed for " + platform.rawValue, isOn: Binding {
-                    item.licensedPlatforms.contains(platform.platform)
-                } set: { enabled in
-                    item.licensedPlatforms.removeAll { $0 == platform.platform }
-                    if enabled { item.licensedPlatforms.append(platform.platform) }
-                })
-            }
-            HStack {
-                Button("Cancel") { dismiss() }
-                Button("Save") { save(item); dismiss() }
-                    .disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              item.license.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.licensedPlatforms.isEmpty)
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20).frame(width: 360)
     }
 }

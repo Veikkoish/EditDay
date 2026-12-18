@@ -73,6 +73,10 @@ extension TimelineModel {
 
     func split() {
         guard let project, drag == nil else { return }
+        guard !selection.targets.contains(where: isLocked) else {
+            project.statusLine = "Unlock the track before editing its clips."
+            return
+        }
         let frame = frames.frame(at: project.playback.time)
         let t = frames.seconds(frame)
         guard let target = selected ?? picture(at: t), let range = range(of: target),
@@ -157,8 +161,19 @@ extension TimelineModel {
         apply(.moveGraphic(id, startFrame: frames.frame(at: range.lowerBound), lane: 1 - lane(id)))
     }
 
+    /// Moves a graphic to another cutaway lane (G or V track).
+    func move(_ id: String, toLane lane: Int) {
+        guard !trackState.locked.contains(lane), !isLocked(.graphic(id)),
+              let range = range(of: .graphic(id)), lane != self.lane(id) else { return }
+        apply(.moveGraphic(id, startFrame: frames.frame(at: range.lowerBound), lane: lane))
+    }
+
     private func apply(_ edit: PrecisionEdit, base: EditBase? = nil, after: (() -> Void)? = nil) {
         guard let project, drag == nil else { return }
+        guard !selection.targets.contains(where: isLocked) else {
+            project.statusLine = "Unlock the track before editing its clips."
+            return
+        }
         project.playback.pause()
         project.statusLine = nil
         let expected = base ?? project.base
@@ -168,7 +183,7 @@ extension TimelineModel {
     }
 
     func dragChanged(_ target: PrecisionTarget, edge: PrecisionEdge?, translation: CGSize) {
-        guard !deadGesture, let project else { return }
+        guard !deadGesture, !isLocked(target), let project else { return }
         if drag == nil {
             guard !committing, let range = range(of: target) else { deadGesture = true; return }
             project.playback.pause()
@@ -223,8 +238,12 @@ extension TimelineModel {
             frame = max(0, min(frame, Int(floor((project.content.duration - length) * frames.fps + 1e-8))))
             let t = frames.seconds(frame)
             d.proposed = t...(t + length)
-            if translation.height < -16 { d.lane = 1 }
-            if translation.height > 16 { d.lane = 0 }
+            // One row per lane height (plus the 3 pt gap); rows follow the on-screen order.
+            let rows = cutawayLanes
+            if let from = rows.firstIndex(of: lane(id)) {
+                let step = Int((translation.height / (TimelineModel.laneStride)).rounded())
+                d.lane = rows[min(rows.count - 1, max(0, from + step))]
+            }
             d.edit = frame == frames.frame(at: original) && d.lane == lane(id)
                 ? nil : .moveGraphic(id, startFrame: frame, lane: d.lane)
         }

@@ -4,14 +4,14 @@ import Foundation
 import Testing
 @testable import EditDayGraphics
 
-/// Layout guard for the six bundled templates: rendered with `backdrop: none` at 270×480, everything a template ever
+/// Layout guard for the seven bundled templates: rendered with `backdrop: none` at 270×480, everything a template ever
 /// draws must stay inside `SafeArea.motionBox` (so also out of the caption band and the platforms' right columns).
 @Suite(.serialized, .timeLimit(.minutes(3))) @MainActor
 struct MotionTemplateTests {
     struct Sample: Sendable, CustomTestStringConvertible {
         let name: String
         let values: JSONValue
-        var testDescription: String { name }
+        var testDescription: String { name + (values.objectValue?["position"]?.stringValue.map { " \($0)" } ?? "") }
     }
 
     nonisolated static func strings(_ items: [String]) -> JSONValue { .array(items.map { .string($0) }) }
@@ -31,6 +31,10 @@ struct MotionTemplateTests {
         Sample(name: "labeled-diagram", values: .object([
             "title": .string("the SIM"), "icon": .string("chip"),
             "labels": strings(["stores Ki", "Ki never leaves", "a label that is much longer than the box", "four"])])),
+        Sample(name: "text-card", values: .object([
+            "text": .string("A very long title that has to wrap over several lines and still stay inside the box"),
+            "size": .int(160), "position": .string("top"), "box": .bool(true)])),
+        Sample(name: "text-card", values: .object(["text": .string("Lower third"), "position": .string("lower-third")])),
         Sample(name: "timeline", values: .object([
             "title": .string("same idea"),
             "events": .array([("1980s", "designed"), ("1991", "first GSM call"), ("2016", "eSIM"), ("today", "still works, unchanged")]

@@ -1,12 +1,14 @@
 import Foundation
 
-/// Motion rendering failures (interface from docs/phases/06-motion.md; A2 keeps the cases).
+/// Motion rendering failures (interface from docs/archive/phases/06-motion.md; A2 keeps the cases).
 public enum MotionError: Error, Sendable, Equatable, CustomStringConvertible {
     case unavailable(String)
     case page(String)
     case timeout(frame: Int)
     case writer(String)
     case cancelled
+    /// The piece would exceed the renderer's frame cap or wall-clock budget (a page that never finishes).
+    case limit(String)
 
     public var description: String {
         switch self {
@@ -15,6 +17,7 @@ public enum MotionError: Error, Sendable, Equatable, CustomStringConvertible {
         case .timeout(let frame): "motion render timed out at frame \(frame)"
         case .writer(let m): "motion writer error: \(m)"
         case .cancelled: "motion render cancelled"
+        case .limit(let m): "motion render aborted: \(m)"
         }
     }
 }

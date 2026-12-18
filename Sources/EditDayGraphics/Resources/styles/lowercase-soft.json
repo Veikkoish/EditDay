@@ -1,0 +1,10 @@
+{
+  "name": "Lowercase Soft",
+  "captions": {
+    "font": "SF Pro Rounded", "weight": "medium", "color": "#F4EFE6",
+    "outlineColor": "#2B2B2B", "outlineWidth": 0.08, "size": 0.038,
+    "centerY": 0.72, "maxWidth": 0.84, "box": false, "maxWords": 3, "maxChars": 16, "lowercase": true
+  },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 enum BottomTab: String, CaseIterable, Identifiable, Sendable {
-    case transcript = "Transcript", captions = "Captions", media = "Media"
+    case transcript = "Transcript", captions = "Captions", media = "Media", audio = "Audio", text = "Text"
     var id: String { rawValue }
 }
 
@@ -67,6 +67,8 @@ final class ProjectModel {
     var sectionPreparationEnabled = false
     var sectionPreparationBase: EditBase?
     var pendingWordEdits = 0
+    /// A caption style edit is in flight (Inspector → Style ignores clicks meanwhile).
+    var captionStyleBusy = false
 
     var workflowProgress: String?
     var statusLine: String?
@@ -76,6 +78,8 @@ final class ProjectModel {
     var previewMode: PreviewMode = .reels
     var showSafeZones = false
     var bottomTab: BottomTab = .transcript
+    /// Tab of the second left panel (Media / Audio).
+    var mediaTab: BottomTab = .media
     var inspectorTab: InspectorTab = .style
     var selection: ClosedRange<Int>? {
         didSet { if selection != nil { timeline.selected = nil } }
@@ -99,6 +103,7 @@ final class ProjectModel {
         model.version = state.base.version
         model.base = state.base
         model.content = state.content
+        model.previewMode = PreviewMode(rawValue: UserDefaults.standard.string(forKey: "defaultPreviewMode") ?? "reels") ?? .reels
         model.timeline.project = model
         model.timeline.contentChanged(state.content)
         model.activity = await session.activity

@@ -138,10 +138,11 @@ final class AppModel {
         creating = true
         openGeneration += 1
         let paths = paths
+        let style = UserDefaults.standard.string(forKey: "defaultCaptionStyle") ?? "default"
         Task {
             _ = await activation?.value
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
-                Result { () throws(PipelineError) in try NewProject(paths: paths).run(name: name) }
+                Result { () throws(PipelineError) in try NewProject(paths: paths).run(name: name, style: style) }
             }.value
             creating = false
             switch result {

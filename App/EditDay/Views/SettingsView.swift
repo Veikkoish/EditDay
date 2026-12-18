@@ -1,0 +1,96 @@
+import AppKit
+import EditDayCore
+import EditDayGraphics
+import EditDayPipeline
+import SwiftUI
+
+struct SettingsView: View {
+    @AppStorage("defaultPreviewMode") private var platform = "reels"
+    @AppStorage("defaultCaptionStyle") private var caption = "default"
+    @AppStorage("mediaBrowseFolder") private var browseFolder = ""
+    @AppStorage("didReadQuickStart") private var guideRead = false
+    @State private var bytes: Int64 = 0
+    @State private var busy = false
+    @State private var error: String?
+    var paths = EditDayPaths()
+    var snapshot = false
+
+    var body: some View {
+        Group {
+            if snapshot {
+                VStack(alignment: .leading, spacing: 12) { fields }.padding(20)
+            } else {
+                Form { fields }.formStyle(.grouped)
+            }
+        }
+        .frame(width: 500, height: 480)
+        .task { await refresh() }
+        .onChange(of: platform) { _, value in
+            let selected: PublishPlatform = value == "tiktok" ? .tiktok : value == "shorts" ? .youtube : .instagram
+            UserDefaults.standard.set(selected.rawValue, forKey: PublishPlatform.key)
+        }
+    }
+
+    private var fields: some View {
+        Group {
+            Section("Defaults") {
+                Picker("Platform", selection: $platform) {
+                    Text("Instagram Reels").tag("reels")
+                    Text("TikTok").tag("tiktok")
+                    Text("YouTube Shorts").tag("shorts")
+                }
+                Picker("Caption style for new projects", selection: $caption) {
+                    Text("Default").tag("default")
+                    ForEach(StyleLoader.presets) { Text($0.name).tag($0.id) }
+                }
+            }
+            Section("Media") {
+                HStack {
+                    Text(browseFolder.isEmpty ? "No default browse folder" : browseFolder).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Choose…") { chooseFolder() }
+                }
+                Button("Reveal Browse Folder") {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: browseFolder))
+                }.disabled(browseFolder.isEmpty)
+            }
+            Section("Cache") {
+                Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                HStack {
+                    Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: paths.cacheDir.path) }
+                    Button("Clear Cache") { clear() }.disabled(busy || bytes == 0)
+                }
+                Text("Downloaded cache files can be fetched again. Project media and undo history are kept.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            }
+            Button("Show Quick Start Again") { guideRead = false }
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        if !browseFolder.isEmpty { panel.directoryURL = URL(fileURLWithPath: browseFolder) }
+        if panel.runModal() == .OK, let url = panel.url { browseFolder = url.path }
+    }
+
+    private func refresh() async {
+        let paths = paths
+        bytes = await Task.detached { CacheMaintenance(paths: paths).bytes() }.value
+    }
+
+    private func clear() {
+        busy = true
+        let paths = paths
+        Task {
+            error = await Task.detached { () -> String? in
+                do throws(PipelineError) { try CacheMaintenance(paths: paths).clear(); return nil }
+                catch { return error.message }
+            }.value
+            await refresh()
+            busy = false
+        }
+    }
+}

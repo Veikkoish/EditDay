@@ -11,6 +11,11 @@ struct TimelinePanel: View {
     @State private var hoverX: Double?
     @State private var wheel = ScrollWheelMonitor()
     @State private var pinchStart: TimelineViewport?
+    /// Height of the CC/G/V lanes and of the spoken-audio waveform; both are user-adjustable.
+    @AppStorage("timelineTrackHeight") private var trackHeight = 30.0
+    @AppStorage("timelineWaveHeight") private var waveHeight = 44.0
+    @AppStorage("timelineWaveManual") private var waveManual = false
+    @State private var waveDragStart: Double?
 
     /// Height limits from `EditorLayout`; nil = the minimum height. A still panel is fixed at `ideal`.
     var heights: EditorLayout.TimelineHeights?
@@ -22,8 +27,11 @@ struct TimelinePanel: View {
         VStack(spacing: 0) {
             TimelineToolbar(model: model, still: still)
             overview
+            GeometryReader { area in
+            let audioLaneHeight = EditorLayout.waveformHeight(available: area.size.height,
+                laneCount: timeline.cutawayLanes.count, trackHeight: trackHeight, preferred: waveHeight, automatic: !waveManual)
             HStack(alignment: .top, spacing: 5) {
-                labels
+                labels(wave: audioLaneHeight)
                 GeometryReader { geo in
                 let width = Double(geo.size.width)
                 let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width, 1))
@@ -34,23 +42,38 @@ struct TimelinePanel: View {
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                             timeline.seekFrame(timeline.frames.frame(at: v.time(at: value.location.x)))
                         })
-                    CaptionStrip(model: model, viewport: v).frame(height: 24)
-                    CutawayLane(model: model, viewport: v, lane: 1, acceptsDrops: still == nil).frame(height: 31)
-                    CutawayLane(model: model, viewport: v, lane: 0, acceptsDrops: still == nil).frame(height: 31)
-                    CutLane(model: model, viewport: v).frame(height: 28)
+                    CaptionStrip(model: model, viewport: v).frame(height: trackHeight)
+                    ForEach(timeline.cutawayLanes, id: \.self) { lane in
+                        CutawayLane(model: model, viewport: v, lane: lane, acceptsDrops: still == nil && !timeline.trackState.locked.contains(lane)).frame(height: trackHeight)
+                            .allowsHitTesting(!timeline.trackState.locked.contains(lane))
+                            .opacity(timeline.trackState.hidden.contains(lane) ? 0.35 : 1)
+                            .modifier(LaneDrop(enabled: still == nil && !timeline.trackState.locked.contains(lane)) { urls, x in
+                                guard let file = urls.first(where: \.isFileURL) else { return false }
+                                timeline.addDropped(file, at: v.time(at: x), lane: lane)
+                                return true
+                            })
+                    }
+                    CutLane(model: model, viewport: v).frame(height: trackHeight)
+                        .modifier(LaneDrop(enabled: still == nil) { urls, x in
+                            guard let file = urls.first(where: \.isFileURL) else { return false }
+                            timeline.insertPicture(file, at: v.time(at: x))
+                            return true
+                        })
                     LinkedWaveformView(timeline: model.content.timeline, projectDir: model.directory, viewport: v)
-                        .frame(minHeight: 32, maxHeight: .infinity)
+                        .frame(height: audioLaneHeight)
                         .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
                             timeline.seekFrame(timeline.frames.frame(at: v.time(at: $0.location.x)))
                         })
+                    waveResizeHandle
+                    Spacer(minLength: 0)
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
                 .coordinateSpace(name: "timelineLanes")
                 .modifier(LaneDrop(enabled: still == nil) { urls, x in
                     guard let file = urls.first(where: \.isFileURL) else { return false }
-                    timeline.addCutaway(file: file, at: v.time(at: x))
+                    timeline.addDropped(file, at: v.time(at: x), lane: 0)
                     return true
                 })
                 .frame(width: geo.size.width, alignment: .leading)
@@ -76,13 +99,17 @@ struct TimelinePanel: View {
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
+            }
             if !audioTracks.isEmpty {
-                ScrollView(.vertical) {
+                audioScroll {
                     VStack(spacing: 3) {
                         ForEach(Array(audioTracks.enumerated()), id: \.element.id) { index, track in
                             HStack(spacing: 5) {
                                 Text("A\(index + 2)").font(.caption2).frame(width: 19)
                                 ImportedAudioLane(model: model, track: track, viewport: timeline.currentViewport)
+                                    .overlay(alignment: .leading) {
+                                        TrackLevelControl(model: model, track: track, still: still != nil).padding(.leading, 3)
+                                    }
                             }
                             .frame(height: 22)
                             .contentShape(Rectangle()).onTapGesture { model.timeline.showMixer = true }
@@ -116,6 +143,11 @@ struct TimelinePanel: View {
         .onChange(of: model.playback.time) { _, time in timeline.follow(time) }
     }
 
+    /// Audio rows scroll live; snapshots draw them directly (ImageRenderer cannot draw a ScrollView).
+    @ViewBuilder private func audioScroll<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if still != nil { content() } else { ScrollView(.vertical) { content() } }
+    }
+
     private var audioTracks: [ProjectAudioTrack] { model.content.inputs.project.audioMix?.tracks ?? [] }
     private var audioHeight: CGFloat {
         CGFloat(min(audioTracks.count, EditorLayout.audioRowsShown)) * CGFloat(EditorLayout.audioRowHeight)
@@ -127,17 +159,63 @@ struct TimelinePanel: View {
         return (CGFloat(h.min), CGFloat(h.ideal), CGFloat(h.max))
     }
 
-    private var labels: some View {
+    private func labels(wave: Double) -> some View {
         VStack(spacing: 3) {
-            Image(systemName: "clock").frame(height: 20)
-            Text("CC").frame(height: 24).foregroundStyle(.yellow)
-            Text("G2").frame(height: 31).help("Front graphics")
-            Text("G1").frame(height: 31).help("Back graphics")
-            Text("V1").frame(height: 28).foregroundStyle(Color.accentColor)
-            Image(systemName: "waveform").frame(minHeight: 32, maxHeight: .infinity).foregroundStyle(.teal).help("Audio linked to picture")
+            Button { model.timeline.addVideoTrack() } label: { Image(systemName: "plus.square") }
+                .buttonStyle(.plain).frame(height: 20).help("Add a video track")
+            Text("CC").frame(height: trackHeight).foregroundStyle(.yellow)
+            ForEach(model.timeline.cutawayLanes, id: \.self) { lane in
+                Text(TimelineModel.laneName(lane)).frame(height: trackHeight)
+                    .foregroundStyle(model.timeline.trackState.locked.contains(lane) ? Color.orange : Color.secondary)
+                    .contextMenu {
+                        Button(model.timeline.trackState.locked.contains(lane) ? "Unlock Track" : "Lock Track") {
+                            model.timeline.toggleTrackLock(lane)
+                        }
+                        Button(model.timeline.trackState.hidden.contains(lane) ? "Show Track" : "Hide Track") {
+                            model.timeline.toggleTrackHidden(lane)
+                        }
+                        if lane < 0 && lane == -model.timeline.addedVideoTracks {
+                            Button("Remove Empty Track") { model.timeline.removeEmptyTrack() }
+                                .disabled(model.content.inputs.project.cutaways.contains { $0.lane == lane })
+                        }
+                    }
+                    .foregroundStyle(lane < 0 ? Color.indigo : .secondary)
+                    .help(lane == 1 ? "Front graphics" : lane == 0 ? "Back graphics" : "Video track")
+            }
+            Text("V1").frame(height: trackHeight).foregroundStyle(Color.accentColor)
+            Image(systemName: "waveform").frame(height: wave).foregroundStyle(.teal).help("Audio linked to picture")
+            Spacer(minLength: 0)
+        }
+        .contextMenu {
+            Button("Add Video Track") { model.timeline.addVideoTrack() }
+            Divider()
+            Picker("Track Height", selection: $trackHeight) {
+                Text("Small").tag(24.0); Text("Medium").tag(30.0); Text("Large").tag(40.0)
+            }
+            Picker("Audio Height", selection: Binding(get: { waveHeight }, set: { waveHeight = $0; waveManual = true })) {
+                Text("Small").tag(28.0); Text("Medium").tag(44.0); Text("Large").tag(80.0)
+            }
         }
         .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
         .frame(width: 19)
+    }
+
+    /// Drag to resize the waveform lane; double-click resets it.
+    private var waveResizeHandle: some View {
+        Capsule().fill(.white.opacity(0.18)).frame(width: 36, height: 3)
+            .frame(maxWidth: .infinity, minHeight: 8)
+            .contentShape(Rectangle())
+            .onHover { if $0 { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let start = waveDragStart ?? waveHeight
+                    waveDragStart = start
+                    waveManual = true
+                    waveHeight = min(160, max(24, start + value.translation.height))
+                }
+                .onEnded { _ in waveDragStart = nil })
+            .onTapGesture(count: 2) { waveHeight = 44; waveManual = false }
+            .help("Drag to resize the audio lane")
     }
 
     private var overview: some View {
@@ -251,10 +329,15 @@ final class ScrollWheelMonitor {
 struct LaneDrop: ViewModifier {
     let enabled: Bool
     let drop: ([URL], Double) -> Bool
+    @State private var targeted = false
 
     func body(content: Content) -> some View {
         if enabled {
             content.dropDestination(for: URL.self) { urls, location in drop(urls, location.x) }
+                isTargeted: { targeted = $0 }
+                .overlay {
+                    if targeted { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
+                }
         } else {
             content
         }

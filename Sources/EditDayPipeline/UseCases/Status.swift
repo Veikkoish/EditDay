@@ -37,6 +37,9 @@ public struct StatusSummary: Codable, Sendable, Equatable {
         lines.append("transcript: \(transcript)")
         lines.append("cuts: \(cuts)  cutaways: \(cutaways)")
         for w in warnings { lines.append("warning: \(w)") }
+        if lines.count > 30 {
+            return Array(lines.prefix(29)) + ["… more details available with --json"]
+        }
         return lines
     }
 }

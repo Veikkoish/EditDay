@@ -3,6 +3,7 @@ import EditDayCore
 import EditDayPipeline
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// One cutaway as the lane draws it.
 struct CutawayBlock: Identifiable, Equatable {
@@ -34,6 +35,13 @@ final class TimelineModel {
     /// The audio mixer popover, opened from the toolbar or by clicking an imported audio row.
     var showMixer = false
     var drag: TimelineDrag?
+    /// Extra video tracks (V2, V3, …) the user added with "+" before any clip is on them.
+    var trackState = EditorTrackState()
+    private var loadedTrackState = false
+    var addedVideoTracks: Int {
+        get { trackState.addedVideoTracks }
+        set { trackState.addedVideoTracks = newValue; saveTrackState() }
+    }
     private(set) var committing = false
     private(set) var rendering: Set<String> = []
     private(set) var motionStatus: [String: MotionStatus] = [:]
@@ -59,6 +67,10 @@ final class TimelineModel {
 
     func contentChanged(_ content: SessionContent) {
         let inputs = content.inputs
+        if !loadedTrackState, let directory = project?.directory {
+            trackState = EditorTrackState.load(directory: directory)
+            loadedTrackState = true
+        }
         let words = inputs.words?.words ?? []
         grid = WordGrid(words: words, map: content.map, sourceId: inputs.words?.source ?? content.sourceId)
         let shown = Dictionary(content.timeline.cutaways.map { ($0.id, $0.outputStart...max($0.outputStart, $0.outputEnd)) },
@@ -166,9 +178,82 @@ final class TimelineModel {
         commit { s throws(PipelineError) in try await s.swapCutawayAsset(id: id, file: file, expected: base) }
     }
 
-    func addCutaway(file: URL, at time: Double) {
+    func addCutaway(file: URL, at time: Double, lane: Int = 0) {
+        guard !trackState.locked.contains(lane), let base = project?.base else { return }
+        commit { s throws(PipelineError) in try await s.addCutaway(file: file, at: time, lane: lane, expected: base) }
+    }
+
+    /// Video tracks above V1: those holding clips, or added with "+".
+    var extraVideoTracks: Int {
+        let used = (project?.content.timeline.cutaways.map { -$0.lane }.max() ?? 0)
+        return min(Cutaway.maxVideoTracks, max(addedVideoTracks, used, 0))
+    }
+
+    /// Cutaway lanes top to bottom: G2, G1, then V(n)…V2 (V1 is the picture lane below them).
+    var cutawayLanes: [Int] { [1, 0] + (extraVideoTracks > 0 ? Array((-extraVideoTracks)...(-1)) : []) }
+
+    /// A video dropped on a graphics lane (or anywhere off the lanes) goes to the first video track instead,
+    /// which is created if needed. Photos keep the lane they were dropped on.
+    func addDropped(_ file: URL, at time: Double, lane: Int) {
+        let isVideo = UTType(filenameExtension: file.pathExtension)?.conforms(to: .movie) == true
+        var target = lane
+        if isVideo, lane >= 0 { target = -1 }
+        if target < 0 { addedVideoTracks = max(addedVideoTracks, -target) }
+        addCutaway(file: file, at: time, lane: target)
+    }
+
+    func insertPicture(_ file: URL, at time: Double) {
         guard let base = project?.base else { return }
-        commit { s throws(PipelineError) in try await s.addCutaway(file: file, at: time, expected: base) }
+        commit { s throws(PipelineError) in try await s.insertPicture(file: file, at: time, expected: base) }
+    }
+
+    func saveTrackState() {
+        guard let project else { return }
+        do { try trackState.save(directory: project.directory) }
+        catch { project.errorMessage = "Could not save track settings: \(error)" }
+    }
+
+    func toggleTrackLock(_ lane: Int) {
+        if !trackState.locked.insert(lane).inserted { trackState.locked.remove(lane) }
+        selection.clear()
+        saveTrackState()
+    }
+
+    func toggleTrackHidden(_ lane: Int) {
+        if !trackState.hidden.insert(lane).inserted { trackState.hidden.remove(lane) }
+        saveTrackState()
+        Task { await project?.session.reloadContent() }
+    }
+
+    func removeEmptyTrack() {
+        let occupied = Set(project?.content.inputs.project.cutaways.map(\.lane) ?? [])
+        if trackState.removeLastEmptyTrack(occupied: occupied) { saveTrackState() }
+    }
+
+    func isLocked(_ target: PrecisionTarget) -> Bool {
+        if case .graphic(let id) = target { return trackState.locked.contains(lane(id)) }
+        return false
+    }
+
+    func addVideoTrack() { addedVideoTracks = min(Cutaway.maxVideoTracks, extraVideoTracks + 1) }
+
+    /// Lane height plus spacing, in points (kept in sync with `TimelinePanel`).
+    static var laneStride: CGFloat { CGFloat(UserDefaults.standard.double(forKey: "timelineTrackHeight").nonZero ?? 30) + 3 }
+
+    static func laneName(_ lane: Int) -> String { lane >= 0 ? "G\(lane + 1)" : "V\(1 - lane)" }
+
+    /// Adds a text card at the playhead (one strict edit), selects it so the Inspector opens its motion editor and
+    /// renders it into the cache.
+    func addText(_ preset: TextCardPreset, text: String) {
+        guard let project else { return }
+        let base = project.base, time = project.playback.time
+        commit(after: { [weak self] in
+            guard let self, let id = project.content.inputs.project.cutaways.last?.id else { return }
+            self.select(.graphic(id))
+            self.render(id: id)
+        }) { s throws(PipelineError) in
+            try await s.addTextCard(preset, text: text, at: time, expected: base).snapshot
+        }
     }
 
     func chooseSwapFile(_ id: String) {
@@ -242,3 +327,5 @@ final class TimelineModel {
         return out
     }
 }
+
+private extension Double { var nonZero: Double? { self == 0 ? nil : self } }

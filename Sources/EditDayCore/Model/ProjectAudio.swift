@@ -31,4 +31,13 @@ public struct ProjectAudio: Codable, Equatable, Sendable {
     public var camera = TrackLevel()
     public var tracks: [ProjectAudioTrack] = []
     public init() {}
+
+    /// A copy with one imported track's level changed (gain clamped to -60...0 dB). Unknown ids change nothing.
+    public func updatingTrack(_ id: UUID, gainDB: Double? = nil, muted: Bool? = nil) -> ProjectAudio {
+        var copy = self
+        guard let index = copy.tracks.firstIndex(where: { $0.id == id }) else { return self }
+        if let gainDB, gainDB.isFinite { copy.tracks[index].level.gainDB = min(0, max(-60, gainDB)) }
+        if let muted { copy.tracks[index].level.muted = muted }
+        return copy
+    }
 }

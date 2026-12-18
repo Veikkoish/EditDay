@@ -188,7 +188,9 @@ struct TranscriptView: View {
                     .disabled(app?.importing == true)
                 Text("Uses the local Whisper model.").font(.caption)
             } else if model.content.transcript.isEmpty {
-                EmptyHint(text: "No words available. Check the source audio. Existing edits are preserved.")
+                EmptyHint(text: "No transcript yet. Transcribe the source audio to edit by words.")
+                Button("Transcribe Locally") { app?.startWorkflow(model, transcribe: true) }
+                    .disabled(app?.importing == true)
             } else if project.canStartAutomaticEdit {
                 Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
                     .disabled(app?.importing == true)

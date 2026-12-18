@@ -101,48 +101,92 @@ struct ImportedAudioLane: View {
     let track: ProjectAudioTrack
     let viewport: TimelineViewport
     @State private var duration = 0.0
+    @State private var peaks: [UInt8] = []
+    /// Durations and peaks loaded ahead of time for `--snapshot` (ImageRenderer does not run `.task`).
+    @MainActor static var preloaded: [String: (duration: Double, peaks: [UInt8])] = [:]
+
+    @MainActor static func preload(model: ProjectModel) async {
+        for track in model.content.inputs.project.audioMix?.tracks ?? [] {
+            let file = model.directory.appendingPathComponent(track.asset)
+            let seconds = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? 0
+            preloaded[track.asset] = (seconds, await LinkedWaveform.shared.peaks(file: file))
+        }
+    }
+
+    /// A stretch of the track on the output timeline and the track time at its left end.
+    private struct Span { var range: Range<Double>; var audioAt: Double }
 
     var body: some View {
+        let dim = track.level.muted
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Color.teal.opacity(0.06)
                 ForEach(Array(spans.enumerated()), id: \.offset) { _, span in
-                    let left = max(0, viewport.x(at: span.lowerBound))
-                    let right = min(geo.size.width, viewport.x(at: span.upperBound))
+                    let left = max(0, viewport.x(at: span.range.lowerBound))
+                    let right = min(geo.size.width, viewport.x(at: span.range.upperBound))
                     if right > left {
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.teal.opacity(track.level.muted ? 0.15 : 0.48))
+                            .fill(Color.teal.opacity(dim ? 0.15 : 0.35))
                             .frame(width: right - left)
-                            .overlay(alignment: .leading) {
-                                Text(track.name).font(.caption2).lineLimit(1).padding(.leading, 3)
-                            }
+                            .overlay { waveform(span, left: left, right: right, height: geo.size.height) }
                             .clipped().offset(x: left)
                     }
                 }
             }
         }
         .task(id: track.asset) {
-            let assets = model.directory.appendingPathComponent("assets/audio").resolvingSymlinksInPath()
-            let file = model.directory.appendingPathComponent(track.asset).standardizedFileURL.resolvingSymlinksInPath()
-            guard file.path.hasPrefix(assets.path + "/") else { duration = 0; return }
-            let asset = AVURLAsset(url: file)
-            let seconds = try? await asset.load(.duration).seconds
+            guard let file = assetFile else { duration = 0; peaks = []; return }
+            let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
             if !Task.isCancelled { duration = seconds.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+            let values = await LinkedWaveform.shared.peaks(file: file)
+            if !Task.isCancelled { peaks = values }
         }
     }
 
-    private var spans: [Range<Double>] {
+    private var assetFile: URL? {
+        let assets = model.directory.appendingPathComponent("assets/audio").resolvingSymlinksInPath()
+        let file = model.directory.appendingPathComponent(track.asset).standardizedFileURL.resolvingSymlinksInPath()
+        return file.path.hasPrefix(assets.path + "/") ? file : nil
+    }
+
+    /// Peak lines for one span, drawn in the span's own coordinates (the rounded rectangle is offset to `left`).
+    private func waveform(_ span: Span, left: Double, right: Double, height: Double) -> some View {
+        let dim = track.level.muted
+        let scale = viewport.pixelsPerSecond
+        let origin = viewport.x(at: span.range.lowerBound)
+        let rate = Double(LinkedWaveform.rate)
+        let peaks = peaks.isEmpty ? Self.preloaded[track.asset]?.peaks ?? [] : peaks
+        return Canvas { context, size in
+            guard !peaks.isEmpty, scale > 0 else { return }
+            let mid = size.height / 2
+            var path = Path()
+            for x in stride(from: 0, to: size.width, by: 2) {
+                let t = span.audioAt + (left + x - origin) / scale
+                let a = max(0, Int(t * rate))
+                let b = min(peaks.count, Int(ceil(t * rate + 2 / scale * rate)))
+                guard a < b, let peak = peaks[a..<b].max() else { continue }
+                let h = max(0.5, sqrt(Double(peak) / 255) * mid)
+                path.move(to: CGPoint(x: x, y: mid - h))
+                path.addLine(to: CGPoint(x: x, y: mid + h))
+            }
+            context.stroke(path, with: .color(.white.opacity(dim ? 0.2 : 0.7)), lineWidth: 1.2)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var spans: [Span] {
+        let duration = duration > 0 ? duration : Self.preloaded[track.asset]?.duration ?? 0
         guard duration > 0 else { return [] }
         let start = track.offset, end = start + duration
         guard let source = track.referenceSource else {
             let lo = max(0, start), hi = min(end, model.content.duration)
-            return lo < hi ? [lo..<hi] : []
+            return lo < hi ? [Span(range: lo..<hi, audioAt: lo - start)] : []
         }
         return model.content.map.entries.compactMap { clip in
             guard clip.sourceId == source else { return nil }
             let lo = max(start, clip.sourceIn), hi = min(end, clip.sourceOut)
             let shift = clip.outputStart - clip.sourceIn
-            return lo < hi ? ((lo + shift)..<(hi + shift)) : nil
+            return lo < hi ? Span(range: (lo + shift)..<(hi + shift), audioAt: lo - start) : nil
         }
     }
 }

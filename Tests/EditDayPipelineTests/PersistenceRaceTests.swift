@@ -46,6 +46,58 @@ import Testing
         #expect(try Data(contentsOf: f.store.projectFile) == data)
     }
 
+    func dirListing() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: f.dir.path).sorted()
+    }
+
+    @Test func staleRelinkLeavesTheLinkedScriptAndTheDirectoryUntouched() throws {
+        let scriptURL = f.dir.appendingPathComponent(TranscriptFiles.scriptFile)
+        try "hello there friend second part here now".write(to: scriptURL, atomically: true, encoding: .utf8)
+        let base = try f.store.loadSnapshot()
+        var data = try Data(contentsOf: f.store.projectFile)  // a hand edit makes `base` stale
+        data.append(contentsOf: Array("\n".utf8))
+        try data.write(to: f.store.projectFile)
+        let incoming = f.sb.root.appendingPathComponent("incoming.md")
+        try "hello their friend second part here now".write(to: incoming, atomically: true, encoding: .utf8)
+        let before = try dirListing(), script = try Data(contentsOf: scriptURL), words = try Data(contentsOf: wordsURL)
+        #expect(throws: ProjectSession.staleEdit) {
+            try ScriptMatch.relink(ScriptLink(path: TranscriptFiles.scriptFile), base: base, store: f.store, projectDir: f.dir,
+                                   paths: f.sb.paths, command: "script-set", script: (incoming, scriptURL))
+        }
+        #expect(try Data(contentsOf: scriptURL) == script && Data(contentsOf: wordsURL) == words)
+        #expect(try dirListing() == before)
+    }
+
+    @Test func relinkPutsTheScriptInPlaceOnlyAfterASuccessfulSave() throws {
+        let scriptURL = f.dir.appendingPathComponent(TranscriptFiles.scriptFile)
+        let incoming = f.sb.root.appendingPathComponent("incoming.md")
+        try "hello their friend second part here now".write(to: incoming, atomically: true, encoding: .utf8)
+        let base = try f.store.loadSnapshot()
+        _ = try ScriptMatch.relink(ScriptLink(path: TranscriptFiles.scriptFile), base: base, store: f.store, projectDir: f.dir,
+                                   paths: f.sb.paths, command: "script-set", script: (incoming, scriptURL))
+        #expect(try String(contentsOf: scriptURL, encoding: .utf8) == "hello their friend second part here now")
+        #expect(try dirListing().allSatisfy { !$0.hasSuffix(".tmp") })
+    }
+
+    @Test func aFailedProjectSaveLeavesWordsAndScriptUnchanged() throws {
+        let scriptURL = f.dir.appendingPathComponent(TranscriptFiles.scriptFile)
+        let incoming = f.sb.root.appendingPathComponent("incoming.md")
+        try "hello their friend second part here now".write(to: incoming, atomically: true, encoding: .utf8)
+        let base = try f.store.loadSnapshot()
+        let words = try Data(contentsOf: wordsURL)
+        let before = try dirListing()
+        // The history snapshot is written during the save: a read-only .history makes the save fail.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: f.store.historyDir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: f.store.historyDir.path) }
+        #expect(throws: (any Error).self) {
+            try ScriptMatch.relink(ScriptLink(path: TranscriptFiles.scriptFile), base: base, store: f.store, projectDir: f.dir,
+                                   paths: f.sb.paths, command: "script-set", script: (incoming, scriptURL))
+        }
+        #expect(try Data(contentsOf: wordsURL) == words)
+        #expect(!FileManager.default.fileExists(atPath: scriptURL.path))
+        #expect(try dirListing() == before, "\((try? dirListing()) ?? []) vs \(before)")
+    }
+
     // MARK: (b) reconcile reads project.json under the lock
 
     @Test func reconcileUsesTheProjectWrittenWhileItWaitedForTheLock() throws {

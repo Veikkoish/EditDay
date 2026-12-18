@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayGraphics
 import Foundation
 
 public struct NewProjectSummary: Codable, Sendable, Equatable {
@@ -20,7 +21,7 @@ public struct NewProject: Sendable {
     public init(paths: EditDayPaths) { self.paths = paths }
 
     public func run(
-        name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil
+        name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil, style: String = "default"
     ) throws(PipelineError) -> NewProjectSummary {
         guard Self.validLayouts.contains(layout) else {
             throw .user("unknown layout '\(layout)'; valid values: \(Self.validLayouts.joined(separator: ", "))")
@@ -40,7 +41,9 @@ public struct NewProject: Sendable {
             throw .store(.alreadyExists(path: dir.path))
         }
         let projectTitle = title ?? name
-        let project = Project.new(id: slug, title: projectTitle, layout: LayoutKind(rawValue: layout))
+        do { _ = try StyleLoader.load(name: style) } catch { throw .graphics(error) }
+        var project = Project.new(id: slug, title: projectTitle, layout: LayoutKind(rawValue: layout))
+        project.style = style
         _ = try wrapStore { () throws(StoreError) in try ProjectStore.create(at: dir, project: project) }
 
         var copied = false

@@ -55,6 +55,42 @@ import Testing
         #expect(await session.state().base == base)
     }
 
+    @Test func addingATextCardIsOneStrictVersion() async throws {
+        let (env, session) = try await open()
+        defer { withExtendedLifetime(env) {} }
+        let before = await session.state()
+        let preset = try #require(TextCardPreset.all.first { $0.name == "Lower third" })
+        await #expect(throws: PipelineError.self) {
+            _ = try await session.addTextCard(preset, text: "  ", at: 1, expected: before.base)
+        }
+        #expect(await session.state().base == before.base, "an empty text writes nothing")
+        let (saved, id) = try await session.addTextCard(preset, text: "Veikko · host", at: 1, expected: before.base)
+        #expect(saved.project.version == before.base.version + 1)
+        #expect(saved.project.cutaways.count == before.content.inputs.project.cutaways.count + 1)
+        let card = try #require(saved.project.cutaways.first { $0.id == id })
+        #expect(card.kind == .motion && card.asset?.hasPrefix("assets/motion/") == true && card.manualRange != nil)
+        #expect(card.params?["template"]?.stringValue == "text-card")
+        #expect(card.params?["values"]?["text"]?.stringValue == "Veikko · host")
+        #expect(card.params?["values"]?["position"]?.stringValue == "lower-third")
+        // The same base is now stale: a second add on it is refused and writes nothing.
+        await #expect(throws: PipelineError.self) {
+            _ = try await session.addTextCard(preset, text: "again", at: 2, expected: before.base)
+        }
+        #expect(await session.state().base.version == before.base.version + 1)
+    }
+
+    @Test func textCardValuesAreValidated() throws {
+        let directory = try #require(MotionRenderers.templatesDirectory)
+        let schema = try #require(try MotionTemplates.schema(for: "text-card", in: directory))
+        let good: JSONValue = .object(["text": .string("hi"), "size": .int(80), "position": .string("top"),
+                                       "color": .string("#fff"), "box": .bool(true)])
+        #expect(MotionTemplates.problems(good, schema: schema).isEmpty)
+        for bad: JSONValue in [.object(["position": .string("middle")]), .object(["size": .string("big")]),
+                               .object(["box": .string("yes")]), .object(["extra": .int(1)])] {
+            #expect(!MotionTemplates.problems(bad, schema: schema).isEmpty, "\(bad)")
+        }
+    }
+
     @Test func cutEdgeWithAnOldWordsDigestIsRefused() async throws {
         let (env, session) = try await open()
         defer { withExtendedLifetime(env) {} }

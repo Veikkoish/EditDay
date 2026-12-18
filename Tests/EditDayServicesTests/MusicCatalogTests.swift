@@ -30,6 +30,14 @@ import Testing
         #expect(try sb.entries().map(\.service) == ["openverse.search"])
     }
 
+    @Test func artistSearchSendsCreator() async throws {
+        let sb = try SearchSandbox()
+        let t = FakeTransport(body: Self.body)
+        _ = try await OpenverseMusicClient(ledger: sb.ledger(), transport: t).search("", artist: "Ada")
+        let query = try #require(t.requests.first?.url?.query)
+        #expect(query.contains("creator=Ada") && !query.contains("q="))
+    }
+
     @Test func cacheDownloadsOnceAndClears() async throws {
         let sb = try SearchSandbox()
         let track = try #require(OpenverseMusicClient.track(.init(

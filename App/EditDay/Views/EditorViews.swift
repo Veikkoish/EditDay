@@ -43,23 +43,30 @@ struct TransportBar: View {
     }
 }
 
-/// Left work panel: Transcript, Captions and Media tabs (S6 adds Audio and Text).
+/// Left work panel: Transcript, Captions, Media, Audio and Text tabs.
 struct BottomPanel: View {
     @Bindable var model: ProjectModel
     var scrollable = true
+    /// The tabs this panel offers. The editor shows two panels: text work (Transcript, Captions, Text) and
+    /// media work (Media, Audio).
+    var tabs: [BottomTab] = BottomTab.allCases
+    var usesMediaTab = false
+
+    private var tab: Binding<BottomTab> { usesMediaTab ? $model.mediaTab : $model.bottomTab }
+    private var current: BottomTab { usesMediaTab ? model.mediaTab : model.bottomTab }
 
     var body: some View {
         VStack(spacing: 0) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
-                    SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }
+                    SegmentedBar(options: tabs, selection: tab) { $0.rawValue }
                     Spacer(minLength: 0)
                     Text(summary).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 }
-                HStack { SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }; Spacer(minLength: 0) }
+                HStack { SegmentedBar(options: tabs, selection: tab) { $0.rawValue }; Spacer(minLength: 0) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
-            if model.bottomTab == .transcript, let range = model.selection {
+            if current == .transcript, let range = model.selection {
                 HStack(spacing: 8) {
                     Text("\(range.count) selected").font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
@@ -69,23 +76,30 @@ struct BottomPanel: View {
                 .padding(.horizontal, 12).padding(.bottom, 7)
             }
             Divider()
-            switch model.bottomTab {
+            switch current {
             case .transcript: TranscriptView(model: model, scrollable: scrollable)
             case .captions: CaptionListView(model: model, scrollable: scrollable)
             case .media: ProjectMediaPanel(model: model)
+            case .audio: AudioPanel(model: model)
+            case .text: TextPanel(model: model)
             }
         }
     }
 
     private var summary: String {
-        switch model.bottomTab {
+        switch current {
         case .transcript:
             let words = model.content.transcript
             return "\(words.filter(\.kept).count) of \(words.count) words kept · v\(model.version)"
         case .captions:
             return "\(model.content.captions.count) captions · double-click to edit"
         case .media:
-            return "Music, audio and footage"
+            return "Footage and stills"
+        case .audio:
+            let count = model.content.inputs.project.audioMix?.tracks.count ?? 0
+            return count == 0 ? "Music and voice-over" : "\(count) audio track\(count == 1 ? "" : "s")"
+        case .text:
+            return "Titles and captions-style text cards"
         }
     }
 }

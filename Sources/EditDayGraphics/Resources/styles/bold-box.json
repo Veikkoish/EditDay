@@ -1,0 +1,10 @@
+{
+  "name": "Bold Box",
+  "captions": {
+    "font": "Helvetica Neue", "weight": "bold", "color": "#FFFFFF",
+    "outlineColor": "#000000", "outlineWidth": 0.01, "size": 0.042,
+    "centerY": 0.70, "maxWidth": 0.84, "box": true, "maxWords": 3, "maxChars": 16, "lowercase": false
+  },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

@@ -20,7 +20,7 @@ struct CutLane: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? .white : Color.accentColor))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
-                            Text("\(entry.sourceId.uppercased()) • \(i + 1)")
+                            Text("\(sourceName(entry.sourceId)) • \(i + 1)")
                                 .font(.system(size: 10, weight: .medium)).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
@@ -39,6 +39,14 @@ struct CutLane: View {
                 DragPreview(drag: d, viewport: viewport)
             }
         }
+    }
+}
+
+extension CutLane {
+    /// The source's file name (e.g. `IMG_4580.MOV`), or its id when the source is unknown.
+    fileprivate func sourceName(_ id: String) -> String {
+        model.content.inputs.project.sources.first { $0.id == id }
+            .map { URL(fileURLWithPath: $0.path).lastPathComponent } ?? id.uppercased()
     }
 }
 
@@ -99,7 +107,12 @@ struct ClipMenu: View {
         }
         if case .graphic(let id) = target {
             Button("Duplicate  ⌘D") { timeline.select(target); timeline.duplicateSelection() }
-            Button("Move to G\(2 - timeline.lane(id))") { timeline.select(target); timeline.transfer(id) }
+            Menu("Move to Track") {
+                ForEach(timeline.cutawayLanes, id: \.self) { lane in
+                    Button(TimelineModel.laneName(lane)) { timeline.select(target); timeline.move(id, toLane: lane) }
+                        .disabled(lane == timeline.lane(id))
+                }
+            }
         }
         Divider()
         Button(deleteTitle, role: .destructive) {

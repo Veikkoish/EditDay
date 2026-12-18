@@ -1,0 +1,33 @@
+import Foundation
+
+/// Per-project editor preferences, separate from the versioned project.json contract.
+public struct EditorTrackState: Codable, Equatable, Sendable {
+    public var addedVideoTracks = 0
+    public var locked: Set<Int> = []
+    public var hidden: Set<Int> = []
+    public init() {}
+
+    public static func load(directory: URL) -> Self {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("derived/editor-tracks.json")),
+              var state = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        state.addedVideoTracks = min(Cutaway.maxVideoTracks, max(0, state.addedVideoTracks))
+        return state
+    }
+
+    public enum Failure: Error { case write(String) }
+    public func save(directory: URL) throws(Failure) {
+        do {
+            let url = directory.appendingPathComponent("derived/editor-tracks.json")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        } catch { throw .write(error.localizedDescription) }
+    }
+
+    public mutating func removeLastEmptyTrack(occupied: Set<Int>) -> Bool {
+        guard addedVideoTracks > 0, !occupied.contains(-addedVideoTracks) else { return false }
+        locked.remove(-addedVideoTracks)
+        hidden.remove(-addedVideoTracks)
+        addedVideoTracks -= 1
+        return true
+    }
+}

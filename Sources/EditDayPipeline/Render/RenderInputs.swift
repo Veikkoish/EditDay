@@ -60,6 +60,10 @@ public struct RenderInputs: Sendable, Equatable {
         if let size = project.captions.size { style.caption.size = min(0.10, max(0.02, size)) }
         if let y = project.captions.centerY { style.caption.centerY = min(0.9, max(0.1, y)) }
         if let font = project.captions.font { style.caption.font = font }
+        if let color = project.captions.color { style.caption.color = color }
+        if let color = project.captions.outlineColor { style.caption.outlineColor = color }
+        if let width = project.captions.outlineWidth { style.caption.outlineWidth = min(0.4, max(0, width)) }
+        if let box = project.captions.box { style.caption.box = box }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         let words: WordTranscript? = FileManager.default.fileExists(atPath: wordsURL.path)
             ? try TranscriptFiles.read(WordTranscript.self, wordsURL) : nil
@@ -76,7 +80,8 @@ public struct RenderInputs: Sendable, Equatable {
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
         var renderable = project
-        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) }
+        let hidden = EditorTrackState.load(directory: projectDir).hidden
+        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) || hidden.contains($0.lane) }
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
         var sectionEnd = 0
         for section in detailed.timeline.compositionSections {

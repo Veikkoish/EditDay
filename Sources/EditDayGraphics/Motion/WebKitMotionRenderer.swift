@@ -12,11 +12,22 @@ public struct WebKitMotionRenderer: MotionRendering {
     /// Per frame (script + render promise + snapshot) and page load (navigation + fonts) deadlines.
     public var frameTimeout: Duration
     public var loadTimeout: Duration
+    /// Loop guard: a piece longer than `maxFrames` is refused up front, and a render that has run longer than
+    /// `maxWall` in total (a page that never settles into a steady frame time) is aborted with `MotionError.limit`.
+    public var maxFrames: Int
+    public var maxWall: Duration
     var templatesDirectory: URL?
 
-    public init(frameTimeout: Duration = .seconds(10), loadTimeout: Duration = .seconds(20)) {
+    public static let defaultMaxFrames = 18_000
+    public static let defaultMaxWall: Duration = .seconds(900)
+
+    public init(frameTimeout: Duration = .seconds(10), loadTimeout: Duration = .seconds(20),
+                maxFrames: Int = WebKitMotionRenderer.defaultMaxFrames,
+                maxWall: Duration = WebKitMotionRenderer.defaultMaxWall) {
         self.frameTimeout = frameTimeout
         self.loadTimeout = loadTimeout
+        self.maxFrames = maxFrames
+        self.maxWall = maxWall
         self.templatesDirectory = MotionRenderers.templatesDirectory
     }
 
@@ -25,7 +36,8 @@ public struct WebKitMotionRenderer: MotionRendering {
     {
         let page = try pageURL(spec)
         return try await Self.renderOnMain(spec, page: page, to: url, frameTimeout: frameTimeout,
-                                           loadTimeout: loadTimeout, progress: progress)
+                                           loadTimeout: loadTimeout, maxFrames: maxFrames, maxWall: maxWall,
+                                           progress: progress)
     }
 
     func pageURL(_ spec: MotionSpec) throws(MotionError) -> URL {
@@ -48,13 +60,18 @@ public struct WebKitMotionRenderer: MotionRendering {
 
     @MainActor
     static func renderOnMain(_ spec: MotionSpec, page: URL, to url: URL, frameTimeout: Duration,
-                             loadTimeout: Duration, progress: (@Sendable (Double) -> Void)?)
+                             loadTimeout: Duration, maxFrames: Int = defaultMaxFrames,
+                             maxWall: Duration = defaultMaxWall, progress: (@Sendable (Double) -> Void)?)
         async throws(MotionError) -> MotionRenderReport
     {
         guard spec.width > 0, spec.height > 0, spec.width % 2 == 0, spec.height % 2 == 0, spec.fps > 0,
               spec.duration > 0, spec.duration <= 600
         else { throw .page("bad size, fps or duration: \(spec.width)x\(spec.height) @ \(spec.fps) for \(spec.duration) s") }
+        guard spec.frameCount <= maxFrames else {
+            throw .limit("\(spec.frameCount) frames exceed the cap of \(maxFrames)")
+        }
         let start = Date()
+        let wallLimit = Double(maxWall.components.seconds) + Double(maxWall.components.attoseconds) / 1e18
         let dir = url.deletingLastPathComponent()
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -73,6 +90,9 @@ public struct WebKitMotionRenderer: MotionRendering {
             let frames = spec.frameCount
             for n in 0..<frames {
                 if Task.isCancelled { throw MotionError.cancelled }
+                if Date().timeIntervalSince(start) > wallLimit {
+                    throw MotionError.limit("still rendering after \(Int(wallLimit)) s at frame \(n) of \(frames)")
+                }
                 let images = try await capture.frame(n, at: Double(n) / spec.fps)
                 guard images.primary.width == spec.width, images.primary.height == spec.height else {
                     throw MotionError.page("snapshot is \(images.primary.width)x\(images.primary.height), "

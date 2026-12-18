@@ -76,6 +76,11 @@ public struct Captions: Codable, Sendable, Equatable {
     public var size: Double?
     public var centerY: Double?
     public var font: String?
+    /// Per-project look overrides on top of the named style preset (`Project.style`). Nil = the preset's value.
+    public var color: String?
+    public var outlineColor: String?
+    public var outlineWidth: Double?
+    public var box: Bool?
     public var manual: [RenderTimeline.Caption] = []
     public var suppressed: [String] = []
     public var mode: String
@@ -89,13 +94,17 @@ public struct Captions: Codable, Sendable, Equatable {
         self.mode = mode; self.overrides = overrides; self.boundaries = boundaries; self.extras = extras
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font }
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font, color, outlineColor, outlineWidth, box }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         size = try c.decodeIfPresent(Double.self, forKey: .size)
         centerY = try c.decodeIfPresent(Double.self, forKey: .centerY)
         font = try c.decodeIfPresent(String.self, forKey: .font)
+        color = try c.decodeIfPresent(String.self, forKey: .color)
+        outlineColor = try c.decodeIfPresent(String.self, forKey: .outlineColor)
+        outlineWidth = try c.decodeIfPresent(Double.self, forKey: .outlineWidth)
+        box = try c.decodeIfPresent(Bool.self, forKey: .box)
         mode = try c.decode(String.self, forKey: .mode)
         overrides = try c.decode([Override].self, forKey: .overrides)
         boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
@@ -109,6 +118,10 @@ public struct Captions: Codable, Sendable, Equatable {
         try c.encodeIfPresent(size, forKey: .size)
         try c.encodeIfPresent(centerY, forKey: .centerY)
         try c.encodeIfPresent(font, forKey: .font)
+        try c.encodeIfPresent(color, forKey: .color)
+        try c.encodeIfPresent(outlineColor, forKey: .outlineColor)
+        try c.encodeIfPresent(outlineWidth, forKey: .outlineWidth)
+        try c.encodeIfPresent(box, forKey: .box)
         try c.encode(mode, forKey: .mode)
         try c.encode(overrides, forKey: .overrides)
         if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }

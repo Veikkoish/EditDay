@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!-- EditDay motion template "text-card" (contract: README.md). One piece of text over the video: fades in, holds, fades out.
+     Values: text (string), size (number, px on a 1080-wide canvas, default 96), position (top | center | lower-third),
+     color (CSS color, default white), box (boolean, dark rounded box behind the text). No cues. Pair with backdrop "none".
+     Self-contained on purpose: the render cache hashes this file only. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #wrap { position: absolute; display: flex; justify-content: center; }
+  #card { display: inline-block; max-width: 100%; box-sizing: border-box; text-align: center; white-space: pre-wrap;
+          overflow-wrap: anywhere; font-family: ui-rounded; font-weight: 600; line-height: 1.12;
+          -webkit-text-stroke: 0.09em #111; paint-order: stroke fill; }
+  #card.box { background: rgba(10, 10, 12, .72); border-radius: .35em; padding: .3em .5em; -webkit-text-stroke: 0; }
+</style></head><body><div id="bg"></div><div id="wrap"><div id="card"></div></div><script>
+const H = window.edHost || {}, V = H.values || {};
+const W = H.width || 1080, HT = H.height || 1920, D = H.duration || 3, BD = H.backdrop || 'none';
+const S = H.safeBox || { x: .07 * W, y: .135 * HT, w: .69 * W, h: .5 * HT };
+const clamp = x => Math.min(1, Math.max(0, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2; };
+const text = typeof V.text === 'string' && V.text.length ? V.text : 'Text';
+const pos = ['top', 'center', 'lower-third'].includes(V.position) ? V.position : 'center';
+const want = (typeof V.size === 'number' && V.size >= 8 ? Math.min(V.size, 400) : 96) * W / 1080;
+const wrap = document.getElementById('wrap'), card = document.getElementById('card'), bg = document.getElementById('bg');
+card.textContent = text;
+card.style.color = typeof V.color === 'string' && V.color ? V.color : '#fff';
+if (V.box === true) card.classList.add('box');
+bg.style.background = BD === 'solid' ? '#111214' : BD === 'scrim' ? '#000' : 'transparent';
+// The text block fits the safe box: shrink the font until it is no taller than the box (min 12 px).
+Object.assign(wrap.style, { left: S.x + 'px', width: S.w + 'px', top: S.y + 'px', height: S.h + 'px',
+  alignItems: pos === 'top' ? 'flex-start' : pos === 'center' ? 'center' : 'flex-end' });
+let size = want;
+card.style.fontSize = size + 'px';
+for (let i = 0; i < 40 && size > 12 && card.getBoundingClientRect().height > S.h; i++) {
+  size = Math.max(12, size * .93); card.style.fontSize = size + 'px';
+}
+window.ed = { duration: D, fps: H.fps || 30, width: W, height: HT, render(t) {
+  const env = ease(t / .3) * ease((D - t) / .3);
+  card.style.opacity = env;
+  card.style.transform = `translateY(${(1 - env) * 0.25 * size}px)`;
+  bg.style.opacity = BD === 'solid' ? env : BD === 'scrim' ? .65 * env : 0;
+} };
+</script></body></html>

@@ -4,6 +4,19 @@ import XCTest
 final class EditorLayoutTests: XCTestCase {
     typealias L = EditorLayout
 
+    func testRememberedSplitKeepsBothPanelsUsable() {
+        XCTAssertEqual(L.leftPanelHeight(available: 300, ratio: 0.1), 140)
+        XCTAssertEqual(L.leftPanelHeight(available: 300, ratio: 0.9), 160)
+        XCTAssertEqual(L.leftPanelHeight(available: 600, ratio: 0.6), 360)
+    }
+
+    func testWaveformFillsRoomAndCapsGrowth() {
+        XCTAssertEqual(L.waveformHeight(available: 300, laneCount: 2, trackHeight: 30, preferred: 80, automatic: false), 80)
+        XCTAssertEqual(L.waveformHeight(available: 300, laneCount: 2, trackHeight: 30, preferred: 44), 134)
+        XCTAssertEqual(L.waveformHeight(available: 600, laneCount: 2, trackHeight: 30, preferred: 44), 160)
+    }
+
+
     func testDeclaredMinimumFitsWithLibraryClosedAndOpen() {
         XCTAssertLessThanOrEqual(L.minContentWidth(libraryOpen: false), L.minWindowWidth)
         // Open below the breakpoint is a drawer, so the minimum does not change.

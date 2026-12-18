@@ -193,6 +193,10 @@
         "size": { "type": "number", "minimum": 0.02, "maximum": 0.10 },
         "centerY": { "type": "number", "minimum": 0.1, "maximum": 0.9 },
         "font": { "type": "string" },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+        "outlineColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+        "outlineWidth": { "type": "number", "minimum": 0, "maximum": 0.4 },
+        "box": { "type": "boolean" },
         "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } },
         "suppressed": { "type": "array", "items": { "type": "string" }, "description": "Original source card keys replaced by manual edits." },
         "manual": {

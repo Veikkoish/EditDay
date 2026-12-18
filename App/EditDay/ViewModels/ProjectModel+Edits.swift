@@ -4,9 +4,17 @@ import Foundation
 
 /// Transcript, caption and history edits of an open project. Split out of `ProjectModel.swift` (no behavior change).
 extension ProjectModel {
-    func setCaptionAppearance(size: Double? = nil, centerY: Double? = nil, font: String? = nil) {
-        perform { session throws(PipelineError) in
-            try await session.setCaptionAppearance(size: size, centerY: centerY, font: font)
+    /// Restyles every caption: one strict edit on the base the UI shows. Clicks while one is running are dropped,
+    /// so a fast second click never races a stale base.
+    func setCaptionStyle(_ edit: CaptionStyleEdit) {
+        guard !captionStyleBusy else { return }
+        captionStyleBusy = true
+        let base = base
+        Task {
+            defer { captionStyleBusy = false }
+            _ = await commit { session throws(PipelineError) in
+                try await session.setCaptionStyle(edit, base: base)
+            }
         }
     }
 

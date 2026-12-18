@@ -29,6 +29,7 @@ struct EditDayApp: App {
         .defaultSize(width: min(1512, NSScreen.main?.visibleFrame.width ?? 1512),
                      height: NSScreen.main?.visibleFrame.height ?? 1000)
         .commands { AppCommands(app: app) }
+        Settings { SettingsView() }
     }
 }
 
@@ -36,6 +37,12 @@ struct AppCommands: Commands {
     let app: AppModel
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About EditDay") {
+                NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "EditDay",
+                    .credits: NSAttributedString(string: "A calm, local editor for talking-head videos.")])
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Project…") { app.showNewProject = true }
                 .keyboardShortcut("n")
@@ -85,6 +92,12 @@ struct AppCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             item(.toggleLibrary)
+            Divider()
+            item(.showTranscript)
+            item(.showCaptions)
+            item(.showMedia)
+            item(.showAudio)
+            item(.showText)
         }
         CommandGroup(replacing: .help) {
             item(.shortcutSheet)

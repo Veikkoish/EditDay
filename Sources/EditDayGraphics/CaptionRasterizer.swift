@@ -169,7 +169,7 @@ public final class CaptionRasterizer: Sendable {
 
     static func makeFont(style: CaptionStyle, size: CGFloat) -> CTFont {
         let rounded = roundedSystemFont(weight: weight(style.weight), size: size)
-        if style.font != "SF Pro Rounded", let custom = NSFont(name: style.font, size: size) {
+        if style.font != "SF Pro Rounded", let custom = CaptionFonts.font(family: style.font, weight: style.weight, size: size) {
             return custom as CTFont
         }
         return rounded as CTFont

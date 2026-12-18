@@ -152,3 +152,30 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
     #expect(a.frame != b.frame)
     #expect(r.render(text: "hello", style: .default, placement: placement, canvas: canvas).image === b.image)
 }
+
+@Test func presetsDecodeAndDiffer() throws {
+    let presets = StyleLoader.presets
+    #expect(presets.map(\.name) == ["Clean", "Bold Box", "Outline", "Lowercase Soft", "Big Center"])
+    #expect(presets.map(\.id) == StyleLoader.presetIDs)
+    #expect(presets.indices.allSatisfy { i in presets.indices.allSatisfy { $0 == i || presets[$0].style != presets[i].style } })
+    for p in presets {
+        #expect(p.style.maxWords == CaptionStyle.default.maxWords && p.style.maxChars == CaptionStyle.default.maxChars)
+        #expect((try StyleLoader.load(name: p.id)).caption == p.style)
+        #expect((0.02...0.10).contains(p.style.size) && (0.1...0.9).contains(p.style.centerY))
+    }
+    #expect(presets[1].style.box && presets[3].style.lowercase)
+}
+
+@Test func swatchDrawsVisibleCaption() throws {
+    let preset = try #require(StyleLoader.presets.first)
+    let image = CaptionFonts.swatch(style: preset.style, text: "Caption", side: 200)
+    #expect(image.width == 200 && image.height == 200)
+    #expect(pixels(image).data.enumerated().contains { $0.offset % 4 == 3 && $0.element > 0 })
+}
+
+@Test func fontInstalledCheck() {
+    #expect(CaptionFonts.isInstalled("SF Pro Rounded"))
+    #expect(CaptionFonts.isInstalled("Helvetica Neue"))
+    #expect(!CaptionFonts.isInstalled("No Such Font Family"))
+    #expect(CaptionFonts.installedFamilies().contains("Helvetica Neue"))
+}

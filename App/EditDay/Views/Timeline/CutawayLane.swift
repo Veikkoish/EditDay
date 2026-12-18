@@ -32,6 +32,26 @@ struct CutawayBlockView: View {
     let block: CutawayBlock
     let viewport: TimelineViewport
     var acceptsDrops: Bool
+    @State private var editing = false
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    /// The editable text of a text card (`params.values.text`), nil for other cutaways.
+    private var cardText: String? {
+        guard block.cutaway.kind == .motion, block.cutaway.params?["template"]?.stringValue == "text-card" else { return nil }
+        return block.cutaway.params?["values"]?["text"]?.stringValue
+    }
+
+    private func commitEdit() {
+        defer { editing = false }
+        guard let old = cardText, let params = block.cutaway.params, case .object(var top) = params,
+              case .object(var values)? = top["values"] else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != old else { return }
+        values["text"] = .string(text)
+        top["values"] = .object(values)
+        model.timeline.setParams(block.id, .object(top), base: model.base)
+    }
 
     var body: some View {
         let c = block.cutaway
@@ -53,7 +73,26 @@ struct CutawayBlockView: View {
             .modifier(TrimHandles(timeline: model.timeline, target: .graphic(c.id), width: width))
             .frame(width: width)
             .contentShape(Rectangle())
+            .onTapGesture(count: 2) {
+                guard let text = cardText else { return }
+                model.timeline.click(.graphic(c.id))
+                draft = text
+                editing = true
+                focused = true
+            }
             .onTapGesture { model.timeline.click(.graphic(c.id)) }
+            .overlay(alignment: .leading) {
+                if editing {
+                    TextField("Text", text: $draft)
+                        .textFieldStyle(.plain).font(.system(size: 11, weight: .medium))
+                        .focused($focused)
+                        .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                        .onSubmit { commitEdit() }
+                        .onExitCommand { editing = false }
+                        .onChange(of: focused) { _, now in if !now && editing { commitEdit() } }
+                }
+            }
             .gesture(move)
             .contextMenu {
                 if c.kind != .motion {
@@ -137,6 +176,8 @@ struct CutawayBlockView: View {
 
     static func title(_ c: Cutaway) -> String {
         if c.kind == .motion {
+            if c.params?["template"]?.stringValue == "text-card",
+               let text = c.params?["values"]?["text"]?.stringValue, !text.isEmpty { return text }
             return c.params?["template"]?.stringValue ?? c.params?["html"]?.stringValue ?? c.id
         }
         return c.asset.map { URL(fileURLWithPath: $0).lastPathComponent } ?? c.id

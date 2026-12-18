@@ -25,6 +25,23 @@ import Testing
         #expect(render(copy).cutaways[1].mediaOffset == 2.0 / 30)
     }
 
+    @Test func videoTracksStackBelowGraphics() throws {
+        var p = TimelineBuilderTests.project(cuts: [])
+        p.cutaways = [Cutaway(id: "g", start: .t(0), end: .t(2), kind: .video, asset: "g"),
+                      Cutaway(id: "v", start: .t(0), end: .t(2), kind: .video, asset: "v")]
+        for id in ["g", "v"] { p.cutaways[p.cutaways.firstIndex { $0.id == id }!].manualRange = 0...2 }
+        try PrecisionOverlay.apply(.moveGraphic("v", startFrame: 0, lane: -1), project: &p, timeline: render(p))
+        // Same time range, different lanes: both survive, the video track is drawn first (underneath).
+        #expect(render(p).cutaways.map(\.id) == ["v", "g"])
+        #expect(render(p).cutaways.map(\.lane) == [-1, 0])
+        #expect(throws: (any Error).self) {
+            try PrecisionOverlay.apply(.moveGraphic("v", startFrame: 0, lane: -(Cutaway.maxVideoTracks + 1)),
+                                       project: &p, timeline: render(p))
+        }
+        let copy = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(p))
+        #expect(copy.cutaways.first { $0.id == "v" }?.lane == -1)
+    }
+
     @Test(arguments: [CutawayKind.video, .motion])
     func sourceHandleAndRipple(_ kind: CutawayKind) throws {
         var p = TimelineBuilderTests.project(cuts: [])

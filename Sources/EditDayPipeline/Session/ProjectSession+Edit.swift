@@ -113,15 +113,6 @@ extension ProjectSession {
         }
     }
 
-    public func setCaptionAppearance(size: Double?, centerY: Double?, font: String?) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "caption-style") { project, _ in
-            if let size { project.captions.size = size }
-            if let centerY { project.captions.centerY = centerY }
-            if let font { project.captions.font = font }
-            return "Updated caption appearance"
-        }
-    }
-
     static func words(_ content: SessionContent, _ range: ClosedRange<Int>) throws(PipelineError) -> [Word] {
         guard let words = content.inputs.words?.words else { throw .user("no transcript; run fb transcribe") }
         guard range.lowerBound >= 0, range.upperBound < words.count else {

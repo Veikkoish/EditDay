@@ -98,7 +98,7 @@ public enum PrecisionGroup {
             }
             return fits(t, lane: lane) ? t : nil
         }
-        let same = item.lane, other = 1 - min(max(item.lane, 0), 1)
+        let same = item.lane, other = item.lane < 0 ? item.lane : 1 - min(max(item.lane, 0), 1)
         let spot: (t: Double, lane: Int)
         if fits(first, lane: same) {
             spot = (first, same)

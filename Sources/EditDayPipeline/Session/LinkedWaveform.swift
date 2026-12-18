@@ -19,22 +19,26 @@ public actor LinkedWaveform {
         for source in project.sources where ids.contains(source.id) {
             guard !Task.isCancelled else { break }
             let url = projectDir.appendingPathComponent(source.path)
-            let key = Key(url: url, modified: try? url.resourceValues(forKeys: [.contentModificationDateKey])
-                .contentModificationDate)
-            if let cached = cache[key] {
-                result[source.id] = cached
-                continue
-            }
-            let values = await Self.decode(url)
+            let values = await peaks(file: url)
             guard !Task.isCancelled else { break }
-            while cache.count >= 32 || cache.values.reduce(values.count, { $0 + $1.count }) > limit {
-                guard let first = cache.keys.first else { break }
-                cache.removeValue(forKey: first)
-            }
-            if values.count <= limit { cache[key] = values }
             result[source.id] = values
         }
         return result
+    }
+
+    /// Peaks (200 per second, audio time) of any audio file, e.g. an imported track. Cached like source peaks.
+    public func peaks(file url: URL) async -> [UInt8] {
+        let key = Key(url: url, modified: try? url.resourceValues(forKeys: [.contentModificationDateKey])
+            .contentModificationDate)
+        if let cached = cache[key] { return cached }
+        let values = await Self.decode(url)
+        guard !Task.isCancelled else { return values }
+        while cache.count >= 32 || cache.values.reduce(values.count, { $0 + $1.count }) > limit {
+            guard let first = cache.keys.first else { break }
+            cache.removeValue(forKey: first)
+        }
+        if values.count <= limit { cache[key] = values }
+        return values
     }
 
     static func decode(_ url: URL) async -> [UInt8] {

@@ -1,6 +1,10 @@
+import EditDayCore
+import EditDayGraphics
+import EditDayPipeline
 import SwiftUI
 
-/// Inspector → Style: how the captions look. Presets and a font picker come with S5; these are the current controls.
+/// Inspector → Style: how the captions look. One click on a preset swatch restyles every caption; the controls
+/// below fine-tune the project's look. Every change is one strict edit (`ProjectModel.setCaptionStyle`).
 struct StyleInspector: View {
     @Bindable var model: ProjectModel
     /// Snapshot mode: no ScrollView (ImageRenderer draws none).
@@ -14,28 +18,121 @@ struct StyleInspector: View {
         }
     }
 
+    private static let textColors = ["#FFFFFF", "#FFE600", "#FF9F0A", "#FF4D8D", "#3DD6FF", "#4CD964", "#000000"]
+
     private var content: some View {
         let style = model.content.inputs.style
+        let current = model.content.inputs.project.style
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("CAPTIONS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("PRESETS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if model.pendingWordEdits > 0 { ProgressView().controlSize(.small).accessibilityLabel("Updating captions") }
             }
-            ValueStepper(title: "Size", value: style.size, range: 0.02...0.10, step: 0.002,
-                         format: { $0.formatted(.percent.precision(.fractionLength(1))) },
-                         onChange: { model.setCaptionAppearance(size: $0) })
-            ValueStepper(title: "Height", value: style.centerY, range: 0.1...0.9, step: 0.025,
-                         format: { $0.formatted(.percent.precision(.fractionLength(1))) },
-                         onChange: { model.setCaptionAppearance(centerY: $0) })
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(StyleLoader.presets) { preset in
+                    PresetSwatch(preset: preset, selected: preset.id == current) {
+                        model.setCaptionStyle(CaptionStyleEdit(preset: preset.id))
+                    }
+                }
+            }
+            Divider().padding(.vertical, 2)
+            Text("CAPTIONS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             HStack {
                 Text("Font").font(.system(size: 12))
                 Spacer(minLength: 8)
-                Text(style.font).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                FontPickerButton(selected: style.font) { model.setCaptionStyle(CaptionStyleEdit(font: $0)) }
             }
-            Text("Applies to every caption in the project.").font(.caption).foregroundStyle(.secondary)
+            ValueStepper(title: "Size", value: style.size, range: 0.02...0.10, step: 0.002,
+                         format: { $0.formatted(.percent.precision(.fractionLength(1))) },
+                         onChange: { model.setCaptionStyle(CaptionStyleEdit(size: $0)) })
+            ValueStepper(title: "Height", value: style.centerY, range: 0.1...0.9, step: 0.025,
+                         format: { $0.formatted(.percent.precision(.fractionLength(1))) },
+                         onChange: { model.setCaptionStyle(CaptionStyleEdit(centerY: $0)) })
+            ColorRow(title: "Text", colors: Self.textColors, selected: style.color) {
+                model.setCaptionStyle(CaptionStyleEdit(color: $0))
+            }
+            ColorRow(title: "Outline", colors: Self.textColors, selected: style.outlineColor) {
+                model.setCaptionStyle(CaptionStyleEdit(outlineColor: $0))
+            }
+            ValueStepper(title: "Outline width", value: style.outlineWidth, range: 0...0.3, step: 0.02,
+                         format: { $0.formatted(.percent.precision(.fractionLength(0))) },
+                         onChange: { model.setCaptionStyle(CaptionStyleEdit(outlineWidth: $0)) })
+            Button { model.setCaptionStyle(CaptionStyleEdit(box: !style.box)) } label: {
+                HStack {
+                    Text("Background box").font(.system(size: 12))
+                    Spacer()
+                    Image(systemName: style.box ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 15)).foregroundStyle(style.box ? Color.accentColor : .secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Background box, \(style.box ? "on" : "off")")
+            Text("Applies to every caption in the project. Choosing a preset resets these.")
+                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// One preset tile: the style's own look rendered by `CaptionRasterizer`, its name, and a ring when current.
+private struct PresetSwatch: View {
+    let preset: StyleLoader.Preset
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
+                    Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
+                        .resizable().scaledToFit()
+                }
+                .frame(height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.12),
+                                                                          lineWidth: selected ? 2 : 1))
+                Text(preset.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(preset.name) caption style\(selected ? ", current" : "")")
+    }
+}
+
+private struct ColorRow: View {
+    let title: String
+    let colors: [String]
+    let selected: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title).font(.system(size: 12))
+            Spacer(minLength: 8)
+            ForEach(colors, id: \.self) { hex in
+                let on = hex.caseInsensitiveCompare(selected) == .orderedSame
+                Button { pick(hex) } label: {
+                    Circle().fill(Color(hex: hex)).frame(width: 16, height: 16)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
+                        .padding(2)
+                        .overlay(Circle().strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(title) \(hex)\(on ? ", current" : "")")
+            }
+        }
+    }
+}
+
+private extension Color {
+    init(hex: String) {
+        let v = UInt64(hex.dropFirst(), radix: 16) ?? 0xFFFFFF
+        self.init(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
+                  blue: Double(v & 0xFF) / 255, opacity: 1)
     }
 }

@@ -6,7 +6,7 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 
 - Click the ruler or waveform to seek. **← / →** pause and step one frame. Click the **F** readout to enter a zero-based frame number.
 - Pinch, use **⌘+ / ⌘−** or Option-scroll to zoom. Scroll to pan, drag the overview to navigate, and use **Fit** to see everything. The toolbar above the lanes has a zoom slider with −/+, **Fit**, and zoom-to-selection (**⇧Z**); the **?** button opens the shortcut sheet. Toolbar: Undo/Redo, Split, Delete, Trim `[` `]`, Snap, zoom, frame readout.
-- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption size and height are in Inspector → Style (right of the preview).
+- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption look is in Inspector → Style (right of the preview): five preset swatches (one click restyles every caption), a searchable installed-font picker, size, height, text and outline colors, outline width and a background box. Each click is one undoable version; choosing a preset resets the manual tweaks.
 - The tracks show captions (CC), front and back graphics (G2 and G1), picture (V1), and linked sound. Select a clip to see its timing in **Selection**. The end frame is exclusive.
 
 ## Make a precise change
@@ -21,3 +21,11 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 ## Keep the speaker clear
 
 In **Selection → Composition**, set the range using the playhead or milliseconds. **Video** moves the whole picture. **Cutout** isolates the speaker and enables **Graphics behind speaker**. **Hidden** keeps the audio and shows the chosen color under the graphics. Adjust X, Y and scale, then **Apply**. The first cutout may take time to prepare. **Reset range** restores inherited layout for that interval. Export with **⌘R**.
+
+## Text tab
+- **⌘5** shows the Text tab. Type the text (or leave it empty for the preset's sample), then click **Title**, **Lower third** or **Big word**: a 3 s card is added at the playhead (one undo step) and selected, and the Inspector shows its template, backdrop and values (text, size, position, color, box). Needs footage; the buttons are disabled otherwise.
+
+## Audio tab and track volume
+- **⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5** show Transcript, Captions, Media, Audio, Text in the left panel (Window menu area, also in the ⌘/ sheet).
+- **Audio tab:** music browser (Catalog, Local, platform links). After a catalog search, the **Artist** menu filters the results by creator; the person-plus button asks Openverse for more by that artist; the x returns to the normal search. **Add Audio…**, **Align Mic…** (aligns a separate recording to the camera audio automatically) and **Mixer…** sit under the list.
+- **Timeline audio rows (A2, A3…):** speaker button mutes; the slider sets -60 to 0 dB. Dragging previews only; releasing saves one undoable edit.

@@ -1,9 +1,13 @@
+import EditDayServices
 import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
 /// Fixed-size, non-scrolling compositions of the app's views for `--snapshot`.
 enum SnapshotKind: String, CaseIterable {
+    case quickStart = "quick-start"
+    case settings
+    case errorToast = "error-toast"
     case timelineZoom = "timeline-zoom"
     case mainSmall = "main-small"
     case main, transcript, activity, usage, timeline
@@ -13,17 +17,69 @@ enum SnapshotKind: String, CaseIterable {
     case phoneRaw = "phone-raw"
     case publish
     case shortcuts
+    case style
     case publishInstagram = "publish-instagram"
     case publishTikTok = "publish-tiktok"
     case windowMin = "window-min"
     case windowFull = "window-full"
     case timelineTall = "timeline-tall"
+    case audio
+    case timelineAudio = "timeline-audio"
+    case text
+    /// A Lower third text card added at `--time` on a scratch copy and rendered, shown on the phone preview.
+    case phoneText = "phone-text"
 
     @MainActor
-    func makeView(projectDir: URL, time: Double? = nil, select: String? = nil) async throws -> AnyView {
+    func makeView(projectDir: URL, time: Double? = nil, select: String? = nil,
+                  preset: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
-        let model = try await ProjectModel.open(projectDir, paths: paths, live: false)
+        let sampleAudio = self == .audio || self == .timelineAudio
+        let dir = preset == nil && !sampleAudio && self != .phoneText ? projectDir : try Self.scratchCopy(of: projectDir)
+        if sampleAudio { try Self.addSampleAudio(to: dir) }
+        if self == .phoneText { try Self.detachAssets(of: dir) }
+        let model = try await ProjectModel.open(dir, paths: paths, live: false)
+        if sampleAudio { try await Self.commitSampleMix(model); await ImportedAudioLane.preload(model: model) }
+        if let preset {
+            let base = model.base
+            guard await model.commit({ s throws(PipelineError) in
+                try await s.setCaptionStyle(CaptionStyleEdit(preset: preset), base: base)
+            }) else { throw PipelineError.user(model.errorMessage ?? "--preset \(preset) failed") }
+        }
         switch self {
+        case .quickStart:
+            return AnyView(QuickStartGuide(dismiss: {}).padding(24).frame(width: 440, height: 320))
+        case .settings:
+            return AnyView(SettingsView(paths: paths, snapshot: true))
+        case .errorToast:
+            return AnyView(ErrorToast(message: "Could not save your edit. The project is busy; try again.", dismiss: {})
+                .padding(24).frame(width: 430, height: 240))
+        case .audio:
+            model.bottomTab = .audio
+            return AnyView(AudioSnapshot(model: model).frame(width: 420, height: 560))
+        case .text:
+            model.bottomTab = .text
+            return AnyView(VStack(spacing: 0) {
+                HStack { SegmentedBar(options: BottomTab.allCases, selection: .constant(BottomTab.text)) { $0.rawValue }; Spacer() }
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                Divider()
+                TextPanel(model: model, still: true)
+            }.frame(width: 420, height: 360))
+        case .phoneText:
+            let at = stillTime(model, time), base = model.base
+            guard let preset = TextCardPreset.all.first(where: { $0.name == "Lower third" }),
+                  await model.commit({ s throws(PipelineError) in
+                      _ = try await s.addTextCard(preset, text: "Veikko Kurki · host", at: at, expected: base)
+                      return await s.snapshot
+                  }),
+                  let id = model.content.inputs.project.cutaways.last?.id
+            else { throw PipelineError.user(model.errorMessage ?? "phone-text: could not add the card") }
+            _ = try await MotionPipeline().prepare(projectDir: dir, id: id)
+            let fresh = try await ProjectModel.open(dir, paths: paths, live: false)
+            return try await phone(fresh, .reels, time: at + 1)
+        case .timelineAudio:
+            return try await timeline(model, time: time, select: select)
+        case .style:
+            return AnyView(StyleInspector(model: model, still: true).frame(width: 340, height: 640))
         case .shortcuts:
             return AnyView(ShortcutSheet().frame(width: 640))
         case .publish:
@@ -63,6 +119,84 @@ enum SnapshotKind: String, CaseIterable {
         case .timelineTall:
             return try await window(model, paths: paths, size: (1280, 800), libraryOpen: false, tall: true, time: time)
         }
+    }
+
+    /// A real `assets` folder in a scratch copy (its children stay symlinks), so renders land in the copy only.
+    private static func detachAssets(of dir: URL) throws {
+        let fm = FileManager.default
+        let assets = dir.appendingPathComponent("assets")
+        let original = try? fm.destinationOfSymbolicLink(atPath: assets.path)
+        if original != nil { try fm.removeItem(at: assets) }
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        for name in (original.flatMap { try? fm.contentsOfDirectory(atPath: $0) }) ?? [] {
+            try fm.createSymbolicLink(at: assets.appendingPathComponent(name),
+                                      withDestinationURL: URL(fileURLWithPath: original!).appendingPathComponent(name))
+        }
+    }
+
+    /// Two short synthetic tracks under a real `assets/audio` of the scratch copy (the original stays untouched).
+    private static func addSampleAudio(to dir: URL) throws {
+        let fm = FileManager.default
+        let assets = dir.appendingPathComponent("assets")
+        let original = try? fm.destinationOfSymbolicLink(atPath: assets.path)
+        if original != nil {
+            try fm.removeItem(at: assets)
+            try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+            for name in (try? fm.contentsOfDirectory(atPath: original!)) ?? [] where name != "audio" {
+                try fm.createSymbolicLink(at: assets.appendingPathComponent(name),
+                                          withDestinationURL: URL(fileURLWithPath: original!).appendingPathComponent(name))
+            }
+        }
+        let audio = assets.appendingPathComponent("audio")
+        try fm.createDirectory(at: audio, withIntermediateDirectories: true)
+        for (name, hz, seconds) in [("bed.wav", 220.0, 20.0), ("voice.wav", 440.0, 12.0)] {
+            let rate = 16_000
+            var pcm = Data()
+            for i in 0..<Int(seconds * Double(rate)) {
+                let t = Double(i) / Double(rate)
+                let envelope = 0.15 + 0.85 * abs(sin(t * 2.3)) * abs(sin(t * 0.7 + 1))
+                var sample = Int16(20_000 * envelope * sin(2 * .pi * hz * t)).littleEndian
+                withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
+            }
+            var data = Data()
+            func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+            func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+            data.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + pcm.count)); data.append(contentsOf: Array("WAVE".utf8))
+            data.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
+            data.append(contentsOf: Array("data".utf8)); u32(UInt32(pcm.count)); data.append(pcm)
+            try data.write(to: audio.appendingPathComponent(name))
+        }
+    }
+
+    @MainActor
+    private static func commitSampleMix(_ model: ProjectModel) async throws {
+        var mix = ProjectAudio()
+        mix.tracks = [
+            ProjectAudioTrack(id: UUID(), name: "Calm Day (Ada).wav", asset: "assets/audio/bed.wav", referenceSource: nil, offset: 0),
+            ProjectAudioTrack(id: UUID(), name: "Mic.wav", asset: "assets/audio/voice.wav", referenceSource: nil, offset: 1.5),
+        ]
+        mix.tracks[0].level.gainDB = -18
+        mix.tracks[1].level.muted = true
+        let value = mix, base = model.base
+        guard await model.commit({ s throws(PipelineError) in try await s.setAudioMix(value, expected: base) }) else {
+            throw PipelineError.user(model.errorMessage ?? "sample audio failed")
+        }
+    }
+
+    /// A throwaway project dir: `project.json` and `derived/` copied, media and other folders linked, no history.
+    private static func scratchCopy(of source: URL) throws -> URL {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("editday-snapshot-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for name in try fm.contentsOfDirectory(atPath: source.path) where name != ".history" && name != ".lock" {
+            let from = source.appendingPathComponent(name), to = dir.appendingPathComponent(name)
+            if name == "project.json" || name == "derived" {
+                try fm.copyItem(at: from, to: to)
+            } else {
+                try fm.createSymbolicLink(at: to, withDestinationURL: from)
+            }
+        }
+        return dir
     }
 
     @MainActor
@@ -186,7 +320,8 @@ enum SnapshotKind: String, CaseIterable {
                     Divider()
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
-                            BottomPanel(model: model, scrollable: false).frame(width: layout.left)
+                            LeftPanelSplit(model: model, scrollable: false)
+                            .frame(width: layout.left).clipped()
                             Divider()
                             VStack(spacing: 0) {
                                 phone.frame(maxHeight: .infinity)
@@ -248,17 +383,5 @@ enum SnapshotKind: String, CaseIterable {
             }
             .frame(width: small ? 1080 : 1402, height: small ? 640 : 920)
         )
-    }
-}
-
-extension InspectorView {
-    /// Inspector chrome around a non-scrolling body, for snapshots.
-    static func snapshot<Body: View>(tab: InspectorTab, @ViewBuilder body: () -> Body) -> some View {
-        VStack(spacing: 0) {
-            SegmentedBar(options: InspectorTab.allCases, selection: .constant(tab), label: { $0.rawValue }, horizontalPadding: 8)
-                .padding(.vertical, 8)
-            Divider()
-            body()
-        }
     }
 }

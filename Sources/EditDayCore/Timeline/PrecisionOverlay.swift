@@ -26,7 +26,7 @@ public enum PrecisionOverlay {
                                    earliest: moving ? item.outputStart - item.mediaOffset : 0)
             var original = project.cutaways[index]
             if case .moveGraphic(_, _, let lane) = edit {
-                guard lane >= 0 else { throw Failure("Invalid graphic lane.") }
+                guard lane >= -Cutaway.maxVideoTracks && lane <= 1 else { throw Failure("Invalid graphic lane.") }
                 original.lane = lane
             }
             if original.motionRange == nil {

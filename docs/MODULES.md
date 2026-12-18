@@ -9,7 +9,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | `EditDayMedia` | AVFoundation compositing, audio | `Render/` CompositionBuilder (+Audio, +Cutaways, +Cutout), mastering, export writer; `Audio/` loudness, limiter, silence detection; probing, hashing |
 | `EditDaySpeech` | Transcription engines | Apple Speech, whisper.cpp, word splitting |
 | `EditDayVision` | Vision/frame analysis | Person matte, face presence, frame sampling, OCR, perceptual hash |
-| `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing |
+| `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing (render guard: frame cap + wall budget), `text-card` template |
 | `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
 | `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check, `EvalReport` |
 | `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/ingest/status/doctor; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching |
