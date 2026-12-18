@@ -1,6 +1,6 @@
 import AppKit
 
-/// Single-key editing shortcuts (space, J/K/L, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
+/// Single-key editing shortcuts (space, J/K/L, N, Z, ?, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
 /// is being edited or a sheet/alert is up, so they never steal typing.
 @MainActor
 final class KeyMonitor {
@@ -33,9 +33,21 @@ final class KeyMonitor {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if flags == .command, key == "v" { return app.pasteFiles() }
+        if key == "?", flags.subtracting(.shift).isEmpty {
+            if !event.isARepeat { Shortcuts.run(.shortcutSheet, app: app) }
+            return true
+        }
         guard let project = app.project, project.editingWord == nil, project.editingCaption == nil else { return false }
         let timeline = project.timeline
         if timeline.drag != nil && event.keyCode != 53 { return false }
+        if flags == .command, key == "a" {
+            if !event.isARepeat { timeline.selectAllInLane() }
+            return true
+        }
+        if flags == .command, key == "d", timeline.duplicableGraphic != nil {
+            if !event.isARepeat { timeline.duplicateSelection() }
+            return true
+        }
         if flags == .command, key == "j" {
             if !event.isARepeat { timeline.joinPictures() }
             return true
@@ -50,6 +62,10 @@ final class KeyMonitor {
         }
         if flags == [.command, .shift], key == "r" {
             project.restoreSelection()
+            return true
+        }
+        if flags == .shift, key == "z" {
+            if !event.isARepeat { timeline.zoomToSelection() }
             return true
         }
         guard flags.isEmpty else { return false }
@@ -82,6 +98,8 @@ final class KeyMonitor {
         case "j": project.playback.backward()
         case "k": project.playback.pause()
         case "l": project.playback.forward()
+        case "n": if !event.isARepeat { timeline.snap.toggle() }
+        case "z": if !event.isARepeat { timeline.fit() }
         default: return false
         }
         return true

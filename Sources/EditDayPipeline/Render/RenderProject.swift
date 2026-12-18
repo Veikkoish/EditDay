@@ -93,7 +93,7 @@ public struct RenderProject: Sendable {
         }
         // A final render can overwrite the file an upload is reading.
         let publishLock: PublishLock?
-        do { publishLock = preview ? nil : try PublishLock.acquire(projectDir: projectDir) }
+        do { publishLock = preview ? nil : try await PublishLock.acquireWaiting(projectDir: projectDir) }
         catch { throw .publish(error) }
         defer { withExtendedLifetime(publishLock) {} }
         // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.

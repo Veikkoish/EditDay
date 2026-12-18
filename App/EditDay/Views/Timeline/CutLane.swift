@@ -13,7 +13,7 @@ struct CutLane: View {
                 let entry = entries[i]
                 let target = PrecisionTarget.picture(entry.cutID)
                 let x = viewport.x(at: entry.outputStart)
-                let selected = model.timeline.pictureIDs.contains(entry.cutID)
+                let selected = model.timeline.selection.contains(target)
                 let width = max(1, entry.duration * viewport.pixelsPerSecond)
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.accentColor.opacity(selected ? 0.62 : i.isMultiple(of: 2) ? 0.38 : 0.26))
@@ -28,8 +28,7 @@ struct CutLane: View {
                     .frame(width: max(width - 0.5, 1))
                     .contentShape(Rectangle())
                     .onTapGesture { location in
-                        if NSEvent.modifierFlags.contains(.command) { model.timeline.togglePicture(entry.cutID) }
-                        else { model.timeline.select(target) }
+                        model.timeline.click(target)
                         let t = entry.outputStart + location.x / viewport.pixelsPerSecond
                         model.timeline.seekFrame(model.timeline.frames.frame(at: t))
                     }
@@ -56,7 +55,7 @@ struct TrimHandles: ViewModifier {
 
     @ViewBuilder private func handle(_ edge: PrecisionEdge) -> some View {
         if width >= 6 {
-            Color.white.opacity(timeline.selected == target ? 0.5 : 0.18)
+            Color.white.opacity(timeline.selection.contains(target) ? 0.5 : 0.18)
                 .frame(width: min(8, width / 3))
                 .contentShape(Rectangle())
                 .pointerStyle(.columnResize)
@@ -86,22 +85,33 @@ struct ClipMenu: View {
     let timeline: TimelineModel
     let target: PrecisionTarget
 
+    /// The menu acts on the whole selection when the clicked item is part of it.
+    private var group: Bool { timeline.selection.count > 1 && timeline.selection.contains(target) }
+
     var body: some View {
         if case .picture(let id) = target, timeline.pictureIDs.contains(id), timeline.pictureIDs.count > 1 {
             Button("Join Selected Clips  ⌘J") { timeline.joinPictures() }
         }
         Button("Split at Playhead  ⌘B") { timeline.select(target); timeline.split() }
-        Button("Trim Start to Playhead  ⌥[") { timeline.select(target); timeline.trim(.start) }
-        Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }
+        if !group {
+            Button("Trim Start to Playhead  ⌥[") { timeline.select(target); timeline.trim(.start) }
+            Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }
+        }
         if case .graphic(let id) = target {
+            Button("Duplicate  ⌘D") { timeline.select(target); timeline.duplicateSelection() }
             Button("Move to G\(2 - timeline.lane(id))") { timeline.select(target); timeline.transfer(id) }
         }
         Divider()
-        Button(deleteTitle, role: .destructive) { timeline.select(target); timeline.deleteSelection() }
+        Button(deleteTitle, role: .destructive) {
+            if !group { timeline.select(target) }
+            timeline.deleteSelection()
+        }
     }
 
     private var deleteTitle: String {
-        if case .picture = target { return "Ripple Delete" }
-        return "Delete"
+        let count = group ? timeline.selection.count : 1
+        let ripple: Bool = group ? !timeline.pictureIDs.isEmpty : { if case .picture = target { true } else { false } }()
+        let base = ripple ? "Ripple Delete" : "Delete"
+        return count > 1 ? "\(base) \(count) Items" : base
     }
 }

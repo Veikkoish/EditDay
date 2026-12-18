@@ -232,3 +232,29 @@ extension ProjectSession {
         return out
     }
 }
+
+extension ProjectSession {
+    /// Adds a photo/video cutaway at output time `time`, 3 s long (clipped to the program). Used by dragging from the media panel.
+    @discardableResult
+    public func addCutaway(file: URL, at time: Double, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        let dir = directory
+        let asset = try await io.run { () throws(PipelineError) in
+            try CutawayEdit(paths: EditDayPaths()).importAsset(file, kind: nil, projectDir: dir)
+        }
+        return try await edit(command: "cutaway-add", expected: expected) { project, content throws(PipelineError) in
+            let total = content.duration
+            guard total > 0 else { throw .user("Import footage before adding cutaways.") }
+            let length = min(3, total)
+            let start = max(0, min(time, total - length)), end = start + length
+            guard let first = content.map.sourceTime(forOutput: start + 0.001),
+                  let last = content.map.sourceTime(forOutput: end - 0.001) else {
+                throw .user("Drop on the part of the timeline that has footage.")
+            }
+            let id = CutawayEdit.nextID(project.cutaways)
+            var c = Cutaway(id: id, start: .t(first.time), end: .t(last.time), kind: CutawayKind(rawValue: asset.kind), asset: asset.relative)
+            c.manualRange = start...end
+            project.cutaways.append(c)
+            return "cutaway \(id): \(asset.kind) \(asset.relative) at \(String(format: "%.2f", start)) s"
+        }
+    }
+}

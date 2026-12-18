@@ -8,6 +8,12 @@ enum Main {
         if SnapshotMode.isRequested {
             SnapshotMode.run()
         }
+        // macOS restores the last saved window frame over `defaultSize`; drop it once so the taller default applies.
+        let defaults = UserDefaults.standard
+        if defaults.integer(forKey: "windowDefaultVersion") < 2 {
+            defaults.removeObject(forKey: "NSWindow Frame main")
+            defaults.set(2, forKey: "windowDefaultVersion")
+        }
         EditDayApp.main()
     }
 }
@@ -20,7 +26,8 @@ struct EditDayApp: App {
             ContentView(app: app).environment(app)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1512, height: min(1000, NSScreen.main?.visibleFrame.height ?? 1000))
+        .defaultSize(width: min(1512, NSScreen.main?.visibleFrame.width ?? 1512),
+                     height: NSScreen.main?.visibleFrame.height ?? 1000)
         .commands { AppCommands(app: app) }
     }
 }
@@ -53,10 +60,48 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("z", modifiers: [.command, .shift])
         }
+        CommandMenu("Timeline") {
+            item(.split)
+            item(.delete)
+            item(.join)
+            item(.duplicate)
+            item(.selectAll)
+            item(.extendSelection)
+            item(.trimStart)
+            item(.trimEnd)
+            Divider()
+            item(.snap)
+            item(.zoomIn)
+            item(.zoomOut)
+            item(.fit)
+            item(.zoomSelection)
+            Divider()
+            item(.playPause)
+            item(.reverse)
+            item(.pause)
+            item(.forward)
+            item(.stepBack)
+            item(.stepForward)
+        }
+        CommandGroup(after: .sidebar) {
+            item(.toggleLibrary)
+        }
+        CommandGroup(replacing: .help) {
+            item(.shortcutSheet)
+        }
         CommandMenu("Project") {
             Button("Export…") { app.project?.showExport = true }
                 .keyboardShortcut("r")
                 .disabled(app.project == nil)
         }
+    }
+
+    /// A menu item for one `Shortcuts` entry. Only real key equivalents (⌘/⌥ combos) are bound; single keys
+    /// show their key in the title and are handled by `KeyMonitor`, so they never fire while typing.
+    private func item(_ action: ShortcutAction) -> some View {
+        let shortcut = Shortcuts.item(action)
+        return Button(shortcut.menuTitle) { Shortcuts.run(action, app: app) }
+            .keyboardShortcut(shortcut.equivalent)
+            .disabled(!Shortcuts.enabled(action, app: app))
     }
 }

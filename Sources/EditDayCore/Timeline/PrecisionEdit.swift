@@ -22,6 +22,10 @@ public enum PrecisionEdit: Equatable, Sendable {
     case trim(PrecisionTarget, PrecisionEdge, Int)
     case moveGraphic(String, startFrame: Int, lane: Int)
     case delete(PrecisionTarget)
+    /// Every target in ONE mutation: pictures ripple once, captions and graphics are removed in place.
+    case deleteMany(Set<PrecisionTarget>)
+    /// Copies a graphic to the first free spot at or after `startFrame` (same lane first, then the other lane).
+    case duplicateGraphic(String, startFrame: Int)
 }
 
 public enum PrecisionPicture {

@@ -75,7 +75,13 @@ import VideoToolbox
         #expect(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
         for n in 0..<Int(seconds * 30) {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var waited = 0
+            while !input.isReadyForMoreMediaData {  // bounded: a failed writer never becomes ready
+                guard writer.status == .writing, waited < 10_000 else {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "writer stalled: \(String(describing: writer.error))"])
+                }
+                try await Task.sleep(for: .milliseconds(2)); waited += 2
+            }
             #expect(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30)))
         }
         input.markAsFinished()

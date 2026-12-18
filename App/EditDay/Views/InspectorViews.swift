@@ -143,11 +143,12 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SegmentedBar(options: InspectorTab.allCases, selection: $model.inspectorTab) { $0.rawValue }
+            SegmentedBar(options: InspectorTab.allCases, selection: $model.inspectorTab, label: { $0.rawValue }, horizontalPadding: 8)
                 .padding(.vertical, 8)
             Divider()
             switch model.inspectorTab {
             case .selection: SelectionInspector(model: model)
+            case .style: StyleInspector(model: model)
             case .activity: ActivityFeed(entries: model.activity) { model.revert(before: $0) }
             case .usage: UsagePanel(paths: model.paths)
             }

@@ -14,6 +14,13 @@ final class AppModel {
     private(set) var importing = false
     var errorMessage: String?
     var showNewProject = false
+    var showShortcuts = false
+    /// The user's ⌘0 choice for the library; nil = the default, open without a project and collapsed with one.
+    private(set) var libraryPreference: Bool?
+    var libraryOpen: Bool { libraryPreference ?? (project == nil) }
+
+    func toggleLibrary() { libraryPreference = !libraryOpen }
+    func setLibrary(open: Bool) { libraryPreference = open }
 
     @ObservationIgnored private var openGeneration = 0
 
@@ -102,6 +109,7 @@ final class AppModel {
                 guard mine == openGeneration else { model.close(); return }
                 project?.close()
                 project = model
+                libraryPreference = nil
                 opening = false
                 let previous = activation
                 let save = Task.detached { () -> PipelineError? in

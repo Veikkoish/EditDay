@@ -1,0 +1,139 @@
+import EditDayCore
+import EditDayPipeline
+import Foundation
+
+/// Transcript, caption and history edits of an open project. Split out of `ProjectModel.swift` (no behavior change).
+extension ProjectModel {
+    func setCaptionAppearance(size: Double? = nil, centerY: Double? = nil, font: String? = nil) {
+        perform { session throws(PipelineError) in
+            try await session.setCaptionAppearance(size: size, centerY: centerY, font: font)
+        }
+    }
+
+    // MARK: - Word text
+
+    func beginWordEdit(_ index: Int) {
+        guard editingWord == nil, content.transcript.indices.contains(index) else { return }
+        playback.pause()
+        editingWord = WordEdit(index: index, base: base, wordsDigest: content.wordsDigest)
+    }
+
+    /// Ends the edit of word `index`; `text` nil cancels. Only the first call per edit does anything.
+    func endWordEdit(_ index: Int, text: String?) {
+        guard let edit = editingWord, edit.index == index else { return }
+        editingWord = nil
+        guard let text, content.transcript.indices.contains(index) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != content.transcript[index].text else { return }
+        pendingWordEdits += 1
+        Task {
+            defer { pendingWordEdits -= 1 }
+            do throws(PipelineError) { _ = try await session.setWordText(index, text: trimmed, wordsDigest: edit.wordsDigest, expected: edit.base) }
+            catch { errorMessage = error.message }
+        }
+    }
+
+    // MARK: - Edits
+
+    func cutSelection() {
+        guard let range = selection else { return }
+        selection = nil
+        let digest = content.wordsDigest
+        perform { s throws(PipelineError) in try await s.removeWords(range, wordsDigest: digest) }
+    }
+
+    func restoreSelection() {
+        guard let range = selection else { return }
+        selection = nil
+        restore(range)
+    }
+
+    func restore(_ range: ClosedRange<Int>) {
+        let digest = content.wordsDigest
+        perform { s throws(PipelineError) in try await s.restoreWords(range, wordsDigest: digest) }
+    }
+
+    /// What the UI is showing for grouped card `card` right now; the session refuses the edit if it changed.
+    func captionTarget(_ item: CaptionItem) -> CaptionTarget? {
+        let card = item.card
+        guard content.timeline.captions.indices.contains(item.id) else { return nil }
+        let resolved = content.timeline.captions[item.id]
+        if resolved.isManual {
+            return CaptionTarget(card: card, manualID: resolved.id, base: base, wordsDigest: content.wordsDigest,
+                                 start: item.outputStart, end: item.outputEnd)
+        }
+        let cards = content.inputs.detailed.cards
+        guard cards.indices.contains(card) else { return nil }
+        return CaptionTarget(card: card, wordsDigest: content.wordsDigest, start: cards[card].start, end: cards[card].end)
+    }
+
+    func setCaption(_ target: CaptionTarget?, text: String?) {
+        editingCaption = nil
+        guard let target else {
+            errorMessage = "the captions changed; nothing was changed, try again"
+            return
+        }
+        if let id = target.manualID, let base = target.base, let text {
+            timeline.commit { session throws(PipelineError) in
+                try await session.setManualCaptionText(id: id, text: text, base: base)
+            }
+            return
+        }
+        perform { s throws(PipelineError) in
+            try await s.setCaptionText(card: target.card, text: text, wordsDigest: target.wordsDigest,
+                                       start: target.start, end: target.end)
+        }
+    }
+
+    func editCurrentCaption() {
+        guard let c = caption(at: playback.time) else { return }
+        playback.pause()
+        bottomTab = .captions
+        editingCaption = c.id
+    }
+
+    func undo() { playback.holdPlayhead(); perform { s throws(PipelineError) in try await s.undo() } }
+    func redo() { playback.holdPlayhead(); perform { s throws(PipelineError) in try await s.redo() } }
+
+    func revert(before entry: ProjectStore.Activity) {
+        let target = entry.version - 1
+        guard target >= 0 else { return }
+        perform { s throws(PipelineError) in try await s.revert(to: target) }
+    }
+
+    func perform(
+        _ operation: @escaping @Sendable (ProjectSession) async throws(PipelineError) -> ProjectSnapshot
+    ) {
+        let session = session
+        Task {
+            do throws(PipelineError) {
+                _ = try await operation(session)
+            } catch {
+                errorMessage = error.message
+            }
+        }
+    }
+
+    func runLocalWorkflow(transcribe: Bool) {
+        guard workflowProgress == nil else { return }
+        let paths = paths, dir = directory, project = content.inputs.project, digest = content.wordsDigest
+        workflowProgress = transcribe ? "Transcribing locally…" : "Planning rough cut…"
+        Task {
+            let failure = await Task.detached { () -> String? in
+                do throws(PipelineError) {
+                    if transcribe {
+                        _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project)
+                    } else {
+                        _ = try await PlanRoughcut(paths: paths).run(
+                            projectDir: dir, initialProject: project, wordsDigest: digest)
+                    }
+                    return nil
+                } catch { return error.message }
+            }.value
+            _ = await session.reload()
+            await sync()
+            workflowProgress = nil
+            if let failure { errorMessage = failure }
+        }
+    }
+}

@@ -21,7 +21,7 @@ extension TikTokPublisher {
         }
         do throws(PublishError) {
             _ = try preflight(projectDir: projectDir)
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try await PublishLock.acquireWaiting(projectDir: projectDir, timeout: lockWait)
             defer { withExtendedLifetime(lock) {} }
             return try await locked(projectDir: projectDir, caption: text, again: again, progress: progress)
         } catch { throw .publish(error) }

@@ -5,6 +5,7 @@ struct SegmentedBar<Option: Identifiable & Equatable>: View {
     let options: [Option]
     @Binding var selection: Option
     let label: (Option) -> String
+    var horizontalPadding: CGFloat = 11
 
     var body: some View {
         HStack(spacing: 2) {
@@ -12,9 +13,9 @@ struct SegmentedBar<Option: Identifiable & Equatable>: View {
                 Button {
                     selection = option
                 } label: {
-                    Text(label(option))
+                    Text(label(option)).lineLimit(1).fixedSize()
                         .font(.system(size: 12, weight: option == selection ? .semibold : .regular))
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, horizontalPadding)
                         .padding(.vertical, 5)
                         .background(option == selection ? AnyShapeStyle(Color.accentColor.opacity(0.22))
                             : AnyShapeStyle(Color.clear), in: Capsule())
@@ -46,5 +47,30 @@ struct PillToggle: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Label, value and − / + buttons (26x24 hit targets). Pure SwiftUI, so it also draws in snapshots.
+struct ValueStepper: View {
+    let title: String
+    let value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 12))
+            Spacer(minLength: 8)
+            ToolbarButton("minus", help: "Decrease \(title.lowercased())", enabled: value > range.lowerBound + 1e-9) {
+                onChange(max(range.lowerBound, value - step))
+            }
+            Text(format(value)).font(.system(size: 12).monospacedDigit())
+                .frame(minWidth: 46)
+            ToolbarButton("plus", help: "Increase \(title.lowercased())", enabled: value < range.upperBound - 1e-9) {
+                onChange(min(range.upperBound, value + step))
+            }
+        }
     }
 }

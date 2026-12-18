@@ -92,7 +92,7 @@ import Testing
         // fb history --revert without the app.
         _ = try HistoryService(projectDir: f.dir).revert(to: edited.version - 1)
         #expect(try words() == original)
-        #expect(try ManualTextSync.reconcile(projectDir: f.dir, project: try f.store.load()) == false)  // idempotent
+        #expect(try ManualTextSync.reconcile(projectDir: f.dir) == false)  // idempotent
     }
 
     @Test func reEditedTwiceThenUndoneTwice() async throws {
@@ -176,12 +176,11 @@ import Testing
             return "c"
         }
         try ManualTextSync.writeMarker([], projectDir: f.dir)
-        let project = try f.store.load()
         // A writer (fb transcribe's writeWords) holds the lock: reconcile waits for it, then runs.
         let held = try f.store.acquireExclusive()
         let released = Date().addingTimeInterval(0.3)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { held.release() }
-        #expect(try ManualTextSync.reconcile(projectDir: f.dir, project: project))
+        #expect(try ManualTextSync.reconcile(projectDir: f.dir))
         let first = try texts()[0]
         #expect(Date() >= released && first == "hi")
         // Held past the timeout: typed `.locked`, nothing written.
@@ -190,7 +189,7 @@ import Testing
         let bytes = try Data(contentsOf: wordsURL)
         try ManualTextSync.writeMarker([], projectDir: f.dir)
         #expect(throws: PipelineError.self) {
-            try ManualTextSync.reconcile(projectDir: f.dir, project: ProjectStore(directory: f.dir).load())
+            try ManualTextSync.reconcile(projectDir: f.dir)
         }
         #expect(try Data(contentsOf: wordsURL) == bytes)
     }

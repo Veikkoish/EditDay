@@ -138,7 +138,7 @@ public struct YouTubePublisher: Sendable {
 
     public func saveDrafts(_ drafts: PublishDrafts, projectDir: URL) throws(PipelineError) {
         do throws(PublishError) {
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try PublishLock.acquire(projectDir: projectDir, kind: .brief)
             try withExtendedLifetime(lock) { () throws(PublishError) in
                 var record = try PublishRecord.load(projectDir: projectDir)
                 guard record.drafts != drafts else { return }
@@ -227,7 +227,7 @@ public struct YouTubePublisher: Sendable {
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws(PipelineError) -> YouTubeUploadResult {
         do throws(PublishError) {
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try await PublishLock.acquireWaiting(projectDir: projectDir)
             defer { withExtendedLifetime(lock) {} }
             return try await locked(projectDir: projectDir, drafts: drafts, again: again, progress: progress)
         } catch { throw .publish(error) }

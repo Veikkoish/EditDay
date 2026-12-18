@@ -81,23 +81,8 @@ extension TimelineModel {
             project.statusLine = "Split inside the clip with at least one frame on each side."
             return
         }
-        let track: Int
-        if case .graphic(let id) = target { track = lane(id) } else { track = 0 }
-        apply(.split(target, frame)) { [weak self] in
-            guard let self, let content = self.project?.content else { return }
-            // Continue on the right half so another step and split isolates a frame.
-            switch target {
-            case .picture: self.select(self.picture(at: t))
-            case .graphic:
-                if let clip = content.timeline.cutaways.first(where: { $0.lane == track && abs($0.outputStart - t) < 1e-6 }) {
-                    self.select(.graphic(clip.id))
-                }
-            case .caption:
-                if let card = content.timeline.captions.first(where: { abs($0.start - t) < 1e-6 }) {
-                    self.select(.caption(card.id))
-                }
-            }
-        }
+        // The left half keeps its id, so it stays selected and ⌘B then ⌫ works without reselecting.
+        apply(.split(target, frame)) { [weak self] in self?.select(target) }
     }
 
     func trim(_ edge: PrecisionEdge, by delta: Int? = nil) {
@@ -107,9 +92,64 @@ extension TimelineModel {
         apply(.trim(selected, edge, frame))
     }
 
+    /// ⌫: the whole selection as one edit (one history version, one ⌘Z).
     func deleteSelection() {
         guard let selected else { return }
-        apply(.delete(selected)) { [weak self] in self?.selected = nil }
+        if selection.count > 1 {
+            apply(.deleteMany(selection.targets)) { [weak self] in self?.selection.clear() }
+        } else {
+            apply(.delete(selected)) { [weak self] in self?.selected = nil }
+        }
+    }
+
+    /// The graphic ⌘D copies: the primary one, else the only graphic in the selection.
+    var duplicableGraphic: String? {
+        if case .graphic(let id)? = selected { return id }
+        let ids = selection.targets.compactMap { if case .graphic(let id) = $0 { id } else { nil } }
+        return ids.count == 1 ? ids[0] : nil
+    }
+
+    /// ⌘D: a copy right after the original (Core picks the free spot and the lane); the copy becomes the selection.
+    func duplicateSelection() {
+        guard let id = duplicableGraphic, let range = range(of: .graphic(id)) else { return }
+        let known = Set(blocks.map(\.id))
+        apply(.duplicateGraphic(id, startFrame: frames.frame(at: range.upperBound))) { [weak self] in
+            guard let self, let copy = blocks.first(where: { !known.contains($0.id) }) else { return }
+            select(.graphic(copy.id))
+        }
+    }
+
+    /// The targets of one lane in time order, for ⇧-click ranges and ⌘A.
+    func laneTargets(of target: PrecisionTarget) -> [PrecisionTarget] {
+        guard let project else { return [] }
+        switch target {
+        case .picture:
+            return project.content.map.entries.sorted { $0.outputStart < $1.outputStart }.map { .picture($0.cutID) }
+        case .caption:
+            return project.content.timeline.captions.sorted { $0.start < $1.start }.map { .caption($0.id) }
+        case .graphic(let id):
+            let mine = lane(id)
+            return blocks.filter { lane($0.id) == mine }
+                .sorted { ($0.shown ?? $0.range).lowerBound < ($1.shown ?? $1.range).lowerBound }.map { .graphic($0.id) }
+        }
+    }
+
+    /// ⇧-click: everything of the lane between the primary and this item.
+    func extend(to target: PrecisionTarget) {
+        NSApp?.keyWindow?.makeFirstResponder(nil)
+        selection.extend(to: target, in: laneTargets(of: target))
+        revealInInspector()
+    }
+
+    /// ⌘A: every item of the focused lane (the primary's lane, else the picture lane).
+    func selectAllInLane() {
+        guard drag == nil else { return }
+        let all = laneTargets(of: selected ?? .picture(""))
+        guard !all.isEmpty else { return }
+        NSApp?.keyWindow?.makeFirstResponder(nil)
+        selection.select(all.first)
+        for target in all.dropFirst() { selection.toggle(target) }
+        revealInInspector()
     }
 
     func transfer(_ id: String) {

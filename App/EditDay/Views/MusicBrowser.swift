@@ -64,16 +64,28 @@ struct MusicBrowser: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Music").font(.headline)
+                Picker("Music source", selection: $provider) {
+                    ForEach(MusicProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().fixedSize()
                 Spacer()
                 Button { choose() } label: { Image(systemName: "plus") }
                     .help("Register a local audio file and its license")
             }
-            Picker("Music source", selection: $provider) {
-                ForEach(MusicProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            HStack(spacing: 4) {
+                TextField("Title, artist or category", text: $query)
+                    .onSubmit { if provider == .catalog { Task { await search() } } }
+                if provider == .catalog {
+                    Picker("Genre", selection: $genre) {
+                        Text("All genres").tag("")
+                        ForEach(Self.genres, id: \.self) { Text($0).tag($0.lowercased()) }
+                    }
+                    .labelsHidden().fixedSize()
+                    Button { Task { await search() } } label: { Image(systemName: "magnifyingglass") }
+                        .disabled(searching).help("Search")
+                }
             }
-            .labelsHidden()
-            TextField("Title, artist or category", text: $query)
-                .onSubmit { if provider == .catalog { Task { await search() } } }
+            .onChange(of: genre) { Task { await search() } }
             if let url = provider.url {
                 Link(provider == .youtube ? "Open YouTube Studio" : "Open " + provider.rawValue, destination: url)
                 if provider == .instagram || provider == .tiktok {
@@ -108,7 +120,7 @@ struct MusicBrowser: View {
                     }
                 }
             }
-            .frame(minHeight: 34, idealHeight: 78, maxHeight: 110)
+            .frame(minHeight: 60, maxHeight: .infinity)
             }
         }
         .font(.caption).controlSize(.small)
@@ -186,16 +198,6 @@ extension MusicBrowser {
     private var musicLibrary: MusicLibrary { MusicLibrary(paths: model.paths) }
 
     @ViewBuilder var catalog: some View {
-        HStack {
-            Picker("Genre", selection: $genre) {
-                Text("All genres").tag("")
-                ForEach(Self.genres, id: \.self) { Text($0).tag($0.lowercased()) }
-            }
-            .labelsHidden()
-            Button { Task { await search() } } label: { Image(systemName: "magnifyingglass") }
-                .disabled(searching).help("Search")
-        }
-        .onChange(of: genre) { Task { await search() } }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if searching && tracks.isEmpty { ProgressView().controlSize(.small) }
@@ -222,7 +224,7 @@ extension MusicBrowser {
                 if !searching && tracks.isEmpty { Text("No usable tracks found.").foregroundStyle(.secondary) }
             }
         }
-        .frame(minHeight: 34, idealHeight: 78, maxHeight: 110)
+        .frame(minHeight: 60, maxHeight: .infinity)
         HStack {
             Text("Cache " + Int64(cacheInfo.bytes).formatted(.byteCount(style: .file)))
                 .foregroundStyle(.secondary)
@@ -230,8 +232,6 @@ extension MusicBrowser {
             Button("Clear") { musicLibrary.clearCache(); cacheInfo = musicLibrary.cacheUsage() }
                 .disabled(cacheInfo.files == 0).help("Delete downloaded catalog tracks. Tracks already in projects are kept.")
         }
-        Text("CC0, public domain and CC BY only. Credits are added to publish descriptions.")
-            .font(.caption2).foregroundStyle(.tertiary)
     }
 
     func search() async {

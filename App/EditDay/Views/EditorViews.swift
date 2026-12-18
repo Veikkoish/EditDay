@@ -43,46 +43,37 @@ struct TransportBar: View {
     }
 }
 
-/// Bottom panel: transcript and caption tabs.
+/// Left work panel: Transcript, Captions and Media tabs (S6 adds Audio and Text).
 struct BottomPanel: View {
     @Bindable var model: ProjectModel
     var scrollable = true
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }
-                Spacer()
-                if model.bottomTab == .transcript, let range = model.selection {
-                    Text("\(range.count)")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Cut") { model.cutSelection() }.help("Cut selected words (⌫)")
-                    Button("Restore") { model.restoreSelection() }.help("Restore selected words (⇧⌘R)")
-                } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }
+                    Spacer(minLength: 0)
                     Text(summary).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 }
+                HStack { SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }; Spacer(minLength: 0) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
+            if model.bottomTab == .transcript, let range = model.selection {
+                HStack(spacing: 8) {
+                    Text("\(range.count) selected").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Cut") { model.cutSelection() }.help("Cut selected words (⌫)")
+                    Button("Restore") { model.restoreSelection() }.help("Restore selected words (⇧⌘R)")
+                }
+                .padding(.horizontal, 12).padding(.bottom, 7)
+            }
             Divider()
             switch model.bottomTab {
             case .transcript: TranscriptView(model: model, scrollable: scrollable)
             case .captions: CaptionListView(model: model, scrollable: scrollable)
+            case .media: ProjectMediaPanel(model: model)
             }
-            Divider()
-            let style = model.content.inputs.style
-            HStack {
-                Stepper("Size " + style.size.formatted(.percent.precision(.fractionLength(1))),
-                        value: Binding(get: { style.size }, set: { model.setCaptionAppearance(size: $0) }),
-                        in: 0.02...0.10, step: 0.002)
-                Stepper("Height " + style.centerY.formatted(.percent),
-                        value: Binding(get: { style.centerY }, set: { model.setCaptionAppearance(centerY: $0) }),
-                        in: 0.1...0.9, step: 0.025)
-                Picker("Font", selection: Binding(get: { style.font }, set: { model.setCaptionAppearance(font: $0) })) {
-                    Text(style.font).tag(style.font)
-                }
-                if model.pendingWordEdits > 0 { ProgressView().controlSize(.small).accessibilityLabel("Updating captions") }
-            }
-            .controlSize(.small).padding(6)
         }
     }
 
@@ -93,20 +84,8 @@ struct BottomPanel: View {
             return "\(words.filter(\.kept).count) of \(words.count) words kept · v\(model.version)"
         case .captions:
             return "\(model.content.captions.count) captions · double-click to edit"
-        }
-    }
-}
-
-struct EditorView: View {
-    let model: ProjectModel
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ProjectMediaPanel(model: model)
-                .frame(minWidth: 105, idealWidth: 155, maxWidth: 185)
-            Divider()
-            BottomPanel(model: model)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .media:
+            return "Music, audio and footage"
         }
     }
 }

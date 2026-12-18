@@ -1,0 +1,33 @@
+# Module map
+
+Where things live. Read this instead of grepping around. Dependency rules: `ARCHITECTURE.md` §1.
+Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test --filter <Module>Tests`.
+
+| Module | Owns | Look here for |
+|---|---|---|
+| `EditDayCore` (Foundation only) | The data model and pure logic | `Model/` project types (cuts, cutaways, captions, anchors); `Persistence/` project.json, locks, history snapshots; `Text/` transcript correction, script matching, caption grouping; `Timeline/` cut editing, render timeline, precision edits, `TimelineSelection`; `Platforms/` platform presets; `Style/` caption style |
+| `EditDayMedia` | AVFoundation compositing, audio | `Render/` CompositionBuilder (+Audio, +Cutaways, +Cutout), mastering, export writer; `Audio/` loudness, limiter, silence detection; probing, hashing |
+| `EditDaySpeech` | Transcription engines | Apple Speech, whisper.cpp, word splitting |
+| `EditDayVision` | Vision/frame analysis | Person matte, face presence, frame sampling, OCR, perceptual hash |
+| `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing |
+| `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
+| `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check, `EvalReport` |
+| `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/ingest/status/doctor; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching |
+| `fb` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |
+| `App/EditDay` | SwiftUI app | `ViewModels/` (ProjectModel, TimelineModel, PlaybackController, publish models); `Views/` (`ContentView` layout, `AppChrome` header/rail/library, `Timeline/TimelineToolbar`, `StyleInspector`); `Snapshot/` for `--snapshot` UI tests (`window-min`, `window-full`, `timeline-tall` drawn from Core `EditorLayout`); `ProjectModel+Edits` holds transcript/caption/history edits |
+
+## Which module does a change touch?
+
+| Change | Start in | Usually also |
+|---|---|---|
+| Caption wording, grouping, corrections | Core `Text/` | Pipeline `Speech/` |
+| Caption look | Graphics, Core `Style/` | Media `Render/` |
+| Cuts, roughcut, timeline math | Core `Timeline/` | Pipeline `Render/PlanRoughcut` |
+| Cutaways | Pipeline `Cutaways/` | Core `Model/Cutaway`, Media `CompositionBuilder+Cutaways` |
+| Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
+| Publishing | Services `Publish/` | Pipeline `Publish/`, `fb` publish commands, app publish models |
+| UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
+| New CLI command | `fb` | Pipeline `UseCases/` |
+
+Rules of thumb: logic goes in Core or Pipeline, never in `fb` or the app. Anything touching the network goes in Services.
+Keep this file current: when a folder is added, moved or removed, update its row in the same commit.

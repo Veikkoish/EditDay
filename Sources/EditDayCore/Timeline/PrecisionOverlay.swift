@@ -11,6 +11,7 @@ public enum PrecisionOverlay {
         case .joinPictures: throw Failure("Join requires picture clips.")
         case .delete(let t), .trim(let t, _, _), .split(let t, _): target = t
         case .moveGraphic(let id, _, _): target = .graphic(id)
+        case .deleteMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
         }
         switch target {
         case .graphic(let id):
@@ -92,7 +93,7 @@ public enum PrecisionOverlay {
         }
     }
 
-    private static func sourceTime(_ t: Double, _ map: TimelineMap, _ source: String) -> Double? {
+    static func sourceTime(_ t: Double, _ map: TimelineMap, _ source: String) -> Double? {
         let entries = map.entries.filter { $0.outputStart <= t && t <= $0.outputEnd }
         guard entries.count == 1, let e = entries.first, e.sourceId == source else { return nil }
         let time = e.sourceIn + (t - e.outputStart)
@@ -113,6 +114,7 @@ public enum PrecisionOverlay {
         var a = start, b = end
         switch edit {
         case .joinPictures: throw Failure("Join requires picture clips.")
+        case .deleteMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
         case .delete: return []
         case .split(_, let frame):
             let time = grid.seconds(frame)

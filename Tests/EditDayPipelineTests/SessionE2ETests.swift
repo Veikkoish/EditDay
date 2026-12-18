@@ -27,14 +27,22 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
     var env = ProcessInfo.processInfo.environment
     env["EDITDAY_HOME"] = home.path
     p.environment = env
-    let err = Pipe()
+    // Never use an undrained Pipe here: a child that writes more than the 64 KB pipe buffer blocks forever and the
+    // termination handler never fires (the `swift test` hang). stderr goes to a file; stdout is discarded.
+    let errURL = FileManager.default.temporaryDirectory.appendingPathComponent("runfb-\(UUID().uuidString).err")
+    FileManager.default.createFile(atPath: errURL.path, contents: nil)
+    defer { try? FileManager.default.removeItem(at: errURL) }
+    let err = try FileHandle(forWritingTo: errURL)
+    defer { try? err.close() }
     p.standardError = err
-    p.standardOutput = Pipe()
+    p.standardOutput = FileHandle.nullDevice
     let exited: ContinuousClock.Instant = await withCheckedContinuation { c in
         p.terminationHandler = { _ in c.resume(returning: ContinuousClock.now) }
-        do { try p.run() } catch { c.resume(returning: ContinuousClock.now) }
+        do { try p.run() } catch { c.resume(returning: ContinuousClock.now); return }
+        // Safety guard: a wedged child must fail the test, not hang the whole run.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 120) { if p.isRunning { p.terminate() } }
     }
-    let stderr = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    let stderr = (try? String(contentsOf: errURL, encoding: .utf8)) ?? ""
     return (p.terminationStatus, stderr, exited)
 }
 

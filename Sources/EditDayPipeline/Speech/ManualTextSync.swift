@@ -15,16 +15,19 @@ import Foundation
 public enum ManualTextSync {
     public static let markerFile = "derived/words.manual.json"
 
-    /// Reconciles under the project lock. Returns true when files were written. Blocks: call off the pool.
+    /// Reconciles under the project lock against `project.json` as read **inside** the lock, so a writer that
+    /// landed after the caller's own read (an app edit racing `fb undo`) is never reverted in `words.json`.
+    /// Returns true when files were written. Blocks: call off the pool.
     @discardableResult
-    public static func reconcile(projectDir: URL, project: Project) throws(PipelineError) -> Bool {
+    public static func reconcile(projectDir: URL) throws(PipelineError) -> Bool {
         let store = ProjectStore(directory: projectDir)
         let held = try wrapStore { () throws(StoreError) in try store.acquireExclusive() }
         defer { held.release() }
+        let project = try wrapStore { () throws(StoreError) in try store.load() }
         return try reconcileLocked(projectDir: projectDir, project: project)
     }
 
-    /// Caller holds the project lock.
+    /// Caller holds the project lock and passes `project.json` as read under it.
     static func reconcileLocked(projectDir: URL, project: Project) throws(PipelineError) -> Bool {
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         guard FileManager.default.fileExists(atPath: wordsURL.path) else { return false }
@@ -36,13 +39,30 @@ public enum ManualTextSync {
         guard result.changed else { return false }
         if result.transcript != current {
             let cards = try frozenCards(projectDir: projectDir, project: project, words: current)
-            try TranscriptFiles.write(result.transcript, to: wordsURL)
-            try writeMarker(result.applied, projectDir: projectDir)
+            try writeWords(result.transcript, applied: result.applied, previous: applied, projectDir: projectDir)
             try writeCards(cards, projectDir: projectDir)
         } else if marker != result.applied {
             try writeMarker(result.applied, projectDir: projectDir)
         }
         return true
+    }
+
+    /// Crash-safe replacement of `words.json` + marker (caller holds the project lock). Each file is replaced
+    /// atomically, but not both together, so the order matters:
+    /// 1. marker = `previous + applied` (intent). `ManualCorrections.reconcile` reverts an entry only where its word
+    ///    still shows the entry's `text`, newest entry first, so this one marker reverts correctly whichever
+    ///    `words.json` (old or new) a crash leaves behind.
+    /// 2. `words.json`.
+    /// 3. marker = `applied`.
+    /// Writing words first (a crash leaves the old marker: a new correction is never reverted, so undo keeps the
+    /// wrong word) or the new marker first (a removed correction is never reverted) would each lose a case.
+    static func writeWords(_ words: WordTranscript, applied: [AppliedCorrection], previous: [AppliedCorrection]?,
+                           projectDir: URL) throws(PipelineError) {
+        if let previous, previous != applied {
+            try writeMarker(previous + applied, projectDir: projectDir)
+        }
+        try TranscriptFiles.write(words, to: projectDir.appendingPathComponent(TranscriptFiles.wordsFile))
+        try writeMarker(applied, projectDir: projectDir)
     }
 
     /// The marker, or nil when it is missing or unreadable (then treated as legacy).

@@ -194,9 +194,8 @@ extension ProjectSession {
         }
         if saved.project.transcript?.corrections != base.project.transcript?.corrections {
             // Best effort: on failure `refreshLocked` retries until it succeeds (project.json is the truth).
-            let savedProject = saved.project
             _ = try? await io.run { () throws(PipelineError) in
-                try ManualTextSync.reconcile(projectDir: dir, project: savedProject)
+                try ManualTextSync.reconcile(projectDir: dir)
             }
         }
         await refreshLocked()

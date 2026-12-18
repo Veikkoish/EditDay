@@ -175,11 +175,10 @@ public actor ProjectSession {
             loaded = try await io.run(load)
             let corrections = loaded.snapshot.project.transcript?.corrections
             if reconcilePending || corrections != snapshot.project.transcript?.corrections {
-                let project = loaded.snapshot.project
                 let wrote: Bool
                 do {
                     wrote = try await io.run { () throws(PipelineError) in
-                        try ManualTextSync.reconcile(projectDir: dir, project: project)
+                        try ManualTextSync.reconcile(projectDir: dir)
                     }
                     reconcilePending = false
                 } catch {

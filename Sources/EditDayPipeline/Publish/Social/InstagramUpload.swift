@@ -18,7 +18,7 @@ extension InstagramPublisher {
         }
         do throws(PublishError) {
             _ = try preflight(projectDir: projectDir, caption: caption, confirmAccount: confirmAccount)
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try await PublishLock.acquireWaiting(projectDir: projectDir)
             defer { withExtendedLifetime(lock) {} }
             return try await locked(projectDir: projectDir, caption: caption, shareToFeed: shareToFeed,
                                     confirmAccount: confirmAccount, again: again, retryPublish: retryPublish, progress: progress)

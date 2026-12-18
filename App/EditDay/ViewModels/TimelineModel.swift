@@ -22,22 +22,17 @@ final class TimelineModel {
     /// Nil = fit the whole output into the view.
     var viewport: TimelineViewport?
     var width: Double = 0
-    var pictureIDs: Set<String> = []
+    /// Every selected item across all lanes; the logic lives in Core.
+    var selection = TimelineSelection()
+    /// The primary selection, which the inspector and single-item verbs act on. Setting it replaces the selection.
     var selected: PrecisionTarget? {
-        didSet {
-            if case .picture(let id) = selected { pictureIDs = [id] }
-            else { pictureIDs = [] }
-        }
+        get { selection.primary }
+        set { selection.select(newValue) }
     }
-
-    func togglePicture(_ id: String) {
-        var ids = pictureIDs
-        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
-        let primary = ids.contains(id) ? id : ids.sorted().first
-        select(primary.map(PrecisionTarget.picture))
-        pictureIDs = ids
-    }
-    var snap = false
+    var pictureIDs: Set<String> { selection.pictureIDs }
+    var snap = true
+    /// The audio mixer popover, opened from the toolbar or by clicking an imported audio row.
+    var showMixer = false
     var drag: TimelineDrag?
     private(set) var committing = false
     private(set) var rendering: Set<String> = []
@@ -73,11 +68,13 @@ final class TimelineModel {
             guard let range = solo ?? shown[c.id] else { return nil }
             return CutawayBlock(cutaway: c, range: range, shown: shown[c.id])
         }
-        if let selected, range(of: selected) == nil { self.selected = nil }
-        pictureIDs.formIntersection(content.map.entries.map(\.cutID))
+        var alive = Set(content.map.entries.map { PrecisionTarget.picture($0.cutID) })
+        alive.formUnion(blocks.map { .graphic($0.id) })
+        alive.formUnion(content.timeline.captions.map { .caption($0.id) })
+        selection = selection.surviving(ids: alive)
         if var v = viewport {
             v.duration = content.duration
-            viewport = v.pixelsPerSecond * v.duration <= width ? nil : clamped(v)
+            viewport = v.pixelsPerSecond * v.duration <= width ? nil : clampedViewport(v)
         }
         refreshMotionStatus(content)
     }
@@ -109,10 +106,27 @@ final class TimelineModel {
 
     // MARK: - Selection
 
-    func select(_ selection: PrecisionTarget?) {
+    func select(_ target: PrecisionTarget?) {
         NSApp?.keyWindow?.makeFirstResponder(nil)
-        selected = selection
-        guard selection != nil, let project else { return }
+        selected = target
+        revealInInspector()
+    }
+
+    /// ⌘-click: add or remove one item of any lane.
+    func toggle(_ target: PrecisionTarget) {
+        NSApp?.keyWindow?.makeFirstResponder(nil)
+        selection.toggle(target)
+        revealInInspector()
+    }
+
+    /// A click on a clip: ⌘ toggles it, ⇧ extends within the lane, otherwise it becomes the only selection.
+    func click(_ target: PrecisionTarget) {
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.command) { toggle(target) } else if flags.contains(.shift) { extend(to: target) } else { select(target) }
+    }
+
+    func revealInInspector() {
+        guard !selection.isEmpty, let project else { return }
         project.selection = nil
         project.inspectorTab = .selection
     }
@@ -150,6 +164,11 @@ final class TimelineModel {
 
     func swap(_ id: String, file: URL, base: EditBase) {
         commit { s throws(PipelineError) in try await s.swapCutawayAsset(id: id, file: file, expected: base) }
+    }
+
+    func addCutaway(file: URL, at time: Double) {
+        guard let base = project?.base else { return }
+        commit { s throws(PipelineError) in try await s.addCutaway(file: file, at: time, expected: base) }
     }
 
     func chooseSwapFile(_ id: String) {
@@ -208,16 +227,16 @@ final class TimelineModel {
 
     func zoom(by factor: Double, around t: Double) {
         let v = currentViewport.zoomed(by: factor, around: t)
-        viewport = v.pixelsPerSecond * v.duration <= width ? nil : clamped(v)
+        viewport = v.pixelsPerSecond * v.duration <= width ? nil : clampedViewport(v)
     }
 
     func scroll(byPixels dx: Double) {
         guard var v = viewport else { return }
         v.origin += dx / v.pixelsPerSecond
-        viewport = clamped(v)
+        viewport = clampedViewport(v)
     }
 
-    private func clamped(_ v: TimelineViewport) -> TimelineViewport {
+    func clampedViewport(_ v: TimelineViewport) -> TimelineViewport {
         var out = v
         out.origin = min(max(0, v.origin), max(0, v.duration - width / v.pixelsPerSecond))
         return out

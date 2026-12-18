@@ -128,8 +128,11 @@ enum TranscriptFiles {
     /// The caller holds the project lock, including during store.mutate.
     static func writeWordsLocked(_ transcript: WordTranscript, applied: [AppliedCorrection],
                                  projectDir: URL) throws(PipelineError) {
-        try write(transcript, to: projectDir.appendingPathComponent(wordsFile))
-        try ManualTextSync.writeMarker(applied, projectDir: projectDir)
+        // Crash-safe order (see `ManualTextSync.writeWords`). With no marker there is nothing to merge: a crash before
+        // the marker is written leaves none, which reads as legacy (`assumedApplied`).
+        let previous: [AppliedCorrection]? = FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(wordsFile).path)
+            ? ManualTextSync.readMarker(projectDir: projectDir) : nil
+        try ManualTextSync.writeWords(transcript, applied: applied, previous: previous, projectDir: projectDir)
         try? FileManager.default.removeItem(at: projectDir.appendingPathComponent(captionsFile))
     }
 

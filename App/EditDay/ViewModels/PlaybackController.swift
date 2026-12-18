@@ -46,6 +46,10 @@ final class PlaybackController {
     }
 
     /// Schedules a rebuild from the session's current content; stale results are discarded.
+    /// The next rebuild keeps the playhead at the same output time instead of following its source moment (undo/redo).
+    func holdPlayhead() { holdingPlayhead = true }
+    @ObservationIgnored private var holdingPlayhead = false
+
     func rebuild(session: ProjectSession, debounce: Bool = true) {
         generation += 1
         let mine = generation
@@ -77,9 +81,10 @@ final class PlaybackController {
 
     private func install(_ new: PreviewItem) {
         let rate = player.rate
+        defer { holdingPlayhead = false }
         var target = seeking || rate == 0 ? time : player.currentTime().seconds
         if !target.isFinite { target = 0 }
-        if let old = item { target = new.map.outputTime(mapping: target, from: old.map) }
+        if let old = item, !holdingPlayhead { target = new.map.outputTime(mapping: target, from: old.map) }
         target = min(max(target, 0), new.duration)
         player.replaceCurrentItem(with: new.playerItem)
         item = new

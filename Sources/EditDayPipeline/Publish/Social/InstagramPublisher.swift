@@ -63,7 +63,7 @@ public struct InstagramPublisher: Sendable {
 
     public func saveDraft(caption: String, shareToFeed: Bool, projectDir: URL) throws(PipelineError) {
         do throws(PublishError) {
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try PublishLock.acquire(projectDir: projectDir, kind: .brief)
             try withExtendedLifetime(lock) { () throws(PublishError) in
                 var sidecar = try InstagramSidecar.load(projectDir: projectDir)
                 guard sidecar.caption != caption || sidecar.shareToFeed != shareToFeed else { return }

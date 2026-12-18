@@ -8,19 +8,19 @@ struct TimelinePanel: View {
     @Bindable var model: ProjectModel
     /// Fixed playhead time, for snapshots.
     var still: Double?
-    @State private var showMixer = false
-    @State private var jumpPresented = false
-    @State private var jumpFrame = 0
     @State private var hoverX: Double?
     @State private var wheel = ScrollWheelMonitor()
     @State private var pinchStart: TimelineViewport?
 
-    static let height: CGFloat = 234
+    /// Height limits from `EditorLayout`; nil = the minimum height. A still panel is fixed at `ideal`.
+    var heights: EditorLayout.TimelineHeights?
+
+    static var height: CGFloat { CGFloat(EditorLayout.timelineMinHeight) }
 
     var body: some View {
         let timeline = model.timeline
         VStack(spacing: 0) {
-            header
+            TimelineToolbar(model: model, still: still)
             overview
             HStack(alignment: .top, spacing: 5) {
                 labels
@@ -48,6 +48,11 @@ struct TimelinePanel: View {
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
                 .coordinateSpace(name: "timelineLanes")
+                .modifier(LaneDrop(enabled: still == nil) { urls, x in
+                    guard let file = urls.first(where: \.isFileURL) else { return false }
+                    timeline.addCutaway(file: file, at: v.time(at: x))
+                    return true
+                })
                 .frame(width: geo.size.width, alignment: .leading)
                 .clipped().contentShape(Rectangle())
                 .onAppear { timeline.width = width }
@@ -80,15 +85,15 @@ struct TimelinePanel: View {
                                 ImportedAudioLane(model: model, track: track, viewport: timeline.currentViewport)
                             }
                             .frame(height: 22)
-                            .contentShape(Rectangle()).onTapGesture { showMixer = true }
+                            .contentShape(Rectangle()).onTapGesture { model.timeline.showMixer = true }
                         }
                     }
                 }
                 .padding(.horizontal, 10)
-                .frame(height: audioHeight)
+                .frame(minHeight: CGFloat(EditorLayout.audioRowHeight), idealHeight: audioHeight, maxHeight: audioHeight)
             }
         }
-        .frame(minHeight: Self.height + audioHeight, idealHeight: Self.height + audioHeight, maxHeight: still == nil ? 390 + audioHeight : Self.height + audioHeight)
+        .frame(minHeight: limits.min, idealHeight: limits.ideal, maxHeight: limits.max)
         .background(Color(white: 0.10))
         .onAppear {
             guard still == nil else { return }
@@ -112,7 +117,15 @@ struct TimelinePanel: View {
     }
 
     private var audioTracks: [ProjectAudioTrack] { model.content.inputs.project.audioMix?.tracks ?? [] }
-    private var audioHeight: CGFloat { min(CGFloat(audioTracks.count) * 25, 75) }
+    private var audioHeight: CGFloat {
+        CGFloat(min(audioTracks.count, EditorLayout.audioRowsShown)) * CGFloat(EditorLayout.audioRowHeight)
+    }
+
+    private var limits: (min: CGFloat, ideal: CGFloat, max: CGFloat) {
+        let h = heights ?? EditorLayout.timelineHeights(window: 1000, audioRows: audioTracks.count)
+        if still != nil { return (CGFloat(h.ideal), CGFloat(h.ideal), CGFloat(h.ideal)) }
+        return (CGFloat(h.min), CGFloat(h.ideal), CGFloat(h.max))
+    }
 
     private var labels: some View {
         VStack(spacing: 3) {
@@ -151,80 +164,6 @@ struct TimelinePanel: View {
             .help("Full video • drag to navigate")
         }
         .frame(height: 14).padding(.leading, 34).padding(.trailing, 10)
-    }
-
-    private var header: some View {
-        let timeline = model.timeline
-        let t = still ?? model.playback.time
-        return HStack(spacing: 9) {
-            Button { showMixer.toggle() } label: { Image(systemName: "slider.horizontal.3") }
-                .accessibilityLabel("Audio mixer").help("Audio mixer")
-                .popover(isPresented: $showMixer) { AudioMixer(model: model) }
-            if let d = timeline.drag {
-                Text(hint(d)).lineLimit(1).minimumScaleFactor(0.8)
-            } else {
-                Text("\(TimeLabel.format(t)) / \(TimeLabel.format(model.content.duration))")
-                    .foregroundStyle(.secondary).layoutPriority(-1).lineLimit(1)
-                Button {
-                    model.playback.pause()
-                    jumpFrame = timeline.frames.frame(at: t)
-                    jumpPresented = true
-                } label: {
-                    Text("F \(timeline.frames.frame(at: t))").fontWeight(.semibold)
-                }
-                .help("Go to frame…")
-                .popover(isPresented: $jumpPresented) {
-                    let last = timeline.frames.lastFrame(duration: model.content.duration)
-                    VStack(alignment: .leading) {
-                        Text("Go to frame (0–\(last))").font(.headline)
-                        TextField("Frame", value: $jumpFrame, format: .number.grouping(.never))
-                            .onSubmit { timeline.seekFrame(jumpFrame); jumpPresented = false }
-                        HStack {
-                            Button("Cancel") { jumpPresented = false }.keyboardShortcut(.cancelAction)
-                            Spacer()
-                            Button("Go") { timeline.seekFrame(jumpFrame); jumpPresented = false }
-                                .keyboardShortcut(.defaultAction)
-                        }
-                    }
-                    .buttonStyle(.bordered).frame(width: 205).padding()
-                }
-                Spacer(minLength: 0)
-                Button { timeline.step(-1) } label: { Image(systemName: "backward.frame.fill") }.help("Previous frame (←)")
-                Button { timeline.step(1) } label: { Image(systemName: "forward.frame.fill") }.help("Next frame (→)")
-                Button { timeline.split() } label: { Image(systemName: "scissors") }.help("Split at playhead (⌘B)")
-                Button { timeline.snap.toggle() } label: {
-                    Text("Snap").foregroundStyle(timeline.snap ? Color.white : .secondary)
-                        .padding(.horizontal, 5).padding(.vertical, 3)
-                        .background(timeline.snap ? Color.accentColor : Color.white.opacity(0.08), in: Capsule())
-                }
-                .help("Snap drags to words, playhead and clip edges. Hold Option to bypass.")
-                Divider().frame(height: 13)
-                Button { zoom(by: 1 / 1.75) } label: { Image(systemName: "minus.magnifyingglass") }
-                    .keyboardShortcut("-", modifiers: .command).help("Zoom out (⌘−)")
-                Button { zoom(by: 1.75) } label: { Image(systemName: "plus.magnifyingglass") }
-                    .keyboardShortcut("=", modifiers: .command).help("Zoom in (⌘+)")
-                Button("Fit") { timeline.viewport = nil }.help("Show the whole video")
-            }
-        }
-        .font(.system(size: 11).monospacedDigit()).buttonStyle(.plain)
-        .padding(.horizontal, 10).frame(height: 30)
-    }
-
-    private func hint(_ d: TimelineDrag) -> String {
-        let grid = model.timeline.frames
-        let start = grid.frame(at: d.proposed.lowerBound)
-        let end = grid.frame(at: d.proposed.upperBound)
-        let delta = d.edge == .end ? end - grid.frame(at: d.original.upperBound) : start - grid.frame(at: d.original.lowerBound)
-        let lane = d.edge == nil ? "G\(d.lane + 1) · " : ""
-        return lane + "F \(start) – \(end)   ·   \(end - start) frames   ·   " +
-            String(format: "%+d", delta) + (d.snapped ? "  snapped" : "")
-    }
-
-    private func zoom(by factor: Double) {
-        let timeline = model.timeline, v = timeline.currentViewport
-        let t = still ?? model.playback.time
-        let x = v.x(at: t)
-        timeline.zoom(by: factor, around: x >= 0 && x <= timeline.width ? t : v.time(at: timeline.width / 2))
     }
 
     @ViewBuilder private func playhead(_ v: TimelineViewport, width: Double) -> some View {
@@ -305,5 +244,19 @@ final class ScrollWheelMonitor {
     func remove() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+}
+
+/// File drops on the lanes. Skipped in snapshots, where ImageRenderer paints a drop target as a placeholder.
+struct LaneDrop: ViewModifier {
+    let enabled: Bool
+    let drop: ([URL], Double) -> Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.dropDestination(for: URL.self) { urls, location in drop(urls, location.x) }
+        } else {
+            content
+        }
     }
 }

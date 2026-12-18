@@ -10,14 +10,18 @@ public struct TikTokPublisher: Sendable {
     let sleep: @Sendable (Duration) async throws -> Void
     let now: @Sendable () -> Date
     let loopbackTimeout: Duration
+    /// How long an upload waits for a draft save holding the publish lock (`PublishLock.acquireWaiting`).
+    let lockWait: Duration
 
     static let service = "TikTok"
 
     init(paths: EditDayPaths, secrets: Secrets, transport: any SocialTransport,
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-         now: @escaping @Sendable () -> Date = { Date() }, loopbackTimeout: Duration = .seconds(300)) {
+         now: @escaping @Sendable () -> Date = { Date() }, loopbackTimeout: Duration = .seconds(300),
+         lockWait: Duration = PublishLock.defaultWait) {
         self.paths = paths; self.secrets = secrets; self.transport = transport
         self.sleep = sleep; self.now = now; self.loopbackTimeout = loopbackTimeout
+        self.lockWait = lockWait
     }
 
     public static func live(paths: EditDayPaths) -> TikTokPublisher {
@@ -64,7 +68,7 @@ public struct TikTokPublisher: Sendable {
 
     public func saveDraft(caption: String, projectDir: URL) throws(PipelineError) {
         do throws(PublishError) {
-            let lock = try PublishLock.acquire(projectDir: projectDir)
+            let lock = try PublishLock.acquire(projectDir: projectDir, kind: .brief)
             try withExtendedLifetime(lock) { () throws(PublishError) in
                 var sidecar = try TikTokSidecar.load(projectDir: projectDir)
                 guard sidecar.caption != caption else { return }

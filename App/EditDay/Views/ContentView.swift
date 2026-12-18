@@ -1,4 +1,5 @@
 import AppKit
+import EditDayCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,29 +9,33 @@ struct ContentView: View {
     @State private var newName = ""
 
     var body: some View {
-        HSplitView {
+        GeometryReader { geo in
+            let windowWidth = Double(geo.size.width), windowHeight = Double(geo.size.height)
+            let layout = EditorLayout.widths(window: windowWidth, libraryOpen: app.libraryOpen)
             VStack(spacing: 0) {
-                WindowTitle(title: app.project?.title ?? "EditDay")
+                AppHeader(title: app.project?.title ?? "EditDay", project: app.project, importing: app.importing)
                 Divider()
-                VSplitView {
-                    SidebarContent(projects: app.projects, selectedPath: app.project?.directory.path,
-                                   onOpen: { app.open(URL(fileURLWithPath: $0.path, isDirectory: true)) },
-                                   onNew: { app.showNewProject = true })
-                        .frame(minHeight: 116, idealHeight: 420, maxHeight: .infinity)
-                    if let project = app.project {
-                        InspectorView(model: project)
-                            .id(project.directory.path)
-                            .frame(minHeight: 280, idealHeight: 640, maxHeight: .infinity)
+                if let project = app.project {
+                    HStack(spacing: 0) {
+                        if layout.mode == .column {
+                            LibraryColumn(app: app, collapsible: true).frame(width: layout.rail)
+                        } else {
+                            LibraryRail(app: app).frame(width: layout.rail)
+                        }
+                        Divider()
+                        workArea(project, layout: layout, windowHeight: windowHeight)
+                    }
+                    .overlay(alignment: .topLeading) { drawer(layout) }
+                } else {
+                    HStack(spacing: 0) {
+                        LibraryColumn(app: app, collapsible: false).frame(width: CGFloat(EditorLayout.libraryWidth))
+                        Divider()
+                        empty
                     }
                 }
             }
-            .frame(minWidth: 276, idealWidth: 334, maxWidth: 420)
-            .ignoresSafeArea(.container, edges: .top)
-            detail
-                .ignoresSafeArea(.container, edges: .top)
-                .layoutPriority(1)
         }
-        .frame(minWidth: 1080, minHeight: 640)
+        .frame(minWidth: CGFloat(EditorLayout.minWindowWidth), minHeight: CGFloat(EditorLayout.minWindowHeight))
         .ignoresSafeArea(.container, edges: .top)
         .dropDestination(for: URL.self) { urls, _ in
             app.importFiles(urls)
@@ -53,6 +58,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { newName = "" }
         }
+        .sheet(isPresented: $app.showShortcuts) { ShortcutSheet { app.showShortcuts = false } }
         .alert("EditDay", isPresented: errorShown) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -71,108 +77,56 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder private var detail: some View {
-        if let project = app.project {
-            VSplitView {
-                HSplitView {
-                    VStack(spacing: 0) {
-                        header
-                        Divider()
-                        EditorView(model: project)
-                    }
-                    .frame(minWidth: 420, idealWidth: 790, maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea(.container, edges: .top)
+    /// Left panel | preview | inspector above the timeline. The minimums are `EditorLayout`'s, so the window
+    /// minimum is provably wide and tall enough for them.
+    private func workArea(_ project: ProjectModel, layout: EditorLayout.Widths, windowHeight: Double) -> some View {
+        let heights = EditorLayout.timelineHeights(window: windowHeight, audioRows: project.content.inputs.project.audioMix?.tracks.count ?? 0)
+        return VSplitView {
+            HSplitView {
+                BottomPanel(model: project)
+                    .frame(minWidth: CGFloat(EditorLayout.leftMin), idealWidth: CGFloat(layout.left),
+                           maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
-                    PreviewColumn(model: project)
-                        .frame(minWidth: 300, idealWidth: 388, maxWidth: 640, maxHeight: .infinity)
-                        .ignoresSafeArea(.container, edges: .top)
-                }
-                .frame(minHeight: 320)
-                TimelinePanel(model: project)
+                PreviewColumn(model: project)
+                    .frame(minWidth: CGFloat(EditorLayout.previewMin), idealWidth: CGFloat(layout.preview),
+                           maxWidth: CGFloat(EditorLayout.previewMax), maxHeight: .infinity)
+                InspectorView(model: project)
+                    .frame(minWidth: CGFloat(EditorLayout.inspectorMin), idealWidth: CGFloat(layout.inspector),
+                           maxWidth: CGFloat(EditorLayout.inspectorMax), maxHeight: .infinity)
             }
-            .id(project.directory.path)
-            .sheet(isPresented: Bindable(project).showExport) { ExportSheet(model: project) }
-        } else {
-            VStack(spacing: 0) {
-            header
-            VStack(spacing: 12) {
-                Image(systemName: "film.stack").font(.system(size: 48)).foregroundStyle(.secondary)
-                ImportFootageButton()
-                Text("No project open").font(.title2)
-                Text("Drop a video here, or create a project with ⌘N.").foregroundStyle(.secondary)
+            .frame(minHeight: CGFloat(EditorLayout.topMinHeight))
+            TimelinePanel(model: project, heights: heights)
+        }
+        .id(project.directory.path)
+        .sheet(isPresented: Bindable(project).showExport) { ExportSheet(model: project) }
+    }
+
+    /// Below `EditorLayout.columnBreakpoint` an open library floats over the left panel.
+    @ViewBuilder private func drawer(_ layout: EditorLayout.Widths) -> some View {
+        if layout.mode == .drawer {
+            ZStack(alignment: .leading) {
+                Color.black.opacity(0.3)
+                    .contentShape(Rectangle())
+                    .onTapGesture { app.setLibrary(open: false) }
+                    .padding(.leading, CGFloat(layout.rail))
+                LibraryColumn(app: app, collapsible: true, closeOnOpen: true)
+                    .frame(width: CGFloat(layout.drawer))
+                    .background(Color(white: 0.13))
+                    .overlay(alignment: .trailing) { Divider() }
+                    .shadow(color: .black.opacity(0.4), radius: 12, x: 4)
+                    .padding(.leading, CGFloat(layout.rail) + 1)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            .transition(.move(edge: .leading))
         }
     }
 
-    /// Stands in for the toolbar. It ends where the preview column starts, so the phone gets the top right corner.
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            headerItems(labels: true)
-            headerItems(labels: false)
+    private var empty: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "film.stack").font(.system(size: 48)).foregroundStyle(.secondary)
+            ImportFootageButton()
+            Text("No project open").font(.title2)
+            Text("Drop a video here, or create a project with ⌘N.").foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 12)
-        .frame(height: WindowTitle.height)
-        .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
-    }
-
-    private func headerItems(labels: Bool) -> some View {
-        HStack(spacing: 10) {
-            Spacer(minLength: 0)
-            Group {
-                if labels {
-                    Button("Open Project…", systemImage: "folder") { app.openProjectPicker() }
-                        .labelStyle(.titleAndIcon)
-                    ImportFootageButton().labelStyle(.titleAndIcon)
-                } else {
-                    Button("Open Project…", systemImage: "folder") { app.openProjectPicker() }
-                        .labelStyle(.iconOnly).help("Open Project… (⌘O)")
-                    ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
-                }
-            }
-            if app.importing {
-                ProgressView().controlSize(.small).help("Importing…")
-            }
-            if let project = app.project {
-                if let progress = project.renderProgress {
-                    ProgressView(value: progress).frame(width: 110)
-                    Text(progress.formatted(.percent.precision(.fractionLength(0))))
-                        .font(.caption.monospacedDigit())
-                } else if let status = project.statusLine {
-                    Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(maxWidth: 140).help(status)
-                }
-                Group {
-                Button("Undo", systemImage: "arrow.uturn.backward") { project.undo() }
-                    .disabled(!project.historyState.canUndo)
-                    .help("Undo the last change, by you or Claude (⌘Z)")
-                Button("Redo", systemImage: "arrow.uturn.forward") { project.redo() }
-                    .disabled(!project.historyState.canRedo)
-                    .help("Redo (⇧⌘Z)")
-                Button("Export", systemImage: "square.and.arrow.up") { project.showExport = true }
-                    .help("Export the final video (⌘R)")
-                }
-                .labelStyle(.iconOnly)
-            }
-        }
-        .controlSize(.large)
-    }
-}
-
-/// Project name beside the traffic lights, in place of the system title bar.
-struct WindowTitle: View {
-    static let height: CGFloat = 48
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(.system(size: 13, weight: .semibold))
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 84).padding(.trailing, 10)
-            .frame(height: Self.height)
-            .contentShape(Rectangle())
-            .gesture(WindowDragGesture())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

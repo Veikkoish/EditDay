@@ -1,0 +1,98 @@
+import EditDayCore
+import EditDayPipeline
+import SwiftUI
+
+/// The strip across the top of the window, standing in for the title bar: project name beside the traffic lights,
+/// then status, file actions and Export.
+struct AppHeader: View {
+    static let height = CGFloat(EditorLayout.headerHeight)
+    let title: String
+    var project: ProjectModel?
+    var importing = false
+    @Environment(AppModel.self) private var app: AppModel?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(labels: true)
+            row(labels: false)
+        }
+        .padding(.leading, 84).padding(.trailing, 12)
+        .frame(height: Self.height)
+        .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
+    }
+
+    private func row(labels: Bool) -> some View {
+        HStack(spacing: 10) {
+            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                .frame(minWidth: 80, alignment: .leading)
+            Spacer(minLength: 8)
+            if labels {
+                Button("Open Project…", systemImage: "folder") { app?.openProjectPicker() }.labelStyle(.titleAndIcon)
+                ImportFootageButton().labelStyle(.titleAndIcon)
+            } else {
+                Button("Open Project…", systemImage: "folder") { app?.openProjectPicker() }
+                    .labelStyle(.iconOnly).help("Open Project… (⌘O)")
+                ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
+            }
+            if importing { ProgressView().controlSize(.small).help("Importing…") }
+            if let project {
+                if let progress = project.renderProgress {
+                    ProgressView(value: progress).frame(width: 110)
+                    Text(progress.formatted(.percent.precision(.fractionLength(0)))).font(.caption.monospacedDigit())
+                } else if let status = project.statusLine {
+                    Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(maxWidth: 140).help(status)
+                }
+                Button("Export", systemImage: "square.and.arrow.up") { project.showExport = true }
+                    .labelStyle(.iconOnly).help("Export the final video (⌘R)")
+            }
+        }
+        .controlSize(.large)
+    }
+}
+
+/// The 44pt icon rail that stands for a collapsed library.
+struct LibraryRail: View {
+    var app: AppModel?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ToolbarButton("sidebar.left", help: "Show library (⌘0)") { app?.toggleLibrary() }
+            ToolbarButton("plus", help: "New Project… (⌘N)") { app?.showNewProject = true }
+            ToolbarButton("folder", help: "Open Project… (⌘O)") { app?.openProjectPicker() }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(white: 0.10))
+    }
+}
+
+/// The project library as a split column or overlay drawer.
+struct LibraryColumn: View {
+    @Bindable var app: AppModel
+    /// Whether the column can be hidden again (it cannot while no project is open).
+    let collapsible: Bool
+    /// Close the library after opening a project (the overlay drawer does; the split column stays).
+    var closeOnOpen = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if collapsible {
+                HStack {
+                    ToolbarButton("sidebar.left", help: "Hide library (⌘0)", active: true) { app.setLibrary(open: false) }
+                    Spacer()
+                }
+                .padding(.horizontal, 6).padding(.top, 8)
+            }
+            SidebarContent(projects: app.projects, selectedPath: app.project?.directory.path,
+                           onOpen: {
+                               app.open(URL(fileURLWithPath: $0.path, isDirectory: true))
+                               if closeOnOpen { app.setLibrary(open: false) }
+                           },
+                           onNew: { app.showNewProject = true })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(white: 0.10))
+    }
+}

@@ -47,6 +47,26 @@ extension ProjectStore {
     ) throws(StoreError) -> ProjectSnapshot {
         let lock = try acquireLock()
         defer { lock.release() }
+        return try saveLocked(project, expectedVersion: expectedVersion, expectedDigest: expectedDigest,
+                              command: command, summary: summary)
+    }
+
+    /// `save(_:expectedVersion:expectedDigest:)` for a caller that already holds the project lock (`held`), e.g. to
+    /// write derived files and `project.json` in one lock hold after checking its base. Same checks and result.
+    @discardableResult
+    public func save(
+        _ project: Project, expectedVersion: Int, expectedDigest: String, command: String = "save",
+        summary: String = "saved", holding held: HeldLock
+    ) throws(StoreError) -> ProjectSnapshot {
+        try withExtendedLifetime(held) { () throws(StoreError) in
+            try saveLocked(project, expectedVersion: expectedVersion, expectedDigest: expectedDigest,
+                           command: command, summary: summary)
+        }
+    }
+
+    private func saveLocked(
+        _ project: Project, expectedVersion: Int, expectedDigest: String, command: String, summary: String
+    ) throws(StoreError) -> ProjectSnapshot {
         let onDisk = try loadSnapshot()
         guard onDisk.version == expectedVersion else {
             throw .conflict(expected: expectedVersion, found: onDisk.version)

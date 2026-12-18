@@ -165,7 +165,7 @@ public struct HistoryService: Sendable {
         // The restore is committed; bring words.json's manual text along (ADR 0018). A failure here is healed by
         // the next reconcile (app refresh or another history command), so it does not fail the undo.
         if saved.project.transcript?.corrections != current.project.transcript?.corrections {
-            _ = try? ManualTextSync.reconcile(projectDir: projectDir, project: saved.project)
+            _ = try? ManualTextSync.reconcile(projectDir: projectDir)
         }
         return saved
     }

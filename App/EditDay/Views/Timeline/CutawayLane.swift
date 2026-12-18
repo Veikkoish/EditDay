@@ -37,7 +37,7 @@ struct CutawayBlockView: View {
         let c = block.cutaway
         let x = viewport.x(at: block.range.lowerBound)
         let width = max((block.range.upperBound - block.range.lowerBound) * viewport.pixelsPerSecond, 1)
-        let selected = model.timeline.selected == .graphic(c.id)
+        let selected = model.timeline.selection.contains(.graphic(c.id))
         let color = Self.color(c.kind.rawValue)
         RoundedRectangle(cornerRadius: 6)
             .fill(color.opacity(block.shown == nil ? 0.15 : 0.42))
@@ -53,7 +53,7 @@ struct CutawayBlockView: View {
             .modifier(TrimHandles(timeline: model.timeline, target: .graphic(c.id), width: width))
             .frame(width: width)
             .contentShape(Rectangle())
-            .onTapGesture { model.timeline.select(.graphic(c.id)) }
+            .onTapGesture { model.timeline.click(.graphic(c.id)) }
             .gesture(move)
             .contextMenu {
                 if c.kind != .motion {
