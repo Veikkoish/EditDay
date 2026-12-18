@@ -52,6 +52,9 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 | `fb motion add --template T --start-word N --end-word M [--values JSON\|--values-file F] [--cue name=WORD …]` | Render a motion graphic and show it over words N–M. `--backdrop scrim` (default), `solid` or `none`. `--html F` instead of `--template` for a bespoke page. |
 | `fb motion render [<id>] [--force]` | Re-render pieces that are missing or stale (after a recut). `fb render` does this itself. |
 | `fb motion gc [--dry-run]` | Delete cached motion renders that the project and its last 20 versions don't use. |
+| `fb layout set <ab\|cutout>` | `ab` = full-frame talking head (default); `cutout` = the person cut out over the background. |
+| `fb background set --image F \| --video F \| --motion T` | One background for the whole video. Video and motion loop. `--crop x,y,w,h` (image/video, 0–1); `--param k=v` and `--loop 8` (motion). |
+| `fb background show` / `fb background clear` | Show or remove the background; asset files stay. |
 | `fb history [--limit 20]` | List versions with command, summary and time. `--limit` is capped at 27. |
 | `fb history --revert <N>` | Restore version N as a new version. |
 | `fb usage [--month YYYY-MM]` | Metered API usage and cost. |
@@ -73,6 +76,11 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
 - Put each beat on the word that says it: `--cue name=WORD`, with indices from `fb transcript`. Cues follow recuts.
 - Keep it calm: default scrim, white strokes, at most one muted accent, fades and draw-ons. No bounce, flash, shake or sound.
 - Remove with `fb cutaway remove <id>`. `fb cutaway list` warns when a piece is stale; previews show the old render until `fb motion render` or `fb render`.
+
+## Layout C (cutout)
+- Only when the user asks for it. `fb layout set cutout`, then `fb background set …`; `fb layout set ab` switches back.
+- `fb render` makes the person matte and renders a motion background itself; previews show the plain video until then.
+- Keep backgrounds calm and darker than the face. Cutaways still cover the person; captions stay on top.
 
 ## Style (binds every choice)
 - The stories are the point. Authentic, calm, not sensational: no clickbait hooks, shaking zooms, flashing text or emoji.

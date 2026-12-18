@@ -30,6 +30,12 @@ struct MotionSidecar: Codable {
     var bytes: Int
 }
 
+/// What `MotionPipeline.ensure` did: notes to print and the ids of pieces that failed to render.
+public struct MotionEnsureOutcome: Sendable, Equatable {
+    public var notes: [String]
+    public var failed: [String]
+}
+
 /// Renders, caches and records the motion cutaways of a project.
 public struct MotionPipeline: Sendable {
     let renderer: any MotionRendering
@@ -49,13 +55,29 @@ public struct MotionPipeline: Sendable {
     /// Renders every motion cutaway whose hash changed or whose file is missing, and records `asset` +
     /// `params.hash` in one history version. Returns notes (skipped pieces, dropped cues).
     public func ensureRendered(projectDir: URL) async throws(PipelineError) -> [String] {
-        try await render(projectDir: projectDir).notes
+        try await ensure(projectDir: projectDir).notes
+    }
+
+    /// Like `ensureRendered`, for `fb render`: a piece whose render fails becomes a note and its id is returned in
+    /// `failed` (the caller excludes it rather than drawing a stale file). The pieces that did render are still
+    /// recorded. `MotionError.cancelled` still aborts.
+    public func ensure(projectDir: URL) async throws(PipelineError) -> MotionEnsureOutcome {
+        Self.sweepPartials(projectDir: projectDir)
+        let out = try await render(projectDir: projectDir, id: nil, force: false, tolerateFailures: true, progress: nil)
+        return MotionEnsureOutcome(notes: out.notes, failed: out.failed)
     }
 
     /// `id` nil = all motion cutaways. A piece that cannot be resolved is an error when named, a note otherwise.
     public func render(projectDir: URL, id: String? = nil, force: Bool = false,
                        progress: (@Sendable (String, Double) -> Void)? = nil)
         async throws(PipelineError) -> (pieces: [MotionPieceResult], notes: [String]) {
+        let out = try await render(projectDir: projectDir, id: id, force: force, tolerateFailures: false, progress: progress)
+        return (out.pieces, out.notes)
+    }
+
+    func render(projectDir: URL, id: String?, force: Bool, tolerateFailures: Bool,
+                progress: (@Sendable (String, Double) -> Void)?)
+        async throws(PipelineError) -> (pieces: [MotionPieceResult], notes: [String], failed: [String]) {
         let inputs = try RenderInputs.load(projectDir: projectDir)
         let all = inputs.project.cutaways.filter { $0.kind == .motion }
         let targets = id.map { wanted in all.filter { $0.id == wanted } } ?? all
@@ -64,6 +86,7 @@ public struct MotionPipeline: Sendable {
         }
         var results: [MotionPieceResult] = [], notes: [String] = []
         var updates: [(rendered: Cutaway, piece: MotionPiece)] = []
+        var failed: [String] = []
         for cutaway in targets {
             let piece: MotionPiece
             do {
@@ -72,19 +95,28 @@ public struct MotionPipeline: Sendable {
             } catch {
                 if id != nil { throw .user("cutaway \(cutaway.id): \(error.message)") }
                 notes.append("motion \(cutaway.id) not rendered: \(error.message)")
+                failed.append(cutaway.id)
                 continue
             }
             notes += piece.notes
             let label = cutaway.id
-            let result = try await materialize(piece, id: label, projectDir: projectDir, force: force,
+            let result: MotionPieceResult
+            do throws(PipelineError) {
+                result = try await materialize(piece, id: label, projectDir: projectDir, force: force,
                                                progress: progress.map { p in { @Sendable fraction in p(label, fraction) } })
+            } catch {
+                if !tolerateFailures || error == .motion(.cancelled) || Task.isCancelled { throw error }
+                notes.append("motion \(cutaway.id) failed, left out of this render: \(error.message)")
+                failed.append(cutaway.id)
+                continue
+            }
             results.append(result)
             if cutaway.asset != piece.asset || cutaway.params?["hash"]?.stringValue != piece.hash {
                 updates.append((cutaway, piece))
             }
         }
         if !updates.isEmpty { notes += try record(updates, projectDir: projectDir) }
-        return (results, notes)
+        return (results, notes, failed)
     }
 
     /// Renders motion cutaway `id` into the cache (`assets/motion/<hash>.mov` + sidecar) for its current hash, and
@@ -189,6 +221,22 @@ public struct MotionPipeline: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return (try? Data(contentsOf: url)).flatMap { try? decoder.decode(MotionSidecar.self, from: $0) }
+    }
+
+    /// Deletes `.<name>.partial-*.mov` leftovers of crashed renders in `assets/motion/` older than an hour.
+    static func sweepPartials(projectDir: URL, now: Date = Date()) {
+        let dir = projectDir.appendingPathComponent(MotionPieces.folder, isDirectory: true)
+        let fm = FileManager.default
+        guard !RenderInputs.isOutside(asset: MotionPieces.folder, projectDir: projectDir),
+              let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        for name in names where name.hasPrefix(".") && name.contains(".partial-") && name.hasSuffix(".mov") {
+            let url = dir.appendingPathComponent(name)
+            guard let attrs = try? fm.attributesOfItem(atPath: url.path),
+                  attrs[.type] as? FileAttributeType == .typeRegular,
+                  let modified = attrs[.modificationDate] as? Date,
+                  now.timeIntervalSince(modified) > 3600 else { continue }
+            try? fm.removeItem(at: url)
+        }
     }
 
     /// Creates `assets/motion/` and refuses one that resolves outside the project.

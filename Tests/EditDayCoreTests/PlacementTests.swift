@@ -8,7 +8,7 @@ import Testing
 
     @Test func boxFromBundledPlatforms() throws {
         let box = SafeArea.captionPlacement(style: .default, platforms: try PlatformLoader.loadAll()).box
-        #expect(close(box.x, 0.070) && close(box.maxX, 0.761), "x \(box.x)–\(box.maxX)")
+        #expect(close(box.x, 0.205) && close(box.maxX, 0.795), "x \(box.x)–\(box.maxX)")
         #expect(close(box.y, 0.135) && close(box.maxY, 0.740), "y \(box.y)–\(box.maxY)")
     }
 

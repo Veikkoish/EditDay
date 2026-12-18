@@ -81,6 +81,30 @@ public enum MotionPieces {
                            hash: try hash(spec: spec, page: page, backend: backend), notes: notes)
     }
 
+    /// Allowed `background.motion.loopSeconds`.
+    static let loopRange = 1.0...60.0
+
+    /// The spec for a motion background: full canvas, no backdrop, no motion box, no cues, one loop long.
+    static func resolveBackground(_ motion: ProjectBackground.Motion, project: Project, templates: URL?,
+                                  backend: String) throws(PipelineError) -> MotionPiece {
+        let fps = project.format.fps
+        guard fps.isFinite, fps > 0 else { throw .user("invalid project fps \(fps)") }
+        guard loopRange.contains(motion.loopSeconds) else {
+            throw .user("loop must be \(Int(loopRange.lowerBound))–\(Int(loopRange.upperBound)) seconds")
+        }
+        let page = try MotionTemplates.page(for: motion.template, in: templates)
+        let values = JSONValue.object(motion.params)
+        if let templates, let schema = try MotionTemplates.schema(for: motion.template, in: templates) {
+            let problems = MotionTemplates.problems(values, schema: schema)
+            guard problems.isEmpty else { throw .user(problems.prefix(5).joined(separator: "; ")) }
+        }
+        let spec = MotionSpec(template: motion.template, values: values, safeBox: .full, backdrop: .none,
+                              width: project.format.width, height: project.format.height, fps: fps,
+                              duration: (motion.loopSeconds * fps).rounded() / fps)
+        return MotionPiece(spec: spec, renderSpec: spec, hash: try hash(spec: spec, page: page, backend: backend),
+                           notes: [])
+    }
+
     /// `sha256(backend ‖ canonical JSON of the spec ‖ page bytes)`, first 12 hex characters.
     static func hash(spec: MotionSpec, page: URL, backend: String) throws(PipelineError) -> String {
         let encoder = JSONEncoder()

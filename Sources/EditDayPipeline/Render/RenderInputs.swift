@@ -22,6 +22,8 @@ public struct RenderInputs: Sendable, Equatable {
     /// `motion`: `assets/motion/<current hash>.mov` when that file exists (a `prepare`d piece), else the recorded
     /// `asset` (D6: hash-resolved preview assets; nothing is written).
     public var cutawayAssets: [String: URL]
+    /// The project folder these inputs were loaded from (mattes and backgrounds resolve against it).
+    public var projectDir: URL? = nil
 
     public var timeline: RenderTimeline { detailed.timeline }
 
@@ -37,12 +39,22 @@ public struct RenderInputs: Sendable, Equatable {
         return try load(project: project, projectDir: projectDir, motionTemplates: motionTemplates)
     }
 
+    /// Loads the project, leaving out the cutaways `excluding` (motion pieces whose render failed) before the
+    /// timeline is built, so a stale file of an older hash is never drawn and cannot truncate a neighbour.
+    static func load(projectDir: URL, excluding: Set<String>) throws(PipelineError) -> RenderInputs {
+        let store = ProjectStore(directory: projectDir)
+        let project = try wrapStore { () throws(StoreError) in try store.load() }
+        return try load(project: project, projectDir: projectDir, motionTemplates: MotionRenderers.templatesDirectory,
+                        excluding: excluding)
+    }
+
     /// Loads derived files and style for an already-loaded `project`.
     public static func load(project: Project, projectDir: URL) throws(PipelineError) -> RenderInputs {
         try load(project: project, projectDir: projectDir, motionTemplates: MotionRenderers.templatesDirectory)
     }
 
-    static func load(project: Project, projectDir: URL, motionTemplates: URL?) throws(PipelineError) -> RenderInputs {
+    static func load(project: Project, projectDir: URL, motionTemplates: URL?,
+                     excluding: Set<String> = []) throws(PipelineError) -> RenderInputs {
         let style: (caption: CaptionStyle, audio: AudioTarget)
         do { style = try StyleLoader.load(name: project.style) } catch { throw .graphics(error) }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
@@ -61,7 +73,7 @@ public struct RenderInputs: Sendable, Equatable {
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
         var renderable = project
-        renderable.cutaways.removeAll { outside.contains($0.id) }
+        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) }
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
         detailed.droppedCutaways += project.cutaways.filter { outside.contains($0.id) }.map {
             DroppedCutaway(id: $0.id, reason: .missingAsset, note: "cutaway \($0.id): asset outside the project")
@@ -75,7 +87,7 @@ public struct RenderInputs: Sendable, Equatable {
         var inputs = RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
                                   detailed: detailed, sources: sources,
                                   captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
-                                  cutawayAssets: cutawayAssets)
+                                  cutawayAssets: cutawayAssets, projectDir: projectDir)
         inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
         return inputs
     }

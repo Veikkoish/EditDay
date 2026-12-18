@@ -3,6 +3,7 @@ import EditDayCore
 import EditDayGraphics
 import EditDayMedia
 import Foundation
+import Synchronization
 
 /// The last export: `derived/render.json` for final renders, `derived/render.preview.json` for previews.
 public struct RenderRecord: Codable, Sendable, Equatable {
@@ -48,7 +49,9 @@ public struct RenderSummary: Codable, Sendable, Equatable {
         ]
         if let cutaways, cutaways > 0 { lines.append("\(cutaways) cutaway\(cutaways == 1 ? "" : "s")") }
         if let note = levelNote { lines.append("note: \(note)") }
-        lines += (notes ?? []).prefix(5).map { "note: \($0)" }
+        let all = notes ?? []
+        lines += all.prefix(5).map { "note: \($0)" }
+        if all.count > 5 { lines.append("note: … \(all.count - 5) more (--json lists all \(all.count))") }
         lines.append("elapsed \(Format.number(elapsed, 1)) s (\(Format.number(speed, 1))× realtime)")
         return lines
     }
@@ -63,10 +66,19 @@ public struct RenderSummary: Codable, Sendable, Equatable {
 
 public struct RenderProject: Sendable {
     public var paths: EditDayPaths
+    /// Renders the motion pieces before a final render (injected by tests).
+    public var motion: MotionPipeline
+    /// Stage lines of a final render (matte generation, background render); stderr by default.
+    public var status: (@Sendable (String) -> Void)? = { line in
+        FileHandle.standardError.write(Data("\(line)\n".utf8))
+    }
     public static let recordFile = "derived/render.json"
     public static let previewRecordFile = "derived/render.preview.json"
 
-    public init(paths: EditDayPaths) { self.paths = paths }
+    public init(paths: EditDayPaths, motion: MotionPipeline = MotionPipeline()) {
+        self.paths = paths
+        self.motion = motion
+    }
 
     public static func outputURL(project: Project, preview: Bool, projectDir: URL) -> URL {
         projectDir.appendingPathComponent("renders/\(project.id)-v\(project.version)\(preview ? "-preview" : "").mp4")
@@ -76,8 +88,31 @@ public struct RenderProject: Sendable {
     public func run(preview: Bool = false, out: URL? = nil, projectDir: URL,
                     progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
         // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.
-        var motionNotes = preview ? [] : try await MotionPipeline().ensureRendered(projectDir: projectDir)
-        let inputs = try RenderInputs.load(projectDir: projectDir)
+        // A piece that fails is a note and is left out (never drawn from a stale file); cancellation still aborts.
+        let ensured = preview ? MotionEnsureOutcome(notes: [], failed: []) : try await motion.ensure(projectDir: projectDir)
+        var motionNotes = ensured.notes
+        // Layout C: background (may render a motion piece and record it), then the person mattes. Any other layout
+        // gets nil here and renders exactly as before.
+        // A preview render (also `fb sheet`'s fallback) only uses what exists, like motion pieces: no matte
+        // generation, no background render, no history version.
+        let stored = try wrapStore { () throws(StoreError) in try ProjectStore(directory: projectDir).load() }
+        let resolved = preview ? BackgroundResolver.existing(stored, projectDir: projectDir)
+            : try await BackgroundResolver.resolveWithNotes(stored, projectDir: projectDir, motion: motion,
+                                                           progress: status.map(StageLines.throttled))
+        motionNotes += resolved.notes
+        let inputs = try RenderInputs.load(projectDir: projectDir, excluding: Set(ensured.failed))
+        var cutout: CutoutInput?
+        if resolved.background != nil {
+            let mattes: (mattes: [String: URL], notes: [String])
+            if preview {
+                let found = MatteCache.existing(inputs, projectDir: projectDir)
+                mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final fb render makes it); plain A"] : [])
+            } else {
+                mattes = try await MatteCache.ensure(inputs, projectDir: projectDir, progress: status.map(StageLines.throttled))
+            }
+            motionNotes += mattes.notes
+            cutout = MatteCache.cutoutInput(background: resolved.background, mattes: mattes.mattes)
+        }
         let project = inputs.project
         let style = (caption: inputs.style, audio: inputs.audio)
         let timeline = inputs.timeline
@@ -86,16 +121,18 @@ public struct RenderProject: Sendable {
 
         let target = out ?? Self.outputURL(project: project, preview: preview, projectDir: projectDir)
         let renderID = UUID()
-        let layers = RenderLayers.register(inputs: inputs, renderID: renderID)
+        let layers = RenderLayers.register(inputs: inputs, renderID: renderID, background: resolved.background)
         defer { layers.unregister() }  // also keeps the registration alive until the export is done
 
         let report: ExportReport
         let notes: [String]
+        let drawn: Int
         do {
             let built = try await CompositionBuilder.build(
                 timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
-                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID)
+                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout)
             notes = built.cutawayNotes
+            drawn = built.drawnCutaways
             report = try await Exporter.export(
                 built: built, timeline: timeline, to: target, preset: preview ? .preview : .final, audio: style.audio,
                 progress: progress)
@@ -121,7 +158,7 @@ public struct RenderProject: Sendable {
             captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
-            cutaways: timeline.cutaways.count - notes.count, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes))
+            cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes))
     }
 
     /// Cutaways dropped before rendering, then those the composition skipped.
@@ -133,5 +170,26 @@ public struct RenderProject: Sendable {
         let base = projectDir.standardizedFileURL.path + "/"
         let p = url.standardizedFileURL.path
         return p.hasPrefix(base) ? String(p.dropFirst(base.count)) : p
+    }
+}
+
+/// Stage lines that end in a percentage are passed on only when the percentage crosses a 10 % step (renderers
+/// report every frame); other lines pass unchanged.
+enum StageLines {
+    static func throttled(_ sink: @escaping @Sendable (String) -> Void) -> @Sendable (String) -> Void {
+        let last = Mutex<[String: Int]>([:])
+        return { line in
+            guard line.hasSuffix("%"), let cut = line.dropLast().lastIndex(where: { !$0.isNumber }),
+                  let value = Int(line[line.index(after: cut)..<line.index(before: line.endIndex)]) else {
+                sink(line)
+                return
+            }
+            let key = String(line[...cut]), step = value / 10
+            let fresh = last.withLock { seen in
+                defer { seen[key] = max(seen[key] ?? -1, step) }
+                return step > (seen[key] ?? -1)
+            }
+            if fresh { sink(line) }
+        }
     }
 }

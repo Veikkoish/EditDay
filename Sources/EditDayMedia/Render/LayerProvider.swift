@@ -22,9 +22,16 @@ public struct OverlayImage: Sendable {
 /// serial queue (never the cooperative pool), so decoding here is fine. The compositor caches each result per
 /// (render id, registration, layer, canvas), so each is called about once per render; motion (slow push) is
 /// applied per frame after the cache.
+/// - `background`: the image background of a cutout project, framed for the canvas (nil = none, or not an image).
+///   Only asked for instructions that carry a cutout with a `.still` background; cached per canvas like stills.
 public protocol LayerProvider: Sendable {
     func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage?
     func still(cutawayID: String, canvas: CGSize) -> OverlayImage?
+    func background(canvas: CGSize) -> OverlayImage?
+}
+
+extension LayerProvider {
+    public func background(canvas: CGSize) -> OverlayImage? { nil }
 }
 
 /// Process-wide registry of layer providers keyed by render id. AVFoundation instantiates the compositor class

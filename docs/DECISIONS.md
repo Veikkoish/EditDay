@@ -95,6 +95,7 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - `kind: motion` / `text` and non-`full` placements stay in project.json and are skipped in the render timeline with a note (`TimelineBuilder.Detailed.droppedCutaways`).
 - New folders: `Sources/EditDayServices/Search/` (network clients), `Sources/EditDayPipeline/Cutaways/` (use cases + footage index) and `~/.editday/cache/footage/` (index cache). No new dependency.
 **Consequences:** captions sit left of center on every export, including projects without cutaways. The look needs the user's approval.
+**Amended 2026-12-17 (user request):** the caption box is now symmetric around x = 0.5 (the tighter side sets the width), the default size is 0.040, and the TikTok action column moved to screen x 0.855–0.985 to match the real app.
 
 ## 0017 MotionRenderer backend: WebKit, premultiplied HEVC alpha, the video-cutaway path (2026-12-17, accepted)
 **Context:** ADR 0005 needed a spike. The Phase 6 Task A gates all pass (`experiments/06-motion/spike/verdict.md`). Measured on a debug build: 54–85 fps at 1080×1920; frames are exact and deterministic; decode runs at ≥ 495 fps; 43–55 KB/s for static pages.
@@ -154,3 +155,12 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - A frozen `captions.json` stops regrouping when the text changes. `fb captions` regenerates it.
 - A prepared but unrecorded motion file can be deleted by `gc` after the 600 s grace period. The next `fb render` re-renders it; no data is lost.
 - A motion cutaway without a recorded `asset` is not previewed (it is dropped before hash resolution).
+
+## 0019 Layout C cutout: precomputed person matte, red-mask blend, determinism (2026-12-17, accepted)
+**Context:** Phase 7 spike (`experiments/07-cutout/spike/verdict.md`). `VNGeneratePersonSegmentationRequest` at `balanced`/`accurate` gives byte-equal masks regardless of frame order, request reuse or jump cuts; `fast` is really stateful. Accurate costs 44 ms/frame on the M4; the compositor only sees composition time on one serial queue.
+**Decision:**
+- **Mask source:** a precomputed matte per source, never Vision in the compositor. `PersonMatte` (EditDayVision, `BlockingIO`) writes `assets/matte/<mediaId sha256 prefix 16>-accurate.mov`: HEVC gray-in-luma, ~4 Mbit/s, Rec.709 tags, in the **source's geometry** (coded size, `preferredTransform`, the source's own PTS). Vision runs with the orientation derived from `preferredTransform`; its 3:4 mask is stretched per axis to the upright frame, then mapped back with the inverse of the compositor's upright step. `MatteCache.ensure` makes missing mattes in `fb render`; preview and stills use existing files only, else plain A.
+- **Composition:** one muted matte track per source inserted with A's exact segment ranges; the background is a still (`LayerProvider.background`, cached per canvas) or a muted video track inserted back to back over [0, total). Both are in `requiredSourceTrackIDs` only when `EditDayInstruction.cutout` is set. Non-cutout projects: `cutout == nil`, no extra tracks, no extra instruction fields.
+- **Blend convention:** pass-through context unchanged. The matte goes through the identical `fill` as A, its red channel is stretched [4/255, 251/255] → [0, 1] and clamped (absorbs video-range rounding), then `CIBlendWithRedMask(person, background, mask)`. Order: black → background → masked A → cutaway → caption. No feather, no spill suppression.
+- **Determinism:** every consumer decodes the same matte file, so export, stills and preview get identical masks (tested: sequential, random and reversed still access). A matte whose geometry differs from its source is refused with a note.
+**Consequences:** the first `fb render` of a cutout project pays ~2.5 min per 2 min of source (SIM: 152 s, 21 MB). A different OS version may produce a different matte; the cache keeps a project stable. Thin warm hair fringe on dark backgrounds is accepted for v1.

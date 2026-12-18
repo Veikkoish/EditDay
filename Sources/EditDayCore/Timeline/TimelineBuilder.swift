@@ -65,7 +65,7 @@ public enum TimelineBuilder {
                                    talentSourceId: talentSource(project)?.id ?? speechSource)
         let timeline = RenderTimeline(width: project.format.width, height: project.format.height,
                                       fps: project.format.fps, segments: segments, captions: closed,
-                                      cutaways: cutaways.kept)
+                                      cutaways: cutaways.kept, background: background(of: project))
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped)
     }

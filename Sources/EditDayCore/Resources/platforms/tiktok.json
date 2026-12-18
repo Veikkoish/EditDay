@@ -6,7 +6,7 @@
   "overlays": [
     {"id": "status", "kind": "statusBar", "rect": {"x": 0, "y": 0, "width": 1, "height": 0.052}},
     {"id": "top-tabs", "kind": "tabs", "rect": {"x": 0.04, "y": 0.052, "width": 0.92, "height": 0.048}},
-    {"id": "actions", "kind": "rightColumn", "rect": {"x": 0.8, "y": 0.475, "width": 0.15, "height": 0.422}},
+    {"id": "actions", "kind": "rightColumn", "rect": {"x": 0.855, "y": 0.475, "width": 0.13, "height": 0.422}},
     {"id": "post-text", "kind": "bottomText", "rect": {"x": 0.04, "y": 0.743, "width": 0.74, "height": 0.154}},
     {"id": "nav-bar", "kind": "nav", "rect": {"x": 0, "y": 0.909, "width": 1, "height": 0.091}}
   ],

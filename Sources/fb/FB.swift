@@ -10,6 +10,7 @@ struct FB: AsyncParsableCommand {
             TranscribeCommand.self, ScriptCommand.self, CaptionsCommand.self, TranscriptCommand.self, EvalCommand.self,
             UsageCommand.self, RoughcutCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
+            LayoutCommand.self, BackgroundCommand.self,
         ]
     )
 }

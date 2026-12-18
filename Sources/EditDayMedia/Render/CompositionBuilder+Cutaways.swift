@@ -138,14 +138,15 @@ extension CompositionBuilder {
     /// Instructions tile [0, total) with no gaps: one per segment, plus black gap instructions, each split at
     /// cutaway bounds so that a cutaway covers whole instructions.
     static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
-                                 cutaways: [CutawayLayer], total: CMTime, renderID: UUID) -> [EditDayInstruction] {
+                                 cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
+                                 cutouts: [String: CutoutLayer] = [:]) -> [EditDayInstruction] {
         let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
             let s = time(c.start), e = time(c.end)
             return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
         }
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
         var result: [EditDayInstruction] = []
-        func append(_ range: CMTimeRange, _ src: Source?) {
+        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil) {
             var cuts = [range.start]
             cuts += bounds.filter { $0 > range.start && $0 < range.end }
             cuts.append(range.end)
@@ -156,7 +157,7 @@ extension CompositionBuilder {
                     preferredTransform: src?.transform ?? .identity, naturalSize: src?.naturalSize ?? .zero,
                     renderID: renderID,
                     captions: spans.filter { $0.start < b && $0.end > a },
-                    cutaway: cutaways.first { $0.start <= a && a < $0.end }))
+                    cutaway: cutaways.first { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout))
             }
         }
         var cursor = CMTime.zero
@@ -165,7 +166,7 @@ extension CompositionBuilder {
             let start = output.start, end = output.end
             if start > cursor { append(CMTimeRange(start: cursor, end: start), nil) }
             let from = max(start, cursor)
-            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId]) }
+            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId], cutouts[seg.sourceId]) }
             cursor = max(cursor, end)
         }
         if total > cursor { append(CMTimeRange(start: cursor, end: total), nil) }

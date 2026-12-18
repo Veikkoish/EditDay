@@ -78,15 +78,17 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var segments: [Segment]
     public var captions: [Caption]
     public var cutaways: [Cutaway]
+    /// nil unless the project's layout is cutout and it has a usable background.
+    public var background: Background?
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
-                cutaways: [Cutaway] = []) {
+                cutaways: [Cutaway] = [], background: Background? = nil) {
         self.width = width; self.height = height; self.fps = fps; self.segments = segments; self.captions = captions
-        self.cutaways = cutaways
+        self.cutaways = cutaways; self.background = background
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways
+        case width, height, fps, segments, captions, cutaways, background
     }
 
     public init(from decoder: any Decoder) throws {
@@ -97,6 +99,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         segments = try c.decode([Segment].self, forKey: .segments)
         captions = try c.decode([Caption].self, forKey: .captions)
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
+        background = try c.decodeIfPresent(Background.self, forKey: .background)
     }
 
     public var duration: Double { segments.last?.outputEnd ?? 0 }

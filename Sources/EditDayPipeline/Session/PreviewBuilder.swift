@@ -60,12 +60,14 @@ public enum PreviewBuilder {
     {
         let timeline = content.timeline
         guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the project has no sources") }
-        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID())
+        let cutout = CutoutPreview(content.inputs)
+        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
-                                                       renderSize: renderSize, renderID: layers.renderID)
+                                                       renderSize: renderSize, renderID: layers.renderID,
+                                                       cutout: cutout.input)
         } catch {
             layers.unregister()
             throw .render(error)
@@ -100,13 +102,15 @@ public enum StillFrame {
                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
         let timeline = content.timeline
         guard !timeline.segments.isEmpty else { throw .user("nothing to show: the project has no sources") }
-        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID())
+        let cutout = CutoutPreview(content.inputs)
+        let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         defer { layers.unregister() }  // also keeps the registration alive until the frame is generated
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
-                                                       renderSize: size, renderID: layers.renderID)
+                                                       renderSize: size, renderID: layers.renderID,
+                                                       cutout: cutout.input)
         } catch { throw .render(error) }
         let generator = AVAssetImageGenerator(asset: built.composition)
         generator.videoComposition = built.videoComposition
@@ -121,5 +125,25 @@ public enum StillFrame {
         } catch {
             throw .render(.reader("still frame at \(t) s: \(error.localizedDescription)"))
         }
+    }
+}
+
+/// Layout C for preview and stills: only what already exists (never renders a background or a matte, never
+/// writes). Without a matte or background the frame is plain A, as before; `notes` says why.
+struct CutoutPreview {
+    let background: ResolvedBackground?
+    let input: CutoutInput?
+    let notes: [String]
+
+    init(_ inputs: RenderInputs) {
+        guard inputs.project.layout == .cutout, let dir = inputs.projectDir else {
+            background = nil; input = nil; notes = []
+            return
+        }
+        let resolved = BackgroundResolver.existing(inputs.project, projectDir: dir)
+        let mattes = resolved.background == nil ? [:] : MatteCache.existing(inputs, projectDir: dir)
+        background = resolved.background
+        input = MatteCache.cutoutInput(background: resolved.background, mattes: mattes)
+        notes = resolved.notes + (resolved.background != nil && mattes.isEmpty ? ["cutout: no matte yet (fb render makes it); showing plain A"] : [])
     }
 }

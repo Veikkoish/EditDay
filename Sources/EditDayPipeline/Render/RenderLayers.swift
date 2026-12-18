@@ -20,14 +20,21 @@ public enum RenderLayers {
         deinit { OverlayRegistry.unregister(renderID) }
     }
 
-    public static func register(inputs: RenderInputs, renderID: UUID) -> Registration {
+    /// `background` is `BackgroundResolver`'s result; only an image background is drawn by the provider (video and
+    /// motion backgrounds are composition tracks).
+    public static func register(inputs: RenderInputs, renderID: UUID,
+                                background: ResolvedBackground? = nil) -> Registration {
         var stills: [String: RenderLayerProvider.Still] = [:]
         for c in inputs.timeline.cutaways where c.kind == "photo" {
             guard let url = inputs.cutawayAssets[c.id] else { continue }
             stills[c.id] = .init(url: url, placement: c.placement, crop: c.validCrop)
         }
         let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement,
-                                           stills: stills)
+                                           stills: stills,
+                                           background: background.flatMap { b in
+                                               b.kind == .image
+                                                   ? .init(url: b.url, placement: .fullFrame, crop: b.crop) : nil
+                                           })
         OverlayRegistry.register(provider, for: renderID)
         return Registration(renderID: renderID)
     }
@@ -55,10 +62,17 @@ final class RenderLayerProvider: LayerProvider {
     private let style: CaptionStyle
     private let captionPlacement: LayerPlacement
     private let stills: [String: Still]
+    private let backgroundStill: Still?
     private let rasterizer = CaptionRasterizer()
 
-    init(style: CaptionStyle, captionPlacement: LayerPlacement, stills: [String: Still]) {
+    init(style: CaptionStyle, captionPlacement: LayerPlacement, stills: [String: Still], background: Still? = nil) {
         self.style = style; self.captionPlacement = captionPlacement; self.stills = stills
+        backgroundStill = background
+    }
+
+    /// The image background, cover-fit to the canvas. Nil without one or when the file is unreadable.
+    func background(canvas: CGSize) -> OverlayImage? {
+        backgroundStill.flatMap { Self.image($0, canvas: canvas) }
     }
 
     func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage? {
@@ -68,7 +82,11 @@ final class RenderLayerProvider: LayerProvider {
 
     /// Nil for an unknown id or a missing/unreadable file (the A roll then shows through).
     func still(cutawayID: String, canvas: CGSize) -> OverlayImage? {
-        guard let still = stills[cutawayID], canvas.width > 0, canvas.height > 0,
+        stills[cutawayID].flatMap { Self.image($0, canvas: canvas) }
+    }
+
+    static func image(_ still: Still, canvas: CGSize) -> OverlayImage? {
+        guard canvas.width > 0, canvas.height > 0,
               let source = CGImageSourceCreateWithURL(still.url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let pw = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,

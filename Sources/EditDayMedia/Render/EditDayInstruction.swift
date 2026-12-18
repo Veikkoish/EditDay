@@ -77,9 +77,13 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let captions: [CaptionSpan]
     /// Cutaway covering all of `timeRange`, if any.
     let cutaway: CutawayLayer?
+    /// Layout C: the A frame is masked by its matte track and drawn over the background. Nil for every other layout
+    /// (and for gaps or sources without a matte), which renders exactly as before.
+    let cutout: CutoutLayer?
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
-         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaway: CutawayLayer? = nil) {
+         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaway: CutawayLayer? = nil,
+         cutout: CutoutLayer? = nil) {
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform
@@ -87,12 +91,17 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.renderID = renderID
         self.captions = captions
         self.cutaway = cutaway
+        self.cutout = cutout
     }
 
     var requiredSourceTrackIDs: [NSValue]? {
         var ids: [NSValue] = []
         if trackID != kCMPersistentTrackID_Invalid { ids.append(NSNumber(value: trackID)) }
         if let b = cutaway?.trackID { ids.append(NSNumber(value: b)) }
+        if let cutout {
+            ids.append(NSNumber(value: cutout.matte.trackID))
+            if let bg = cutout.background?.trackID { ids.append(NSNumber(value: bg)) }
+        }
         return ids
     }
 }

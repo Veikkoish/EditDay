@@ -20,11 +20,43 @@
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "captions": { "$ref": "#/$defs/captions" },
     "cutaways": { "type": "array", "items": { "$ref": "#/$defs/cutaway" } },
-    "background": { "description": "Free-form; layout cutout uses { kind: image|video|motion, ... }." },
+    "background": {
+      "description": "What layout cutout draws behind the person; null or absent = none.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/background" }]
+    },
     "music": { "description": "Free-form." },
     "publish": { "type": "object", "additionalProperties": true }
   },
   "$defs": {
+    "background": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "description": "image | video | motion" },
+        "asset": { "type": "string", "description": "Project-relative file. For motion: the last rendered assets/motion/<hash>.mov." },
+        "crop": {
+          "type": "object",
+          "description": "image/video only: part of the upright frame to show, normalized, top-left origin.",
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "number" }, "y": { "type": "number" },
+            "width": { "type": "number" }, "height": { "type": "number" }
+          }
+        },
+        "motion": { "$ref": "#/$defs/backgroundMotion" }
+      }
+    },
+    "backgroundMotion": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["template"],
+      "properties": {
+        "template": { "type": "string" },
+        "params": { "type": "object", "description": "Template values." },
+        "loopSeconds": { "type": "number", "minimum": 1, "maximum": 60, "default": 8 }
+      }
+    },
     "anchor": {
       "oneOf": [
         { "type": "object", "required": ["word"], "properties": { "word": { "type": "integer", "minimum": 0 } } },

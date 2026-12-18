@@ -9,7 +9,7 @@ import Testing
         let caption = SafeArea.captionPlacement(style: style, platforms: platforms)
         let box = SafeArea.motionBox(captionPlacement: caption, style: style, platforms: platforms)
         #expect(abs(box.x - 0.070) < 0.01)
-        #expect(abs(box.maxX - 0.761) < 0.015)
+        #expect(abs(box.maxX - 0.795) < 0.015)
         #expect(abs(box.y - 0.135) < 0.01)
         #expect(abs(box.maxY - 0.64) < 0.015)
     }
@@ -17,7 +17,7 @@ import Testing
     @Test func motionBoxWithoutPlatforms() {
         let box = SafeArea.motionBox(captionPlacement: .fullFrame, style: .default, platforms: [])
         #expect(box.x == 0.01 && box.y == 0.01)
-        #expect(abs(box.maxY - (0.70 - 0.048 - 0.02)) < 1e-9)
+        #expect(abs(box.maxY - (0.70 - 0.040 - 0.02)) < 1e-9)
     }
 
     func project(cuts: [Cut], cutaways: [Cutaway]) -> Project {

@@ -16,7 +16,7 @@ public struct LayerPlacement: Codable, Sendable, Equatable, Hashable {
 
 public enum SafeArea {
     /// ∩ platforms' `safeZone`, minus the `rightColumn` overlays whose canvas y-range overlaps
-    /// [centerY − size, centerY + size], inset by `margin`. Computed from the platform data (ADR 0016).
+    /// [centerY − size, centerY + size], made symmetric around x = 0.5, inset by `margin`. Computed from the platform data (ADR 0016).
     /// `centerY` is first clamped into the intersected safe zone, since that is where the caption will be drawn.
     /// With no platforms the box is the full canvas inset by `margin`; an empty intersection gives a zero-size box.
     public static func captionPlacement(style: CaptionStyle, platforms: [Platform], margin: Double = 0.01) -> LayerPlacement {
@@ -33,6 +33,9 @@ public enum SafeArea {
                 if o.y < bandBottom && bandTop < o.maxY { maxX = min(maxX, o.x) }
             }
         }
+        // Symmetric around the canvas center, so captions look centered; the tighter side sets the width.
+        let half = max(0, min(0.5 - minX, maxX - 0.5))
+        minX = 0.5 - half; maxX = 0.5 + half
         let width = max(0, maxX - minX - 2 * margin), height = max(0, maxY - minY - 2 * margin)
         return LayerPlacement(box: NormalizedRect(x: minX + margin, y: minY + margin, width: width, height: height),
                               fit: .contain)

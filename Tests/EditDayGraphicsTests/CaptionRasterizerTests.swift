@@ -127,16 +127,16 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 }
 
 @Test func defaultStyleSizes() throws {
-    #expect(CaptionStyle.default.size == 0.048 && CaptionStyle.default.maxChars == 16)
+    #expect(CaptionStyle.default.size == 0.040 && CaptionStyle.default.maxChars == 16)
     let loaded = try StyleLoader.load(name: "default").caption
-    #expect(loaded.size == 0.048 && loaded.maxChars == 16)
+    #expect(loaded.size == 0.040 && loaded.maxChars == 16)
 }
 
-@Test func safeBoxPlacementShiftsAndShrinks() throws {
+@Test func safeBoxPlacementCentersAndShrinks() throws {
     let placement = SafeArea.captionPlacement(style: .default, platforms: try PlatformLoader.loadAll())
     let r = CaptionRasterizer()
     let short = r.render(text: "called Ki", style: .default, placement: placement, canvas: canvas)
-    #expect(abs(short.frame.midX - 0.416 * 1080) <= 2)
+    #expect(abs(short.frame.midX - 0.5 * 1080) <= 2)
     for text in ["called Ki", "extraordinarily long caption text"] {
         let f = r.render(text: text, style: .default, placement: placement, canvas: canvas).frame
         #expect(f.minX >= placement.box.x * 1080 - 1 && f.maxX <= placement.box.maxX * 1080 + 1)
@@ -145,7 +145,7 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 }
 
 @Test func placementIsPartOfTheCacheKey() throws {
-    let placement = SafeArea.captionPlacement(style: .default, platforms: try PlatformLoader.loadAll())
+    let placement = LayerPlacement(box: NormalizedRect(x: 0.07, y: 0.135, width: 0.5, height: 0.6), fit: .contain)
     let r = CaptionRasterizer()
     let a = r.render(text: "hello", style: .default, placement: .fullFrame, canvas: canvas)
     let b = r.render(text: "hello", style: .default, placement: placement, canvas: canvas)

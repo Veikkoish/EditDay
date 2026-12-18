@@ -40,7 +40,7 @@ extension EditDayCompositor {
     }
 
     /// Provider image for `layer`, placed on the canvas; cached per (render, registration, layer, canvas).
-    private func cachedLayer(_ layer: Layer, renderID: UUID, canvas: CGSize,
+    func cachedLayer(_ layer: Layer, renderID: UUID, canvas: CGSize,
                              make: (any LayerProvider) -> OverlayImage?) -> CIImage? {
         guard let entry = OverlayRegistry.entry(for: renderID) else {
             // Unregistered (or not yet registered): drop anything cached for this render, cache nothing.

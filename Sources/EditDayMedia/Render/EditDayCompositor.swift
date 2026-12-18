@@ -7,7 +7,8 @@ import Synchronization
 
 /// The one compositor shared by preview and export. AVFoundation instantiates it (no init injection);
 /// captions and stills come from `OverlayRegistry` via the render id in each `EditDayInstruction`.
-/// Layer order: A (talent) → cutaway (cover-fit into its box) → caption. Each image layer is drawn scaled into the
+/// Layer order: A (talent) → cutaway (cover-fit into its box) → caption. Layout C: black → background → A masked
+/// by its matte track → cutaway → caption (`+Cutout`). Each image layer is drawn scaled into the
 /// frame its provider returns; the compositor does no layout of its own.
 ///
 /// Concurrency: the class is `Sendable` without `@unchecked`: all stored properties are immutable and Sendable
@@ -19,6 +20,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     enum Layer: Hashable {
         case caption(Int)
         case still(String)
+        case background
     }
 
     struct CacheKey: Hashable {
@@ -90,8 +92,15 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         if instruction.trackID != kCMPersistentTrackID_Invalid,
            let source = request.sourceReadOnlyPixelBuffer(byTrackID: instruction.trackID) {
             let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
-            image = Self.fill(frame, transform: instruction.preferredTransform,
-                              naturalSize: instruction.naturalSize, canvas: canvas).composited(over: image)
+            let person = Self.fill(frame, transform: instruction.preferredTransform,
+                                   naturalSize: instruction.naturalSize, canvas: canvas)
+            if let cutout = instruction.cutout,
+               let masked = cutoutImage(cutout, person: person, request: request, renderID: instruction.renderID,
+                                        canvas: canvas) {
+                image = masked
+            } else {
+                image = person.composited(over: image)
+            }
         }
         if let cutaway = instruction.cutaway,
            let layer = cutawayImage(cutaway, request: request, renderID: instruction.renderID, canvas: canvas) {

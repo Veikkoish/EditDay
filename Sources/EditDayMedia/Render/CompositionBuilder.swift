@@ -25,6 +25,8 @@ public struct BuiltComposition {
     let segmentRanges: [CMTimeRange]
     /// Cutaways that were skipped (missing/unreadable asset, unknown kind, empty range), one line each.
     public let cutawayNotes: [String]
+    /// Cutaways that made it into the instructions (drawn somewhere in the output).
+    public let drawnCutaways: Int
 }
 
 public enum CompositionBuilder {
@@ -75,8 +77,9 @@ public enum CompositionBuilder {
     /// Builds the composition. `renderSize` defaults to the timeline size (preview passes 540×960).
     /// `cutawayAssets` maps `RenderTimeline.Cutaway.id` to the asset file; a missing file skips that cutaway.
     /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions and stills.
+    /// `cutout` (layout C) adds a matte track per source and a background; nil (every other layout) adds nothing.
     public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
-                             renderSize: CGSize? = nil, renderID: UUID) async throws(RenderError)
+                             renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil) async throws(RenderError)
         -> BuiltComposition
     {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
@@ -109,8 +112,11 @@ public enum CompositionBuilder {
 
         let total = placed.map(\.end).max() ?? .zero
         let cutaways = await loadCutaways(timeline.cutaways, assets: cutawayAssets, into: composition, total: total)
+        let cut = await loadCutout(cutout, timeline: timeline, placed: placed, sources: loaded, into: composition,
+                                   total: total)
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
-                                            cutaways: cutaways.layers, total: total, renderID: renderID)
+                                            cutaways: cutaways.layers, total: total, renderID: renderID,
+                                            cutouts: cut.layers)
         let config = AVVideoComposition.Configuration(
             colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
             colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,
@@ -125,10 +131,11 @@ public enum CompositionBuilder {
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
         return BuiltComposition(
             composition: composition, videoComposition: videoComposition,
-            videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks,
+            videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks,
             audioTracks: ordered.compactMap { loaded[$0]?.compAudio },
             audioChannels: min(max(channels, 1), 2), renderSize: size, renderID: renderID,
-            duration: total, fps: timeline.fps, segmentRanges: placed, cutawayNotes: cutaways.notes)
+            duration: total, fps: timeline.fps, segmentRanges: placed, cutawayNotes: cutaways.notes + cut.notes,
+            drawnCutaways: cutaways.layers.count)
     }
 
     private static func uniqueSourceIDs(_ timeline: RenderTimeline) -> [String] {

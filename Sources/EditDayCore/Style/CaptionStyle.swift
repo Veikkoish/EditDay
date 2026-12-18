@@ -21,7 +21,7 @@ public struct CaptionStyle: Codable, Sendable, Equatable {
     public var lowercase: Bool
 
     public init(font: String = "SF Pro Rounded", weight: String = "semibold", color: String = "#FFFFFF",
-                outlineColor: String = "#000000", outlineWidth: Double = 0.12, size: Double = 0.048,
+                outlineColor: String = "#000000", outlineWidth: Double = 0.12, size: Double = 0.040,
                 centerY: Double = 0.70, maxWidth: Double = 0.84, box: Bool = false, maxWords: Int = 3,
                 maxChars: Int = 16, lowercase: Bool = false) {
         self.font = font; self.weight = weight; self.color = color; self.outlineColor = outlineColor

@@ -39,6 +39,10 @@ import Testing
             defs?["correction"], known: Transcript.Correction.CodingKeys.allCases.map(\.rawValue),
             name: "correction")
         check(defs?["scriptLink"], known: ScriptLink.CodingKeys.allCases.map(\.rawValue), name: "scriptLink")
+        check(defs?["background"], known: ProjectBackground.CodingKeys.allCases.map(\.rawValue), name: "background")
+        check(
+            defs?["backgroundMotion"], known: ProjectBackground.Motion.CodingKeys.allCases.map(\.rawValue),
+            name: "backgroundMotion")
         #expect(defs?["anchor"]?["oneOf"]?.arrayValue?.count == 2)
     }
 }
