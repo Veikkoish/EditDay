@@ -22,7 +22,21 @@ final class TimelineModel {
     /// Nil = fit the whole output into the view.
     var viewport: TimelineViewport?
     var width: Double = 0
-    var selected: PrecisionTarget?
+    var pictureIDs: Set<String> = []
+    var selected: PrecisionTarget? {
+        didSet {
+            if case .picture(let id) = selected { pictureIDs = [id] }
+            else { pictureIDs = [] }
+        }
+    }
+
+    func togglePicture(_ id: String) {
+        var ids = pictureIDs
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        let primary = ids.contains(id) ? id : ids.sorted().first
+        select(primary.map(PrecisionTarget.picture))
+        pictureIDs = ids
+    }
     var snap = false
     var drag: TimelineDrag?
     private(set) var committing = false
@@ -60,6 +74,7 @@ final class TimelineModel {
             return CutawayBlock(cutaway: c, range: range, shown: shown[c.id])
         }
         if let selected, range(of: selected) == nil { self.selected = nil }
+        pictureIDs.formIntersection(content.map.entries.map(\.cutID))
         if var v = viewport {
             v.duration = content.duration
             viewport = v.pixelsPerSecond * v.duration <= width ? nil : clamped(v)

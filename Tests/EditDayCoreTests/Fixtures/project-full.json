@@ -1,7 +1,6 @@
 {
   "background" : null,
   "captions" : {
-    "font" : "Inter",
     "mode" : "auto",
     "overrides" : [
       {
@@ -9,7 +8,8 @@
         "emphasis" : true,
         "text" : "Ki can't be"
       }
-    ]
+    ],
+    "tracking" : "Inter"
   },
   "cutaways" : [
     {

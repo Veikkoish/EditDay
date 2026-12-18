@@ -11,8 +11,16 @@ struct RenderSource: Sendable {
     /// Seconds, as recorded by the export.
     var duration: Double
 
+    var credits: [String] = []
+
+    func credited(_ text: String) -> String {
+        let lines = Set(text.components(separatedBy: .newlines))
+        let missing = credits.filter { !lines.contains($0) }
+        return ([text] + missing).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// Only `derived/render.json` counts; there is no filename fallback.
-    static func resolve(projectDir: URL) throws(PublishError) -> RenderSource {
+    static func resolve(projectDir: URL, platform: String? = nil) throws(PublishError) -> RenderSource {
         let project: Project
         do { project = try ProjectStore(directory: projectDir).load() } catch {
             throw .invalid(PipelineError.store(error).message)
@@ -24,8 +32,15 @@ struct RenderSource: Sendable {
               FileManager.default.fileExists(atPath: record.report.file.path) else {
             throw .invalid("No final render of v\(project.version). Render first.")
         }
+        let audio = project.audioMix
+        if let platform, record.platform != platform {
+            // Legacy general exports can only be reused when no platform restrictions exist.
+            guard record.platform == nil, audio?.tracks.contains(where: {
+                $0.platforms != nil || $0.licensedPlatforms != nil
+            }) != true else { throw .invalid("Render the " + platform + " audio mix first.") }
+        }
         return RenderSource(file: record.report.file.standardizedFileURL, projectId: project.id, version: project.version,
-                            duration: record.report.duration)
+                            duration: record.report.duration, credits: audio?.forPlatform(platform).credits ?? [])
     }
 
     static func open(_ file: URL) throws(PublishError) -> FileHandle {

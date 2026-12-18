@@ -11,6 +11,27 @@ extension ProjectSession {
         try await changeSection(.init(startMs: startMs, endMs: endMs, mode: .video), clear: true, expected: expected)
     }
 
+    @discardableResult
+    public func cutoutWholeVideo(expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "cutout-all", expected: expected) { project, content throws(PipelineError) in
+            let end = Int((content.duration * 1000).rounded())
+            guard end > 0 else { throw .user("Import footage before applying cutout.") }
+            var sections: [CompositionSection] = []
+            var cursor = 0
+            for var section in content.timeline.compositionSections.sorted(by: { $0.startMs < $1.startMs }) {
+                if cursor < section.startMs {
+                    sections.append(.init(startMs: cursor, endMs: section.startMs, mode: .cutout))
+                }
+                section.mode = .cutout
+                sections.append(section)
+                cursor = section.endMs
+            }
+            if cursor < end { sections.append(.init(startMs: cursor, endMs: end, mode: .cutout)) }
+            project.compositionSections = sections
+            return "Applied cutout to the whole video"
+        }
+    }
+
     private func changeSection(_ section: CompositionSection, clear: Bool,
                                expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: clear ? "section-clear" : "section-set", expected: expected) {

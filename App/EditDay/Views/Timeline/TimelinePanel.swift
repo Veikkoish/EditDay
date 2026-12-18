@@ -8,6 +8,7 @@ struct TimelinePanel: View {
     @Bindable var model: ProjectModel
     /// Fixed playhead time, for snapshots.
     var still: Double?
+    @State private var showMixer = false
     @State private var jumpPresented = false
     @State private var jumpFrame = 0
     @State private var hoverX: Double?
@@ -21,7 +22,7 @@ struct TimelinePanel: View {
         VStack(spacing: 0) {
             header
             overview
-            HStack(spacing: 5) {
+            HStack(alignment: .top, spacing: 5) {
                 labels
                 GeometryReader { geo in
                 let width = Double(geo.size.width)
@@ -38,7 +39,7 @@ struct TimelinePanel: View {
                     CutawayLane(model: model, viewport: v, lane: 0, acceptsDrops: still == nil).frame(height: 31)
                     CutLane(model: model, viewport: v).frame(height: 28)
                     LinkedWaveformView(timeline: model.content.timeline, projectDir: model.directory, viewport: v)
-                        .frame(height: 32)
+                        .frame(minHeight: 32, maxHeight: .infinity)
                         .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
@@ -46,6 +47,7 @@ struct TimelinePanel: View {
                         })
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
+                .coordinateSpace(name: "timelineLanes")
                 .frame(width: geo.size.width, alignment: .leading)
                 .clipped().contentShape(Rectangle())
                 .onAppear { timeline.width = width }
@@ -69,8 +71,24 @@ struct TimelinePanel: View {
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
+            if !audioTracks.isEmpty {
+                ScrollView(.vertical) {
+                    VStack(spacing: 3) {
+                        ForEach(Array(audioTracks.enumerated()), id: \.element.id) { index, track in
+                            HStack(spacing: 5) {
+                                Text("A\(index + 2)").font(.caption2).frame(width: 19)
+                                ImportedAudioLane(model: model, track: track, viewport: timeline.currentViewport)
+                            }
+                            .frame(height: 22)
+                            .contentShape(Rectangle()).onTapGesture { showMixer = true }
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: audioHeight)
+            }
         }
-        .frame(height: Self.height)
+        .frame(minHeight: Self.height + audioHeight, idealHeight: Self.height + audioHeight, maxHeight: still == nil ? 390 + audioHeight : Self.height + audioHeight)
         .background(Color(white: 0.10))
         .onAppear {
             guard still == nil else { return }
@@ -93,6 +111,9 @@ struct TimelinePanel: View {
         .onChange(of: model.playback.time) { _, time in timeline.follow(time) }
     }
 
+    private var audioTracks: [ProjectAudioTrack] { model.content.inputs.project.audioMix?.tracks ?? [] }
+    private var audioHeight: CGFloat { min(CGFloat(audioTracks.count) * 25, 75) }
+
     private var labels: some View {
         VStack(spacing: 3) {
             Image(systemName: "clock").frame(height: 20)
@@ -100,7 +121,7 @@ struct TimelinePanel: View {
             Text("G2").frame(height: 31).help("Front graphics")
             Text("G1").frame(height: 31).help("Back graphics")
             Text("V1").frame(height: 28).foregroundStyle(Color.accentColor)
-            Image(systemName: "waveform").frame(height: 32).foregroundStyle(.teal).help("Audio linked to picture")
+            Image(systemName: "waveform").frame(minHeight: 32, maxHeight: .infinity).foregroundStyle(.teal).help("Audio linked to picture")
         }
         .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
         .frame(width: 19)
@@ -136,6 +157,9 @@ struct TimelinePanel: View {
         let timeline = model.timeline
         let t = still ?? model.playback.time
         return HStack(spacing: 9) {
+            Button { showMixer.toggle() } label: { Image(systemName: "slider.horizontal.3") }
+                .accessibilityLabel("Audio mixer").help("Audio mixer")
+                .popover(isPresented: $showMixer) { AudioMixer(model: model) }
             if let d = timeline.drag {
                 Text(hint(d)).lineLimit(1).minimumScaleFactor(0.8)
             } else {
@@ -212,8 +236,13 @@ struct TimelinePanel: View {
             }
             .foregroundStyle(Color.red)
             .frame(width: 10)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineLanes"))
+                .onChanged { value in
+                    model.timeline.seekFrame(model.timeline.frames.frame(at: v.time(at: value.location.x)))
+                })
             .offset(x: x - 5)
-            .allowsHitTesting(false)
+            .allowsHitTesting(still == nil)
         }
     }
 }

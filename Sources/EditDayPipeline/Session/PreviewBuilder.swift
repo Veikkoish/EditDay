@@ -67,7 +67,7 @@ public enum PreviewBuilder {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: renderSize, renderID: layers.renderID,
-                                                       cutout: cutout.input)
+                                                       cutout: cutout.input, audio: content.inputs.project.audioMix, projectDir: content.inputs.projectDir)
         } catch {
             layers.unregister()
             throw .render(error)
@@ -75,15 +75,7 @@ public enum PreviewBuilder {
         let item = AVPlayerItem(asset: built.composition)
         item.videoComposition = built.videoComposition
         let volume = volume(forGainDB: content.renderGainDB)
-        if volume < 1, !built.audioTracks.isEmpty {
-            let mix = AVMutableAudioMix()
-            mix.inputParameters = built.audioTracks.map { track in
-                let p = AVMutableAudioMixInputParameters(track: track)
-                p.setVolume(volume, at: .zero)
-                return p
-            }
-            item.audioMix = mix
-        }
+        item.audioMix = built.audioMix(master: volume)
         return PreviewItem(playerItem: item, layers: layers, projectVersion: projectVersion,
                            duration: timeline.duration, map: content.map, renderGainDB: content.renderGainDB,
                            volume: volume)
@@ -110,7 +102,7 @@ public enum StillFrame {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: size, renderID: layers.renderID,
-                                                       cutout: cutout.input)
+                                                       cutout: cutout.input, audio: content.inputs.project.audioMix, projectDir: content.inputs.projectDir)
         } catch { throw .render(error) }
         let generator = AVAssetImageGenerator(asset: built.composition)
         generator.videoComposition = built.videoComposition

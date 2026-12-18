@@ -118,7 +118,7 @@ public struct YouTubePublisher: Sendable {
             status.channelTitle = token.channelTitle
         }
         guard let projectDir else { return status }
-        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir).file.path } catch {
+        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir, platform: "youtube").file.path } catch {
             status.renderMessage = error.message
         }
         do {
@@ -212,8 +212,8 @@ public struct YouTubePublisher: Sendable {
     /// Resolves and validates an upload without any network access or writes.
     public func plan(projectDir: URL, drafts: PublishDrafts) throws(PipelineError) -> YouTubeUploadPlan {
         do throws(PublishError) {
-            let source = try RenderSource.resolve(projectDir: projectDir)
-            try Self.validate(title: drafts.title, description: drafts.description)
+            let source = try RenderSource.resolve(projectDir: projectDir, platform: "youtube")
+            try Self.validate(title: drafts.title, description: source.credited(drafts.description))
             let record = try PublishRecord.load(projectDir: projectDir)
             let size = ((try? FileManager.default.attributesOfItem(atPath: source.file.path))?[.size] as? NSNumber)?.int64Value ?? 0
             return YouTubeUploadPlan(file: source.file.path, bytes: size, version: source.version, title: drafts.title,
@@ -249,7 +249,9 @@ public struct YouTubePublisher: Sendable {
     private func locked(
         projectDir: URL, drafts: PublishDrafts, again: Bool, progress: @escaping @Sendable (Double) -> Void
     ) async throws(PublishError) -> YouTubeUploadResult {
-        let source = try RenderSource.resolve(projectDir: projectDir)
+        let source = try RenderSource.resolve(projectDir: projectDir, platform: "youtube")
+        var drafts = drafts
+        drafts.description = source.credited(drafts.description)
         try Self.validate(title: drafts.title, description: drafts.description)
         let record = try PublishRecord.load(projectDir: projectDir)
         if !again, let id = record.youtube.published?.videoId { throw .alreadyPublished(url: Self.url(videoId: id)) }

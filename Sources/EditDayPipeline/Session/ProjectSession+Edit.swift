@@ -92,7 +92,33 @@ extension ProjectSession {
             var transcript = project.transcript ?? Transcript(engine: t.engine, file: TranscriptFiles.wordsFile)
             transcript.corrections = ManualCorrections.upsert(transcript.corrections, word: index, text: trimmed, in: t)
             project.transcript = transcript
+            let cards = content.inputs.detailed.cards
+            for i in project.captions.overrides.indices {
+                let override = project.captions.overrides[i]
+                guard let card = CaptionOverrides.cardIndex(of: override, in: cards),
+                      let first = cards[card].firstWord, let last = cards[card].lastWord,
+                      first <= index, index <= last else { continue }
+                let tokens = override.text.ranges(of: /[^\s]+/)
+                let matches = tokens.filter { String(override.text[$0]).caseInsensitiveCompare(old) == .orderedSame }
+                let offset = index - first
+                let repeatedInSource = t.words.indices.contains(first) && t.words.indices.contains(last)
+                    && t.words[first...last].contains(where: {
+                        $0.start != t.words[index].start && $0.text.caseInsensitiveCompare(old) == .orderedSame
+                    })
+                let range = tokens.count == last - first + 1 && matches.contains(tokens[offset])
+                    ? tokens[offset] : (matches.count == 1 && !repeatedInSource ? matches.first : nil)
+                if let range { project.captions.overrides[i].text.replaceSubrange(range, with: trimmed) }
+            }
             return "word \(index): \"\(old)\" → \"\(trimmed)\""
+        }
+    }
+
+    public func setCaptionAppearance(size: Double?, centerY: Double?, font: String?) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "caption-style") { project, _ in
+            if let size { project.captions.size = size }
+            if let centerY { project.captions.centerY = centerY }
+            if let font { project.captions.font = font }
+            return "Updated caption appearance"
         }
     }
 

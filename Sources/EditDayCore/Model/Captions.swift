@@ -73,6 +73,9 @@ public struct Captions: Codable, Sendable, Equatable {
         }
     }
 
+    public var size: Double?
+    public var centerY: Double?
+    public var font: String?
     public var manual: [RenderTimeline.Caption] = []
     public var suppressed: [String] = []
     public var mode: String
@@ -86,10 +89,13 @@ public struct Captions: Codable, Sendable, Equatable {
         self.mode = mode; self.overrides = overrides; self.boundaries = boundaries; self.extras = extras
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed }
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        size = try c.decodeIfPresent(Double.self, forKey: .size)
+        centerY = try c.decodeIfPresent(Double.self, forKey: .centerY)
+        font = try c.decodeIfPresent(String.self, forKey: .font)
         mode = try c.decode(String.self, forKey: .mode)
         overrides = try c.decode([Override].self, forKey: .overrides)
         boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
@@ -100,6 +106,9 @@ public struct Captions: Codable, Sendable, Equatable {
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(size, forKey: .size)
+        try c.encodeIfPresent(centerY, forKey: .centerY)
+        try c.encodeIfPresent(font, forKey: .font)
         try c.encode(mode, forKey: .mode)
         try c.encode(overrides, forKey: .overrides)
         if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }

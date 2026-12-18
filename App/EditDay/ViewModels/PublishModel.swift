@@ -20,6 +20,7 @@ final class PublishModel {
         case failed(String, reconnect: Bool)
     }
 
+    private(set) var preparingRender = false
     private(set) var state: State
     private(set) var channel: String?
     private(set) var connected = false
@@ -34,6 +35,7 @@ final class PublishModel {
     let directory: URL
     let paths: EditDayPaths
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var draftTask: Task<Void, Never>?
     @ObservationIgnored private var draftsLoaded = false
     /// A fixed state for snapshots: nothing is read or written.
     @ObservationIgnored private let frozen: Bool
@@ -46,9 +48,9 @@ final class PublishModel {
         state = frozen ?? .connected("")
     }
 
-    var canPublish: Bool { state == .ready }
+    var canPublish: Bool { (state == .ready || state == .noCurrentRender) }
 
-    private var busy: Bool {
+    var busy: Bool {
         switch state {
         case .connecting, .uploading: true
         default: false
@@ -93,7 +95,9 @@ final class PublishModel {
         guard !frozen, draftsLoaded, !busy else { return }
         let paths = paths, directory = directory
         let drafts = PublishDrafts(title: title, description: description, privacy: privacy)
-        Task.detached {
+        let previous = draftTask
+        draftTask = Task.detached {
+            await previous?.value
             try? YouTubePublisher.live(paths: paths).saveDrafts(drafts, projectDir: directory)
         }
     }
@@ -137,6 +141,18 @@ final class PublishModel {
         let paths = paths, directory = directory
         task = Task {
             do {
+
+                await draftTask?.value
+                let needsRender = await Task.detached {
+                    YouTubePublisher.live(paths: paths).status(projectDir: directory).currentRender == nil
+                }.value
+                try Task.checkCancellation()
+                if needsRender {
+                    preparingRender = true
+                    defer { preparingRender = false }
+                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "youtube")
+                    try Task.checkCancellation()
+                }
                 let result = try await YouTubePublisher.live(paths: paths)
                     .upload(projectDir: directory, drafts: drafts, again: again) { fraction in
                         Task { @MainActor [weak self] in self?.report(fraction) }

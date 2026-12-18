@@ -35,7 +35,7 @@ import Testing
         #expect(project.format.extras["colorSpace"] == .string("rec709"))
         #expect(project.sources[0].display?.extras["sar"] == .string("1:1"))
         #expect(project.cuts[0].crop?.extras["smoothing"] == .number(0.8))
-        #expect(project.captions.extras["font"] == .string("Inter"))
+        #expect(project.captions.extras["tracking"] == .string("Inter"))
         #expect(project.captions.overrides[0].extras["emphasis"] == .bool(true))
         #expect(project.transcript?.extras["locale"] == .string("en-US"))
         #expect(project.transcript?.corrections[0].extras["by"] == .string("user"))

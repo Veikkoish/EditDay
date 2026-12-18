@@ -13,7 +13,7 @@ struct CutLane: View {
                 let entry = entries[i]
                 let target = PrecisionTarget.picture(entry.cutID)
                 let x = viewport.x(at: entry.outputStart)
-                let selected = model.timeline.selected == target
+                let selected = model.timeline.pictureIDs.contains(entry.cutID)
                 let width = max(1, entry.duration * viewport.pixelsPerSecond)
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.accentColor.opacity(selected ? 0.62 : i.isMultiple(of: 2) ? 0.38 : 0.26))
@@ -28,7 +28,8 @@ struct CutLane: View {
                     .frame(width: max(width - 0.5, 1))
                     .contentShape(Rectangle())
                     .onTapGesture { location in
-                        model.timeline.select(target)
+                        if NSEvent.modifierFlags.contains(.command) { model.timeline.togglePicture(entry.cutID) }
+                        else { model.timeline.select(target) }
                         let t = entry.outputStart + location.x / viewport.pixelsPerSecond
                         model.timeline.seekFrame(model.timeline.frames.frame(at: t))
                     }
@@ -86,6 +87,9 @@ struct ClipMenu: View {
     let target: PrecisionTarget
 
     var body: some View {
+        if case .picture(let id) = target, timeline.pictureIDs.contains(id), timeline.pictureIDs.count > 1 {
+            Button("Join Selected Clips  ⌘J") { timeline.joinPictures() }
+        }
         Button("Split at Playhead  ⌘B") { timeline.select(target); timeline.split() }
         Button("Trim Start to Playhead  ⌥[") { timeline.select(target); timeline.trim(.start) }
         Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }

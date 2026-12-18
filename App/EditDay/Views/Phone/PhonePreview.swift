@@ -22,7 +22,20 @@ struct PhonePreviewContent: View {
         VStack(spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { controls }.fixedSize()
-                VStack(spacing: 6) { controls }
+                HStack(spacing: 4) {
+                    SegmentedBar(options: PreviewMode.allCases, selection: $mode) { $0.label }
+                    Button {
+                        safeZones.toggle()
+                    } label: {
+                        Image(systemName: "rectangle.dashed")
+                            .foregroundStyle(safeZones ? Color.accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(mode == .raw)
+                    .accessibilityLabel("Safe zones")
+                    .accessibilityValue(safeZones ? "On" : "Off")
+                    .help("Toggle safe zones")
+                }
             }
             PhoneFrame(mode: mode, platform: platforms.first { $0.id == mode.platformID }, video: video,
                        showSafeZones: safeZones, captionRect: captionRect, title: title)

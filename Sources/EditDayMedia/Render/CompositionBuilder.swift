@@ -14,6 +14,17 @@ public struct BuiltComposition {
     /// Composition audio tracks (one per source with audio), for AVAssetReaderAudioMixOutput.
     /// Cutaways never add audio tracks (muted, PLAN §1).
     public let audioTracks: [AVAssetTrack]
+    public let levels: [CMPersistentTrackID: Float]
+    public func audioMix(master: Float = 1) -> AVAudioMix? {
+        guard master != 1 || levels.values.contains(where: { $0 != 1 }) else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = audioTracks.map { track in
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.setVolume(master * (levels[track.trackID] ?? 1), at: .zero)
+            return parameters
+        }
+        return mix
+    }
     public var audioTrackIDs: [CMPersistentTrackID] { audioTracks.map(\.trackID) }
     /// Max source channel count, clamped to 1...2 (mono stays mono).
     public let audioChannels: Int
@@ -97,7 +108,8 @@ public enum CompositionBuilder {
     /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions and stills.
     /// `cutout` (layout C) adds a matte track per source and a background; nil (every other layout) adds nothing.
     public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
-                             renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil) async throws(RenderError)
+                             renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil,
+                             audio: ProjectAudio? = nil, projectDir: URL? = nil) async throws(RenderError)
         -> BuiltComposition
     {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
@@ -156,11 +168,16 @@ public enum CompositionBuilder {
 
         let ordered = uniqueSourceIDs(timeline)
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
+        let extra = try await addAudio(audio, directory: projectDir, composition: composition,
+                                       segments: timeline.segments, duration: total)
+        let cameraTracks = ordered.compactMap { loaded[$0]?.compAudio }
+        var levels = extra.levels
+        for track in cameraTracks { levels[track.trackID] = audio?.camera.volume ?? 1 }
         return BuiltComposition(
             composition: composition, videoComposition: videoComposition,
             videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks,
-            audioTracks: ordered.compactMap { loaded[$0]?.compAudio },
-            audioChannels: min(max(channels, 1), 2), renderSize: size, renderID: renderID,
+            audioTracks: cameraTracks + extra.tracks, levels: levels,
+            audioChannels: min(max(channels, extra.channels), 2), renderSize: size, renderID: renderID,
             duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },
             cutawayNotes: cutaways.notes + cut.notes,
             drawnCutaways: cutaways.layers.count)

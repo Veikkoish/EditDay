@@ -20,7 +20,7 @@ struct EditDayApp: App {
             ContentView(app: app).environment(app)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1512, height: 945)
+        .defaultSize(width: 1512, height: min(1000, NSScreen.main?.visibleFrame.height ?? 1000))
         .commands { AppCommands(app: app) }
     }
 }

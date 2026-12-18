@@ -83,6 +83,24 @@ public struct ActiveProject: Codable, Sendable, Equatable {
         try FileIO.writeAtomically(try ProjectCoding.encodeCanonical(self), to: paths.activeFile)
     }
 
+    public static func forget(_ directory: URL, paths: EditDayPaths) throws(StoreError) {
+        let file = history(paths)
+        try FileIO.createDirectory(file.deletingLastPathComponent())
+        let lock = try FileLock.acquire(at: file.appendingPathExtension("lock"), timeout: 5)
+        defer { lock.release() }
+        let path = directory.standardizedFileURL.path
+        if try load(paths: paths)?.url.standardizedFileURL.path == path { try clear(paths: paths) }
+        guard FileIO.exists(file) else { return }
+        var retained = Data()
+        for line in try FileIO.read(file).split(separator: 10) {
+            if let value = try? JSONDecoder().decode(String.self, from: Data(line)),
+               URL(fileURLWithPath: value).standardizedFileURL.path == path { continue }
+            retained.append(contentsOf: line)
+            retained.append(10)
+        }
+        try FileIO.writeAtomically(retained, to: file)
+    }
+
     public static func clear(paths: EditDayPaths) throws(StoreError) {
         let url = paths.activeFile
         guard FileIO.exists(url) else { return }

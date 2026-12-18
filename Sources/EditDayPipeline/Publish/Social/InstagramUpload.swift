@@ -54,6 +54,7 @@ extension InstagramPublisher {
         progress: @escaping @Sendable (SocialProgress) -> Void
     ) async throws(PublishError) -> InstagramUploadResult {
         let (source, token, account) = try preflight(projectDir: projectDir, caption: caption, confirmAccount: confirmAccount)
+        let caption = source.credited(caption)
         var sidecar = try InstagramSidecar.load(projectDir: projectDir)
         let prior = sidecar.attempt
         if !again, prior?.mayHavePosted != true, let posted = sidecar.published {

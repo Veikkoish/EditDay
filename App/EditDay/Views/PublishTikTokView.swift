@@ -86,21 +86,22 @@ struct PublishTikTokView: View {
                 Button("Cancel") { model.cancel() }.controlSize(.small)
             }
         case .noCurrentRender:
-            note("Render final first: export this version, then send it.")
+            note("Publishing will render this version first.")
         case .uploading(let progress):
             HStack {
-                ProgressView(value: min(1, progress)) {
-                    Text("Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
+                ProgressView(value: model.preparingRender ? nil : min(1, progress)) {
+                    Text(model.preparingRender ? "Rendering current version…" : "Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .font(.caption).monospacedDigit()
                 }
-                Button("Cancel") { model.cancel() }.controlSize(.small)
+                .progressViewStyle(.circular)
+                Button("Cancel Upload") { model.cancel() }.controlSize(.small)
             }
         case .processing:
             HStack {
                 ProgressView().controlSize(.small)
                 note("TikTok is processing the video.")
                 Spacer()
-                Button("Cancel") { model.cancel() }.controlSize(.small)
+                Button("Cancel Upload") { model.cancel() }.controlSize(.small)
             }
         case .done:
             VStack(alignment: .leading, spacing: 6) {

@@ -73,7 +73,7 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         if let project = app.project {
-            VStack(spacing: 0) {
+            VSplitView {
                 HSplitView {
                     VStack(spacing: 0) {
                         header
@@ -87,7 +87,7 @@ struct ContentView: View {
                         .frame(minWidth: 300, idealWidth: 388, maxWidth: 640, maxHeight: .infinity)
                         .ignoresSafeArea(.container, edges: .top)
                 }
-                Divider()
+                .frame(minHeight: 320)
                 TimelinePanel(model: project)
             }
             .id(project.directory.path)

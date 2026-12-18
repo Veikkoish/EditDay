@@ -14,6 +14,7 @@ public struct RenderRecord: Codable, Sendable, Equatable {
     public var timelineDuration: Double
     public var captionCount: Int
     public var projectVersion: Int
+    public var platform: String? = nil
 }
 
 public struct RenderSummary: Codable, Sendable, Equatable {
@@ -84,15 +85,17 @@ public struct RenderProject: Sendable {
         projectDir.appendingPathComponent("renders/\(project.id)-v\(project.version)\(preview ? "-preview" : "").mp4")
     }
 
-    private static func refuseDuringUpload(_ projectDir: URL) throws(PipelineError) {
-        do { try PublishLock.ensureFree(projectDir: projectDir) } catch { throw .publish(error) }
-    }
-
     /// `progress` receives 0…1 from the exporter (called on an arbitrary thread).
-    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL,
+    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil,
                     progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
+        if let platform, !ProjectAudio.publishingPlatforms.contains(platform) {
+            throw .user("Unknown audio platform " + platform)
+        }
         // A final render can overwrite the file an upload is reading.
-        if !preview { try Self.refuseDuringUpload(projectDir) }
+        let publishLock: PublishLock?
+        do { publishLock = preview ? nil : try PublishLock.acquire(projectDir: projectDir) }
+        catch { throw .publish(error) }
+        defer { withExtendedLifetime(publishLock) {} }
         // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.
         // A piece that fails is a note and is left out (never drawn from a stale file); cancellation still aborts.
         let ensured = preview ? MotionEnsureOutcome(notes: [], failed: []) : try await motion.ensure(projectDir: projectDir)
@@ -126,19 +129,22 @@ public struct RenderProject: Sendable {
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         let sources = inputs.sources
 
-        let target = out ?? Self.outputURL(project: project, preview: preview, projectDir: projectDir)
+        let base = Self.outputURL(project: project, preview: preview, projectDir: projectDir)
+        let target = out ?? platform.map {
+            base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-" + $0 + ".mp4")
+        } ?? base
         let renderID = UUID()
         let layers = RenderLayers.register(inputs: inputs, renderID: renderID, background: resolved.background)
         defer { layers.unregister() }  // also keeps the registration alive until the export is done
 
-        if !preview { try Self.refuseDuringUpload(projectDir) }
         let report: ExportReport
         let notes: [String]
         let drawn: Int
         do {
             let built = try await CompositionBuilder.build(
                 timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
-                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout)
+                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout,
+                audio: project.audioMix?.forPlatform(platform), projectDir: projectDir)
             notes = built.cutawayNotes
             drawn = built.drawnCutaways
             report = try await Exporter.export(
@@ -148,7 +154,7 @@ public struct RenderProject: Sendable {
 
         let record = RenderRecord(
             report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
-            projectVersion: project.version)
+            projectVersion: project.version, platform: platform)
         try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile))
 
         if !preview {

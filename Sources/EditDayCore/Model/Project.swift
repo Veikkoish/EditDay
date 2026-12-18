@@ -23,6 +23,7 @@ public struct Project: Codable, Sendable, Equatable {
     /// nil = key absent; `.null` = explicit null.
     public var compositionSections: [CompositionSection]?
     public var background: JSONValue?
+    public var audioMix: ProjectAudio?
     public var music: JSONValue?
     public var publish: [String: JSONValue]
     public var extras: [String: JSONValue]
@@ -49,7 +50,7 @@ public struct Project: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts
-        case captions, cutaways, compositionSections, background, music, publish
+        case captions, cutaways, compositionSections, background, music, audioMix, publish
     }
 
     /// All JSON keys the model knows (used by the schema sync test).
@@ -72,6 +73,7 @@ public struct Project: Codable, Sendable, Equatable {
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
         compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections)
         background = try c.decodeJSONIfPresent(forKey: .background)
+        audioMix = try c.decodeIfPresent(ProjectAudio.self, forKey: .audioMix)
         music = try c.decodeJSONIfPresent(forKey: .music)
         publish = try c.decodeIfPresent([String: JSONValue].self, forKey: .publish) ?? [:]
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
@@ -94,6 +96,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encodeIfPresent(compositionSections, forKey: .compositionSections)
         try c.encode(cutaways, forKey: .cutaways)
         try c.encodeIfPresent(background, forKey: .background)
+        try c.encodeIfPresent(audioMix, forKey: .audioMix)
         try c.encodeIfPresent(music, forKey: .music)
         try c.encode(publish, forKey: .publish)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)

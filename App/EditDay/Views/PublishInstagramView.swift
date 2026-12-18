@@ -138,21 +138,22 @@ struct PublishInstagramView: View {
                 Button("Cancel") { model.cancel() }.controlSize(.small)
             }
         case .noCurrentRender:
-            note("Render final first: export this version, then publish it.")
+            note("Publishing will render this version first.")
         case .uploading(let progress):
             HStack {
-                ProgressView(value: min(1, progress)) {
-                    Text("Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
+                ProgressView(value: model.preparingRender ? nil : min(1, progress)) {
+                    Text(model.preparingRender ? "Rendering current version…" : "Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .font(.caption).monospacedDigit()
                 }
-                Button("Cancel") { model.cancel() }.controlSize(.small)
+                .progressViewStyle(.circular)
+                Button("Cancel Upload") { model.cancel() }.controlSize(.small)
             }
         case .processing:
             HStack {
                 ProgressView().controlSize(.small)
                 note("Instagram is processing the video. This can take a few minutes.")
                 Spacer()
-                Button("Cancel") { model.cancel() }.controlSize(.small)
+                Button("Cancel Upload") { model.cancel() }.controlSize(.small)
             }
         case .unknownOutcome(let message):
             VStack(alignment: .leading, spacing: 6) {

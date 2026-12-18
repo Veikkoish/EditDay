@@ -1,0 +1,46 @@
+import EditDayCore
+import EditDayMedia
+import Foundation
+
+extension ProjectSession {
+    @discardableResult
+    public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in
+            guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
+                  mix.tracks.allSatisfy({ $0.offset.isFinite }) else { throw .user("Invalid track level or offset.") }
+            project.audioMix = mix
+            return "Updated audio mix"
+        }
+    }
+
+    @discardableResult
+    public func importAudio(file: URL, referenceSource: String?, expected: EditBase,
+                            licensedPlatforms: [String]? = nil, attribution: String? = nil) async throws(PipelineError) -> ProjectSnapshot {
+        var mix = content.inputs.project.audioMix ?? ProjectAudio()
+        let id = UUID()
+        let asset = "assets/audio/" + id.uuidString + "." + file.pathExtension
+        let destination = directory.appending(path: asset)
+        let reference = referenceSource.flatMap { content.inputs.sources[$0] }
+        let offset: Double
+        do {
+            guard try await MediaProbe.probe(file).hasAudio else { throw PipelineError.user("No audio track in " + file.lastPathComponent) }
+            if referenceSource != nil {
+                guard let reference else { throw PipelineError.user("Choose a clip with camera audio to align against.") }
+                offset = try await AudioAlignment.offset(reference: reference, recording: file)
+            } else { offset = 0 }
+            try await io.run { () throws(PipelineError) in
+                do {
+                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.copyItem(at: file, to: destination)
+                } catch { throw .user("Cannot copy audio: " + error.localizedDescription) }
+            }
+        } catch { throw .user("Cannot import " + file.lastPathComponent + ": " + error.localizedDescription) }
+        var track = ProjectAudioTrack(id: id, name: file.lastPathComponent, asset: asset,
+                                            referenceSource: referenceSource, offset: offset)
+        track.licensedPlatforms = licensedPlatforms
+        track.platforms = licensedPlatforms
+        track.attribution = attribution
+        mix.tracks.append(track)
+        return try await setAudioMix(mix, expected: expected)
+    }
+}

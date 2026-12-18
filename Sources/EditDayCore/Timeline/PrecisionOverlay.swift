@@ -8,6 +8,7 @@ public enum PrecisionOverlay {
     public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline) throws {
         let target: PrecisionTarget
         switch edit {
+        case .joinPictures: throw Failure("Join requires picture clips.")
         case .delete(let t), .trim(let t, _, _), .split(let t, _): target = t
         case .moveGraphic(let id, _, _): target = .graphic(id)
         }
@@ -111,6 +112,7 @@ public enum PrecisionOverlay {
         func up(_ time: Double) -> Double { ceil(time * grid.fps - epsilon) / grid.fps }
         var a = start, b = end
         switch edit {
+        case .joinPictures: throw Failure("Join requires picture clips.")
         case .delete: return []
         case .split(_, let frame):
             let time = grid.seconds(frame)

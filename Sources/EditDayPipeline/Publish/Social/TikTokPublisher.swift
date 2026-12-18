@@ -44,7 +44,7 @@ public struct TikTokPublisher: Sendable {
             status.expired = token.refreshExpiry <= now()
         }
         guard let projectDir else { return status }
-        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir).file.path } catch {
+        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir, platform: "tiktok").file.path } catch {
             status.renderMessage = error.message
         }
         do {
@@ -117,7 +117,7 @@ public struct TikTokPublisher: Sendable {
     static let maxDuration: Double = 600
 
     func preflight(projectDir: URL) throws(PublishError) -> (source: RenderSource, token: TikTokToken) {
-        let source = try RenderSource.resolve(projectDir: projectDir)
+        let source = try RenderSource.resolve(projectDir: projectDir, platform: "tiktok")
         let size = SocialSupport.fileSize(source.file)
         guard size > 0 else { throw .invalid("the render file is empty. Render again.") }
         guard size <= Self.maxBytes else {

@@ -23,7 +23,7 @@ struct PhoneFrame: View {
 
     var body: some View {
         GeometryReader { geo in
-            let bezel = 0.028
+            let bezel = 0.0168
             let h = min(geo.size.height, geo.size.width / (Self.screenAspect * (1 - 2 * bezel) + 2 * bezel))
             let border = h * bezel
             let screenH = h - 2 * border

@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "EditDayCore", targets: ["EditDayCore"]),
         .library(name: "EditDayPipeline", targets: ["EditDayPipeline"]),
+        .library(name: "EditDayServices", targets: ["EditDayServices"]),
         .executable(name: "fb", targets: ["fb"]),
     ],
     dependencies: [

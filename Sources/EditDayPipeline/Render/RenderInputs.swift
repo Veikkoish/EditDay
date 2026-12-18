@@ -55,8 +55,11 @@ public struct RenderInputs: Sendable, Equatable {
 
     static func load(project: Project, projectDir: URL, motionTemplates: URL?,
                      excluding: Set<String> = []) throws(PipelineError) -> RenderInputs {
-        let style: (caption: CaptionStyle, audio: AudioTarget)
+        var style: (caption: CaptionStyle, audio: AudioTarget)
         do { style = try StyleLoader.load(name: project.style) } catch { throw .graphics(error) }
+        if let size = project.captions.size { style.caption.size = min(0.10, max(0.02, size)) }
+        if let y = project.captions.centerY { style.caption.centerY = min(0.9, max(0.1, y)) }
+        if let font = project.captions.font { style.caption.font = font }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         let words: WordTranscript? = FileManager.default.fileExists(atPath: wordsURL.path)
             ? try TranscriptFiles.read(WordTranscript.self, wordsURL) : nil

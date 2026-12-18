@@ -32,6 +32,9 @@ struct SidebarContent: View {
     @Environment(AppModel.self) private var app: AppModel?
     let projects: [ProjectListing]
     let selectedPath: String?
+    @State private var renameTarget: ProjectListing?
+    @State private var deleteTarget: ProjectListing?
+    @State private var title = ""
     var scrollable = true
     var onOpen: (ProjectListing) -> Void = { _ in }
     var onNew: () -> Void = {}
@@ -55,6 +58,16 @@ struct SidebarContent: View {
                 Color.clear.overlay(alignment: .top) { rows.fixedSize(horizontal: false, vertical: true) }.clipped()
             }
         }
+        .alert("Rename Project", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } }), presenting: renameTarget) { target in
+            TextField("Project title", text: $title)
+            Button("Rename") { app?.manage(target, action: .rename(title)) }
+                .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Move project folder to Trash?", isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }), presenting: deleteTarget) { target in
+            Button("Move to Trash", role: .destructive) { app?.manage(target, action: .delete) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in Text("The entire folder, including its media, will move to Trash.\n" + target.path) }
         .padding(.horizontal, 6).padding(.vertical, 8)
     }
 
@@ -68,6 +81,11 @@ struct SidebarContent: View {
                     ProjectRow(project: project, selected: project.path == selectedPath)
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Rename…") { title = project.title; renameTarget = project }
+                    Button("Duplicate") { app?.manage(project, action: .duplicate) }
+                    Button("Delete…", role: .destructive) { deleteTarget = project }
+                }
                 .disabled(project.unavailable == true)
                 .help(project.path)
             }

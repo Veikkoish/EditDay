@@ -36,6 +36,10 @@ final class KeyMonitor {
         guard let project = app.project, project.editingWord == nil, project.editingCaption == nil else { return false }
         let timeline = project.timeline
         if timeline.drag != nil && event.keyCode != 53 { return false }
+        if flags == .command, key == "j" {
+            if !event.isARepeat { timeline.joinPictures() }
+            return true
+        }
         if flags == .command, key == "b" {
             if !event.isARepeat { timeline.split() }
             return true

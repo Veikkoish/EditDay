@@ -21,6 +21,7 @@ struct RoughcutCommand: AsyncParsableCommand {
 struct RenderCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "render", abstract: "Render the project to renders/<id>-v<version>.mp4.")
     @OptionGroup var global: GlobalOptions
+    @Option(help: "Audio mix for youtube, instagram or tiktok. Defaults to tracks cleared for all three.") var platform: String?
     @Flag(help: "540×960 H.264 fast path.") var preview = false
     @Option(help: "Output file (default: renders/<id>-v<version>[-preview].mp4).") var out: String?
 
@@ -28,7 +29,7 @@ struct RenderCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir)
+            return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform)
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

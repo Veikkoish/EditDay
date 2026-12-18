@@ -43,7 +43,7 @@ public struct InstagramPublisher: Sendable {
             status.expired = token.expiresAt <= Date()
         }
         guard let projectDir else { return status }
-        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir).file.path } catch {
+        do { status.currentRender = try RenderSource.resolve(projectDir: projectDir, platform: "instagram").file.path } catch {
             status.renderMessage = error.message
         }
         do {
@@ -164,7 +164,7 @@ public struct InstagramPublisher: Sendable {
     /// Everything that can be checked without the network. Returns the render and the selected account.
     func preflight(projectDir: URL, caption: String, confirmAccount: String?)
         throws(PublishError) -> (source: RenderSource, token: InstagramToken, account: InstagramAccount) {
-        let source = try RenderSource.resolve(projectDir: projectDir)
+        let source = try RenderSource.resolve(projectDir: projectDir, platform: "instagram")
         let size = SocialSupport.fileSize(source.file)
         guard size <= Self.maxBytes else {
             let megabytes = (size + 999_999) / 1_000_000
@@ -173,7 +173,7 @@ public struct InstagramPublisher: Sendable {
         guard source.duration >= 3, source.duration <= 900 else {
             throw .invalid("Render is \(String(format: "%.1f", source.duration)) s; Instagram Reels must be between 3 seconds and 15 minutes.")
         }
-        try Self.validate(caption: caption)
+        try Self.validate(caption: source.credited(caption))
         guard let token = tokens.load() else { throw .invalid(Self.notConnected) }
         guard token.expiresAt > Date() else {
             throw .socialReconnect("The Instagram sign-in has expired. Connect again (fb publish instagram connect).")
@@ -200,7 +200,7 @@ public struct InstagramPublisher: Sendable {
             }
             return InstagramUploadPlan(file: source.file.path, bytes: SocialSupport.fileSize(source.file), duration: source.duration,
                                        version: source.version, account: account.username, shareToFeed: shareToFeed,
-                                       captionLength: caption.count, note: note)
+                                       captionLength: source.credited(caption).count, note: note)
         } catch { throw .publish(error) }
     }
 

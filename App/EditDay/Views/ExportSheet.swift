@@ -38,30 +38,23 @@ enum ExportFolder {
     }
 }
 
-private enum ExportTab: String, CaseIterable, Identifiable {
-    case export = "Export", publish = "Publish"
-    var id: String { rawValue }
-}
-
 struct ExportSheet: View {
     @Bindable var model: ProjectModel
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = ExportTab.export
+    @AppStorage(PublishPlatform.key) private var platform = PublishPlatform.youtube
+    private var platformID: String { platform.rawValue.lowercased() }
     @AppStorage(ExportFolder.key) private var folder = ExportFolder.defaultPath
-    @State private var publishModel: PublishModel
-    @State private var instagramModel: InstagramPublishModel
-    @State private var tiktokModel: TikTokPublishModel
-
-    init(model: ProjectModel) {
-        self.model = model
-        _publishModel = State(initialValue: PublishModel(directory: model.directory, paths: model.paths))
-        _instagramModel = State(initialValue: InstagramPublishModel(directory: model.directory, paths: model.paths))
-        _tiktokModel = State(initialValue: TikTokPublishModel(directory: model.directory, paths: model.paths))
-    }
+    private var publishModel: PublishModel { model.youtubePublish }
+    private var instagramModel: InstagramPublishModel { model.instagramPublish }
+    private var tiktokModel: TikTokPublishModel { model.tiktokPublish }
 
     /// The last export, while it still matches the project as it is now.
     private var finished: URL? {
-        model.exportedVersion == model.version ? model.exportedFile : nil
+        model.exportedVersion == model.version && model.exportedPlatform == platformID ? model.exportedFile : nil
+    }
+
+    private var busy: Bool {
+        model.renderProgress != nil || publishModel.busy || instagramModel.busy || tiktokModel.busy
     }
 
     private func chooseFolder() {
@@ -77,14 +70,13 @@ struct ExportSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            SegmentedBar(options: ExportTab.allCases, selection: $tab) { $0.rawValue }
-            Group {
-                switch tab {
-                case .export: exportTab
-                case .publish: publishTab
+            ScrollView {
+                VStack(spacing: 16) {
+                    exportTab
+                    Divider()
+                    publishTab
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             HStack {
                 Button(model.renderProgress == nil ? "Close" : "Hide") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -93,7 +85,7 @@ struct ExportSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 460, height: tab == .publish ? 530 : 340)
+        .frame(width: 540, height: 610)
         .task(id: model.renderProgress == nil) {
             await publishModel.refresh()
             await instagramModel.refresh()
@@ -112,7 +104,10 @@ struct ExportSheet: View {
                     Button("Choose…") { chooseFolder() }
                 }
             }
-            .disabled(model.renderProgress != nil)
+            .disabled(busy)
+            let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []
+            Text("\(platform.rawValue) audio mix · " + (tracks.isEmpty ? "Video audio settings only" : tracks.map(\.name).joined(separator: ", ")))
+                .font(.caption).foregroundStyle(.secondary)
             if let progress = model.renderProgress {
                 ProgressView(value: progress) {
                     Text("Exporting… \(progress.formatted(.percent.precision(.fractionLength(0))))")
@@ -137,25 +132,22 @@ struct ExportSheet: View {
     }
 
     @ViewBuilder private var actions: some View {
-        switch tab {
-        case .export:
-            if let file = finished, model.renderProgress == nil {
-                Button("Export Again") { model.render() }
-                Button("Reveal in Finder") {
-                    if FileManager.default.fileExists(atPath: file.path) {
-                        NSWorkspace.shared.activateFileViewerSelecting([file])
-                    } else {
-                        NSWorkspace.shared.open(file.deletingLastPathComponent())
-                    }
+        if let file = finished, model.renderProgress == nil {
+            Button("Export Again") { model.render(platform: platformID) }.disabled(busy)
+            Button("Reveal in Finder") {
+                if FileManager.default.fileExists(atPath: file.path) {
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                } else {
+                    NSWorkspace.shared.open(file.deletingLastPathComponent())
                 }
-                .keyboardShortcut(.defaultAction)
-            } else {
-                Button("Export") { model.render() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.renderProgress != nil)
             }
-        case .publish:
-            PublishPlatformButton(youtube: publishModel, instagram: instagramModel, tiktok: tiktokModel)
+            .keyboardShortcut(.defaultAction)
+        } else {
+            Button("Export") { model.render(platform: platformID) }
+                .keyboardShortcut(.defaultAction)
+                .disabled(busy)
         }
+        PublishPlatformButton(youtube: publishModel, instagram: instagramModel, tiktok: tiktokModel)
+            .disabled(busy)
     }
 }

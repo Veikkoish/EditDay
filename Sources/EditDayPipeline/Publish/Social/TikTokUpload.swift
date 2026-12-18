@@ -63,6 +63,7 @@ extension TikTokPublisher {
         projectDir: URL, caption: String, again: Bool, progress: @escaping @Sendable (SocialProgress) -> Void
     ) async throws(PublishError) -> TikTokUploadResult {
         let (source, token) = try preflight(projectDir: projectDir)
+        let caption = source.credited(caption)
         let sidecar = try TikTokSidecar.load(projectDir: projectDir)
         if !again, sidecar.sent != nil { throw .socialPublished(Self.sentMessage) }
         let oauth: TikTokOAuth

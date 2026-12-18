@@ -11,6 +11,15 @@ extension ProjectModel {
         }
     }
 
+    func cutoutWholeVideo() {
+        playback.pause()
+        Task { [base] in
+            _ = await commit { session throws(PipelineError) in
+                try await session.cutoutWholeVideo(expected: base)
+            }
+        }
+    }
+
     func clearSection(startMs: Int, endMs: Int) {
         playback.pause()
         Task { [base] in

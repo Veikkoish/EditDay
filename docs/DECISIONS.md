@@ -199,3 +199,19 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - TikTok is inbox-only: the video arrives as a draft, the caption is copied for pasting. Token refresh holds a blocking `flock` on `secrets/tiktok-token.lock` and re-reads the token after acquiring it, since `fb` and the app share a rotating refresh token.
 
 **Consequences:** an unknown outcome needs a human look at Instagram. Meta's POST code exchange, the loopback URI in dev mode and user-vs-Page token on rupload are unverified until the live test.
+
+## 0024 Music catalog: Openverse only, permissive licenses, explicit downloads (2026-12-17, accepted)
+**Context:** The backlog asks for a searchable music browser across YouTube, Instagram and TikTok. Findings (2026-12-17):
+- **YouTube Audio Library:** no public API. Only unofficial scrapers, which we won't use. Browse it in YouTube Studio.
+- **Instagram:** the Audio API (`/ig_audio`) works only with Facebook Login, has no preview and no start point (`docs/research/platform-apis.md`). It is for attaching a sound at publish, not for rendering one into the video.
+- **TikTok:** the Commercial Music Library sits under the Business API, which needs separate app access and a business account token. Its tracks are cleared for TikTok only. Whether an unvetted app can get access is unconfirmed.
+- **Openverse audio** (`api.openverse.org/v1/audio`): no key, returns license, creator, duration and a direct URL (Jamendo, Freesound, Wikimedia). Checked live.
+
+**Decision:**
+- The only searchable catalog is Openverse. YouTube/Instagram/TikTok tabs stay manual: link out, record the sound title for a manual finishing step.
+- Only CC0, public domain and CC BY are shown. By-SA, NC and ND are dropped: a music bed in a monetised video is an adaptation. Allowed tracks are marked licensed for all three platforms.
+- CC BY tracks carry a credit line ("Music: "title" by artist (CC BY 4.0) url") stored as the track attribution, which already flows into publish descriptions.
+- Search returns metadata only; preview streams. A file is downloaded only when the user adds the track (≤25 MB) into `$EDITDAY_HOME/cache/music/`. The browser shows the cache size and a Clear button. Project audio is a copy, so clearing never breaks a project.
+- Freesound's own API (needs OAuth for full downloads) and Pixabay (no music endpoint) are not used.
+
+**Consequences:** Catalog quality is Jamendo/Freesound level, not a commercial library. A native platform sound (Instagram/TikTok trending audio) can't be rendered into the export, only noted for manual attach.

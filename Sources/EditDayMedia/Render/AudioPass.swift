@@ -34,15 +34,15 @@ enum AudioPass {
         let channels = built.audioChannels
         let bytes = frames * channels * MemoryLayout<Float>.size
         guard bytes <= maxInMemoryBytes else { throw .audioTooLong(seconds: Double(frames) / sampleRate) }
-        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks))
+        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks, mix: built.audioMix()))
         return try await BlockingIO.run { (flag) throws(RenderError) -> [Float] in
-            try decode(source.value.composition, tracks: source.value.tracks, channels: channels, frames: frames,
+            try decode(source.value.composition, tracks: source.value.tracks, mix: source.value.mix, channels: channels, frames: frames,
                        flag: flag)
         }
     }
 
     /// Blocking decode loop; runs on the `BlockingIO` queue.
-    private static func decode(_ composition: AVComposition, tracks: [AVAssetTrack], channels: Int, frames: Int,
+    private static func decode(_ composition: AVComposition, tracks: [AVAssetTrack], mix: AVAudioMix?, channels: Int, frames: Int,
                                flag: CancelFlag) throws(RenderError) -> [Float] {
         var samples: [Float] = []
         samples.reserveCapacity(frames * channels)
@@ -52,6 +52,7 @@ enum AudioPass {
                 throw .reader("audio reader: \(error.localizedDescription)")
             }
             let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: pcmSettings(channels: channels))
+            output.audioMix = mix
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { throw .reader("cannot add audio mix output") }
             reader.add(output)

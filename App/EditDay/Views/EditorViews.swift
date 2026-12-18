@@ -68,6 +68,21 @@ struct BottomPanel: View {
             case .transcript: TranscriptView(model: model, scrollable: scrollable)
             case .captions: CaptionListView(model: model, scrollable: scrollable)
             }
+            Divider()
+            let style = model.content.inputs.style
+            HStack {
+                Stepper("Size " + style.size.formatted(.percent.precision(.fractionLength(1))),
+                        value: Binding(get: { style.size }, set: { model.setCaptionAppearance(size: $0) }),
+                        in: 0.02...0.10, step: 0.002)
+                Stepper("Height " + style.centerY.formatted(.percent),
+                        value: Binding(get: { style.centerY }, set: { model.setCaptionAppearance(centerY: $0) }),
+                        in: 0.1...0.9, step: 0.025)
+                Picker("Font", selection: Binding(get: { style.font }, set: { model.setCaptionAppearance(font: $0) })) {
+                    Text(style.font).tag(style.font)
+                }
+                if model.pendingWordEdits > 0 { ProgressView().controlSize(.small).accessibilityLabel("Updating captions") }
+            }
+            .controlSize(.small).padding(6)
         }
     }
 
@@ -86,10 +101,10 @@ struct EditorView: View {
     let model: ProjectModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            if model.content.duration == 0 {
-                ImportFootageButton().padding()
-            }
+        HStack(spacing: 0) {
+            ProjectMediaPanel(model: model)
+                .frame(minWidth: 105, idealWidth: 155, maxWidth: 185)
+            Divider()
             BottomPanel(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

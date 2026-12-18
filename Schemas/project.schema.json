@@ -43,10 +43,28 @@
       "description": "What layout cutout draws behind the person; null or absent = none.",
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/background" }]
     },
+    "audioMix": {
+      "type": "object", "required": ["camera", "tracks"],
+      "properties": {
+        "camera": { "$ref": "#/$defs/trackLevel" },
+        "tracks": { "type": "array", "items": {
+          "type": "object", "required": ["id", "name", "asset", "offset", "level"],
+          "properties": {
+            "id": { "type": "string" }, "name": { "type": "string" }, "asset": { "type": "string" },
+            "referenceSource": { "type": "string" }, "offset": { "type": "number" },
+            "level": { "$ref": "#/$defs/trackLevel" }
+          }
+        } }
+      }
+    },
     "music": { "description": "Free-form." },
     "publish": { "type": "object", "additionalProperties": true }
   },
   "$defs": {
+    "trackLevel": {
+      "type": "object", "required": ["gainDB", "muted"],
+      "properties": { "gainDB": { "type": "number", "minimum": -60, "maximum": 0 }, "muted": { "type": "boolean" } }
+    },
     "background": {
       "type": "object",
       "additionalProperties": true,
@@ -172,6 +190,9 @@
       "required": ["mode", "overrides"],
       "properties": {
         "mode": { "type": "string" },
+        "size": { "type": "number", "minimum": 0.02, "maximum": 0.10 },
+        "centerY": { "type": "number", "minimum": 0.1, "maximum": 0.9 },
+        "font": { "type": "string" },
         "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } },
         "suppressed": { "type": "array", "items": { "type": "string" }, "description": "Original source card keys replaced by manual edits." },
         "manual": {

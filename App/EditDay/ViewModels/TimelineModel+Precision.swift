@@ -61,6 +61,16 @@ extension TimelineModel {
         return .picture(clip.cutID)
     }
 
+    func joinPictures() {
+        guard drag == nil else { return }
+        guard pictureIDs.count > 1 else {
+            project?.statusLine = "Command-click adjacent picture clips, then press ⌘J."
+            return
+        }
+        let first = project?.content.map.entries.first { pictureIDs.contains($0.cutID) }?.cutID
+        apply(.joinPictures(pictureIDs)) { [weak self] in self?.select(first.map(PrecisionTarget.picture)) }
+    }
+
     func split() {
         guard let project, drag == nil else { return }
         let frame = frames.frame(at: project.playback.time)

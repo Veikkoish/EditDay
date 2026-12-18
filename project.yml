@@ -26,6 +26,8 @@ targets:
         product: EditDayCore
       - package: EditDayKit
         product: EditDayPipeline
+      - package: EditDayKit
+        product: EditDayServices
     info:
       path: App/EditDay/Info.plist
       properties:

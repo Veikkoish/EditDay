@@ -17,6 +17,7 @@ public enum PrecisionTarget: Hashable, Sendable {
 public enum PrecisionEdge: Hashable, Sendable { case start, end }
 
 public enum PrecisionEdit: Equatable, Sendable {
+    case joinPictures(Set<String>)
     case split(PrecisionTarget, Int)
     case trim(PrecisionTarget, PrecisionEdge, Int)
     case moveGraphic(String, startFrame: Int, lane: Int)
@@ -31,6 +32,26 @@ public enum PrecisionPicture {
 
     /// Returns false for edits owned by the overlay editor.
     public static func apply(_ edit: PrecisionEdit, project: inout Project) throws -> Bool {
+        if case .joinPictures(let ids) = edit {
+            var cuts = TimelineBuilder.effectiveCuts(project)
+            let indices = cuts.indices.filter { ids.contains(cuts[$0].id) }
+            guard ids.count >= 2, indices.count == ids.count,
+                  let first = indices.first, let last = indices.last,
+                  last - first + 1 == indices.count else {
+                throw Failure("Command-click adjacent picture clips to join them.")
+            }
+            for index in (first + 1)...last {
+                let left = cuts[index - 1], right = cuts[index]
+                guard left.source == right.source, abs(left.out - right.in) <= 1e-9,
+                      left.crop == right.crop, left.extras == right.extras else {
+                    throw Failure("Join requires continuous footage from one source with matching clip settings.")
+                }
+            }
+            cuts[first].out = cuts[last].out
+            cuts.removeSubrange((first + 1)...last)
+            project.cuts = cuts
+            return true
+        }
         let id: String
         switch edit {
         case .split(.picture(let key), _), .trim(.picture(let key), _, _), .delete(.picture(let key)):

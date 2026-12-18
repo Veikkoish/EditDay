@@ -98,6 +98,36 @@ import Testing
         #expect(await session.content.inputs.cutawayAssets[env.motion]?.lastPathComponent == file.lastPathComponent)
     }
 
+    @Test func wholeCutoutFillsGapsAndKeepsExistingPlacement() async throws {
+        let (env, session) = try await open()
+        defer { withExtendedLifetime(env) {} }
+        let state = await session.state()
+        let end = Int((state.content.duration * 1000).rounded())
+        var section = CompositionSection(startMs: end / 3, endMs: end * 2 / 3, mode: .video,
+                                         centerX: 0.4, scale: 0.8, colorHex: "#224466")
+        _ = try await session.applySection(section, expected: state.base)
+        let result = try await session.cutoutWholeVideo(expected: await session.state().base)
+        section.mode = .cutout
+        #expect(result.project.compositionSections == [
+            .init(startMs: 0, endMs: section.startMs, mode: .cutout),
+            section, .init(startMs: section.endMs, endMs: end, mode: .cutout)
+        ])
+    }
+
+    @Test func correctingAWordUpdatesMatchingOverrideAndPreservesCustomText() async throws {
+        let (env, session) = try await open()
+        defer { withExtendedLifetime(env) {} }
+        let content = await session.content
+        let card = try #require(content.inputs.detailed.cards.first)
+        let index = try #require(card.firstWord)
+        let old = content.transcript[index].text
+        try await session.setCaptionText(card: 0, text: "Custom " + old, wordsDigest: content.wordsDigest,
+                                         start: card.start, end: card.end)
+        let state = await session.state()
+        try await session.setWordText(index, text: "Zanzibar", wordsDigest: state.content.wordsDigest, expected: state.base)
+        #expect(await session.content.captions.first { $0.card == 0 }?.text == "Custom Zanzibar")
+    }
+
     @Test func overriddenCaptionReportsTheCurrentWordTextAsGenerated() async throws {
         let (env, session) = try await open()
         defer { withExtendedLifetime(env) {} }

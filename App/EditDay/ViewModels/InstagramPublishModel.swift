@@ -22,6 +22,7 @@ final class InstagramPublishModel {
         case failed(String, reconnect: Bool)
     }
 
+    private(set) var preparingRender = false
     private(set) var state: State
     private(set) var connected = false
     private(set) var accounts: [String] = []
@@ -52,7 +53,7 @@ final class InstagramPublishModel {
         state = frozen ?? .loading
     }
 
-    var canPublish: Bool { state == .ready && account != nil }
+    var canPublish: Bool { (state == .ready || state == .noCurrentRender) && account != nil }
 
     var busy: Bool {
         switch state {
@@ -175,12 +176,23 @@ final class InstagramPublishModel {
         let pendingDraft = draftTask, selected = account
         task = Task {
             do {
+
                 // A draft save holds the publish lock for a moment; let it finish first.
                 await pendingDraft?.value
                 try Task.checkCancellation()
                 if retryPublish, confirmed != selected {
                     try InstagramPublisher.live(paths: paths).selectAccount(confirmed)
                     account = confirmed
+                }
+                let needsRender = await Task.detached {
+                    InstagramPublisher.live(paths: paths).status(projectDir: directory).currentRender == nil
+                }.value
+                try Task.checkCancellation()
+                if needsRender {
+                    preparingRender = true
+                    defer { preparingRender = false }
+                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "instagram")
+                    try Task.checkCancellation()
                 }
                 let result = try await InstagramPublisher.live(paths: paths).upload(
                     projectDir: directory, caption: caption, shareToFeed: feed, confirmAccount: confirmed,

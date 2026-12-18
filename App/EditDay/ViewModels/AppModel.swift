@@ -47,7 +47,10 @@ final class AppModel {
     func importFootagePicker() {
         guard readyForImport() else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie]
+        if let path = UserDefaults.standard.string(forKey: "mediaBrowseFolder") {
+            panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
+        }
+        panel.allowedContentTypes = [.movie, .image, .plainText]
         panel.allowsMultipleSelection = true
         panel.prompt = "Import Footage"
         if panel.runModal() == .OK { importFiles(panel.urls) }
@@ -184,5 +187,55 @@ final class AppModel {
               !urls.isEmpty else { return false }
         importFiles(urls)
         return true
+    }
+}
+
+extension AppModel {
+    enum LibraryAction: Sendable { case rename(String), duplicate, delete }
+
+    func manage(_ entry: ProjectListing, action: LibraryAction) {
+        guard readyForImport() else { return }
+        if let project, project.directory.path == entry.path,
+           project.renderProgress != nil || project.youtubePublish.busy || project.instagramPublish.busy || project.tiktokPublish.busy {
+            errorMessage = "Wait for export or publishing to finish before changing this project."
+            return
+        }
+        creating = true
+        let paths = paths
+        let directory = URL(fileURLWithPath: entry.path, isDirectory: true)
+        Task {
+            _ = await activation?.value
+            do {
+                let copy = try await Task.detached { () throws -> URL? in
+                    let store = ProjectStore(directory: directory)
+                    let snapshot = try store.load()
+                    guard snapshot.id == entry.projectId else { throw CocoaError(.fileReadUnknown) }
+                    switch action {
+                    case .rename(let name):
+                        _ = try store.mutate(command: "rename") {
+                            $0.title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            return "Renamed project"
+                        }
+                    case .delete:
+                        try FileManager.default.trashItem(at: directory, resultingItemURL: nil)
+                        try ActiveProject.forget(directory, paths: paths)
+                    case .duplicate:
+                        return try store.duplicate(expectedID: entry.projectId)
+                    }
+                    return nil
+                }.value
+                if case .delete = action, project?.directory.path == entry.path {
+                    project?.close()
+                    project = nil
+                }
+                creating = false
+                if let copy { open(copy) }
+                await refreshLibrary()
+            } catch {
+                creating = false
+                errorMessage = error.localizedDescription
+                await refreshLibrary()
+            }
+        }
     }
 }

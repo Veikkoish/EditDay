@@ -39,6 +39,8 @@ struct SectionEditor: View {
             } else {
                 Text("Import footage to edit a section.")
             }
+            Button("Apply Cutout to Whole Video") { model.cutoutWholeVideo() }
+                .disabled(duration == 0 || model.preparingSectionMattes)
             if model.preparingSectionMattes {
                 HStack { ProgressView().controlSize(.small); Text("Preparing cutout…") }
             }

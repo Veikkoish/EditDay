@@ -26,6 +26,25 @@ import Testing
         }
     }
 
+    @Test func joinPreservesTimingAndRejectsDiscontinuities() throws {
+        var p = project
+        p.cuts = ["a", "b", "c"].enumerated().map { index, id in
+            Cut(id: id, source: "a", in: Double(index), out: Double(index + 1))
+        }
+        let original = p.cuts
+        #expect(throws: (any Error).self) {
+            _ = try PrecisionPicture.apply(.joinPictures(["a", "c"]), project: &p)
+        }
+        p.cuts[1].in += 0.1
+        #expect(throws: (any Error).self) {
+            _ = try PrecisionPicture.apply(.joinPictures(["a", "b"]), project: &p)
+        }
+        p.cuts = original
+        _ = try PrecisionPicture.apply(.joinPictures(["b", "a", "c"]), project: &p)
+        #expect(p.cuts == [Cut(id: "a", source: "a", in: 0, out: 3)])
+        #expect(p.compositionSections == project.compositionSections)
+    }
+
     @Test func repeatedFootage() throws {
         var p = project
         p.cuts = ["x", "y"].map { Cut(id: $0, source: "a", in: 3, out: 5) }

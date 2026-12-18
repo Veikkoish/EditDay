@@ -20,6 +20,7 @@ extension ProjectSession {
 private extension PrecisionEdit {
     var activity: String {
         switch self {
+        case .joinPictures(let ids): "Joined \(ids.count) picture clips"
         case .split(let target, let frame): "Split \(target.name) at frame \(frame)"
         case .trim(let target, let edge, let frame):
             "Trimmed \(target.name) \(edge == .start ? "start" : "end") to frame \(frame)"

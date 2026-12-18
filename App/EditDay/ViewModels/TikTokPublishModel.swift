@@ -20,6 +20,7 @@ final class TikTokPublishModel {
         case failed(String, reconnect: Bool)
     }
 
+    private(set) var preparingRender = false
     private(set) var state: State
     private(set) var connected = false
     private(set) var displayName: String?
@@ -33,6 +34,7 @@ final class TikTokPublishModel {
     let paths: EditDayPaths
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var draftLoaded = false
+    @ObservationIgnored private var draftTask: Task<Void, Never>?
     /// A fixed state for snapshots: nothing is read or written.
     @ObservationIgnored private let frozen: Bool
 
@@ -44,7 +46,7 @@ final class TikTokPublishModel {
         state = frozen ?? .loading
     }
 
-    var canPublish: Bool { state == .ready }
+    var canPublish: Bool { (state == .ready || state == .noCurrentRender) }
 
     var busy: Bool {
         switch state {
@@ -90,7 +92,9 @@ final class TikTokPublishModel {
     func saveDraft() {
         guard !frozen, draftLoaded, !busy else { return }
         let paths = paths, directory = directory, caption = caption
-        Task.detached {
+        let previous = draftTask
+        draftTask = Task.detached {
+            await previous?.value
             try? TikTokPublisher.live(paths: paths).saveDraft(caption: caption, projectDir: directory)
         }
     }
@@ -139,6 +143,19 @@ final class TikTokPublishModel {
         let paths = paths, directory = directory, caption = caption
         task = Task {
             do {
+
+                await draftTask?.value
+                try Task.checkCancellation()
+                let needsRender = await Task.detached {
+                    TikTokPublisher.live(paths: paths).status(projectDir: directory).currentRender == nil
+                }.value
+                try Task.checkCancellation()
+                if needsRender {
+                    preparingRender = true
+                    defer { preparingRender = false }
+                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "tiktok")
+                    try Task.checkCancellation()
+                }
                 _ = try await TikTokPublisher.live(paths: paths).upload(projectDir: directory, caption: caption, again: again) { event in
                     Task { @MainActor [weak self] in self?.report(event) }
                 }

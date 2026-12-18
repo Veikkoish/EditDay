@@ -122,14 +122,15 @@ struct PublishYouTubeView: View {
         case .connected, .ready:
             EmptyView()
         case .noCurrentRender:
-            note("Render final first: export this version, then publish it.")
+            note("Publishing will render this version first.")
         case .uploading(let progress):
             HStack {
-                ProgressView(value: progress) {
-                    Text("Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
+                ProgressView(value: model.preparingRender ? nil : progress) {
+                    Text(model.preparingRender ? "Rendering current version…" : "Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .font(.caption).monospacedDigit()
                 }
-                Button("Cancel") { model.cancel() }.controlSize(.small)
+                .progressViewStyle(.circular)
+                Button("Cancel Upload") { model.cancel() }.controlSize(.small)
             }
         case .done(let upload):
             HStack {

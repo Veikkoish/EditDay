@@ -51,8 +51,12 @@ final class ProjectModel {
     private(set) var changedCards: Set<Int> = []
     private(set) var reloadError: String?
     private(set) var renderProgress: Double?
+    let youtubePublish: PublishModel
+    let instagramPublish: InstagramPublishModel
+    let tiktokPublish: TikTokPublishModel
     var showExport = false
     private(set) var exportedFile: URL?
+    private(set) var exportedPlatform: String?
     private(set) var exportedVersion: Int?
     private(set) var exportError: String?
     /// Drafts for the Publish tab; in memory only until publishing is built.
@@ -62,6 +66,14 @@ final class ProjectModel {
     var sectionMatteError: String?
     var sectionPreparationEnabled = false
     var sectionPreparationBase: EditBase?
+    var pendingWordEdits = 0
+
+    func setCaptionAppearance(size: Double? = nil, centerY: Double? = nil, font: String? = nil) {
+        perform { session throws(PipelineError) in
+            try await session.setCaptionAppearance(size: size, centerY: centerY, font: font)
+        }
+    }
+
     var workflowProgress: String?
     var statusLine: String?
     var errorMessage: String?
@@ -108,6 +120,9 @@ final class ProjectModel {
 
     private init(session: ProjectSession, paths: EditDayPaths, content: SessionContent, history: HistoryState) {
         self.session = session
+        youtubePublish = PublishModel(directory: session.directory, paths: paths)
+        instagramPublish = InstagramPublishModel(directory: session.directory, paths: paths)
+        tiktokPublish = TikTokPublishModel(directory: session.directory, paths: paths)
         self.directory = session.directory
         self.paths = paths
         self.content = content
@@ -210,8 +225,11 @@ final class ProjectModel {
         guard let text, content.transcript.indices.contains(index) else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed != content.transcript[index].text else { return }
-        perform { s throws(PipelineError) in
-            try await s.setWordText(index, text: trimmed, wordsDigest: edit.wordsDigest, expected: edit.base)
+        pendingWordEdits += 1
+        Task {
+            defer { pendingWordEdits -= 1 }
+            do throws(PipelineError) { _ = try await session.setWordText(index, text: trimmed, wordsDigest: edit.wordsDigest, expected: edit.base) }
+            catch { errorMessage = error.message }
         }
     }
 
@@ -364,7 +382,7 @@ final class ProjectModel {
 
     // MARK: - Render
 
-    func render() {
+    func render(platform: String? = nil) {
         guard renderProgress == nil else { return }
         renderProgress = 0
         statusLine = nil
@@ -381,7 +399,7 @@ final class ProjectModel {
         Task {
             let result: Result<RenderSummary, PipelineError> = await Task.detached {
                 do throws(PipelineError) {
-                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, progress: progress))
+                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, progress: progress))
                 } catch {
                     return .failure(error)
                 }
@@ -393,6 +411,7 @@ final class ProjectModel {
                 do {
                     let file = try await Task.detached { try ExportFolder.add(rendered, to: folder) }.value
                     exportedFile = file
+                    exportedPlatform = platform
                     exportedVersion = startVersion
                     statusLine = "Exported \(file.lastPathComponent)"
                 } catch {
