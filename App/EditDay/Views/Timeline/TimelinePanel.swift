@@ -3,38 +3,51 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Ruler, playhead and the three lanes (cuts, cutaways, captions) under the preview.
+/// One viewport for the ruler, picture, linked sound, graphics and caption layers.
 struct TimelinePanel: View {
     @Bindable var model: ProjectModel
     /// Fixed playhead time, for snapshots.
     var still: Double?
+    @State private var jumpPresented = false
+    @State private var jumpFrame = 0
     @State private var hoverX: Double?
     @State private var wheel = ScrollWheelMonitor()
     @State private var pinchStart: TimelineViewport?
 
-    static let height: CGFloat = 156
+    static let height: CGFloat = 234
 
     var body: some View {
         let timeline = model.timeline
         VStack(spacing: 0) {
             header
-            GeometryReader { geo in
+            overview
+            HStack(spacing: 5) {
+                labels
+                GeometryReader { geo in
                 let width = Double(geo.size.width)
                 let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width, 1))
                 VStack(alignment: .leading, spacing: 3) {
-                    TimelineRuler(viewport: v)
+                    TimelineRuler(viewport: v, frames: timeline.frames)
                         .frame(height: 20)
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                            model.playback.seek(to: v.time(at: value.location.x))
+                            timeline.seekFrame(timeline.frames.frame(at: v.time(at: value.location.x)))
                         })
-                    CutLane(model: model, viewport: v).frame(height: 30)
-                    CutawayLane(model: model, viewport: v, acceptsDrops: still == nil).frame(height: 42)
                     CaptionStrip(model: model, viewport: v).frame(height: 24)
+                    CutawayLane(model: model, viewport: v, lane: 1, acceptsDrops: still == nil).frame(height: 31)
+                    CutawayLane(model: model, viewport: v, lane: 0, acceptsDrops: still == nil).frame(height: 31)
+                    CutLane(model: model, viewport: v).frame(height: 28)
+                    LinkedWaveformView(timeline: model.content.timeline, projectDir: model.directory, viewport: v)
+                        .frame(height: 32)
+                        .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).onChanged {
+                            timeline.seekFrame(timeline.frames.frame(at: v.time(at: $0.location.x)))
+                        })
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
                 .frame(width: geo.size.width, alignment: .leading)
-                .clipped()
+                .clipped().contentShape(Rectangle())
                 .onAppear { timeline.width = width }
                 .onChange(of: width) { _, w in timeline.width = w }
             }
@@ -53,6 +66,7 @@ struct TimelinePanel: View {
                     timeline.zoom(by: value.magnification, around: t)
                 }
                 .onEnded { _ in pinchStart = nil })
+            }
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
         }
@@ -76,42 +90,110 @@ struct TimelinePanel: View {
             }
         }
         .onDisappear { wheel.remove() }
+        .onChange(of: model.playback.time) { _, time in timeline.follow(time) }
+    }
+
+    private var labels: some View {
+        VStack(spacing: 3) {
+            Image(systemName: "clock").frame(height: 20)
+            Text("CC").frame(height: 24).foregroundStyle(.yellow)
+            Text("G2").frame(height: 31).help("Front graphics")
+            Text("G1").frame(height: 31).help("Back graphics")
+            Text("V1").frame(height: 28).foregroundStyle(Color.accentColor)
+            Image(systemName: "waveform").frame(height: 32).foregroundStyle(.teal).help("Audio linked to picture")
+        }
+        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+        .frame(width: 19)
+    }
+
+    private var overview: some View {
+        let timeline = model.timeline
+        let v = timeline.currentViewport
+        let total = max(0.001, model.content.duration)
+        return GeometryReader { geo in
+            let scale = geo.size.width / total
+            let width = timeline.viewport == nil ? geo.size.width : min(geo.size.width, timeline.width / v.pixelsPerSecond * scale)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.08))
+                Capsule().fill(Color.accentColor.opacity(0.45)).frame(width: max(width, 3)).offset(x: v.origin * scale)
+                Rectangle().fill(.red).frame(width: 2).offset(x: (still ?? model.playback.time) * scale)
+            }
+            .frame(height: 7).frame(maxHeight: .infinity).clipped().contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged {
+                if timeline.viewport == nil {
+                    timeline.seekFrame(timeline.frames.frame(at: $0.location.x / scale))
+                } else {
+                    let current = timeline.currentViewport
+                    timeline.scroll(byPixels: current.x(at: $0.location.x / scale) - timeline.width / 2)
+                }
+            })
+            .help("Full video • drag to navigate")
+        }
+        .frame(height: 14).padding(.leading, 34).padding(.trailing, 10)
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text("Timeline").font(.system(size: 11, weight: .semibold))
-            Text(hint).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 8)
-            Button { zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
-                .keyboardShortcut("-", modifiers: .command).help("Zoom out (⌘−)")
-            Button { zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
-                .keyboardShortcut("=", modifiers: .command).help("Zoom in (⌘+)")
-            Button("Fit") { model.timeline.viewport = nil }.font(.system(size: 11)).help("Show the whole video")
+        let timeline = model.timeline
+        let t = still ?? model.playback.time
+        return HStack(spacing: 9) {
+            if let d = timeline.drag {
+                Text(hint(d)).lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                Text("\(TimeLabel.format(t)) / \(TimeLabel.format(model.content.duration))")
+                    .foregroundStyle(.secondary).layoutPriority(-1).lineLimit(1)
+                Button {
+                    model.playback.pause()
+                    jumpFrame = timeline.frames.frame(at: t)
+                    jumpPresented = true
+                } label: {
+                    Text("F \(timeline.frames.frame(at: t))").fontWeight(.semibold)
+                }
+                .help("Go to frame…")
+                .popover(isPresented: $jumpPresented) {
+                    let last = timeline.frames.lastFrame(duration: model.content.duration)
+                    VStack(alignment: .leading) {
+                        Text("Go to frame (0–\(last))").font(.headline)
+                        TextField("Frame", value: $jumpFrame, format: .number.grouping(.never))
+                            .onSubmit { timeline.seekFrame(jumpFrame); jumpPresented = false }
+                        HStack {
+                            Button("Cancel") { jumpPresented = false }.keyboardShortcut(.cancelAction)
+                            Spacer()
+                            Button("Go") { timeline.seekFrame(jumpFrame); jumpPresented = false }
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    .buttonStyle(.bordered).frame(width: 205).padding()
+                }
+                Spacer(minLength: 0)
+                Button { timeline.step(-1) } label: { Image(systemName: "backward.frame.fill") }.help("Previous frame (←)")
+                Button { timeline.step(1) } label: { Image(systemName: "forward.frame.fill") }.help("Next frame (→)")
+                Button { timeline.split() } label: { Image(systemName: "scissors") }.help("Split at playhead (⌘B)")
+                Button { timeline.snap.toggle() } label: {
+                    Text("Snap").foregroundStyle(timeline.snap ? Color.white : .secondary)
+                        .padding(.horizontal, 5).padding(.vertical, 3)
+                        .background(timeline.snap ? Color.accentColor : Color.white.opacity(0.08), in: Capsule())
+                }
+                .help("Snap drags to words, playhead and clip edges. Hold Option to bypass.")
+                Divider().frame(height: 13)
+                Button { zoom(by: 1 / 1.75) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .keyboardShortcut("-", modifiers: .command).help("Zoom out (⌘−)")
+                Button { zoom(by: 1.75) } label: { Image(systemName: "plus.magnifyingglass") }
+                    .keyboardShortcut("=", modifiers: .command).help("Zoom in (⌘+)")
+                Button("Fit") { timeline.viewport = nil }.help("Show the whole video")
+            }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .frame(height: 26)
+        .font(.system(size: 11).monospacedDigit()).buttonStyle(.plain)
+        .padding(.horizontal, 10).frame(height: 30)
     }
 
-    private var hint: String {
-        guard let drag = model.timeline.drag else { return "" }
-        switch drag.target {
-        case .cutaway:
-            guard let p = drag.proposal else { return "no valid position" }
-            let range = "words \(p.startWord)–\(p.endWord) · \(TimeLabel.format(p.output.lowerBound)) – \(TimeLabel.format(p.output.upperBound))"
-            return p.clamped ? range + " · at the limit" : range
-        case .cutEdge:
-            func text(_ r: ClosedRange<Int>) -> String {
-                model.content.transcript[r.clamped(to: 0...max(0, model.content.transcript.count - 1))]
-                    .map(\.text).joined(separator: " ")
-            }
-            switch drag.change {
-            case .remove(let r): return "Cut: \(text(r))"
-            case .restore(let r): return "Restore: \(text(r))"
-            case nil: return String(format: "%+.2f s", drag.deltaSeconds)
-            }
-        }
+    private func hint(_ d: TimelineDrag) -> String {
+        let grid = model.timeline.frames
+        let start = grid.frame(at: d.proposed.lowerBound)
+        let end = grid.frame(at: d.proposed.upperBound)
+        let delta = d.edge == .end ? end - grid.frame(at: d.original.upperBound) : start - grid.frame(at: d.original.lowerBound)
+        let lane = d.edge == nil ? "G\(d.lane + 1) · " : ""
+        return lane + "F \(start) – \(end)   ·   \(end - start) frames   ·   " +
+            String(format: "%+d", delta) + (d.snapped ? "  snapped" : "")
     }
 
     private func zoom(by factor: Double) {
@@ -139,9 +221,27 @@ struct TimelinePanel: View {
 /// Time ticks at a step that keeps the labels apart.
 struct TimelineRuler: View {
     let viewport: TimelineViewport
+    let frames: FrameGrid
 
     var body: some View {
         Canvas { context, size in
+            let frameWidth = viewport.pixelsPerSecond / frames.fps
+            if frameWidth >= 7 {
+                let every = max(1, Int(ceil(52 / frameWidth)))
+                var frame = max(0, frames.frame(at: viewport.origin) - 1)
+                while frames.seconds(frame) <= viewport.duration, viewport.x(at: frames.seconds(frame)) < size.width {
+                    let x = viewport.x(at: frames.seconds(frame))
+                    let major = frame.isMultiple(of: every)
+                    context.fill(Path(CGRect(x: x, y: major ? 11 : 16, width: 1, height: major ? 9 : 4)),
+                                 with: .color(.secondary.opacity(0.65)))
+                    if major {
+                        context.draw(Text("F \(frame)").font(.system(size: 9).monospacedDigit()).foregroundColor(.secondary),
+                                     at: CGPoint(x: x + 2, y: 6), anchor: .leading)
+                    }
+                    frame += 1
+                }
+                return
+            }
             let steps: [Double] = [0.1, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
             let step = steps.first { $0 * viewport.pixelsPerSecond >= 64 } ?? 600
             var t = (viewport.origin / step).rounded(.down) * step

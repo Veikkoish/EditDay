@@ -89,12 +89,33 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         let canvas = request.renderContext.size
         let bounds = CGRect(origin: .zero, size: canvas)
         var image = CIImage(color: .black).cropped(to: bounds)
-        if instruction.trackID != kCMPersistentTrackID_Invalid,
+        // Match the rounded millisecond shown by the inspector, including 33.333 ms frame edges.
+        let ms = Int((request.compositionTime.seconds * 1000).rounded())
+        let section = instruction.sections.first { $0.startMs <= ms && ms < $0.endMs }
+        let graphics = instruction.cutaways.compactMap {
+            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas)
+        }
+        let behind = section?.mode == .cutout && section?.graphicsBehind == true
+        if let section {
+            image = Self.sectionBackground(section, bounds: bounds)
+            if behind { for graphic in graphics { image = graphic.composited(over: image) } }
+        }
+        if section?.mode != .hidden, instruction.trackID != kCMPersistentTrackID_Invalid,
            let source = request.sourceReadOnlyPixelBuffer(byTrackID: instruction.trackID) {
             let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
             let person = Self.fill(frame, transform: instruction.preferredTransform,
                                    naturalSize: instruction.naturalSize, canvas: canvas)
-            if let cutout = instruction.cutout,
+            if let section {
+                if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
+                                                request: request, canvas: canvas) {
+                    image = subject.composited(over: image)
+                } else if instruction.cutout != nil {
+                    request.finish(with: NSError(domain: "EditDayCompositor", code: 2, userInfo: [
+                        NSLocalizedDescriptionKey: "Missing person matte at \(request.compositionTime.seconds) s.",
+                    ]))
+                    return
+                }
+            } else if let cutout = instruction.cutout, cutout.background != nil,
                let masked = cutoutImage(cutout, person: person, request: request, renderID: instruction.renderID,
                                         canvas: canvas) {
                 image = masked
@@ -102,10 +123,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
                 image = person.composited(over: image)
             }
         }
-        if let cutaway = instruction.cutaway,
-           let layer = cutawayImage(cutaway, request: request, renderID: instruction.renderID, canvas: canvas) {
-            image = layer.composited(over: image)
-        }
+        if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
         if let caption = captionLayer(instruction, time: request.compositionTime, canvas: canvas) {
             image = caption.composited(over: image)
         }

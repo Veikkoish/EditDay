@@ -1,0 +1,65 @@
+import CryptoKit
+import EditDayCore
+import EditDayServices
+import Foundation
+
+/// The file a publish would upload: the recorded final render of the project as it is on disk now.
+struct RenderSource: Sendable {
+    var file: URL
+    var projectId: String
+    var version: Int
+    /// Seconds, as recorded by the export.
+    var duration: Double
+
+    /// Only `derived/render.json` counts; there is no filename fallback.
+    static func resolve(projectDir: URL) throws(PublishError) -> RenderSource {
+        let project: Project
+        do { project = try ProjectStore(directory: projectDir).load() } catch {
+            throw .invalid(PipelineError.store(error).message)
+        }
+        let url = projectDir.appendingPathComponent(RenderProject.recordFile)
+        guard let data = try? Data(contentsOf: url),
+              let record = try? JSONDecoder().decode(RenderRecord.self, from: data),
+              record.preset == "final", !record.preview, record.projectVersion == project.version,
+              FileManager.default.fileExists(atPath: record.report.file.path) else {
+            throw .invalid("No final render of v\(project.version). Render first.")
+        }
+        return RenderSource(file: record.report.file.standardizedFileURL, projectId: project.id, version: project.version,
+                            duration: record.report.duration)
+    }
+
+    static func open(_ file: URL) throws(PublishError) -> FileHandle {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { throw .invalid("cannot read the render \(file.path)") }
+        return handle
+    }
+
+    static func fingerprint(_ file: URL) throws(PublishError) -> RenderFingerprint {
+        let handle = try open(file)
+        defer { try? handle.close() }
+        return try fingerprint(handle, path: file.path)
+    }
+
+    /// Path + size + mtime + streamed SHA-256, all from the open file. Blocking; call off the main actor.
+    static func fingerprint(_ handle: FileHandle, path: String) throws(PublishError) -> RenderFingerprint {
+        do {
+            let stamp = try FileStamp(handle: handle)
+            try handle.seek(toOffset: 0)
+            var hasher = SHA256()
+            var more = true
+            while more {
+                if Task.isCancelled { throw PublishError.cancelled }
+                more = try autoreleasepool {
+                    guard let chunk = try handle.read(upToCount: 4 << 20), !chunk.isEmpty else { return false }
+                    hasher.update(data: chunk)
+                    return true
+                }
+            }
+            let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            return RenderFingerprint(path: path, size: stamp.size, mtime: stamp.mtime, sha256: digest)
+        } catch let error as PublishError {
+            throw error
+        } catch {
+            throw .invalid("cannot read the render \(path)")
+        }
+    }
+}

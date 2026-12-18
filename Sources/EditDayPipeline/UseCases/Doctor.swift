@@ -83,15 +83,61 @@ public struct Doctor: Sendable {
                 checks.append(.init(name: tool, level: required ? .fail : .warn, detail: "not found"))
             }
         }
-        for entry in secrets.presence() {
+        for entry in secrets.presence() where entry.key != GoogleClientConfig.envKey && !PublishKeys.all.contains(entry.key) {
             let detail = entry.source.map { "set (\($0.rawValue))" } ?? "not set"
             checks.append(.init(name: entry.key, level: entry.source == nil ? .warn : .ok, detail: detail))
         }
+        checks += youtubeChecks()
+        checks += socialChecks()
         checks.append(diskCheck())
         checks.append(modelCheck())
         checks.append(skillCheck())
         checks.append(configCheck())
         return DoctorSummary(checks: checks)
+    }
+
+    /// Presence only, from local files; no network.
+    private func youtubeChecks() -> [DoctorSummary.Check] {
+        let name = "YouTube client secret"
+        let client: DoctorSummary.Check = switch GoogleClientConfig.locate(paths: paths, secrets: secrets).0 {
+        case .found: .init(name: name, level: .ok, detail: "found")
+        case .missing: .init(name: name, level: .warn, detail: "missing (Desktop app client_secret*.json in \(paths.secretsDir.path))")
+        case .ambiguous: .init(name: name, level: .warn, detail: "ambiguous (keep one or set \(GoogleClientConfig.envKey))")
+        }
+        let account: DoctorSummary.Check = TokenStore(paths: paths).load().map {
+            .init(name: "YouTube", level: .ok, detail: "connected as \($0.channelTitle ?? "unknown channel")")
+        } ?? .init(name: "YouTube", level: .warn, detail: "not connected")
+        return [client, account]
+    }
+
+    /// Presence only, from local files; no network. Missing optional keys are not listed.
+    private func socialChecks() -> [DoctorSummary.Check] {
+        let keys = PublishKeys(paths: paths, secrets: secrets)
+        var checks: [DoctorSummary.Check] = []
+        for key in PublishKeys.all {
+            if let source = keys.source(for: key) {
+                checks.append(.init(name: key, level: .ok, detail: "set (\(source))"))
+            } else if PublishKeys.required.contains(key) {
+                checks.append(.init(name: key, level: .warn, detail: "not set"))
+            }
+        }
+        if let token = InstagramToken.store(paths: paths).load() {
+            let days = token.daysLeft()
+            if days < 0 {
+                checks.append(.init(name: "Instagram", level: .warn, detail: "sign-in expired; reconnect"))
+            } else if let account = token.selected {
+                checks.append(.init(name: "Instagram", level: days < 7 ? .warn : .ok,
+                                    detail: "connected as @\(account.username) (\(days) days left\(days < 7 ? ", reconnect soon" : ""))"))
+            } else {
+                checks.append(.init(name: "Instagram", level: .warn, detail: "connected, no account selected (\(days) days left)"))
+            }
+        } else {
+            checks.append(.init(name: "Instagram", level: .warn, detail: "not connected"))
+        }
+        checks.append(TikTokToken.store(paths: paths).load().map {
+            .init(name: "TikTok", level: .ok, detail: "connected as \($0.displayName.isEmpty ? "unknown account" : $0.displayName)")
+        } ?? .init(name: "TikTok", level: .warn, detail: "not connected"))
+        return checks
     }
 
     private func diskCheck() -> DoctorSummary.Check {

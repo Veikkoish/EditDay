@@ -12,7 +12,6 @@ final class PlaybackController {
     private(set) var duration: Double = 0
     private(set) var isPlaying = false
     private(set) var hasItem = false
-    private(set) var note: String?
     private(set) var error: String?
 
     /// Kept alive while its player item plays (dropping it unregisters the captions).
@@ -20,13 +19,15 @@ final class PlaybackController {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var seekID = 0
+    @ObservationIgnored private var seeking = false
 
     init() {
         observer = player.addPeriodicTimeObserver(
             forInterval: CMTime(value: 1, timescale: 30), queue: .main
         ) { [weak self] t in
             MainActor.assumeIsolated {
-                guard let self, self.hasItem else { return }
+                guard let self, self.hasItem, !self.seeking else { return }
                 self.time = t.seconds.isFinite ? t.seconds : 0
                 self.isPlaying = self.player.rate != 0
             }
@@ -71,13 +72,12 @@ final class PlaybackController {
         isPlaying = false
         time = 0
         duration = 0
-        note = nil
         error = message
     }
 
     private func install(_ new: PreviewItem) {
         let rate = player.rate
-        var target = player.currentTime().seconds
+        var target = seeking || rate == 0 ? time : player.currentTime().seconds
         if !target.isFinite { target = 0 }
         if let old = item { target = new.map.outputTime(mapping: target, from: old.map) }
         target = min(max(target, 0), new.duration)
@@ -86,9 +86,7 @@ final class PlaybackController {
         hasItem = true
         error = nil
         duration = new.duration
-        note = new.playsAtRawLevel ? "Preview plays at the raw level; the render is louder" : nil
-        time = target
-        player.seek(to: cm(target), toleranceBefore: .zero, toleranceAfter: .zero)
+        seek(to: target)
         if rate != 0 { player.rate = rate }
     }
 
@@ -96,7 +94,15 @@ final class PlaybackController {
         guard hasItem else { return }
         let clamped = min(max(t, 0), duration)
         time = clamped
-        player.seek(to: cm(clamped), toleranceBefore: .zero, toleranceAfter: .zero)
+        seekID += 1
+        seeking = true
+        let request = seekID
+        player.seek(to: cm(clamped), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.seekID == request else { return }
+                self.seeking = false
+            }
+        }
     }
 
     func togglePlay() {
@@ -104,7 +110,7 @@ final class PlaybackController {
         if player.rate != 0 {
             pause()
         } else {
-            if time >= duration - 0.05 { seek(to: 0) }
+            if time >= duration - 0.00001 { seek(to: 0) }
             player.rate = 1
             isPlaying = true
         }

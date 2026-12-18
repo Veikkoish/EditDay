@@ -13,6 +13,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var motion: String?
     /// Kind-specific parameters (e.g. motion template values).
     public var params: JSONValue?
+    public var lane: Int = 0
+    public var mediaOffset: Double = 0
+    public var manualRange: ClosedRange<Double>?
+    public var motionRange: ClosedRange<Double>?
     public var extras: [String: JSONValue]
 
     public init(
@@ -26,7 +30,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, start, end, placement, kind, asset, motion, params
+        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange
     }
 
     public init(from decoder: any Decoder) throws {
@@ -39,6 +43,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
         asset = try c.decodeIfPresent(String.self, forKey: .asset)
         motion = try c.decodeIfPresent(String.self, forKey: .motion)
         params = try c.decodeJSONIfPresent(forKey: .params)
+        lane = try c.decodeIfPresent(Int.self, forKey: .lane) ?? 0
+        mediaOffset = try c.decodeIfPresent(Double.self, forKey: .mediaOffset) ?? 0
+        manualRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .manualRange)
+        motionRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .motionRange)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -52,6 +60,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(asset, forKey: .asset)
         try c.encodeIfPresent(motion, forKey: .motion)
         try c.encodeIfPresent(params, forKey: .params)
+        if lane != 0 { try c.encode(lane, forKey: .lane) }
+        if mediaOffset != 0 { try c.encode(mediaOffset, forKey: .mediaOffset) }
+        try c.encodeIfPresent(manualRange, forKey: .manualRange)
+        try c.encodeIfPresent(motionRange, forKey: .motionRange)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

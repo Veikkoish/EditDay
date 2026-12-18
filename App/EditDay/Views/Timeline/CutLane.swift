@@ -1,9 +1,6 @@
-import AppKit
 import EditDayCore
-import EditDayPipeline
 import SwiftUI
 
-/// Kept source ranges as blocks. Dragging a block's edge cuts or restores whole words.
 struct CutLane: View {
     let model: ProjectModel
     let viewport: TimelineViewport
@@ -13,56 +10,94 @@ struct CutLane: View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ForEach(entries.indices, id: \.self) { i in
-                block(i, entries[i])
+                let entry = entries[i]
+                let target = PrecisionTarget.picture(entry.cutID)
+                let x = viewport.x(at: entry.outputStart)
+                let selected = model.timeline.selected == target
+                let width = max(1, entry.duration * viewport.pixelsPerSecond)
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.accentColor.opacity(selected ? 0.62 : i.isMultiple(of: 2) ? 0.38 : 0.26))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? .white : Color.accentColor))
+                    .overlay(alignment: .leading) {
+                        if width + min(0, x) > 45 {
+                            Text("\(entry.sourceId.uppercased()) • \(i + 1)")
+                                .font(.system(size: 10, weight: .medium)).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
+                        }
+                    }
+                    .modifier(TrimHandles(timeline: model.timeline, target: target, width: width))
+                    .frame(width: max(width - 0.5, 1))
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        model.timeline.select(target)
+                        let t = entry.outputStart + location.x / viewport.pixelsPerSecond
+                        model.timeline.seekFrame(model.timeline.frames.frame(at: t))
+                    }
+                    .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
+                    .offset(x: x)
             }
-            ghost(entries)
+            if let d = model.timeline.drag, case .picture = d.target {
+                DragPreview(drag: d, viewport: viewport)
+            }
         }
     }
+}
 
-    private func block(_ index: Int, _ entry: TimelineMap.Entry) -> some View {
-        let x = viewport.x(at: entry.outputStart)
-        let width = max(entry.duration * viewport.pixelsPerSecond, 2)
-        let handle = min(7, width / 3)
-        return RoundedRectangle(cornerRadius: 5)
-            .fill(Color.accentColor.opacity(index.isMultiple(of: 2) ? 0.38 : 0.26))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor.opacity(0.8)))
-            .overlay(alignment: .leading) { edge(index, .leading, width: handle) }
-            .overlay(alignment: .trailing) { edge(index, .trailing, width: handle) }
-            .frame(width: max(width - 1, 1))
-            .contentShape(Rectangle())
-            .onTapGesture { model.playback.seek(to: entry.outputStart) }
-            .offset(x: x)
+struct TrimHandles: ViewModifier {
+    let timeline: TimelineModel
+    let target: PrecisionTarget
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .leading) { handle(.start) }
+            .overlay(alignment: .trailing) { handle(.end) }
     }
 
-    private func edge(_ index: Int, _ edge: CutEdgeDrag.Edge, width: Double) -> some View {
-        Color.white.opacity(0.22)
-            .frame(width: width)
-            .contentShape(Rectangle())
-            .pointerStyle(.columnResize)
-            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { model.timeline.dragChanged(.cutEdge(entry: index, edge: edge), translation: $0.translation.width) }
-                .onEnded { _ in model.timeline.dragEnded() })
-    }
-
-    @ViewBuilder private func ghost(_ entries: [TimelineMap.Entry]) -> some View {
-        if let drag = model.timeline.drag, case .cutEdge(let index, let side) = drag.target, entries.indices.contains(index) {
-            let entry = entries[index]
-            let from = viewport.x(at: side == .leading ? entry.outputStart : entry.outputEnd)
-            let to = from + drag.deltaSeconds * viewport.pixelsPerSecond
-            RoundedRectangle(cornerRadius: 4)
-                .fill(tint(drag.change).opacity(0.35))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint(drag.change), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                .frame(width: max(abs(to - from), 1))
-                .offset(x: min(from, to))
-                .allowsHitTesting(false)
+    @ViewBuilder private func handle(_ edge: PrecisionEdge) -> some View {
+        if width >= 6 {
+            Color.white.opacity(timeline.selected == target ? 0.5 : 0.18)
+                .frame(width: min(8, width / 3))
+                .contentShape(Rectangle())
+                .pointerStyle(.columnResize)
+                .highPriorityGesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { timeline.dragChanged(target, edge: edge, translation: $0.translation) }
+                    .onEnded { _ in timeline.dragEnded() })
         }
     }
+}
 
-    private func tint(_ change: CutEdgeDrag.Change?) -> Color {
-        switch change {
-        case .remove: .red
-        case .restore: .green
-        case nil: .gray
+struct DragPreview: View {
+    let drag: TimelineDrag
+    let viewport: TimelineViewport
+
+    var body: some View {
+        let x = viewport.x(at: drag.proposed.lowerBound)
+        let end = viewport.x(at: drag.proposed.upperBound)
+        RoundedRectangle(cornerRadius: 4)
+            .fill(Color.white.opacity(0.22))
+            .overlay(RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(drag.snapped ? Color.mint : Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            .frame(width: max(1, end - x)).offset(x: x).allowsHitTesting(false)
+    }
+}
+
+struct ClipMenu: View {
+    let timeline: TimelineModel
+    let target: PrecisionTarget
+
+    var body: some View {
+        Button("Split at Playhead  ⌘B") { timeline.select(target); timeline.split() }
+        Button("Trim Start to Playhead  ⌥[") { timeline.select(target); timeline.trim(.start) }
+        Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }
+        if case .graphic(let id) = target {
+            Button("Move to G\(2 - timeline.lane(id))") { timeline.select(target); timeline.transfer(id) }
         }
+        Divider()
+        Button(deleteTitle, role: .destructive) { timeline.select(target); timeline.deleteSelection() }
+    }
+
+    private var deleteTitle: String {
+        if case .picture = target { return "Ripple Delete" }
+        return "Delete"
     }
 }

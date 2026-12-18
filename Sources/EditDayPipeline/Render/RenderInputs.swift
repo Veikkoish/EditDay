@@ -75,6 +75,14 @@ public struct RenderInputs: Sendable, Equatable {
         var renderable = project
         renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) }
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
+        var sectionEnd = 0
+        for section in detailed.timeline.compositionSections {
+            guard section.startMs >= sectionEnd,
+                  section.isValid(durationMs: Int((detailed.timeline.duration * 1000).rounded())) else {
+                throw .user("Invalid or overlapping composition section at \(section.startMs) ms.")
+            }
+            sectionEnd = section.endMs
+        }
         detailed.droppedCutaways += project.cutaways.filter { outside.contains($0.id) }.map {
             DroppedCutaway(id: $0.id, reason: .missingAsset, note: "cutaway \($0.id): asset outside the project")
         }

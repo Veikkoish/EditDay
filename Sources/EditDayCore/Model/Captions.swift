@@ -73,6 +73,8 @@ public struct Captions: Codable, Sendable, Equatable {
         }
     }
 
+    public var manual: [RenderTimeline.Caption] = []
+    public var suppressed: [String] = []
     public var mode: String
     public var overrides: [Override]
     /// Manual splits and merges, in the order they were made. Omitted from JSON when empty.
@@ -84,13 +86,15 @@ public struct Captions: Codable, Sendable, Equatable {
         self.mode = mode; self.overrides = overrides; self.boundaries = boundaries; self.extras = extras
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries }
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mode = try c.decode(String.self, forKey: .mode)
         overrides = try c.decode([Override].self, forKey: .overrides)
         boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
+        manual = try c.decodeIfPresent([RenderTimeline.Caption].self, forKey: .manual) ?? []
+        suppressed = try c.decodeIfPresent([String].self, forKey: .suppressed) ?? []
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -99,6 +103,17 @@ public struct Captions: Codable, Sendable, Equatable {
         try c.encode(mode, forKey: .mode)
         try c.encode(overrides, forKey: .overrides)
         if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }
+        if manual != [] { try c.encode(manual, forKey: .manual) }
+        if suppressed != [] { try c.encode(suppressed, forKey: .suppressed) }
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+    }
+}
+
+extension Captions {
+    public mutating func setManualText(_ text: String, id: String) -> Bool {
+        guard let i = manual.firstIndex(where: { $0.id == id }) else { return false }
+        manual[i].text = text
+        manual[i].tokens = nil
+        return true
     }
 }

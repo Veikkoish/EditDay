@@ -6,7 +6,7 @@ Phase 1 turns this into code and finalizes the schema. Changes to anything marke
 
 ```
 editday/                          ← its own git repo (ignored by the parent Content repo)
-├── CLAUDE.md                     agent operating rules (read first)
+├── AGENTS.md                     agent operating rules (read first)
 ├── README.md                     human quick start
 ├── Package.swift                 SwiftPM root: libraries, CLI, tests
 ├── project.yml                   XcodeGen spec for EditDay.app (generated .xcodeproj is gitignored)
@@ -117,6 +117,7 @@ Rule: everything in `derived/` and `assets/` can be regenerated from `project.js
   "publish": { "yt": { "title": "…" }, "ig": {}, "tt": {} }
 }
 ```
+`publish` in `project.json` is unused: the publish record (drafts, upload state, video id) is the sidecar `publish.json` in the project folder (ADR 0022).
 Key properties:
 - **Times anchored to words** (`{ "word": n }`) where possible, so recutting doesn't break cutaways or captions. Raw seconds are allowed as `{ "t": 12.3 }`.
 - Cut `in`/`out` are in **source time**; output time is derived.

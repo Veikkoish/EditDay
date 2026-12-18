@@ -28,6 +28,7 @@ extension TimelineBuilder {
     /// Output range a cutaway's anchors map to, on its own: no asset check and no overlap truncation.
     /// Nil when an anchor does not resolve or nothing of the range is kept.
     public static func soloOutputRange(of c: Cutaway, project: Project, words: WordTranscript?) -> ClosedRange<Double>? {
+        if let range = c.manualRange { return range }
         let talent = talentSource(project)?.id ?? words?.source ?? ""
         guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talent),
               let end = sourcePoint(c.end, isEnd: true, words: words, talent: talent),
@@ -68,32 +69,44 @@ extension TimelineBuilder {
             guard let asset = c.asset, !asset.isEmpty else {
                 drop(c.id, .missingAsset, "no asset; skipped"); continue
             }
-            guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talentSourceId),
-                  let end = sourcePoint(c.end, isEnd: true, words: words, talent: talentSourceId),
-                  start.source == end.source else {
-                drop(c.id, .invalidAnchor, "anchors do not resolve in the transcript; skipped"); continue
+            let range: ClosedRange<Double>
+            if let manual = c.manualRange {
+                guard manual.lowerBound < map.duration, manual.lowerBound >= 0 else {
+                    drop(c.id, .fullyCut, "outside output"); continue
+                }
+                range = manual.lowerBound...min(map.duration, manual.upperBound)
+            } else {
+                guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talentSourceId),
+                      let end = sourcePoint(c.end, isEnd: true, words: words, talent: talentSourceId),
+                      start.source == end.source else {
+                    drop(c.id, .invalidAnchor, "anchors do not resolve in the transcript; skipped"); continue
+                }
+                guard let resolved = outputRange(source: start.source, from: start.time, to: end.time, map: map) else {
+                    drop(c.id, .fullyCut, "its range is cut from the output"); continue
+                }
+                range = resolved
             }
-            guard let range = outputRange(source: start.source, from: start.time, to: end.time, map: map) else {
-                drop(c.id, .fullyCut, "its range is cut from the output"); continue
-            }
-            guard range.upperBound - range.lowerBound >= minCutawayDuration - 1e-9 else {
+            guard c.manualRange != nil || range.upperBound - range.lowerBound >= minCutawayDuration - 1e-9 else {
                 drop(c.id, .tooShort, "shorter than \(minCutawayDuration) s in the output"); continue
             }
             let assetIn = c.params?["in"]?.doubleValue ?? 0
             mapped.append(RenderTimeline.Cutaway(
                 id: c.id, kind: c.kind.rawValue, asset: asset, outputStart: range.lowerBound, outputEnd: range.upperBound,
                 assetIn: assetIn.isFinite ? max(0, assetIn) : 0, motion: c.motion == "slow-push" ? c.motion : nil,
-                crop: c.kind == .motion ? nil : crop(c.params?["crop"])))
+                crop: c.kind == .motion ? nil : crop(c.params?["crop"]), lane: c.lane,
+                mediaOffset: c.mediaOffset, isManual: c.manualRange != nil,
+                pushDuration: c.motionRange.map { $0.upperBound - $0.lowerBound }))
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()
-            .sorted { ($0.element.outputStart, $0.offset) < ($1.element.outputStart, $1.offset) }
+            .sorted { ($0.element.lane, $0.element.outputStart, $0.offset) < ($1.element.lane, $1.element.outputStart, $1.offset) }
             .map(\.element)
         var kept: [RenderTimeline.Cutaway] = []
         var nextStart = Double.infinity
         for var c in sorted.reversed() {
+            if kept.last?.lane != c.lane { nextStart = .infinity }
             c.outputEnd = min(c.outputEnd, nextStart)
-            guard c.duration >= minCutawayDuration - 1e-9 else {
+            guard c.duration > 1e-9, c.isManual || c.duration >= minCutawayDuration - 1e-9 else {
                 drop(c.id, .tooShort, "shorter than \(minCutawayDuration) s before the next cutaway starts"); continue
             }
             nextStart = c.outputStart

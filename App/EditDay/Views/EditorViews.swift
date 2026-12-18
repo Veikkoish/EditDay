@@ -54,12 +54,12 @@ struct BottomPanel: View {
                 SegmentedBar(options: BottomTab.allCases, selection: $model.bottomTab) { $0.rawValue }
                 Spacer()
                 if model.bottomTab == .transcript, let range = model.selection {
-                    Text(range.count == 1 ? "1 word selected" : "\(range.count) words selected")
+                    Text("\(range.count)")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button("Cut  ⌫") { model.cutSelection() }
-                    Button("Restore  ⇧⌘R") { model.restoreSelection() }
+                    Button("Cut") { model.cutSelection() }.help("Cut selected words (⌫)")
+                    Button("Restore") { model.restoreSelection() }.help("Restore selected words (⇧⌘R)")
                 } else {
-                    Text(summary).font(.caption).foregroundStyle(.secondary)
+                    Text(summary).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -82,24 +82,30 @@ struct BottomPanel: View {
     }
 }
 
-/// Phone on top, transport, then transcript/captions.
 struct EditorView: View {
-    @Bindable var model: ProjectModel
+    let model: ProjectModel
 
     var body: some View {
-        VSplitView {
-            VStack(spacing: 0) {
-                PhonePreview(model: model)
-                TransportBar(playback: model.playback)
-                if let message = model.playback.error ?? model.reloadError {
-                    Text(message).font(.caption).foregroundStyle(.red).padding(.bottom, 6)
-                }
-                Divider()
-                TimelinePanel(model: model)
+        VStack(spacing: 0) {
+            if model.content.duration == 0 {
+                ImportFootageButton().padding()
             }
-            .frame(minHeight: 450, idealHeight: 640, maxHeight: .infinity)
             BottomPanel(model: model)
-                .frame(minHeight: 120, idealHeight: 230, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct PreviewColumn: View {
+    let model: ProjectModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PhonePreview(model: model)
+            TransportBar(playback: model.playback)
+            if let message = model.playback.error ?? model.reloadError {
+                Text(message).font(.caption).foregroundStyle(.red).padding(.bottom, 6)
+            }
         }
     }
 }

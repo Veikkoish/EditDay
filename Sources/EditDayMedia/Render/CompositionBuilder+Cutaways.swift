@@ -47,14 +47,16 @@ extension CompositionBuilder {
                     continue
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
-                                                  box: c.placement.box))
+                                                  box: c.placement.box, mediaOffset: c.mediaOffset,
+                                                  pushDuration: c.pushDuration))
                 continue
             }
             do {
                 let loaded = try await loadVideo(c, url: url, start: start, end: end, into: composition)
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
                                                   slowPush: push, box: c.placement.box,
-                                                  crop: c.kind == "motion" ? nil : c.validCrop))
+                                                  crop: c.kind == "motion" ? nil : c.validCrop,
+                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
             } catch {
@@ -104,16 +106,28 @@ extension CompositionBuilder {
         } catch {
             throw .unreadable(error.localizedDescription)
         }
-        let assetIn = available.start + time(c.kind == "motion" ? 0 : max(c.assetIn, 0))
-        let duration = min(end - start, available.end - assetIn)
+        let base = available.start + time(c.kind == "motion" ? 0 : max(c.assetIn, 0))
+        let period = time((available.end - base).seconds)
+        guard period.value > 0 else { throw .pastEnd(c.assetIn) }
+        let offset = time(max(c.mediaOffset, 0))
+        let loops = c.isManual
+        let phase = loops ? CMTime(value: offset.value % period.value, timescale: timescale) : offset
+        let duration = loops ? end - start : min(end - start, period - phase)
         guard duration > .zero else { throw .pastEnd(c.assetIn) }
-        guard duration >= time(TimelineBuilder.minCutawayDuration) else { throw .tooShort }
+        guard c.isManual || duration >= time(TimelineBuilder.minCutawayDuration) else { throw .tooShort }
         guard let track = composition.addMutableTrack(withMediaType: .video,
                                                       preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw .unreadable("cannot add a video track") }
         do {
             if start > .zero { track.insertEmptyTimeRange(CMTimeRange(start: .zero, end: start)) }
-            try track.insertTimeRange(CMTimeRange(start: assetIn, duration: duration), of: video, at: start)
+            var at = start
+            var position = phase
+            while at < start + duration {
+                let length = min(period - position, start + duration - at)
+                try track.insertTimeRange(CMTimeRange(start: base + position, duration: length), of: video, at: at)
+                at = at + length
+                position = .zero
+            }
         } catch {
             composition.removeTrack(track)
             throw .unreadable(error.localizedDescription)
@@ -157,7 +171,10 @@ extension CompositionBuilder {
                     preferredTransform: src?.transform ?? .identity, naturalSize: src?.naturalSize ?? .zero,
                     renderID: renderID,
                     captions: spans.filter { $0.start < b && $0.end > a },
-                    cutaway: cutaways.first { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout))
+                    cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
+                    sections: timeline.compositionSections.filter {
+                        Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
+                    }))
             }
         }
         var cursor = CMTime.zero

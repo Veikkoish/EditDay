@@ -21,7 +21,7 @@ public final class PreviewItem {
     public let renderGainDB: Double
     /// Volume applied in the preview: `min(1, 10^(gain/20))` (AVAudioMix cannot boost).
     public let volume: Float
-    /// True when the final render is louder than the preview can play (show "preview plays at raw level").
+    /// True when the final render is louder than the preview can play.
     public var playsAtRawLevel: Bool { renderGainDB > 0.05 }
 
     /// Keeps the item's layers registered; released (and so unregistered) with the item.
@@ -136,14 +136,20 @@ struct CutoutPreview {
     let notes: [String]
 
     init(_ inputs: RenderInputs) {
-        guard inputs.project.layout == .cutout, let dir = inputs.projectDir else {
+        let sections = inputs.timeline.sectionMatteSources
+        guard inputs.project.layout == .cutout || !sections.isEmpty, let dir = inputs.projectDir else {
             background = nil; input = nil; notes = []
             return
         }
         let resolved = BackgroundResolver.existing(inputs.project, projectDir: dir)
-        let mattes = resolved.background == nil ? [:] : MatteCache.existing(inputs, projectDir: dir)
+        let mattes = resolved.background == nil && sections.isEmpty ? [:] : MatteCache.existing(inputs, projectDir: dir)
         background = resolved.background
         input = MatteCache.cutoutInput(background: resolved.background, mattes: mattes)
-        notes = resolved.notes + (resolved.background != nil && mattes.isEmpty ? ["cutout: no matte yet (fb render makes it); showing plain A"] : [])
+        if !sections.isSubset(of: mattes.keys) {
+            notes = resolved.notes + ["Cutout pending. Showing the backdrop until the person is ready."]
+        } else {
+            notes = resolved.notes + (resolved.background != nil && mattes.isEmpty
+                ? ["cutout: no matte yet (fb render makes it); showing plain A"] : [])
+        }
     }
 }

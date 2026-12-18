@@ -147,6 +147,10 @@ extension ProjectSession {
         let base = snapshot
         var project = base.project
         let summary = try body(&project, content)
+        if command != "precision", project.cuts != base.project.cuts {
+            guard !project.cuts.isEmpty else { throw .user("The final picture cannot be deleted.") }
+            PrecisionPicture.rippleTranscript(&project, from: base.project)
+        }
         let store = ProjectStore(directory: directory), edited = project, dir = directory
         let saved: ProjectSnapshot
         do throws(StoreError) {
@@ -171,5 +175,18 @@ extension ProjectSession {
         }
         await refreshLocked()
         return .saved(saved)
+    }
+}
+
+extension ProjectSession {
+    @discardableResult
+    public func setManualCaptionText(id: String, text: String, base: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "caption-text", expected: base) { project, _ throws(PipelineError) in
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw .user("Enter caption text or delete the caption.")
+            }
+            guard project.captions.setManualText(text, id: id) else { throw Self.captionsChanged }
+            return "caption \(id): \"\(text)\""
+        }
     }
 }

@@ -14,6 +14,9 @@ extension ProjectSession {
                   words.indices.contains(proposal.endWord), proposal.startWord <= proposal.endWord
             else { throw Self.transcriptChanged }
             project.cutaways[i] = CutawayDrag.apply(proposal, to: project.cutaways[i])
+            project.cutaways[i].manualRange = nil
+            project.cutaways[i].motionRange = nil
+            project.cutaways[i].mediaOffset = 0
             return "cutaway \(id): words \(proposal.startWord)–\(proposal.endWord)"
         }
     }
@@ -38,6 +41,8 @@ extension ProjectSession {
             guard c.kind != .motion else { throw .user("a motion piece has no asset to swap") }
             c.kind = CutawayKind(rawValue: asset.kind)
             c.asset = asset.relative
+            c.mediaOffset = 0
+            c.motionRange = nil
             if asset.kind != "photo" { c.motion = nil }
             if var params = c.params?.objectValue {
                 params["crop"] = nil
@@ -120,8 +125,12 @@ extension ProjectSession {
                              expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "caption-split", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
+            let grouped = content.inputs.detailed.cards
+            guard ![card].contains(where: {
+                grouped.indices.contains($0) && project.captions.suppressed.contains(grouped[$0].originKey)
+            }) else { throw .user("A manually timed caption cannot be regrouped by word.") }
             guard let boundaries = Self.splitBoundaries(card: card, beforeWord: beforeWord, project: project, content: content)
-            else { throw .user("cannot split caption \(card) there (each half needs at least \(TimelineBuilder.minCardDuration) s on screen)") }
+            else { throw .user("cannot split caption \(card) there (each half needs a word that is still in the video)") }
             let cards = content.inputs.detailed.cards
             let before = project.captions.overrides
             project.captions.overrides = CaptionOverrides.clearing(card: card, in: before, cards: cards)
@@ -137,6 +146,10 @@ extension ProjectSession {
                              expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "caption-merge", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
+            let grouped = content.inputs.detailed.cards
+            guard ![card, card + 1].contains(where: {
+                grouped.indices.contains($0) && project.captions.suppressed.contains(grouped[$0].originKey)
+            }) else { throw .user("A manually timed caption cannot be regrouped by word.") }
             let cards = content.inputs.detailed.cards
             guard let words = content.inputs.words?.words,
                   let boundaries = CaptionBoundaries.merging(card: card, cards: cards, words: words,

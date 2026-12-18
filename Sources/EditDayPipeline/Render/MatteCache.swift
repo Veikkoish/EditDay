@@ -23,7 +23,10 @@ public enum MatteCache {
     /// Sources the timeline draws, each with its matte file (whether or not it exists yet).
     static func wanted(_ inputs: RenderInputs, projectDir: URL) -> [(id: String, source: URL, matte: URL)] {
         var seen = Set<String>()
-        return inputs.timeline.segments.map(\.sourceId).filter { seen.insert($0).inserted }.compactMap { id in
+        let required = inputs.timeline.sectionMatteSources
+        return inputs.timeline.segments.filter {
+            inputs.project.layout == .cutout || required.contains($0.sourceId)
+        }.map(\.sourceId).filter { seen.insert($0).inserted }.compactMap { id in
             guard let src = inputs.project.sources.first(where: { $0.id == id }), let path = path(for: src),
                   let url = inputs.sources[id] else { return nil }
             return (id, url, projectDir.appendingPathComponent(path))
@@ -53,7 +56,7 @@ public enum MatteCache {
             let id = w.id
             let lastStep = Mutex(-1)
             do throws(VisionError) {
-                let report = try await PersonMatte.generate(source: w.source, to: w.matte, level: level, progress: progress.map { p in
+                let report = try await MatteJobs.shared.generate(source: w.source, to: w.matte, progress: progress.map { p in
                     { @Sendable fraction in
                         let step = Int(fraction * 10)
                         if lastStep.withLock({ old in defer { old = max(old, step) }; return step > old }) {
@@ -71,9 +74,10 @@ public enum MatteCache {
         return (existing(inputs, projectDir: projectDir), notes)
     }
 
-    /// The compositor input for a cutout project, or nil (plain A, today's output) without a background or mattes.
+    /// The compositor input for a cutout project, or nil without mattes. Sections supply their own background.
     static func cutoutInput(background: ResolvedBackground?, mattes: [String: URL]) -> CutoutInput? {
-        guard let background, !mattes.isEmpty else { return nil }
+        guard !mattes.isEmpty else { return nil }
+        guard let background else { return CutoutInput(mattes: mattes, background: nil) }
         let bg: CutoutInput.Background = background.kind == .image
             ? .still : .video(url: background.url, loops: background.loops, crop: background.crop)
         return CutoutInput(mattes: mattes, background: bg)

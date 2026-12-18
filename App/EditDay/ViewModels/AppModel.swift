@@ -3,6 +3,7 @@ import EditDayCore
 import EditDayPipeline
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// App-wide state: the project library, the open project, imports.
 @MainActor @Observable
@@ -16,31 +17,80 @@ final class AppModel {
 
     @ObservationIgnored private var openGeneration = 0
 
+    @ObservationIgnored private var refreshGeneration = 0
+    @ObservationIgnored private var activation: Task<PipelineError?, Never>?
+    private var creating = false
+    private var opening = false
+
+    private func readyForImport() -> Bool {
+        guard !creating, !opening else {
+            errorMessage = "Wait for the project to open, then import your footage again."
+            return false
+        }
+        guard !importing, project?.workflowProgress == nil else {
+            errorMessage = "Wait for the current operation to finish before importing."
+            return false
+        }
+        return true
+    }
+
+    var libraryWarning: String?
+
+    func openProjectPicker() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Open Project"
+        if panel.runModal() == .OK, let url = panel.url { open(url) }
+    }
+
+    func importFootagePicker() {
+        guard readyForImport() else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie]
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Import Footage"
+        if panel.runModal() == .OK { importFiles(panel.urls) }
+    }
+
     func start() async {
+        let generation = openGeneration
         await refreshLibrary()
-        if project == nil, let active = projects.first(where: \.isActive) {
+        if generation == openGeneration, project == nil, let active = projects.first(where: \.isActive) {
             open(URL(fileURLWithPath: active.path, isDirectory: true))
         }
     }
 
     func refreshLibrary() async {
         let paths = paths
-        let result: Result<[ProjectListing], PipelineError> = await Task.detached {
-            Result { () throws(PipelineError) in try ProjectLibrary.list(paths: paths) }
+        refreshGeneration += 1
+        let mine = refreshGeneration
+        let result: Result<(projects: [ProjectListing], warning: String?), PipelineError> = await Task.detached {
+            Result { () throws(PipelineError) in try ProjectLibrary.discover(paths: paths) }
         }.value
+        guard mine == refreshGeneration else { return }
         switch result {
-        case .success(let list): projects = list
+        case .success(let list):
+            projects = list.projects
+            libraryWarning = list.warning
         case .failure(let error): errorMessage = error.message
         }
     }
 
     func open(_ directory: URL) {
+        guard !creating, !importing, project?.workflowProgress == nil else {
+            errorMessage = "Wait for the current operation to finish before switching projects."
+            return
+        }
         let dir = directory.standardizedFileURL
         if project?.directory.path == dir.path {
             openGeneration += 1  // cancels an open of another project that is still loading
+            opening = false
+            if let project { Task { _ = await project.session.reload(); await project.sync() } }
             return
         }
         openGeneration += 1
+        opening = true
         let mine = openGeneration
         let paths = paths
         Task {
@@ -49,15 +99,23 @@ final class AppModel {
                 guard mine == openGeneration else { model.close(); return }
                 project?.close()
                 project = model
-                let marked: PipelineError? = await Task.detached {
+                opening = false
+                let previous = activation
+                let save = Task.detached { () -> PipelineError? in
+                    _ = await previous?.value
                     do throws(PipelineError) {
                         try ProjectLibrary.setActive(dir, paths: paths)
                         return nil
                     } catch { return error }
-                }.value
+                }
+                activation = save
+                let marked = await save.value
+                guard mine == openGeneration else { return }
                 if let marked { errorMessage = marked.message }
                 await refreshLibrary()
             } catch {
+                guard mine == openGeneration else { return }
+                opening = false
                 errorMessage = error.message
             }
         }
@@ -65,12 +123,16 @@ final class AppModel {
 
     func newProject(name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty, !creating, !opening, !importing, project?.workflowProgress == nil else { return }
+        creating = true
+        openGeneration += 1
         let paths = paths
         Task {
+            _ = await activation?.value
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
                 Result { () throws(PipelineError) in try NewProject(paths: paths).run(name: name) }
             }.value
+            creating = false
             switch result {
             case .success(let summary): open(URL(fileURLWithPath: summary.path, isDirectory: true))
             case .failure(let error): errorMessage = error.message
@@ -83,10 +145,12 @@ final class AppModel {
     func importFiles(_ urls: [URL]) {
         let files = urls.filter(\.isFileURL)
         guard !files.isEmpty else { return }
-        guard !importing else { errorMessage = "An import is already running."; return }
+        guard readyForImport() else { return }
+        openGeneration += 1
         importing = true
         let paths = paths, dir = project?.directory
         Task {
+            _ = await activation?.value
             let result: Result<ImportSummary, PipelineError> = await Task.detached {
                 do throws(PipelineError) {
                     return .success(try await ImportFiles(paths: paths).run(files: files, projectDir: dir, copy: true))
@@ -97,6 +161,7 @@ final class AppModel {
             importing = false
             switch result {
             case .success(let summary):
+                project?.bottomTab = .transcript
                 if !summary.skipped.isEmpty { errorMessage = summary.humanLines.joined(separator: "\n") }
                 open(URL(fileURLWithPath: summary.projectDir, isDirectory: true))
                 await refreshLibrary()
@@ -105,6 +170,12 @@ final class AppModel {
                     ? "Open a project first, or drop a video to create one." : error.message
             }
         }
+    }
+
+    func startWorkflow(_ model: ProjectModel, transcribe: Bool) {
+        guard project === model, !creating, !opening, !importing else { return }
+        openGeneration += 1
+        model.runLocalWorkflow(transcribe: transcribe)
     }
 
     func pasteFiles() -> Bool {

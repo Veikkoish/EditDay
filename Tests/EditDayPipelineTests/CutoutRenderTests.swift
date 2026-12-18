@@ -196,3 +196,55 @@ private struct SolidBackground: LayerProvider {
         #expect(p.0 >= 220 && p.1 <= 40 && p.2 <= 40, "rendered background \(p)")
     }
 }
+
+extension CutoutRenderTests {
+    @Test(.enabled(if: hasFFmpeg))
+    func sectionLayersAgreeInStillsAndEncodedFrames() async throws {
+        let fx = try SessionFixture(video: true)
+        try ffmpeg(["-f", "lavfi", "-i", "color=c=red:s=90x160", "-frames:v", "1",
+                    fx.dir.appendingPathComponent("assets/graphic.png").path])
+        try fx.store.mutate(command: "sections") { project in
+            project.compositionSections = [
+                .init(startMs: 0, endMs: 1000, mode: .hidden, colorHex: "#0000FF"),
+                .init(startMs: 1000, endMs: 2000, mode: .video, centerX: 0.25, scale: 0.5, colorHex: "#00FF00"),
+                .init(startMs: 2000, endMs: 3000, mode: .cutout, graphicsBehind: true),
+                .init(startMs: 3000, endMs: 4000, mode: .cutout),
+            ]
+            project.cutaways = [.init(id: "g", start: .t(2), end: .t(4), kind: .photo, asset: "assets/graphic.png")]
+            return "sections"
+        }
+        let session = try await ProjectSession.open(fx.dir, watch: false)
+        let missing = CutoutPixels(try await StillFrame.image(session, atOutput: 0.5))
+        #expect(missing.rgb(8, 8).2 > 230)
+        let source = try #require(fx.store.load().sources.first)
+        let matte = fx.dir.appendingPathComponent(try #require(MatteCache.path(for: source)))
+        #expect(!FileManager.default.fileExists(atPath: matte.path))
+        _ = try await PersonMatte.generate(source: fx.dir.appendingPathComponent(source.path), to: matte) { frame, o in
+            let rect = frame.oriented(o).extent
+            let half = CGRect(x: rect.minX, y: rect.minY, width: rect.width / 2, height: rect.height)
+            return CIImage(color: .white).cropped(to: half).composited(over: CIImage(color: .black).cropped(to: rect))
+        }
+        let summary = try await RenderProject(paths: fx.sb.paths).run(preview: true, projectDir: fx.dir)
+        let asset = AVURLAsset(url: fx.dir.appendingPathComponent(summary.file))
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        #expect(!audio.isEmpty)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        for t in [0.5, 1.0, 2.5, 3.0] {
+            let frame = try await generator.image(at: CMTime(seconds: t, preferredTimescale: 600)).image
+            let still = try await StillFrame.image(session, atOutput: t)
+            for pixels in [CutoutPixels(frame), CutoutPixels(still)] {
+                let left = pixels.rgb(pixels.width / 4, pixels.height / 2)
+                let right = pixels.rgb(pixels.width * 3 / 4, pixels.height / 2)
+                func red(_ p: (Int, Int, Int)) -> Bool { p.0 > 210 && p.1 < 45 && p.2 < 45 }
+                switch t {
+                case 0.5: #expect(right.2 > 220 && right.0 < 30 && right.1 < 30)
+                case 1: #expect(right.1 > 220 && right.0 < 30 && right.2 < 30)
+                case 2.5: #expect(!red(left) && red(right), "behind \(left) \(right)")
+                default: #expect(red(left) && red(right), "in front \(left) \(right)")
+                }
+            }
+        }
+    }
+}

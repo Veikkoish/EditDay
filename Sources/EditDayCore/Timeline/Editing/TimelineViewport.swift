@@ -7,7 +7,7 @@ public struct TimelineViewport: Sendable, Equatable {
     /// Output seconds at x = 0.
     public var origin: Double
 
-    public static let minPixelsPerSecond = 4.0, maxPixelsPerSecond = 400.0
+    public static let minPixelsPerSecond = 0.001, maxPixelsPerSecond = 2400.0
 
     public init(duration: Double, pixelsPerSecond: Double, origin: Double = 0) {
         self.duration = duration.isFinite ? max(0, duration) : 0

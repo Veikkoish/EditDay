@@ -84,9 +84,15 @@ public struct RenderProject: Sendable {
         projectDir.appendingPathComponent("renders/\(project.id)-v\(project.version)\(preview ? "-preview" : "").mp4")
     }
 
+    private static func refuseDuringUpload(_ projectDir: URL) throws(PipelineError) {
+        do { try PublishLock.ensureFree(projectDir: projectDir) } catch { throw .publish(error) }
+    }
+
     /// `progress` receives 0…1 from the exporter (called on an arbitrary thread).
     public func run(preview: Bool = false, out: URL? = nil, projectDir: URL,
                     progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
+        // A final render can overwrite the file an upload is reading.
+        if !preview { try Self.refuseDuringUpload(projectDir) }
         // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.
         // A piece that fails is a note and is left out (never drawn from a stale file); cancellation still aborts.
         let ensured = preview ? MotionEnsureOutcome(notes: [], failed: []) : try await motion.ensure(projectDir: projectDir)
@@ -102,14 +108,15 @@ public struct RenderProject: Sendable {
         motionNotes += resolved.notes
         let inputs = try RenderInputs.load(projectDir: projectDir, excluding: Set(ensured.failed))
         var cutout: CutoutInput?
-        if resolved.background != nil {
+        if resolved.background != nil || !inputs.timeline.sectionMatteSources.isEmpty {
             let mattes: (mattes: [String: URL], notes: [String])
             if preview {
                 let found = MatteCache.existing(inputs, projectDir: projectDir)
-                mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final fb render makes it); plain A"] : [])
+                mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final fb render makes it)"] : [])
             } else {
                 mattes = try await MatteCache.ensure(inputs, projectDir: projectDir, progress: status.map(StageLines.throttled))
             }
+            if !preview { try inputs.timeline.requireMattes(mattes.mattes, notes: mattes.notes) }
             motionNotes += mattes.notes
             cutout = MatteCache.cutoutInput(background: resolved.background, mattes: mattes.mattes)
         }
@@ -124,6 +131,7 @@ public struct RenderProject: Sendable {
         let layers = RenderLayers.register(inputs: inputs, renderID: renderID, background: resolved.background)
         defer { layers.unregister() }  // also keeps the registration alive until the export is done
 
+        if !preview { try Self.refuseDuringUpload(projectDir) }
         let report: ExportReport
         let notes: [String]
         let drawn: Int

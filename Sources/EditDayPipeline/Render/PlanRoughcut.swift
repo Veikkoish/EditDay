@@ -46,12 +46,19 @@ public struct PlanRoughcut: Sendable {
         self.paths = paths; self.extractAudio = extractAudio
     }
 
-    public func run(dryRun: Bool = false, projectDir: URL) async throws(PipelineError) -> RoughcutSummary {
+    public func run(dryRun: Bool = false, projectDir: URL,
+                    initialProject: Project? = nil, wordsDigest: String? = nil) async throws(PipelineError) -> RoughcutSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         guard FileManager.default.fileExists(atPath: wordsURL.path) else {
             throw .user("no transcript (derived/words.json); run fb transcribe first")
+        }
+        if let initialProject {
+            guard initialProject == project, project.canStartAutomaticEdit, let wordsDigest,
+                  (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
+                throw .user("Project already edited or transcript changed. Reload before making a rough cut.")
+            }
         }
         let transcript = try TranscriptFiles.read(WordTranscript.self, wordsURL)
         let src: Source
@@ -84,7 +91,13 @@ public struct PlanRoughcut: Sendable {
             let cuts = result.cuts
             let updated = try wrapStore { () throws(StoreError) in
                 try store.mutate(command: "roughcut") { p in
+                    let previous = p
+                    guard p == project, initialProject == nil ||
+                        (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
+                        throw PipelineError.user("Project changed while cutting. Reload and retry.")
+                    }
                     p.cuts = cuts
+                    p.remapSections(from: previous)
                     return "\(cuts.count) cuts, kept \(Format.number(result.keptDuration, 1)) s"
                 }
             }
@@ -94,5 +107,12 @@ public struct PlanRoughcut: Sendable {
             source: src.id, keptSeconds: result.keptDuration, removedSeconds: result.removedDuration,
             removedByReason: byReason, cuts: result.cuts.count, retakes: result.retakes.count, retakeTexts: texts,
             dryRun: dryRun, version: version, silenceDetectorUnreliable: result.silenceDetectorUnreliable)
+    }
+}
+
+extension Project {
+    public var canStartAutomaticEdit: Bool {
+        cuts.isEmpty && cutaways.isEmpty && captions.overrides.isEmpty && captions.boundaries.isEmpty
+            && (compositionSections?.isEmpty ?? true)
     }
 }

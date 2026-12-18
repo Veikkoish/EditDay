@@ -29,7 +29,7 @@ public enum MotionPieces {
                         backend: String) throws(PipelineError) -> MotionPiece {
         let params = cutaway.params?.objectValue ?? [:]
         let project = inputs.project
-        guard let range = TimelineBuilder.soloOutputRange(of: cutaway, project: project, words: inputs.words) else {
+        guard let range = cutaway.motionRange ?? TimelineBuilder.soloOutputRange(of: cutaway, project: project, words: inputs.words) else {
             throw .user("its word range is cut from the output or does not resolve")
         }
         let fps = project.format.fps

@@ -23,6 +23,7 @@ public struct BuiltComposition {
     public let fps: Double
     /// Output range of each segment (in `RenderTimeline.segments` order), on the builder's tick grid.
     let segmentRanges: [CMTimeRange]
+    let joinRanges: [CMTimeRange]
     /// Cutaways that were skipped (missing/unreadable asset, unknown kind, empty range), one line each.
     public let cutawayNotes: [String]
     /// Cutaways that made it into the instructions (drawn somewhere in the output).
@@ -54,6 +55,23 @@ public enum CompositionBuilder {
             previousEnd = max(previousEnd ?? 0, start + duration)
         }
         return result
+    }
+
+    /// Metadata-only splits should neither restart decoders nor apply extra join fades.
+    static func continuousRuns(_ segments: [RenderTimeline.Segment], placed: [CMTimeRange])
+        -> [(segment: RenderTimeline.Segment, output: CMTimeRange)] {
+        var runs: [(segment: RenderTimeline.Segment, output: CMTimeRange)] = []
+        for (segment, output) in zip(segments, placed) {
+            if let last = runs.last, last.segment.sourceId == segment.sourceId,
+               last.output.end == output.start, time(last.segment.sourceOut) == time(segment.sourceIn) {
+                let index = runs.count - 1
+                runs[index].segment.sourceOut = segment.sourceOut
+                runs[index].output = CMTimeRange(start: last.output.start, end: output.end)
+            } else {
+                runs.append((segment, output))
+            }
+        }
+        return runs
     }
 
     static func frameDuration(fps: Double) -> CMTime {
@@ -100,7 +118,8 @@ public enum CompositionBuilder {
 
         let placed = placements(timeline.segments)
         var trackEnds: [CMPersistentTrackID: CMTime] = [:]
-        for (seg, output) in zip(timeline.segments, placed) {
+        let runs = continuousRuns(timeline.segments, placed: placed)
+        for (seg, output) in runs {
             guard let src = loaded[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
             let at = output.start
             let range = CMTimeRange(start: time(seg.sourceIn), duration: output.duration)
@@ -114,6 +133,14 @@ public enum CompositionBuilder {
         let cutaways = await loadCutaways(timeline.cutaways, assets: cutawayAssets, into: composition, total: total)
         let cut = await loadCutout(cutout, timeline: timeline, placed: placed, sources: loaded, into: composition,
                                    total: total)
+        // An explicitly requested matte must decode. Pending previews supply no URL.
+        for segment in timeline.segments where cutout?.mattes[segment.sourceId] != nil && cut.layers[segment.sourceId] == nil {
+            if timeline.compositionSections.contains(where: {
+                $0.mode == .cutout && Double($0.startMs) < segment.outputEnd * 1000 && Double($0.endMs) > segment.outputStart * 1000
+            }) {
+                throw .reader("Cannot read cutout for source \(segment.sourceId). " + cut.notes.joined(separator: " "))
+            }
+        }
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
                                             cutaways: cutaways.layers, total: total, renderID: renderID,
                                             cutouts: cut.layers)
@@ -134,7 +161,8 @@ public enum CompositionBuilder {
             videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks,
             audioTracks: ordered.compactMap { loaded[$0]?.compAudio },
             audioChannels: min(max(channels, 1), 2), renderSize: size, renderID: renderID,
-            duration: total, fps: timeline.fps, segmentRanges: placed, cutawayNotes: cutaways.notes + cut.notes,
+            duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },
+            cutawayNotes: cutaways.notes + cut.notes,
             drawnCutaways: cutaways.layers.count)
     }
 

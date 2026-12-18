@@ -33,16 +33,29 @@ final class KeyMonitor {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if flags == .command, key == "v" { return app.pasteFiles() }
-        guard let project = app.project, project.editingWord == nil else { return false }
+        guard let project = app.project, project.editingWord == nil, project.editingCaption == nil else { return false }
+        let timeline = project.timeline
+        if timeline.drag != nil && event.keyCode != 53 { return false }
+        if flags == .command, key == "b" {
+            if !event.isARepeat { timeline.split() }
+            return true
+        }
+        if flags == .option, timeline.selected != nil, key == "[" || key == "]" {
+            if !event.isARepeat { timeline.trim(key == "[" ? .start : .end) }
+            return true
+        }
         if flags == [.command, .shift], key == "r" {
             project.restoreSelection()
             return true
         }
         guard flags.isEmpty else { return false }
         switch event.keyCode {
+        case 123, 124:
+            timeline.step(event.keyCode == 123 ? -1 : 1)
+            return true
         case 51, 117: // delete, forward delete
-            if case .cutaway(let id) = project.timeline.selected {
-                if !event.isARepeat { project.timeline.deleteCutaway(id) }
+            if timeline.selected != nil {
+                if !event.isARepeat { timeline.deleteSelection() }
                 return true
             }
             guard project.selection != nil, project.bottomTab == .transcript else { return false }

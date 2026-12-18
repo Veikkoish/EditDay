@@ -1,0 +1,190 @@
+import AppKit
+import EditDayCore
+import EditDayPipeline
+
+struct TimelineDrag: Equatable {
+    let target: PrecisionTarget
+    let edge: PrecisionEdge?
+    let base: EditBase
+    let wordsDigest: String?
+    let original: ClosedRange<Double>
+    var proposed: ClosedRange<Double>
+    var lane: Int
+    var edit: PrecisionEdit?
+    var snapped = false
+}
+
+extension TimelineModel {
+    var frames: FrameGrid { FrameGrid(fps: project?.content.timeline.fps ?? 30) }
+
+    func range(of target: PrecisionTarget) -> ClosedRange<Double>? {
+        guard let project else { return nil }
+        switch target {
+        case .picture(let id):
+            guard let clip = project.content.map.entries.first(where: { $0.cutID == id }) else { return nil }
+            return clip.outputStart...clip.outputEnd
+        case .graphic(let id):
+            guard let block = blocks.first(where: { $0.id == id }) else { return nil }
+            return block.shown ?? block.range
+        case .caption(let id):
+            guard let caption = project.content.timeline.captions.first(where: { $0.id == id }) else { return nil }
+            return caption.start...caption.end
+        }
+    }
+
+    func lane(_ id: String) -> Int {
+        project?.content.timeline.cutaways.first { $0.id == id }?.lane ?? 0
+    }
+
+    func seekFrame(_ frame: Int) {
+        guard let project else { return }
+        let time = frames.seconds(min(max(frame, 0), frames.lastFrame(duration: project.content.duration)))
+        project.playback.pause()
+        project.playback.seek(to: time)
+        follow(time)
+    }
+
+    func follow(_ time: Double) {
+        guard let v = viewport, drag == nil, width > 0 else { return }
+        let x = v.x(at: time)
+        if x < 0 || x >= width { scroll(byPixels: x - width * 0.35) }
+    }
+
+    func step(_ delta: Int) {
+        seekFrame(frames.frame(at: project?.playback.time ?? 0) + delta)
+    }
+
+    func picture(at t: Double) -> PrecisionTarget? {
+        guard let clip = project?.content.map.entries.first(where: {
+            $0.outputStart <= t + 1e-9 && t < $0.outputEnd - 1e-9
+        }) else { return nil }
+        return .picture(clip.cutID)
+    }
+
+    func split() {
+        guard let project, drag == nil else { return }
+        let frame = frames.frame(at: project.playback.time)
+        let t = frames.seconds(frame)
+        guard let target = selected ?? picture(at: t), let range = range(of: target),
+              t - range.lowerBound >= frames.seconds(1) - 1e-9,
+              range.upperBound - t >= frames.seconds(1) - 1e-9 else {
+            project.statusLine = "Split inside the clip with at least one frame on each side."
+            return
+        }
+        let track: Int
+        if case .graphic(let id) = target { track = lane(id) } else { track = 0 }
+        apply(.split(target, frame)) { [weak self] in
+            guard let self, let content = self.project?.content else { return }
+            // Continue on the right half so another step and split isolates a frame.
+            switch target {
+            case .picture: self.select(self.picture(at: t))
+            case .graphic:
+                if let clip = content.timeline.cutaways.first(where: { $0.lane == track && abs($0.outputStart - t) < 1e-6 }) {
+                    self.select(.graphic(clip.id))
+                }
+            case .caption:
+                if let card = content.timeline.captions.first(where: { abs($0.start - t) < 1e-6 }) {
+                    self.select(.caption(card.id))
+                }
+            }
+        }
+    }
+
+    func trim(_ edge: PrecisionEdge, by delta: Int? = nil) {
+        guard let project, let selected, let range = range(of: selected) else { return }
+        let original = frames.frame(at: edge == .start ? range.lowerBound : range.upperBound)
+        let frame = delta.map { original + $0 } ?? frames.frame(at: project.playback.time)
+        apply(.trim(selected, edge, frame))
+    }
+
+    func deleteSelection() {
+        guard let selected else { return }
+        apply(.delete(selected)) { [weak self] in self?.selected = nil }
+    }
+
+    func transfer(_ id: String) {
+        guard let range = range(of: .graphic(id)) else { return }
+        apply(.moveGraphic(id, startFrame: frames.frame(at: range.lowerBound), lane: 1 - lane(id)))
+    }
+
+    private func apply(_ edit: PrecisionEdit, base: EditBase? = nil, after: (() -> Void)? = nil) {
+        guard let project, drag == nil else { return }
+        project.playback.pause()
+        project.statusLine = nil
+        let expected = base ?? project.base
+        commit(after: after) { session throws(PipelineError) in
+            try await session.applyPrecision(edit, base: expected)
+        }
+    }
+
+    func dragChanged(_ target: PrecisionTarget, edge: PrecisionEdge?, translation: CGSize) {
+        guard !deadGesture, let project else { return }
+        if drag == nil {
+            guard !committing, let range = range(of: target) else { deadGesture = true; return }
+            project.playback.pause()
+            select(target)
+            drag = TimelineDrag(target: target, edge: edge, base: project.base,
+                                wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: 0)
+        }
+        guard var d = drag, d.target == target, d.edge == edge else { return }
+        let pps = currentViewport.pixelsPerSecond
+        let start = d.original.lowerBound, end = d.original.upperBound
+        let original = edge == .end ? end : start
+        let raw = original + translation.width / pps
+        var position = raw
+        if snap && !NSEvent.modifierFlags.contains(.option) {
+            let map = project.content.map
+            var targets = [project.playback.time] + map.entries.flatMap { [$0.outputStart, $0.outputEnd] }
+            targets += grid.kept.flatMap { [$0.outputStart, $0.outputEnd] }
+            targets += project.content.timeline.cutaways.flatMap { [$0.outputStart, $0.outputEnd] }
+            targets += project.content.timeline.captions.flatMap { [$0.start, $0.end] }
+            position = TimelineSnap.snap(raw, to: targets, tolerance: min(0.25, 7 / pps))
+        }
+        let minimum = frames.seconds(1)
+        var frame = frames.frame(at: position)
+        d.snapped = raw != position
+        if case .graphic(let id) = target { d.lane = lane(id) }
+        if let edge {
+            var low = 0.0, high = project.content.duration
+            if case .picture(let id) = target, let clip = project.content.map.entries.first(where: { $0.cutID == id }),
+               let source = project.content.inputs.project.sources.first(where: { $0.id == clip.sourceId }) {
+                low = start - clip.sourceIn
+                high = end + source.duration - clip.sourceOut
+            }
+            if edge == .start, case .graphic(let id) = target,
+               let item = project.content.timeline.cutaways.first(where: { $0.id == id }),
+               item.kind == "video" || item.kind == "motion" {
+                low = max(0, start - item.mediaOffset)
+                if frames.seconds(frame) < low && low + 1e-8 >= start {
+                    d.proposed = d.original
+                    d.edit = nil
+                    drag = d
+                    return
+                }
+            }
+            if edge == .start { high = end - minimum } else { low = start + minimum }
+            frame = min(Int(floor(high * frames.fps + 1e-8)), max(Int(ceil(low * frames.fps - 1e-8)), frame))
+            let t = frames.seconds(frame)
+            guard t >= low - 1e-8, t <= high + 1e-8 else { return }
+            d.proposed = edge == .start ? t...end : start...t
+            d.edit = frame == frames.frame(at: original) ? nil : .trim(target, edge, frame)
+        } else if case .graphic(let id) = target {
+            let length = end - start
+            frame = max(0, min(frame, Int(floor((project.content.duration - length) * frames.fps + 1e-8))))
+            let t = frames.seconds(frame)
+            d.proposed = t...(t + length)
+            if translation.height < -16 { d.lane = 1 }
+            if translation.height > 16 { d.lane = 0 }
+            d.edit = frame == frames.frame(at: original) && d.lane == lane(id)
+                ? nil : .moveGraphic(id, startFrame: frame, lane: d.lane)
+        }
+        drag = d
+    }
+
+    func dragEnded() {
+        defer { deadGesture = false }
+        let d = drag
+        drag = nil
+        if let d, let edit = d.edit { apply(edit, base: d.base) }
+    }
+}

@@ -1,0 +1,65 @@
+import EditDayCore
+import Foundation
+import Testing
+@testable import EditDayPipeline
+
+@Suite struct CompositionSectionTests {
+    @Test func validate() {
+        for bad in [CompositionSection(startMs: -1, endMs: 1, mode: .video),
+                    .init(startMs: 1, endMs: 1, mode: .video),
+                    .init(startMs: 0, endMs: 11, mode: .video),
+                    .init(startMs: 0, endMs: 1, mode: .video, centerX: .nan),
+                    .init(startMs: 0, endMs: 1, mode: .video, scale: .infinity),
+                    .init(startMs: 0, endMs: 1, mode: .video, scale: 0),
+                    .init(startMs: 0, endMs: 1, mode: .video, colorHex: "#GGGGGG"),
+                    .init(startMs: 0, endMs: 1, mode: .hidden, graphicsBehind: true)] {
+            #expect(!bad.isValid(durationMs: 10))
+        }
+    }
+
+    @Test func lifecycle() async throws {
+        let fixture = try SessionFixture()
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let initial = await session.state().base
+        #expect(try fixture.store.load().compositionSections == nil)
+        let legacy = await session.content.timeline
+        let full = CompositionSection(startMs: 0, endMs: 6000, mode: .hidden)
+        let saved = try await session.applySection(full, expected: initial)
+        let middle = CompositionSection(startMs: 500, endMs: 2000, mode: .cutout, graphicsBehind: true)
+        await #expect(throws: ProjectSession.staleEdit) {
+            try await session.applySection(middle, expected: initial)
+        }
+        let split = try await session.applySection(middle, expected: EditBase(saved))
+        let reopened = try await ProjectSession.open(fixture.dir, watch: false)
+        let timeline = await reopened.content.timeline
+        #expect(timeline.compositionSections.count == 3)
+        #expect(timeline.compositionSection(atMs: 500) == middle)
+        #expect(timeline.compositionSection(atMs: 2000)?.mode == .hidden)
+        #expect(timeline.compositionSection(atMs: 6000) == nil)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        #expect(try encoder.encode(timeline) != encoder.encode(legacy))
+        try await session.clearSection(startMs: 500, endMs: 2000, expected: EditBase(split))
+        #expect(await session.content.timeline.compositionSection(atMs: 500) == nil)
+        _ = try await session.undo()
+        #expect(await session.content.timeline == timeline)
+        _ = try await session.redo()
+        #expect(await session.content.timeline.compositionSection(atMs: 500) == nil)
+    }
+
+    @Test func cutRestore() async throws {
+        let fixture = try SessionFixture()
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let digest = await session.content.wordsDigest
+        try await session.applySection(.init(startMs: 3500, endMs: 5000, mode: .video), expected: session.state().base)
+        try await session.removeWords(1...2, wordsDigest: digest)
+        let moved = try #require(await session.content.timeline.compositionSections.first)
+        #expect(moved.startMs < 3500)
+        try await session.restoreWords(1...2, wordsDigest: digest)
+        let restored = await session.content.timeline
+        let segment = try #require(restored.segments.first { $0.sourceIn <= 3.5 && $0.sourceOut > 3.5 })
+        let expected = Int(((segment.outputStart + 3.5 - segment.sourceIn) * 1000).rounded())
+        #expect(expected > moved.startMs)
+        #expect(restored.compositionSections.first?.startMs == expected)
+    }
+}

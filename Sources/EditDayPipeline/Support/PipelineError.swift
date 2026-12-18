@@ -18,10 +18,13 @@ public enum PipelineError: Error, Equatable, Sendable {
     case render(RenderError)
     case graphics(GraphicsError)
     case motion(MotionError)
+    case publish(PublishError)
 
-    /// 1 user error, 2 conflict/locked, 3 required tool missing.
+    /// 1 user error, 2 conflict/locked (also: upload in flight or already published), 3 required tool missing,
+    /// 4 remote or network failure while publishing (retryable).
     public var exitCode: Int32 {
         switch self {
+        case .publish(let e): e.exitCode
         case .store(.conflict), .store(.locked), .store(.modifiedExternally): 2
         case .toolMissing, .motion(.unavailable): 3
         case .speech(.engineUnavailable), .speech(.modelMissing), .speech(.permissionDenied): 3
@@ -46,6 +49,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .render(let e): Self.describe(e)
         case .graphics(let e): "style error: \(e)"
         case .motion(let e): e.description
+        case .publish(let e): e.message
         }
     }
 

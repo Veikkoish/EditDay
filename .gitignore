@@ -48,6 +48,9 @@ experiments/**/*.hevc
 # experiment contact sheets stay local
 experiments/**/*.png
 
+# local credentials
+secrets/
+
 # local-only planning docs and notes (not published)
 AGENTS.local.md
 docs/PLAN.md

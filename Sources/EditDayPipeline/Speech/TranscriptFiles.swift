@@ -122,6 +122,12 @@ enum TranscriptFiles {
         let store = ProjectStore(directory: projectDir)
         let held = try wrapStore { () throws(StoreError) in try store.acquireExclusive() }
         defer { held.release() }
+        try writeWordsLocked(transcript, applied: applied, projectDir: projectDir)
+    }
+
+    /// The caller holds the project lock, including during store.mutate.
+    static func writeWordsLocked(_ transcript: WordTranscript, applied: [AppliedCorrection],
+                                 projectDir: URL) throws(PipelineError) {
         try write(transcript, to: projectDir.appendingPathComponent(wordsFile))
         try ManualTextSync.writeMarker(applied, projectDir: projectDir)
         try? FileManager.default.removeItem(at: projectDir.appendingPathComponent(captionsFile))

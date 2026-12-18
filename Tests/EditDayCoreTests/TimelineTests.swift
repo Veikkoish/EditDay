@@ -86,15 +86,16 @@ import Testing
         #expect(abs(second.end - (1.45 + 0.95)) < 1e-9)    // word 6 ends 3.4
     }
 
-    @Test func dropsTinyCardsAndClampsToSegment() {
-        // Only the tail of word 1's midpoint (0.7) survives: cut [0.65, 0.8] → card clamped to 0.15 s → dropped.
+    @Test func keepsTinyCardsAndClampsToSegment() {
+        // Only the tail of word 1's midpoint (0.7) survives: cut [0.65, 0.8] → card clamped to 0.15 s, still shown.
         let cuts = [Cut(id: "c1", source: "a", in: 0.65, out: 0.8), Cut(id: "c2", source: "a", in: 2.0, out: 3.0)]
         let tl = TimelineBuilder.build(project: Self.project(cuts: cuts), words: Self.words(10),
                                        captions: [CaptionCard(text: "w1", start: 0.5, end: 0.9, firstWord: 1, lastWord: 1),
                                                   CaptionCard(text: "w4 w5", start: 2.0, end: 2.9, firstWord: 4, lastWord: 5)],
                                        style: .default)
-        #expect(tl.captions.map(\.text) == ["w4 w5"])
-        #expect(abs((tl.captions.first?.start ?? -1) - 0.15) < 1e-9)
+        #expect(tl.captions.map(\.text) == ["w1", "w4 w5"])
+        #expect(abs((tl.captions.first?.end ?? -1) - 0.15) < 1e-9)
+        #expect(abs((tl.captions.last?.start ?? -1) - 0.15) < 1e-9)
     }
 
     @Test func groupsWordsWhenNoCaptionsAndLowercases() {
@@ -112,6 +113,22 @@ import Testing
         let cards = [CaptionCard(text: "in", start: 4.5, end: 5.0), CaptionCard(text: "across", start: 1.5, end: 4.5)]
         let tl = TimelineBuilder.build(project: Self.project(cuts: cuts), words: nil, captions: cards, style: .default)
         #expect(tl.captions == [RenderTimeline.Caption(text: "in", start: 2.5, end: 3.0)])
+    }
+
+    @Test func shortCardsKeepTheirWords() {
+        let words = [Word(text: "so", start: 1.0, end: 1.1), Word(text: "it", start: 2.0, end: 2.1),
+                     Word(text: "works", start: 2.12, end: 2.8)]
+        let cards = [CaptionCard(text: "so", start: 1.0, end: 1.1, firstWord: 0, lastWord: 0),
+                     CaptionCard(text: "it", start: 2.0, end: 2.1, firstWord: 1, lastWord: 1),
+                     CaptionCard(text: "works", start: 2.12, end: 2.8, firstWord: 2, lastWord: 2)]
+        let cuts = [Cut(id: "c1", source: "a", in: 0, out: 3)]
+        let out = TimelineBuilder.holdShortCards(
+            TimelineBuilder.closeGaps(TimelineBuilder.mapCards(cards, words: words, map: TimelineMap(cuts: cuts),
+                                                               sourceId: "a", lowercase: false).map(\.caption)),
+            duration: 3)
+        #expect(out.map(\.text) == ["so", "it", "works"])
+        #expect(abs(out[0].end - 1.25) < 1e-9)  // isolated: held for the minimum
+        #expect(abs(out[1].end - 2.12) < 1e-9)  // followed closely: stops at the next card
     }
 
     @Test func closesShortGaps() {

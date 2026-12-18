@@ -1,0 +1,73 @@
+import AVFoundation
+import EditDayCore
+import Foundation
+
+/// Source-time peaks survive ripple edits. The view remaps them using current segments.
+public actor LinkedWaveform {
+    public static let shared = LinkedWaveform()
+    public static let rate = 200
+    private struct Key: Hashable {
+        let url: URL
+        let modified: Date?
+    }
+    private var cache: [Key: [UInt8]] = [:]
+    private let limit = 8 * 1024 * 1024
+
+    public func peaks(projectDir: URL, ids: Set<String>) async -> [String: [UInt8]] {
+        guard let project = try? ProjectStore(directory: projectDir).load() else { return [:] }
+        var result: [String: [UInt8]] = [:]
+        for source in project.sources where ids.contains(source.id) {
+            guard !Task.isCancelled else { break }
+            let url = projectDir.appendingPathComponent(source.path)
+            let key = Key(url: url, modified: try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate)
+            if let cached = cache[key] {
+                result[source.id] = cached
+                continue
+            }
+            let values = await Self.decode(url)
+            guard !Task.isCancelled else { break }
+            while cache.count >= 32 || cache.values.reduce(values.count, { $0 + $1.count }) > limit {
+                guard let first = cache.keys.first else { break }
+                cache.removeValue(forKey: first)
+            }
+            if values.count <= limit { cache[key] = values }
+            result[source.id] = values
+        }
+        return result
+    }
+
+    static func decode(_ url: URL) async -> [UInt8] {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: asset) else { return [] }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+        ])
+        guard reader.canAdd(output) else { return [] }
+        reader.add(output)
+        guard reader.startReading() else { return [] }
+        var peaks: [UInt8] = []
+        while let buffer = output.copyNextSampleBuffer() {
+            if Task.isCancelled { reader.cancelReading(); return [] }
+            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+            let length = CMBlockBufferGetDataLength(block)
+            let pts = buffer.presentationTimeStamp.seconds
+            guard length > 0, pts.isFinite, abs(pts) < 86400 else { continue }
+            var samples = [Int16](repeating: 0, count: length / 2)
+            let status = samples.withUnsafeMutableBytes { raw -> OSStatus in
+                guard let base = raw.baseAddress else { return -1 }
+                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: raw.count, destination: base)
+            }
+            guard status == noErr else { continue }
+            let start = Int((pts * 16000).rounded())
+            for (i, sample) in samples.enumerated() where start + i >= 0 {
+                let bin = (start + i) / (16000 / rate)
+                if bin >= peaks.count { peaks.append(contentsOf: repeatElement(0, count: bin + 1 - peaks.count)) }
+                peaks[bin] = max(peaks[bin], UInt8(clamping: sample.magnitude >> 7))
+            }
+        }
+        return reader.status == .completed ? peaks : []
+    }
+}

@@ -21,6 +21,7 @@ public struct Project: Codable, Sendable, Equatable {
     public var captions: Captions
     public var cutaways: [Cutaway]
     /// nil = key absent; `.null` = explicit null.
+    public var compositionSections: [CompositionSection]?
     public var background: JSONValue?
     public var music: JSONValue?
     public var publish: [String: JSONValue]
@@ -31,11 +32,12 @@ public struct Project: Codable, Sendable, Equatable {
         layout: LayoutKind = .abRoll, format: Format = .vertical1080, style: String = "default",
         sources: [Source] = [], transcript: Transcript? = nil, script: ScriptLink? = nil, cuts: [Cut] = [],
         captions: Captions = Captions(), cutaways: [Cutaway] = [], background: JSONValue? = nil,
-        music: JSONValue? = nil, publish: [String: JSONValue] = [:], extras: [String: JSONValue] = [:]
+        compositionSections: [CompositionSection]? = nil, music: JSONValue? = nil, publish: [String: JSONValue] = [:], extras: [String: JSONValue] = [:]
     ) {
         self.schemaVersion = schemaVersion; self.id = id; self.title = title; self.version = version
         self.layout = layout; self.format = format; self.style = style; self.sources = sources
         self.transcript = transcript; self.script = script; self.cuts = cuts; self.captions = captions
+        self.compositionSections = compositionSections
         self.cutaways = cutaways; self.background = background; self.music = music
         self.publish = publish; self.extras = extras
     }
@@ -47,7 +49,7 @@ public struct Project: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts
-        case captions, cutaways, background, music, publish
+        case captions, cutaways, compositionSections, background, music, publish
     }
 
     /// All JSON keys the model knows (used by the schema sync test).
@@ -68,6 +70,7 @@ public struct Project: Codable, Sendable, Equatable {
         cuts = try c.decodeIfPresent([Cut].self, forKey: .cuts) ?? []
         captions = try c.decodeIfPresent(Captions.self, forKey: .captions) ?? Captions()
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
+        compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections)
         background = try c.decodeJSONIfPresent(forKey: .background)
         music = try c.decodeJSONIfPresent(forKey: .music)
         publish = try c.decodeIfPresent([String: JSONValue].self, forKey: .publish) ?? [:]
@@ -88,6 +91,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encodeIfPresent(script, forKey: .script)
         try c.encode(cuts, forKey: .cuts)
         try c.encode(captions, forKey: .captions)
+        try c.encodeIfPresent(compositionSections, forKey: .compositionSections)
         try c.encode(cutaways, forKey: .cutaways)
         try c.encodeIfPresent(background, forKey: .background)
         try c.encodeIfPresent(music, forKey: .music)

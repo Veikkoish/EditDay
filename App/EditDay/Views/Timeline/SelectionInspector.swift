@@ -12,27 +12,45 @@ struct SelectionInspector: View {
         if still {
             Color.clear.overlay(alignment: .top) { content }.clipped()
         } else {
-            ScrollView { content }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let target = model.timeline.selected {
+                        EdgeControls(timeline: model.timeline, target: target)
+                        Divider()
+                        content
+                    }
+                    SectionEditor(model: model)
+                    if model.timeline.selected == nil { hint }
+                }
+            }
         }
     }
 
     @ViewBuilder private var content: some View {
         switch model.timeline.selected {
-        case .cutaway(let id):
+        case .graphic(let id):
             if let block = model.timeline.blocks.first(where: { $0.id == id }) {
                 CutawayInspector(model: model, block: block, still: still).id(id)
             } else {
                 hint
             }
-        case .card(let card):
-            CardInspector(model: model, card: card)
+        case .caption(let id):
+            if let i = model.content.timeline.captions.firstIndex(where: { $0.id == id }),
+               model.content.captions.indices.contains(i) {
+                CardInspector(model: model, item: model.content.captions[i])
+            }
+        case .picture(let id):
+            if let clip = model.content.map.entries.first(where: { $0.cutID == id }) {
+                Text("Source \(clip.sourceId)  ·  \(TimeLabel.format(clip.sourceIn)) – \(TimeLabel.format(clip.sourceOut))")
+                    .font(.caption.monospacedDigit()).padding(12)
+            }
         case nil:
             hint
         }
     }
 
     private var hint: some View {
-        Text("Select a cutaway or a caption in the timeline.")
+        Text("Select a timeline clip to adjust its edges one frame at a time.")
             .font(.system(size: 12)).foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .padding(20)
@@ -111,49 +129,73 @@ struct CutawayInspector: View {
 
 struct CardInspector: View {
     let model: ProjectModel
-    let card: Int
+    let item: CaptionItem
 
     var body: some View {
-        let cards = model.content.inputs.detailed.cards
-        let shown = model.content.captions.filter { $0.card == card }
-        let word = model.content.wordIndex(atOutput: model.playback.time)
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Caption \(card)", systemImage: "captions.bubble").font(.system(size: 13, weight: .semibold))
-            if let first = shown.first {
-                Text(shown.map(\.text).joined(separator: " ")).font(.system(size: 13))
-                Text("\(TimeLabel.format(first.outputStart)) – \(TimeLabel.format(shown.last?.outputEnd ?? first.outputEnd))")
-                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
-                if first.overridden {
-                    Text("Text is overridden. Splitting or merging clears the override.")
-                        .font(.system(size: 11)).foregroundStyle(.orange)
+        let manual = model.content.timeline.captions[item.id].isManual
+        VStack(alignment: .leading, spacing: 10) {
+            Label(item.text, systemImage: "captions.bubble").font(.headline)
+            Button("Edit Text") {
+                model.bottomTab = .captions
+                model.editingCaption = item.id
+            }
+            if !manual && item.card >= 0 {
+                Button("Merge with next") { model.timeline.mergeWithNext(card: item.card) }
+                    .disabled(item.card + 1 >= model.content.inputs.detailed.cards.count)
+                if item.overridden {
+                    Text("Merging clears the text override.").font(.caption).foregroundStyle(.orange)
                 }
             }
-            Divider()
-            Button {
-                model.timeline.splitAtPlayhead(card: card)
-            } label: {
-                Label("Split at playhead word", systemImage: "scissors")
-            }
-            .disabled(!canSplit(word))
-            Text("Put the playhead on the first word of the new caption.")
-                .font(.system(size: 10)).foregroundStyle(.secondary)
-            Button {
-                model.timeline.mergeWithNext(card: card)
-            } label: {
-                Label("Merge with next", systemImage: "arrow.right.to.line")
-            }
-            .disabled(card + 1 >= cards.count)
         }
         .disabled(model.timeline.committing)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func canSplit(_ word: Int?) -> Bool {
-        guard let word, model.content.inputs.detailed.cards.indices.contains(card) else { return false }
-        let c = model.content.inputs.detailed.cards[card]
-        // Cheap test first: the full check rebuilds the caption timeline.
-        if let first = c.firstWord, let last = c.lastWord, word <= first || word > last { return false }
-        return ProjectSession.canSplit(card: card, beforeWord: word, content: model.content)
+/// Frame numbers use an exclusive end so adjacent clips share exactly one boundary.
+struct EdgeControls: View {
+    let timeline: TimelineModel
+    let target: PrecisionTarget
+
+    var body: some View {
+        if let range = timeline.range(of: target) {
+            let start = timeline.frames.frame(at: range.lowerBound)
+            let end = timeline.frames.frame(at: range.upperBound)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("Timing").font(.headline)
+                    Spacer()
+                    Text("\(end - start) frames").foregroundStyle(.secondary)
+                }
+                edge(.start, frame: start)
+                edge(.end, frame: end)
+                HStack {
+                    Button("Split  ⌘B") { timeline.split() }
+                    Spacer()
+                    Button(deleteTitle, role: .destructive) { timeline.deleteSelection() }
+                }
+            }
+            .controlSize(.small).font(.system(size: 11).monospacedDigit())
+            .disabled(timeline.committing).padding(12)
+        }
+    }
+
+    private func edge(_ edge: PrecisionEdge, frame: Int) -> some View {
+        let start = edge == .start
+        return HStack(spacing: 5) {
+            Text(start ? "Start" : "End").frame(width: 32, alignment: .leading)
+            Button("F \(frame)") { timeline.seekFrame(frame) }.buttonStyle(.plain)
+                .help(start ? "Go to first frame" : "Go to exclusive end")
+            Spacer()
+            Button("−1") { timeline.trim(edge, by: -1) }.help("Move edge one frame earlier")
+            Button("+1") { timeline.trim(edge, by: 1) }.help("Move edge one frame later")
+            Button("Here") { timeline.trim(edge) }.help(start ? "Trim start to playhead (⌥[)" : "Trim end to playhead (⌥])")
+        }
+    }
+
+    private var deleteTitle: String {
+        if case .picture = target { return "Ripple Delete" }
+        return "Delete"
     }
 }

@@ -17,8 +17,10 @@ struct EditDayApp: App {
 
     var body: some Scene {
         Window("EditDay", id: "main") {
-            ContentView(app: app)
+            ContentView(app: app).environment(app)
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1512, height: 945)
         .commands { AppCommands(app: app) }
     }
 }
@@ -30,6 +32,8 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Project…") { app.showNewProject = true }
                 .keyboardShortcut("n")
+            Button("Open Project…") { app.openProjectPicker() }.keyboardShortcut("o")
+            Button("Import Footage…") { app.importFootagePicker() }.keyboardShortcut("i")
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") {
@@ -50,9 +54,9 @@ struct AppCommands: Commands {
             .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandMenu("Project") {
-            Button("Render") { app.project?.render() }
+            Button("Export…") { app.project?.showExport = true }
                 .keyboardShortcut("r")
-                .disabled(app.project == nil || app.project?.renderProgress != nil)
+                .disabled(app.project == nil)
         }
     }
 }

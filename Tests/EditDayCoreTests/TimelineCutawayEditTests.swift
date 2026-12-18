@@ -141,8 +141,11 @@ import Testing
         for factor in [0.01, 0.5, 2.0, 1000.0] {
             let z = v.zoomed(by: factor, around: 17.3)
             #expect(abs(z.x(at: 17.3) - v.x(at: 17.3)) < 1e-6)
-            #expect(z.pixelsPerSecond >= 4 && z.pixelsPerSecond <= 400)
+            #expect(z.pixelsPerSecond >= TimelineViewport.minPixelsPerSecond && z.pixelsPerSecond <= TimelineViewport.maxPixelsPerSecond)
         }
+        let long = TimelineViewport.fitting(duration: 3600, width: 420)
+        #expect(abs(long.x(at: 3600) - 420) < 1e-6)
+        #expect(v.zoomed(by: 1000, around: 0).pixelsPerSecond / 60 >= 24)
         #expect(v.time(at: -1000) == 0 && v.time(at: 100000) == 60)
         #expect(TimelineViewport.fitting(duration: 50, width: 1000).pixelsPerSecond == 20)
         #expect(TimelineViewport.fitting(duration: 0, width: 0).pixelsPerSecond.isFinite)

@@ -13,3 +13,7 @@ public struct CaptionCard: Codable, Sendable, Equatable {
         self.text = text; self.start = start; self.end = end; self.firstWord = firstWord; self.lastWord = lastWord
     }
 }
+
+extension CaptionCard {
+    public var originKey: String { "\(start.bitPattern)-\(end.bitPattern)" }
+}

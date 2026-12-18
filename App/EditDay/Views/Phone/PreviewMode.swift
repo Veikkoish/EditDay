@@ -2,7 +2,7 @@ import EditDayCore
 
 /// What the phone shows: one social app's UI, or the raw 9:16 video.
 enum PreviewMode: String, CaseIterable, Identifiable, Sendable {
-    case tiktok, reels, shorts, raw
+    case reels, tiktok, shorts, raw
 
     var id: String { rawValue }
 

@@ -45,7 +45,41 @@ public struct ActiveProject: Codable, Sendable, Equatable {
         }
     }
 
+    // One JSON string per line. A damaged entry cannot hide the rest of the library.
+    private static func history(_ paths: EditDayPaths) -> URL {
+        paths.activeFile.deletingLastPathComponent().appendingPathComponent("projects.jsonl")
+    }
+
+    public static func remembered(_ paths: EditDayPaths) throws(StoreError) -> (locations: Set<String>, damaged: Bool) {
+        let file = history(paths)
+        guard FileIO.exists(file) else { return ([], false) }
+        var result = Set<String>()
+        var damaged = false
+        for line in try FileIO.read(file).split(separator: 10) {
+            guard let path = try? JSONDecoder().decode(String.self, from: Data(line)), path.hasPrefix("/") else {
+                damaged = true
+                continue
+            }
+            result.insert(URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path)
+        }
+        return (result, damaged)
+    }
+
     public func save(paths: EditDayPaths) throws(StoreError) {
+        let file = Self.history(paths)
+        try FileIO.createDirectory(file.deletingLastPathComponent())
+        let lock = try FileLock.acquire(at: file.appendingPathExtension("lock"), timeout: 5)
+        defer { lock.release() }
+        var known = try Self.remembered(paths).locations
+        var data = FileIO.exists(file) ? try FileIO.read(file) : Data()
+        let previous = try Self.load(paths: paths)
+        for location in [previous?.url, url].compactMap({ $0?.standardizedFileURL.path }) where known.insert(location).inserted {
+            if !data.isEmpty && data.last != 10 { data.append(10) }
+            do { data.append(try JSONEncoder().encode(location)) }
+            catch { throw .io(path: file.path, message: error.localizedDescription) }
+            data.append(10)
+        }
+        try FileIO.writeAtomically(data, to: file)
         try FileIO.writeAtomically(try ProjectCoding.encodeCanonical(self), to: paths.activeFile)
     }
 

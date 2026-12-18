@@ -57,15 +57,22 @@ public struct URLSessionTransport: HTTPTransport {
 
 /// Follows redirects to http(s) only, and never to another host (credentials live in headers or the query).
 /// Media downloads carry no credentials, so they may change host.
-private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+    static func allows(original: URLRequest, redirect: URLRequest) -> Bool {
+        guard let url = redirect.url, AssetDownloader.isAllowed(url) else { return false }
+        let hasSecret = original.value(forHTTPHeaderField: "X-Subscription-Token") != nil
+            || original.value(forHTTPHeaderField: "Authorization") != nil
+            || original.url?.query()?.contains("api_key=") == true
+        guard hasSecret else { return true }
+        guard url.scheme?.lowercased() == "https", let host = url.host()?.lowercased() else { return false }
+        return host == original.url?.host()?.lowercased()
+    }
+
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        guard let url = request.url, let original = task.originalRequest, AssetDownloader.isAllowed(url) else { return nil }
-        let hasSecret = original.value(forHTTPHeaderField: "X-Subscription-Token") != nil
-            || original.url?.query()?.contains("api_key=") == true
-        if hasSecret, url.host() != original.url?.host() { return nil }
+        guard let original = task.originalRequest, Self.allows(original: original, redirect: request) else { return nil }
         return request
     }
 }

@@ -98,22 +98,42 @@ public enum CutEditor {
 
     /// Adds `range` (source time) for `sourceId`, merging with cuts it overlaps or touches.
     static func insert(_ range: ClosedRange<Double>, into cuts: [Cut], sourceId: String) -> [Cut] {
-        let touching = cuts.indices.filter {
-            cuts[$0].source == sourceId && cuts[$0].in <= range.upperBound + mergeTolerance
-                && cuts[$0].out >= range.lowerBound - mergeTolerance
-        }
         var out = cuts
-        if let firstIndex = touching.first {
-            var merged = cuts[firstIndex]
-            for i in touching {
-                merged.in = min(merged.in, cuts[i].in)
-                merged.out = max(merged.out, cuts[i].out)
+        var cursor = range.lowerBound
+        for kept in TimelineMap(cuts: cuts).keptRanges(for: sourceId) where kept.upperBound > cursor {
+            if cursor < kept.lowerBound {
+                fill(cursor...min(range.upperBound, kept.lowerBound), into: &out, sourceId: sourceId)
             }
-            merged.in = min(merged.in, range.lowerBound)
-            merged.out = max(merged.out, range.upperBound)
-            out[firstIndex] = merged
-            for i in touching.dropFirst().reversed() { out.remove(at: i) }
-            return out
+            cursor = max(cursor, kept.upperBound)
+            if cursor >= range.upperBound { return out }
+        }
+        if cursor < range.upperBound { fill(cursor...range.upperBound, into: &out, sourceId: sourceId) }
+        return out
+    }
+
+    /// Only the immediate neighbours of a missing interval can be joined.
+    private static func fill(_ range: ClosedRange<Double>, into out: inout [Cut], sourceId: String) {
+        let cuts = out
+        let left = cuts.indices.filter {
+            cuts[$0].source == sourceId && cuts[$0].out <= range.lowerBound
+                && cuts[$0].out >= range.lowerBound - mergeTolerance
+        }.max { cuts[$0].out < cuts[$1].out }
+        let right = cuts.indices.filter {
+            cuts[$0].source == sourceId && cuts[$0].in >= range.upperBound
+                && cuts[$0].in <= range.upperBound + mergeTolerance
+        }.min { cuts[$0].in < cuts[$1].in }
+        if let left {
+            out[left].out = range.upperBound
+            if let right, right == left + 1, cuts[left].crop == cuts[right].crop,
+               cuts[left].extras == cuts[right].extras {
+                out[left].out = cuts[right].out
+                out.remove(at: right)
+            }
+            return
+        }
+        if let right {
+            out[right].in = range.lowerBound
+            return
         }
         var ids = Set(cuts.map(\.id))
         let template = cuts.first { $0.source == sourceId }
@@ -122,7 +142,6 @@ public enum CutEditor {
         let before = cuts.indices.first { cuts[$0].source == sourceId }
         let position = after.map { $0 + 1 } ?? before ?? cuts.count
         out.insert(cut, at: position)
-        return out
     }
 
     /// The next unused `cN` id.

@@ -164,3 +164,38 @@ Format: `## NNNN Title (date, status)`, then context, decision, consequences in 
 - **Blend convention:** pass-through context unchanged. The matte goes through the identical `fill` as A, its red channel is stretched [4/255, 251/255] → [0, 1] and clamped (absorbs video-range rounding), then `CIBlendWithRedMask(person, background, mask)`. Order: black → background → masked A → cutaway → caption. No feather, no spill suppression.
 - **Determinism:** every consumer decodes the same matte file, so export, stills and preview get identical masks (tested: sequential, random and reversed still access). A matte whose geometry differs from its source is refused with a note.
 **Consequences:** the first `fb render` of a cutout project pays ~2.5 min per 2 min of source (SIM: 152 s, 21 MB). A different OS version may produce a different matte; the cache keeps a project stable. Thin warm hair fringe on dark backgrounds is accepted for v1.
+
+## 0020 Project discovery and composition sections (2026-12-17, accepted)
+
+- Active project saves merge both previous and new locations into a per-home history under a lock. Scan the configured library too. Standardized paths distinguish project copies. Unreachable remembered folders stay visible.
+- The app offers a local Whisper first pass and an optional first rough cut. Recheck the starting project inside the write lock. Existing editorial work takes precedence. Render mastering stays at the style target and preview gain remains bounded by AVAudioMix.
+- Optional `compositionSections` on v1 projects override inherited layout on half-open ranges of edited output milliseconds. Remap surviving footage after cuts. Video places the whole source. Cutout masks it before placement, with graphics above or below. Hidden draws the selected color and graphics. All preserve audio and captions. Live editing and final render share the source matte cache. Reading a still never starts Vision.
+
+## 0021 Frame edits alongside transcript editing (2026-12-17, accepted)
+
+- Use absolute output frame indices at the editing boundary, at project fps. Keep existing source seconds in cuts, preserving untouched legacy times. Left halves retain their IDs. An adjacent split leaves video and audio continuous. Picture deletion ripples downstream material. Refuse deletion of the last picture because an empty cut list already means use the original footage.
+- Manual timing takes precedence over word anchors. Optional v1 cutaway fields are `manualRange`, `lane`, `mediaOffset` and `motionRange`. Keep original motion timing for cache resolution and advance the media offset when slicing. G2 composites over G1. Video and motion with manual ranges loop if extended. A section can put both behind the person. Captions always draw last.
+- `captions.manual` holds independently timed and editable cards. `captions.suppressed` records source-card keys replaced by a manual edit. One-frame manual edits bypass the duration heuristics used for automatic generation. Words and captions remain separate editing surfaces.
+- One session transaction per completed gesture or command, guarded by project version and digest. Snapping is optional and off by default. Audio stays linked to picture. A waveform, whole-output overview, frame ruler and frame entry support precise adjustment even without a transcript.
+
+## 0022 YouTube publishing: sidecar record, token file, scopes, exit code 4 (2026-12-17, accepted)
+**Context:** Phase 8a uploads the current final render from `fb` and the app. A record in `project.json` would be erased by undo, would bump `version` (making the render look stale) and would flood `.history`.
+
+**Decision:**
+- The record (drafts, upload state, video id) is `<project>/publish.json`, written atomically (0600) under a non-blocking `flock` on `publish.lock`. `Project.publish` stays unused.
+- Resumable session URIs are capabilities: they live only in `$EDITDAY_HOME/secrets/youtube-sessions/<projectId>.json` (0600). An existing session is queried before any new upload starts.
+- The OAuth token is `$EDITDAY_HOME/secrets/youtube-token.json` (0600), shared by `fb` and the app. Not the Keychain: ACLs prompt or fail across unsigned rebuilds and between two binaries.
+- Scopes are `youtube.upload` + `youtube.readonly` (the latter for the channel title). Narrow only after a live test.
+- `fb` exit code 4 means a remote or network failure during publishing, safe to retry. 1 stays setup/auth/validation, 2 stays in flight or already published.
+
+## 0023 Instagram Reels and TikTok inbox publishing: per-provider sidecars, fixed Meta port, duplicate guard (2026-12-17, accepted)
+**Context:** Phase 8b+8c adds two platforms next to 0022. Instagram's `media_publish` is irreversible and public, TikTok refresh tokens rotate, and an older build of the app may run against the same projects.
+
+**Decision:**
+- Drafts and attempt state are `<project>/publish.instagram.json` and `<project>/publish.tiktok.json` (0600, atomic, under the existing `publish.lock`), not new keys in `publish.json`: an older app's synthesized Codable would drop unknown keys on save and erase a `done` record. Attempt state is never kept in `secrets/`, because disconnect deletes the session files there. Capability URLs are only in `secrets/instagram-sessions/` and `secrets/tiktok-sessions/`.
+- App keys come from `Secrets`, else `$EDITDAY_HOME/secrets/publish.env`.
+- Meta redirects to exactly `http://localhost:8723/callback/` (Meta wants an exact registered URI). The listener binds 127.0.0.1:8723 only. TikTok uses an ephemeral port (its registration allows a port wildcard) and a hex SHA-256 PKCE challenge.
+- Instagram duplicate guard: `publishAttempted` is durable before `media_publish` is sent. Any answer that does not prove nothing was posted leaves `unknownOutcome`, and `media_publish` is not called again unless the user passes `--retry-publish` (app: its own confirmation). A `PUBLISHED` container settles as done. Posting needs `--confirm-account <username>` (app: a dialog naming the account).
+- TikTok is inbox-only: the video arrives as a draft, the caption is copied for pasting. Token refresh holds a blocking `flock` on `secrets/tiktok-token.lock` and re-reads the token after acquiring it, since `fb` and the app share a rotating refresh token.
+
+**Consequences:** an unknown outcome needs a human look at Instagram. Meta's POST code exchange, the loopback URI in dev mode and user-vs-Page token on rupload are unverified until the live test.

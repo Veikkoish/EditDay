@@ -64,7 +64,7 @@ public enum Exporter {
             var raw = try await AudioPass.read(built, frames: frames)
             // De-click every cut before gain + limiter.
             AudioPass.applyJoinFades(&raw, channels: built.audioChannels,
-                                     ranges: built.segmentRanges.map { $0.start.seconds..<$0.end.seconds })
+                                     ranges: built.joinRanges.map { $0.start.seconds..<$0.end.seconds })
             mastered = AudioPass.master(raw, channels: built.audioChannels, target: audio, using: mastering)
         }
         try Task.checkCancellation(or: .cancelled)

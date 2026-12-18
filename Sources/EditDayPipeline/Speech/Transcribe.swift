@@ -94,11 +94,19 @@ public struct Transcribe: Sendable {
         try await AudioExtractor.extract(from: source, to: destination)
     }
 
-    public func run(engine: String? = nil, source: String? = nil, projectDir: URL) async throws(PipelineError) -> TranscribeSummary {
+    public func run(engine: String? = nil, source: String? = nil, projectDir: URL,
+                    initialProject: Project? = nil) async throws(PipelineError) -> TranscribeSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
-        let engineId = engine ?? config.speechEngine
+        let engineId = initialProject == nil ? (engine ?? config.speechEngine) : "whisper"
+        let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
+        if let initialProject {
+            guard initialProject == project, project.canStartAutomaticEdit, project.transcript == nil,
+                  !FileManager.default.fileExists(atPath: wordsURL.path) else {
+                throw .user("Project or transcript already edited. Reload before transcribing.")
+            }
+        }
 
         let src: Source
         if let source {
@@ -128,13 +136,15 @@ public struct Transcribe: Sendable {
         let speech = try engineFactory(engineId, context)
         var raw: WordTranscript
         do { raw = try await speech.transcribe(audio: audioURL, hints: vocabulary) } catch { throw .speech(error) }
+        guard initialProject == nil || !raw.words.isEmpty else {
+            throw .user("No speech detected in the first talent clip. Check its audio and retry.")
+        }
         raw.source = src.id
-        try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
 
-        // 4. Script link (automatic only when the project has none).
+        // 4. CLI script matching may copy files. App transcription uses only an already linked script.
         var link = project.script
         var ranked: [ScriptCandidate] = []
-        if link == nil {
+        if link == nil, initialProject == nil {
             ranked = ScriptMatching.rank(
                 tokens: TranscriptFiles.tokens(raw), projectDir: projectDir, scriptsDir: config.scriptsURL(paths: paths))
             if let best = ranked.first, best.score >= config.scriptMatchThreshold {
@@ -148,12 +158,17 @@ public struct Transcribe: Sendable {
         let rebuilt = TranscriptFiles.rebuild(
             raw: raw, scriptPath: link?.path, corrections: project.transcript?.corrections ?? [],
             previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
-        try TranscriptFiles.writeWords(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
+
 
         // 6. One mutation.
         let newLink = project.script == nil ? link : nil
         let updated = try wrapStore { () throws(StoreError) in
             try store.mutate(command: "transcribe") { p in
+                guard p == project, initialProject == nil || !FileManager.default.fileExists(atPath: wordsURL.path) else {
+                    throw PipelineError.user("Project changed while transcribing. Reload and retry.")
+                }
+                try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
+                try TranscriptFiles.writeWordsLocked(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
                 var t = p.transcript ?? Transcript(engine: raw.engine, file: TranscriptFiles.wordsFile)
                 t.engine = raw.engine
                 t.file = TranscriptFiles.wordsFile

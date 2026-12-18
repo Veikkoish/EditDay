@@ -19,6 +19,25 @@
     "script": { "$ref": "#/$defs/scriptLink" },
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "captions": { "$ref": "#/$defs/captions" },
+    "compositionSections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["startMs", "endMs", "mode", "centerX", "centerY", "scale", "colorHex", "graphicsBehind"],
+        "properties": {
+          "startMs": { "type": "integer", "minimum": 0 },
+          "endMs": { "type": "integer", "minimum": 1 },
+          "mode": { "enum": ["video", "cutout", "hidden"] },
+          "centerX": { "type": "number", "minimum": 0, "maximum": 1 },
+          "centerY": { "type": "number", "minimum": 0, "maximum": 1 },
+          "scale": { "type": "number", "exclusiveMinimum": 0 },
+          "colorHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "graphicsBehind": { "type": "boolean" }
+        },
+        "if": { "properties": { "graphicsBehind": { "const": true } } },
+        "then": { "properties": { "mode": { "const": "cutout" } } }
+      }
+    },
     "cutaways": { "type": "array", "items": { "$ref": "#/$defs/cutaway" } },
     "background": {
       "description": "What layout cutout draws behind the person; null or absent = none.",
@@ -154,6 +173,23 @@
       "properties": {
         "mode": { "type": "string" },
         "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } },
+        "suppressed": { "type": "array", "items": { "type": "string" }, "description": "Original source card keys replaced by manual edits." },
+        "manual": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "start", "end"],
+            "properties": {
+              "identity": { "type": "string" },
+              "origin": { "type": "string" },
+              "manual": { "type": "boolean" },
+              "text": { "type": "string" },
+              "start": { "type": "number", "minimum": 0 },
+              "end": { "type": "number", "exclusiveMinimum": 0 },
+              "tokens": { "type": "array", "items": { "type": "object" } }
+            }
+          }
+        },
         "boundaries": { "type": "array", "items": { "$ref": "#/$defs/captionBoundary" }, "description": "Manual card splits and merges, applied to the grouped cards before overrides. Omitted when empty." }
       }
     },
@@ -177,6 +213,11 @@
         "end": { "type": "number", "description": "Source-time end of the card; if set, must also match for the override to apply." }
       }
     },
+    "outputRange": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": { "type": "number", "minimum": 0 },
+      "description": "Start and exclusive end in output seconds."
+    },
     "cutaway": {
       "type": "object",
       "additionalProperties": true,
@@ -189,6 +230,10 @@
         "kind": { "type": "string", "description": "Known: photo, video, motion, text." },
         "asset": { "type": "string" },
         "motion": { "type": "string" },
+        "manualRange": { "$ref": "#/$defs/outputRange" },
+        "motionRange": { "$ref": "#/$defs/outputRange", "description": "Original time base for cached motion." },
+        "mediaOffset": { "type": "number", "minimum": 0 },
+        "lane": { "type": "integer", "minimum": 0, "maximum": 1 },
         "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }
       }
     }

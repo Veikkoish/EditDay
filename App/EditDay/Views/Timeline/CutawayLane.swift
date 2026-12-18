@@ -8,6 +8,7 @@ import SwiftUI
 struct CutawayLane: View {
     let model: ProjectModel
     let viewport: TimelineViewport
+    let lane: Int
     /// Off in snapshots: ImageRenderer draws a placeholder over views with a drop destination.
     var acceptsDrops = true
 
@@ -16,23 +17,12 @@ struct CutawayLane: View {
             RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.04))
                 .contentShape(Rectangle())
                 .onTapGesture { model.timeline.select(nil) }
-            ForEach(model.timeline.blocks) { block in
+            ForEach(model.timeline.blocks.filter { model.timeline.lane($0.id) == lane }) { block in
                 CutawayBlockView(model: model, block: block, viewport: viewport, acceptsDrops: acceptsDrops)
             }
-            ghost
-        }
-    }
-
-    @ViewBuilder private var ghost: some View {
-        if let drag = model.timeline.drag, case .cutaway = drag.target, let p = drag.proposal {
-            let x = viewport.x(at: p.output.lowerBound), end = viewport.x(at: p.output.upperBound)
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.white.opacity(0.12))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(p.clamped ? Color.orange : .white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-                .frame(width: max(end - x, 2))
-                .offset(x: x)
-                .allowsHitTesting(false)
+            if let d = model.timeline.drag, case .graphic = d.target, d.lane == lane {
+                DragPreview(drag: d, viewport: viewport)
+            }
         }
     }
 }
@@ -46,30 +36,32 @@ struct CutawayBlockView: View {
     var body: some View {
         let c = block.cutaway
         let x = viewport.x(at: block.range.lowerBound)
-        let width = max((block.range.upperBound - block.range.lowerBound) * viewport.pixelsPerSecond, 6)
-        let selected = model.timeline.selected == .cutaway(c.id)
-        let handle = min(7, width / 3)
+        let width = max((block.range.upperBound - block.range.lowerBound) * viewport.pixelsPerSecond, 1)
+        let selected = model.timeline.selected == .graphic(c.id)
         let color = Self.color(c.kind.rawValue)
         RoundedRectangle(cornerRadius: 6)
             .fill(color.opacity(block.shown == nil ? 0.15 : 0.42))
             .overlay(alignment: .trailing) { truncated(width: width) }
-            .overlay(alignment: .leading) { label(width: width) }
+            .overlay(alignment: .leading) {
+                if width + min(0, x) > 14 {
+                    label(width: min(250, width + min(0, x))).offset(x: max(0, -x))
+                }
+            }
             .overlay(RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(selected ? Color.white : color,
                               style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: block.shown == nil ? [4, 3] : [])))
-            .overlay(alignment: .leading) { edge(.start, width: handle) }
-            .overlay(alignment: .trailing) { edge(.end, width: handle) }
+            .modifier(TrimHandles(timeline: model.timeline, target: .graphic(c.id), width: width))
             .frame(width: width)
             .contentShape(Rectangle())
-            .onTapGesture { model.timeline.select(.cutaway(c.id)) }
-            .gesture(drag(.body))
+            .onTapGesture { model.timeline.select(.graphic(c.id)) }
+            .gesture(move)
             .contextMenu {
                 if c.kind != .motion {
                     Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
                 } else {
                     Button("Render Now") { model.timeline.render(id: c.id) }
                 }
-                Button("Delete") { model.timeline.deleteCutaway(c.id) }
+                ClipMenu(timeline: model.timeline, target: .graphic(c.id))
             }
             .modifier(FileDrop(enabled: acceptsDrops) { url in
                 if c.kind == .motion {
@@ -82,18 +74,10 @@ struct CutawayBlockView: View {
             .offset(x: x)
     }
 
-    private func drag(_ handle: CutawayDrag.Handle) -> some Gesture {
+    private var move: some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .global)
-            .onChanged { model.timeline.dragChanged(.cutaway(id: block.id, handle: handle), translation: $0.translation.width) }
+            .onChanged { model.timeline.dragChanged(.graphic(block.id), edge: nil, translation: $0.translation) }
             .onEnded { _ in model.timeline.dragEnded() }
-    }
-
-    private func edge(_ handle: CutawayDrag.Handle, width: Double) -> some View {
-        Color.white.opacity(0.25)
-            .frame(width: width)
-            .contentShape(Rectangle())
-            .pointerStyle(.columnResize)
-            .gesture(drag(handle))
     }
 
     /// Hatching over the part a later cutaway hides.
@@ -121,7 +105,7 @@ struct CutawayBlockView: View {
             if c.kind.rawValue == "photo", width > 50, let asset = c.asset,
                let image = Thumbnails.image(model.directory.appendingPathComponent(asset)) {
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 26, height: 34).clipShape(RoundedRectangle(cornerRadius: 4))
+                    .frame(width: 26, height: 25).clipShape(RoundedRectangle(cornerRadius: 4))
             } else {
                 Image(systemName: Self.icon(c.kind.rawValue)).font(.system(size: 10))
             }

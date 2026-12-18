@@ -172,13 +172,35 @@ struct WordChip: View {
 
 /// Transcript tab content; `scrollable` is off in snapshots (ImageRenderer doesn't draw ScrollViews).
 struct TranscriptView: View {
+    @Environment(AppModel.self) private var app: AppModel?
     @Bindable var model: ProjectModel
     var scrollable = true
 
     var body: some View {
-        if model.content.transcript.isEmpty {
-            EmptyHint(text: "No transcript yet. Run fb transcribe (or ask Claude Code to edit the video).")
-        } else if scrollable {
+        let project = model.content.inputs.project
+        VStack(alignment: .leading, spacing: 6) {
+            if let progress = model.workflowProgress {
+                HStack { ProgressView().controlSize(.small); Text(progress) }
+            } else if !project.sources.contains(where: { $0.role == .talent }) {
+                ImportFootageButton()
+            } else if project.canStartAutomaticEdit && model.content.transcript.isEmpty && project.transcript == nil {
+                Button("Transcribe First Clip Locally") { app?.startWorkflow(model, transcribe: true) }
+                    .disabled(app?.importing == true)
+                Text("Uses the local Whisper model.").font(.caption)
+            } else if model.content.transcript.isEmpty {
+                EmptyHint(text: "No words available. Check the source audio. Existing edits are preserved.")
+            } else if project.canStartAutomaticEdit {
+                Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
+                    .disabled(app?.importing == true)
+            }
+            if !model.content.transcript.isEmpty { transcript }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private var transcript: some View {
+        if scrollable {
             ScrollViewReader { proxy in
                 ScrollView {
                     flow

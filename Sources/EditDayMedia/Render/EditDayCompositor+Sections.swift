@@ -1,0 +1,38 @@
+import AVFoundation
+import CoreImage
+import EditDayCore
+
+extension EditDayCompositor {
+    static func sectionBackground(_ section: CompositionSection, bounds: CGRect) -> CIImage {
+        let rgb = UInt32(section.colorHex.dropFirst(), radix: 16) ?? 0
+        let color = CIColor(red: CGFloat(rgb >> 16 & 255) / 255,
+                            green: CGFloat(rgb >> 8 & 255) / 255,
+                            blue: CGFloat(rgb & 255) / 255)
+        return CIImage(color: color).cropped(to: bounds)
+    }
+
+    /// Mask in canvas coordinates first. Transform the resulting premultiplied image
+    /// once, so the edges stay registered even at fractional scales.
+    func sectionSubject(_ section: CompositionSection, person: CIImage, cutout: CutoutLayer?,
+                        request: AVAsynchronousVideoCompositionRequest, canvas: CGSize) -> CIImage? {
+        let bounds = CGRect(origin: .zero, size: canvas)
+        var subject = person
+        if section.mode == .cutout {
+            // While Vision prepares a matte, show the selected backdrop and graphics.
+            guard let matte = cutout?.matte,
+                  let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: matte.trackID) else { return nil }
+            let frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+            let mask = Self.clampMatte(Self.fill(frame, transform: matte.preferredTransform,
+                                                 naturalSize: matte.naturalSize, canvas: canvas))
+            subject = person.applyingFilter("CIBlendWithRedMask", parameters: [
+                kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: bounds),
+                kCIInputMaskImageKey: mask,
+            ])
+        }
+        let scale = section.scale
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                          tx: (section.centerX - scale / 2) * canvas.width,
+                                          ty: (1 - section.centerY - scale / 2) * canvas.height)
+        return subject.cropped(to: bounds).transformed(by: transform).cropped(to: bounds)
+    }
+}

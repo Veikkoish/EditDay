@@ -16,6 +16,8 @@ enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
 /// A caption card as the UI saw it when an edit began.
 struct CaptionTarget: Sendable, Equatable {
     var card: Int
+    var manualID: String? = nil
+    var base: EditBase? = nil
     var wordsDigest: String?
     var start: Double
     var end: Double
@@ -49,11 +51,23 @@ final class ProjectModel {
     private(set) var changedCards: Set<Int> = []
     private(set) var reloadError: String?
     private(set) var renderProgress: Double?
+    var showExport = false
+    private(set) var exportedFile: URL?
+    private(set) var exportedVersion: Int?
+    private(set) var exportError: String?
+    /// Drafts for the Publish tab; in memory only until publishing is built.
+    var publishTitle = ""
+    var publishDescription = ""
+    var preparingSectionMattes = false
+    var sectionMatteError: String?
+    var sectionPreparationEnabled = false
+    var sectionPreparationBase: EditBase?
+    var workflowProgress: String?
     var statusLine: String?
     var errorMessage: String?
 
     let platforms: [Platform]
-    var previewMode: PreviewMode = .tiktok
+    var previewMode: PreviewMode = .reels
     var showSafeZones = false
     var bottomTab: BottomTab = .transcript
     var inspectorTab: InspectorTab = .activity
@@ -82,6 +96,8 @@ final class ProjectModel {
         model.timeline.project = model
         model.timeline.contentChanged(state.content)
         model.activity = await session.activity
+        model.sectionPreparationEnabled = live
+        model.prepareSectionMattesIfNeeded()
         if let events {
             model.listen(to: events)
             model.playback.rebuild(session: session, debounce: false)
@@ -102,6 +118,7 @@ final class ProjectModel {
     func close() {
         eventTask?.cancel()
         highlightTask?.cancel()
+        sectionPreparationEnabled = false
         playback.shutdown()
         timeline.close()
         let session = session
@@ -146,6 +163,7 @@ final class ProjectModel {
             editingWord = nil
             statusLine = "Transcript changed outside the app; word edit cancelled"
         }
+        defer { prepareSectionMattesIfNeeded() }
         guard new != old else { return }
         content = new
         timeline.contentChanged(new)
@@ -261,7 +279,14 @@ final class ProjectModel {
     }
 
     /// What the UI is showing for grouped card `card` right now; the session refuses the edit if it changed.
-    func captionTarget(card: Int) -> CaptionTarget? {
+    func captionTarget(_ item: CaptionItem) -> CaptionTarget? {
+        let card = item.card
+        guard content.timeline.captions.indices.contains(item.id) else { return nil }
+        let resolved = content.timeline.captions[item.id]
+        if resolved.isManual {
+            return CaptionTarget(card: card, manualID: resolved.id, base: base, wordsDigest: content.wordsDigest,
+                                 start: item.outputStart, end: item.outputEnd)
+        }
         let cards = content.inputs.detailed.cards
         guard cards.indices.contains(card) else { return nil }
         return CaptionTarget(card: card, wordsDigest: content.wordsDigest, start: cards[card].start, end: cards[card].end)
@@ -271,6 +296,12 @@ final class ProjectModel {
         editingCaption = nil
         guard let target else {
             errorMessage = "the captions changed; nothing was changed, try again"
+            return
+        }
+        if let id = target.manualID, let base = target.base, let text {
+            timeline.commit { session throws(PipelineError) in
+                try await session.setManualCaptionText(id: id, text: text, base: base)
+            }
             return
         }
         perform { s throws(PipelineError) in
@@ -308,13 +339,39 @@ final class ProjectModel {
         }
     }
 
+    func runLocalWorkflow(transcribe: Bool) {
+        guard workflowProgress == nil else { return }
+        let paths = paths, dir = directory, project = content.inputs.project, digest = content.wordsDigest
+        workflowProgress = transcribe ? "Transcribing locally…" : "Planning rough cut…"
+        Task {
+            let failure = await Task.detached { () -> String? in
+                do throws(PipelineError) {
+                    if transcribe {
+                        _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project)
+                    } else {
+                        _ = try await PlanRoughcut(paths: paths).run(
+                            projectDir: dir, initialProject: project, wordsDigest: digest)
+                    }
+                    return nil
+                } catch { return error.message }
+            }.value
+            _ = await session.reload()
+            await sync()
+            workflowProgress = nil
+            if let failure { errorMessage = failure }
+        }
+    }
+
     // MARK: - Render
 
     func render() {
         guard renderProgress == nil else { return }
         renderProgress = 0
         statusLine = nil
-        let paths = paths, dir = directory
+        exportedFile = nil
+        exportError = nil
+        let paths = paths, dir = directory, startVersion = version
+        let folder = ExportFolder.path
         let progress: @Sendable (Double) -> Void = { [weak self] value in
             Task { @MainActor in
                 guard let self, let current = self.renderProgress else { return }
@@ -329,11 +386,23 @@ final class ProjectModel {
                     return .failure(error)
                 }
             }.value
-            renderProgress = nil
+            var failure: String?
             switch result {
-            case .success(let summary): statusLine = "Rendered \(summary.file)"
-            case .failure(let error): errorMessage = error.message
+            case .success(let summary):
+                let rendered = URL(fileURLWithPath: summary.file, relativeTo: dir).absoluteURL
+                do {
+                    let file = try await Task.detached { try ExportFolder.add(rendered, to: folder) }.value
+                    exportedFile = file
+                    exportedVersion = startVersion
+                    statusLine = "Exported \(file.lastPathComponent)"
+                } catch {
+                    failure = "Rendered to \(rendered.path), but copying it to \(folder) failed: \(error.localizedDescription)"
+                }
+            case .failure(let error): failure = error.message
             }
+            renderProgress = nil
+            exportError = failure
+            if let failure, !showExport { errorMessage = failure }
         }
     }
 }

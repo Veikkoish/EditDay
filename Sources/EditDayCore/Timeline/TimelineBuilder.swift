@@ -5,9 +5,9 @@ import Foundation
 /// Caption mapping (with words): a card keeps the words whose [start, end] midpoint lies in a kept
 /// range. Kept words are grouped into runs that stay in one output segment (or in segments that are
 /// contiguous in source time); a card whose words span a removed range is split at the cut. Card
-/// times are the mapped first-word start / last-word end, clamped to the segment. Cards shorter than
-/// `minCardDuration` are dropped, then gaps shorter than `closeGap` are closed by extending the
-/// previous card. Without words, cards are mapped by time only (kept if fully inside one kept range).
+/// times are the mapped first-word start / last-word end, clamped to the segment. Gaps shorter than
+/// `closeGap` are closed by extending the previous card, then cards still shorter than `minCardDuration`
+/// are held on screen up to it (never into the next card). A short card is never dropped: its words are spoken. Without words, cards are mapped by time only (kept if fully inside one kept range).
 /// `project.captions.overrides` replace card texts (see `CaptionOverrides`).
 public enum TimelineBuilder {
     /// A timeline plus, for each `timeline.captions[i]`, the grouped-card index it came from.
@@ -60,12 +60,29 @@ public enum TimelineBuilder {
                 out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides)
             }
         }
-        let closed = closeGaps(out.map(\.caption))
+        let closed = holdShortCards(closeGaps(out.map(\.caption)), duration: map.duration)
+        let keys = (cards ?? []).map(\.originKey)
+        var counts: [String: Int] = [:]
+        for i in out.indices {
+            let key = keys[out[i].card]
+            out[i].caption = closed[i]
+            out[i].caption.origin = key
+            out[i].caption.identity = "caption-\(key)-\(counts[key, default: 0])"
+            counts[key, default: 0] += 1
+        }
+        let hidden = Set(project.captions.suppressed)
+        out.removeAll { hidden.contains($0.caption.origin ?? "") }
+        for var caption in project.captions.manual where caption.start < map.duration {
+            caption.end = min(caption.end, map.duration)
+            out.append(Mapped(caption: caption, card: keys.firstIndex { $0 == caption.origin } ?? -1))
+        }
+        out.sort { $0.caption.start < $1.caption.start }
         let cutaways = mapCutaways(project.cutaways, words: words, map: map,
                                    talentSourceId: talentSource(project)?.id ?? speechSource)
-        let timeline = RenderTimeline(width: project.format.width, height: project.format.height,
-                                      fps: project.format.fps, segments: segments, captions: closed,
+        var timeline = RenderTimeline(width: project.format.width, height: project.format.height,
+                                      fps: project.format.fps, segments: segments, captions: out.map(\.caption),
                                       cutaways: cutaways.kept, background: background(of: project))
+        timeline.compositionSections = project.compositionSections ?? []
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped)
     }
@@ -101,17 +118,25 @@ public enum TimelineBuilder {
                 guard !isPunctuationOnly(w.text) || !mapped.isEmpty else { continue }
                 guard let ei = map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) else { continue }
                 let e = map.entries[ei]
-                let s = e.outputStart + (min(max(w.start, e.sourceIn), e.sourceOut) - e.sourceIn)
-                let en = e.outputStart + (min(max(w.end, e.sourceIn), e.sourceOut) - e.sourceIn)
+                var lo = ei, hi = ei
+                while lo > 0, map.entries[lo].sourceIn > w.start,
+                      exactJoin(map.entries[lo - 1], map.entries[lo]) { lo -= 1 }
+                while hi + 1 < map.entries.count, map.entries[hi].sourceOut < w.end,
+                      exactJoin(map.entries[hi], map.entries[hi + 1]) { hi += 1 }
+                let s = e.outputStart + (min(max(w.start, map.entries[lo].sourceIn), map.entries[hi].sourceOut) - e.sourceIn)
+                let en = e.outputStart + (min(max(w.end, map.entries[lo].sourceIn), map.entries[hi].sourceOut) - e.sourceIn)
                 mapped.append(MappedWord(index: i, entry: ei, start: s, end: en))
             }
             for run in splitRuns(mapped, map: map) {
                 guard let first = run.first, let last = run.last else { continue }
                 let start = first.start, end = max(last.end, start)
-                guard end - start >= minCardDuration else { continue }
                 let text = override ?? cardText(run.map { words[$0.index].text }, lowercase: lowercase)
                 guard !text.isEmpty else { continue }
-                result.append(Mapped(caption: .init(text: text, start: start, end: end), card: cardIndex))
+                var caption = RenderTimeline.Caption(text: text, start: start, end: end)
+                if override == nil {
+                    caption.tokens = run.map { .init(text: words[$0.index].text, start: $0.start) }
+                }
+                result.append(Mapped(caption: caption, card: cardIndex))
                 if override != nil { break }  // the override text goes on the first run only
             }
         }
@@ -136,7 +161,7 @@ public enum TimelineBuilder {
         for m in mapped {
             if let prev = current.last {
                 let sameOrAdjacent = prev.entry == m.entry
-                    || (m.entry == prev.entry + 1 && contiguous(map.entries[prev.entry], map.entries[m.entry]))
+                    || (m.entry > prev.entry && (prev.entry..<m.entry).allSatisfy { contiguous(map.entries[$0], map.entries[$0 + 1]) })
                 if m.index != prev.index + 1 || !sameOrAdjacent {
                     runs.append(current); current = []
                 }
@@ -145,6 +170,10 @@ public enum TimelineBuilder {
         }
         if !current.isEmpty { runs.append(current) }
         return runs
+    }
+
+    static func exactJoin(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
+        a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) < 1e-9
     }
 
     static func contiguous(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
@@ -172,10 +201,16 @@ public enum TimelineBuilder {
                                overrides: [Int: String] = [:]) -> [Mapped] {
         cards.enumerated().compactMap { index, card -> Mapped? in
             let text = overrides[index] ?? card.text
-            guard !text.isEmpty, card.end - card.start >= minCardDuration,
-                  let e = map.entries.first(where: {
-                      $0.sourceId == sourceId && card.start >= $0.sourceIn && card.end <= $0.sourceOut
+            guard !text.isEmpty, card.end > card.start,
+                  let first = map.entries.firstIndex(where: {
+                      $0.sourceId == sourceId && card.start >= $0.sourceIn && card.start < $0.sourceOut
                   }) else { return nil }
+            var last = first
+            while map.entries[last].sourceOut < card.end {
+                guard last + 1 < map.entries.count, exactJoin(map.entries[last], map.entries[last + 1]) else { return nil }
+                last += 1
+            }
+            let e = map.entries[first]
             let s = e.outputStart + card.start - e.sourceIn
             return Mapped(caption: .init(text: text, start: s, end: s + card.end - card.start), card: index)
         }.sorted { $0.caption.start < $1.caption.start }
@@ -191,6 +226,16 @@ public enum TimelineBuilder {
             let next = i + 1 < out.count ? out[i + 1].start : Double.infinity
             if next < out[i].end { out[i].end = max(out[i].start, next) }
             else if next - out[i].end < closeGap { out[i].end = next }
+        }
+        return out
+    }
+
+    /// Extends cards shorter than `minCardDuration`, up to the next card's start or the end of the video.
+    static func holdShortCards(_ cards: [RenderTimeline.Caption], duration: Double) -> [RenderTimeline.Caption] {
+        var out = cards
+        for i in out.indices where out[i].end - out[i].start < minCardDuration {
+            let next = i + 1 < out.count ? out[i + 1].start : duration
+            out[i].end = max(out[i].end, min(out[i].start + minCardDuration, next, duration))
         }
         return out
     }

@@ -42,6 +42,8 @@ struct CutawayLayer: Sendable, Equatable {
     /// Video only (a still arrives already cropped from its `LayerProvider`): validated `params.crop` of the
     /// upright frame, applied before cover-fit; slow push applies after.
     var crop: NormalizedRect? = nil
+    var mediaOffset: Double = 0
+    var pushDuration: Double? = nil
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }
@@ -51,9 +53,9 @@ struct CutawayLayer: Sendable, Equatable {
     /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).
     func scale(at time: CMTime) -> CGFloat {
         guard slowPush else { return 1 }
-        let length = (end - start).seconds
+        let length = pushDuration ?? (end - start).seconds
         guard length > 0 else { return 1 }
-        let p = min(max((time - start).seconds / length, 0), 1)
+        let p = min(max(((time - start).seconds + mediaOffset) / length, 0), 1)
         return 1 + 0.04 * p
     }
 }
@@ -76,28 +78,31 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// Captions overlapping `timeRange`; the compositor picks the one containing the frame time.
     let captions: [CaptionSpan]
     /// Cutaway covering all of `timeRange`, if any.
-    let cutaway: CutawayLayer?
+    let cutaways: [CutawayLayer]
+    var cutaway: CutawayLayer? { cutaways.last }
     /// Layout C: the A frame is masked by its matte track and drawn over the background. Nil for every other layout
     /// (and for gaps or sources without a matte), which renders exactly as before.
     let cutout: CutoutLayer?
+    let sections: [CompositionSection]
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
-         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaway: CutawayLayer? = nil,
-         cutout: CutoutLayer? = nil) {
+         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
+         cutout: CutoutLayer? = nil, sections: [CompositionSection] = []) {
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform
         self.naturalSize = naturalSize
         self.renderID = renderID
         self.captions = captions
-        self.cutaway = cutaway
+        self.cutaways = cutaways
         self.cutout = cutout
+        self.sections = sections
     }
 
     var requiredSourceTrackIDs: [NSValue]? {
         var ids: [NSValue] = []
         if trackID != kCMPersistentTrackID_Invalid { ids.append(NSNumber(value: trackID)) }
-        if let b = cutaway?.trackID { ids.append(NSNumber(value: b)) }
+        for b in cutaways.compactMap({ $0.trackID }) { ids.append(NSNumber(value: b)) }
         if let cutout {
             ids.append(NSNumber(value: cutout.matte.trackID))
             if let bg = cutout.background?.trackID { ids.append(NSNumber(value: bg)) }

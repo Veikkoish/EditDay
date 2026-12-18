@@ -228,8 +228,8 @@ import Testing
         try FileManager.default.createDirectory(at: fx.sb.projects.appendingPathComponent("junk"), withIntermediateDirectories: true)
         let list = try ProjectLibrary.list(paths: fx.sb.paths, projectsDir: fx.sb.projects)
         #expect(list.count == 1 && list[0].isActive && list[0].path == fx.dir.standardizedFileURL.path)
-        try ProjectLibrary.setActive(fx.sb.projects, paths: fx.sb.paths)
-        #expect(try ProjectLibrary.list(paths: fx.sb.paths, projectsDir: fx.sb.projects).allSatisfy { !$0.isActive })
+        #expect(throws: PipelineError.self) { try ProjectLibrary.setActive(fx.sb.projects, paths: fx.sb.paths) }
+        #expect(try ProjectLibrary.list(paths: fx.sb.paths, projectsDir: fx.sb.projects) == list)
     }
 }
 

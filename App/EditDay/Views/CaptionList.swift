@@ -53,7 +53,7 @@ struct CaptionRow: View {
                     .focused($focused)
                     .onAppear {
                         draft = caption.text
-                        target = model.captionTarget(card: caption.card)
+                        target = model.captionTarget(caption)
                         focused = true
                     }
                     .onSubmit {
@@ -67,14 +67,14 @@ struct CaptionRow: View {
                 Button("Cancel") { model.editingCaption = nil }
             } else {
                 Text(caption.text).font(.system(size: 13)).lineLimit(2)
-                if caption.overridden {
+                if caption.overridden && model.captionTarget(caption)?.manualID == nil {
                     Text("edited")
                         .font(.system(size: 10))
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(.orange.opacity(0.25), in: Capsule())
                         .help("Generated: \(caption.originalText)")
                     Button {
-                        model.setCaption(model.captionTarget(card: caption.card), text: nil)
+                        model.setCaption(model.captionTarget(caption), text: nil)
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
                     }
@@ -94,8 +94,8 @@ struct CaptionRow: View {
         })
         .contextMenu {
             Button("Edit Text") { model.editingCaption = caption.id }
-            if caption.overridden {
-                Button("Reset to Generated Text") { model.setCaption(model.captionTarget(card: caption.card), text: nil) }
+            if caption.overridden && model.captionTarget(caption)?.manualID == nil {
+                Button("Reset to Generated Text") { model.setCaption(model.captionTarget(caption), text: nil) }
             }
         }
     }

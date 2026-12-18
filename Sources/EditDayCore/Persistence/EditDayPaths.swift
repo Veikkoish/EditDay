@@ -30,6 +30,9 @@ public struct EditDayPaths: Sendable, Equatable {
     public var vocabFile: URL { home.appendingPathComponent("vocab.txt") }
     public var modelsDir: URL { home.appendingPathComponent("models", isDirectory: true) }
     public var cacheDir: URL { home.appendingPathComponent("cache", isDirectory: true) }
+    public var secretsDir: URL { home.appendingPathComponent("secrets", isDirectory: true) }
+    public var youtubeTokenFile: URL { secretsDir.appendingPathComponent("youtube-token.json") }
+    public var youtubeSessionsDir: URL { secretsDir.appendingPathComponent("youtube-sessions", isDirectory: true) }
 
     /// Expands a leading `~` against `userHome`; relative paths resolve against the current directory.
     public func expand(_ path: String) -> URL {

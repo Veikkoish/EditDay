@@ -22,6 +22,20 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
 
     /// A caption card in output time.
     public struct Caption: Codable, Sendable, Equatable {
+        struct Token: Codable, Equatable, Sendable {
+            var text: String
+            var start: Double
+        }
+        var tokens: [Token]?
+        var origin: String?
+        var identity: String?
+        var manual: Bool?
+        public var id: String { identity ?? "caption-\(start)" }
+        public var isManual: Bool { manual == true }
+        // Equality describes the rendered subtitle, independent of editing metadata.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.text == rhs.text && lhs.start == rhs.start && lhs.end == rhs.end
+        }
         public var text: String
         public var start: Double
         public var end: Double
@@ -38,6 +52,13 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var outputStart: Double
         public var outputEnd: Double
         /// Seconds into the asset where playback starts (`params.in`).
+        public var pushDuration: Double?
+        private var track: Int?
+        private var offset: Double?
+        private var manual: Bool?
+        public var lane: Int { track ?? 0 }
+        public var mediaOffset: Double { offset ?? 0 }
+        public var isManual: Bool { manual == true }
         public var assetIn: Double
         /// "slow-push" or nil.
         public var motion: String?
@@ -47,7 +68,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var crop: NormalizedRect?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
-                    crop: NormalizedRect? = nil) {
+                    crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
+                    isManual: Bool = false, pushDuration: Double? = nil) {
+            self.pushDuration = pushDuration
+            track = lane == 0 ? nil : lane
+            offset = mediaOffset == 0 ? nil : mediaOffset
+            manual = isManual ? true : nil
             self.id = id; self.kind = kind; self.asset = asset
             self.outputStart = outputStart; self.outputEnd = outputEnd
             self.assetIn = assetIn; self.motion = motion; self.placement = placement; self.crop = crop
@@ -79,16 +105,19 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var captions: [Caption]
     public var cutaways: [Cutaway]
     /// nil unless the project's layout is cutout and it has a usable background.
+    public var compositionSections: [CompositionSection] = []
     public var background: Background?
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
-                cutaways: [Cutaway] = [], background: Background? = nil) {
+                cutaways: [Cutaway] = [], background: Background? = nil,
+                compositionSections: [CompositionSection] = []) {
         self.width = width; self.height = height; self.fps = fps; self.segments = segments; self.captions = captions
+        self.compositionSections = compositionSections
         self.cutaways = cutaways; self.background = background
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, background
+        case width, height, fps, segments, captions, cutaways, compositionSections, background
     }
 
     public init(from decoder: any Decoder) throws {
@@ -99,6 +128,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         segments = try c.decode([Segment].self, forKey: .segments)
         captions = try c.decode([Caption].self, forKey: .captions)
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
+        compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections) ?? []
         background = try c.decodeIfPresent(Background.self, forKey: .background)
     }
 

@@ -4,17 +4,31 @@ import SwiftUI
 
 /// Fixed-size, non-scrolling compositions of the app's views for `--snapshot`.
 enum SnapshotKind: String, CaseIterable {
+    case timelineZoom = "timeline-zoom"
+    case mainSmall = "main-small"
     case main, transcript, activity, usage, timeline
     case phoneTikTok = "phone-tiktok"
     case phoneReels = "phone-reels"
     case phoneShorts = "phone-shorts"
     case phoneRaw = "phone-raw"
+    case publish
+    case publishInstagram = "publish-instagram"
+    case publishTikTok = "publish-tiktok"
 
     @MainActor
     func makeView(projectDir: URL, time: Double? = nil, select: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
         let model = try await ProjectModel.open(projectDir, paths: paths, live: false)
         switch self {
+        case .publish:
+            let publish = PublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
+            return AnyView(PublishYouTubeView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
+        case .publishInstagram:
+            let publish = InstagramPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
+            return AnyView(PublishInstagramView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
+        case .publishTikTok:
+            let publish = TikTokPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
+            return AnyView(PublishTikTokView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
         case .phoneTikTok: return try await phone(model, .tiktok, time: time)
         case .phoneReels: return try await phone(model, .reels, time: time)
         case .phoneShorts: return try await phone(model, .shorts, time: time)
@@ -31,9 +45,9 @@ enum SnapshotKind: String, CaseIterable {
             return AnyView(InspectorView.snapshot(tab: .usage) {
                 UsagePanel(paths: paths, preloaded: report)
             }.frame(width: 340, height: 460))
-        case .timeline:
+        case .timeline, .timelineZoom:
             return try await timeline(model, time: time, select: select)
-        case .main:
+        case .main, .mainSmall:
             return try await main(model, paths: paths, time: time)
         }
     }
@@ -42,10 +56,10 @@ enum SnapshotKind: String, CaseIterable {
     private func timeline(_ model: ProjectModel, time: Double?, select: String?) async throws -> AnyView {
         if let select {
             if select.hasPrefix("card:"), let n = Int(select.dropFirst(5)),
-               model.content.inputs.detailed.cards.indices.contains(n) {
-                model.timeline.selected = .card(n)
+               let item = model.content.captions.first(where: { $0.card == n }) {
+                model.timeline.selected = .caption(model.content.timeline.captions[item.id].id)
             } else if model.timeline.blocks.contains(where: { $0.id == select }) {
-                model.timeline.selected = .cutaway(select)
+                model.timeline.selected = .graphic(select)
             } else {
                 throw PipelineError.user("--select: no cutaway or caption card '\(select)'")
             }
@@ -53,6 +67,13 @@ enum SnapshotKind: String, CaseIterable {
         model.inspectorTab = .selection
         await model.timeline.loadMotionStatus()
         let t = stillTime(model, time)
+        await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
+        if self == .timelineZoom {
+            model.timeline.width = 1035
+            let scale = model.content.timeline.fps * 30
+            model.timeline.viewport = TimelineViewport(duration: model.content.duration, pixelsPerSecond: scale,
+                                                       origin: max(0, t - 517 / scale))
+        }
         let templates = MotionPipeline().templates()
         return AnyView(
             HStack(alignment: .top, spacing: 0) {
@@ -111,27 +132,42 @@ enum SnapshotKind: String, CaseIterable {
     @MainActor
     private func main(_ model: ProjectModel, paths: EditDayPaths, time: Double?) async throws -> AnyView {
         let listed = try await Task.detached { try ProjectLibrary.list(paths: paths) }.value
-        let phone = try await phoneContent(model, .tiktok, time: time)
+        let phone = try await phoneContent(model, .reels, time: time)
+        await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
+        let small = self == .mainSmall
+        let t = stillTime(model, time)
         return AnyView(
             HStack(spacing: 0) {
-                SidebarContent(projects: listed, selectedPath: listed.first { $0.title == model.title }?.path,
-                               scrollable: false)
-                    .frame(width: 220)
+                VStack(spacing: 0) {
+                    SidebarContent(projects: listed, selectedPath: listed.first { $0.title == model.title }?.path,
+                                   scrollable: false)
+                        .frame(height: small ? 165 : 230)
+                    Divider()
+                    InspectorView.snapshot(tab: .activity) {
+                        ActivityFeed(entries: model.activity, scrollable: false)
+                    }
+                }
+                .frame(width: small ? 280 : 300)
                 Divider()
                 VStack(spacing: 0) {
-                    phone.frame(height: 610)
-                    TransportBar(playback: model.playback, still: (stillTime(model, time), model.content.duration))
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: WindowTitle.height)
+                            Divider()
+                            BottomPanel(model: model, scrollable: false)
+                        }
+                        Divider()
+                        VStack(spacing: 0) {
+                            phone
+                            TransportBar(playback: model.playback, still: (t, model.content.duration))
+                        }
+                        .frame(width: small ? 300 : 388)
+                    }
                     Divider()
-                    BottomPanel(model: model, scrollable: false)
+                    TimelinePanel(model: model, still: t)
                 }
-                .frame(width: 880)
-                Divider()
-                InspectorView.snapshot(tab: .activity) {
-                    ActivityFeed(entries: model.activity, scrollable: false)
-                }
-                .frame(width: 300)
             }
-            .frame(width: 1402, height: 920)
+            .frame(width: small ? 1080 : 1402, height: small ? 640 : 920)
         )
     }
 }

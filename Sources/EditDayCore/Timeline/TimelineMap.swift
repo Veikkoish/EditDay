@@ -5,6 +5,7 @@ import Foundation
 public struct TimelineMap: Sendable, Equatable {
     /// One cut placed on the output timeline.
     public struct Entry: Sendable, Equatable {
+        public var cutID: String = ""
         public var sourceId: String
         public var sourceIn: Double
         public var sourceOut: Double
@@ -19,7 +20,7 @@ public struct TimelineMap: Sendable, Equatable {
         var t = 0.0
         var list: [Entry] = []
         for cut in cuts where cut.out > cut.in {
-            let e = Entry(sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out, outputStart: t)
+            let e = Entry(cutID: cut.id, sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out, outputStart: t)
             list.append(e)
             t = e.outputEnd
         }
@@ -44,8 +45,8 @@ public struct TimelineMap: Sendable, Equatable {
     /// Source instant shown at output time `t` (nil outside [0, duration]).
     public func sourceTime(forOutput t: Double) -> (sourceId: String, time: Double)? {
         guard let last = entries.last, t >= 0, t <= last.outputEnd + 1e-9 else { return nil }
-        let e = entries.first { t >= $0.outputStart && t < $0.outputEnd } ?? last
-        return (e.sourceId, min(e.sourceOut, e.sourceIn + (t - e.outputStart)))
+        let e = entries.first { t + 1e-9 >= $0.outputStart && t + 1e-9 < $0.outputEnd } ?? last
+        return (e.sourceId, min(e.sourceOut, e.sourceIn + max(0, t - e.outputStart)))
     }
 
     /// Kept source ranges of one source, sorted and merged (touching ranges merge).
