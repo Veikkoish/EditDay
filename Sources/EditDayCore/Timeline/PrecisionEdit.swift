@@ -21,6 +21,9 @@ public enum PrecisionEdit: Equatable, Sendable {
     case split(PrecisionTarget, Int)
     case trim(PrecisionTarget, PrecisionEdge, Int)
     case moveGraphic(String, startFrame: Int, lane: Int)
+    case movePicture(String, startFrame: Int)
+    case pictureToVideo(String, startFrame: Int, lane: Int)
+    case videoToPicture(String, startFrame: Int)
     case delete(PrecisionTarget)
     /// Every target in ONE mutation: pictures ripple once, captions and graphics are removed in place.
     case deleteMany(Set<PrecisionTarget>)
@@ -35,7 +38,7 @@ public enum PrecisionPicture {
     }
 
     /// Returns false for edits owned by the overlay editor.
-    public static func apply(_ edit: PrecisionEdit, project: inout Project) throws -> Bool {
+    public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline? = nil) throws -> Bool {
         if case .joinPictures(let ids) = edit {
             var cuts = TimelineBuilder.effectiveCuts(project)
             let indices = cuts.indices.filter { ids.contains(cuts[$0].id) }
@@ -47,7 +50,8 @@ public enum PrecisionPicture {
             for index in (first + 1)...last {
                 let left = cuts[index - 1], right = cuts[index]
                 guard left.source == right.source, abs(left.out - right.in) <= 1e-9,
-                      left.crop == right.crop, left.extras == right.extras else {
+                      abs((mapForJoin(cuts, index - 1).outputEnd) - mapForJoin(cuts, index).outputStart) <= 1e-9,
+                      left.crop == right.crop, left.includeAudio == right.includeAudio, left.extras == right.extras else {
                     throw Failure("Join requires continuous footage from one source with matching clip settings.")
                 }
             }
@@ -63,7 +67,7 @@ public enum PrecisionPicture {
         default: return false
         }
         var cuts = TimelineBuilder.effectiveCuts(project)
-        let map = TimelineMap(cuts: cuts)
+        let map = TimelineMap(cuts: cuts, minimumDuration: project.timelineEnd ?? 0)
         guard let i = cuts.firstIndex(where: { $0.id == id }),
               let entry = map.entries.first(where: { $0.cutID == id }),
               let source = project.sources.first(where: { $0.id == entry.sourceId })
@@ -82,37 +86,76 @@ public enum PrecisionPicture {
             var ids = Set(cuts.map(\.id))
             right.id = CutEditor.freshId(&ids)
             right.in = time + offset
+            if right.outputStart != nil { right.outputStart = time }
             cuts[i].out = right.in
             cuts.insert(right, at: i + 1)
         case .delete:
             guard cuts.count > 1 else { throw Failure("The final picture cannot be deleted.") }
             cuts.remove(at: i)
+            placeAfterRemoval(&cuts, original: map, removed: [id])
             ripple(&project, start..<end)
         case .trim(_, let edge, let frame):
-            let proposed = grid.seconds(frame) + offset
+            let proposed = grid.seconds(frame)
             let old = edge == .start ? start : end
             let new: Double
+            let previousEnd = i > 0 ? map.entries[i - 1].outputEnd : 0
+            let nextStart = i + 1 < map.entries.count ? map.entries[i + 1].outputStart : .infinity
             if edge == .start {
-                cuts[i].in = max(0, min(proposed, entry.sourceOut - minimum))
-                new = cuts[i].in - offset
+                new = max(previousEnd, start - entry.sourceIn, min(proposed, end - minimum))
+                cuts[i].in = new + offset
+                cuts[i].outputStart = new
             } else {
-                cuts[i].out = min(source.duration, max(proposed, entry.sourceIn + minimum))
-                new = cuts[i].out - offset
+                new = min(nextStart, end + source.duration - entry.sourceOut, max(proposed, start + minimum))
+                cuts[i].out = new + offset
             }
             guard abs(old - new) > 1e-9, cuts[i].out - cuts[i].in >= minimum - 1e-9
             else { throw Failure("Picture edge is already at its limit.") }
-            if (new > old) == (edge == .start) {
-                ripple(&project, min(old, new)..<max(old, new))
-            } else {
-                ripple(&project, old..<old, abs(new - old))
+            for n in cuts.indices where n != i || edge != .start {
+                cuts[n].outputStart = map.entries[n].outputStart
             }
+            if let timeline { pinOverlays(&project, to: timeline) }
+            project.timelineEnd = map.duration
         default: return false
         }
         project.cuts = cuts
         return true
     }
 
+    private static func mapForJoin(_ cuts: [Cut], _ index: Int) -> TimelineMap.Entry {
+        TimelineMap(cuts: cuts).entries[index]
+    }
+
+    static func placeAfterRemoval(_ cuts: inout [Cut], original: TimelineMap, removed: Set<String>) {
+        guard cuts.contains(where: { $0.outputStart != nil }) else { return }
+        var shift = 0.0
+        let remaining = Dictionary(uniqueKeysWithValues: cuts.indices.map { (cuts[$0].id, $0) })
+        for entry in original.entries {
+            if removed.contains(entry.cutID) { shift += entry.duration }
+            else if let i = remaining[entry.cutID] { cuts[i].outputStart = entry.outputStart - shift }
+        }
+    }
+
+    /// Resolve source-anchored overlays before changing V1 so their output positions stay fixed.
+    static func pinOverlays(_ project: inout Project, to timeline: RenderTimeline) {
+        for i in project.cutaways.indices {
+            if let item = timeline.cutaways.first(where: { $0.id == project.cutaways[i].id }) {
+                project.cutaways[i].manualRange = item.outputStart...item.outputEnd
+            }
+        }
+        let generated = timeline.captions.filter { !$0.isManual }
+        for var caption in generated {
+            if let origin = caption.origin, !project.captions.suppressed.contains(origin) {
+                project.captions.suppressed.append(origin)
+            }
+            caption.manual = true
+            project.captions.manual.append(caption)
+        }
+    }
+
     static func ripple(_ project: inout Project, _ removed: Range<Double>, _ inserted: Double = 0) {
+        if let end = project.timelineEnd {
+            project.timelineEnd = max(0, max(removed.lowerBound, end - (removed.upperBound - removed.lowerBound)) + inserted)
+        }
         PrecisionOverlay.ripple(project: &project, removed: removed, insertedDuration: inserted)
         func adjust(_ ms: Int, start: Bool) -> Int {
             let time = Double(ms) / 1000

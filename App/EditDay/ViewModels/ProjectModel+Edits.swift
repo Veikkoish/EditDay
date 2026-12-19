@@ -93,6 +93,18 @@ extension ProjectModel {
         }
     }
 
+    /// Keep the field open until the submitted draft has been saved.
+    func submitCaption(_ target: CaptionTarget?, text: String) async -> Bool {
+        guard let target else { errorMessage = "The captions changed. Try editing again."; return false }
+        return await commit { session throws(PipelineError) in
+            if let id = target.manualID, let base = target.base {
+                return try await session.setManualCaptionText(id: id, text: text, base: base)
+            }
+            return try await session.setCaptionText(card: target.card, text: text, wordsDigest: target.wordsDigest,
+                                                    start: target.start, end: target.end, expected: target.base)
+        }
+    }
+
     func editCurrentCaption() {
         guard let c = caption(at: playback.time) else { return }
         playback.pause()

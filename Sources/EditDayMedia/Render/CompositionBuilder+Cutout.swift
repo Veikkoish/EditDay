@@ -68,7 +68,7 @@ extension CompositionBuilder {
         var mattes: [String: CutoutLayer.Matte] = [:]
         for (id, url) in input.mattes.sorted(by: { $0.key < $1.key }) {
             guard let src = sources[id] else { continue }
-            let segments = zip(timeline.segments, placed).filter { $0.0.sourceId == id }.map { (time($0.0.sourceIn), $0.1) }
+            let segments = zip(timeline.segments, placed).filter { $0.0.sourceId == id }.map { (time($0.0.sourceIn), $0.1, $0.0.speed) }
             do {
                 let loaded = try await loadMatte(url: url, source: src, segments: segments, into: composition)
                 mattes[id] = loaded.matte
@@ -97,7 +97,7 @@ extension CompositionBuilder {
         return result
     }
 
-    private static func loadMatte(url: URL, source: Source, segments: [(CMTime, CMTimeRange)],
+    private static func loadMatte(url: URL, source: Source, segments: [(CMTime, CMTimeRange, Double)],
                                   into composition: AVMutableComposition) async throws(CutawayLoadError)
         -> (matte: CutoutLayer.Matte, track: AVMutableCompositionTrack, asset: AVURLAsset)
     {
@@ -112,12 +112,19 @@ extension CompositionBuilder {
         else { throw .unreadable("cannot add a video track") }
         var cursor = CMTime.zero
         do {
-            for (sourceIn, output) in segments.sorted(by: { $0.1.start < $1.1.start }) {
-                let duration = min(output.duration, available.end - sourceIn)
+            for (sourceIn, output, speed) in segments.sorted(by: { $0.1.start < $1.1.start }) {
+                let wanted = CMTime(value: CMTimeValue((Double(output.duration.value) * speed).rounded()),
+                                    timescale: output.duration.timescale)
+                let duration = min(wanted, available.end - sourceIn)
                 guard duration > .zero else { continue }
                 if output.start > cursor { track.insertEmptyTimeRange(CMTimeRange(start: cursor, end: output.start)) }
                 try track.insertTimeRange(CMTimeRange(start: sourceIn, duration: duration), of: video, at: output.start)
-                cursor = output.start + duration
+                var placed = duration
+                if speed != 1 {
+                    placed = CMTime(value: CMTimeValue((Double(duration.value) / speed).rounded()), timescale: duration.timescale)
+                    track.scaleTimeRange(CMTimeRange(start: output.start, duration: duration), toDuration: placed)
+                }
+                cursor = output.start + placed
             }
         } catch {
             composition.removeTrack(track)

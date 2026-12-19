@@ -16,11 +16,16 @@ public struct BuiltComposition {
     public let audioTracks: [AVAssetTrack]
     public let levels: [CMPersistentTrackID: Float]
     public func audioMix(master: Float = 1) -> AVAudioMix? {
-        guard master != 1 || levels.values.contains(where: { $0 != 1 }) else { return nil }
+        guard master != 1 || levels.values.contains(where: { $0 != 1 }) || !audioRamps.isEmpty else { return nil }
         let mix = AVMutableAudioMix()
         mix.inputParameters = audioTracks.map { track in
             let parameters = AVMutableAudioMixInputParameters(track: track)
-            parameters.setVolume(master * (levels[track.trackID] ?? 1), at: .zero)
+            let level = master * (levels[track.trackID] ?? 1)
+            parameters.setVolume(level, at: .zero)
+            for ramp in audioRamps[track.trackID] ?? [] {
+                parameters.setVolumeRamp(fromStartVolume: level * ramp.start, toEndVolume: level * ramp.end,
+                                         timeRange: ramp.range)
+            }
             return parameters
         }
         return mix
@@ -39,6 +44,7 @@ public struct BuiltComposition {
     public let cutawayNotes: [String]
     /// Cutaways that made it into the instructions (drawn somewhere in the output).
     public let drawnCutaways: Int
+    var audioRamps: [CMPersistentTrackID: [CompositionBuilder.AudioRamp]] = [:]
 }
 
 public enum CompositionBuilder {
@@ -74,6 +80,8 @@ public enum CompositionBuilder {
         var runs: [(segment: RenderTimeline.Segment, output: CMTimeRange)] = []
         for (segment, output) in zip(segments, placed) {
             if let last = runs.last, last.segment.sourceId == segment.sourceId,
+               last.segment.includeAudio == segment.includeAudio,
+               last.segment.speed == segment.speed, last.segment.adjust == segment.adjust,
                last.output.end == output.start, time(last.segment.sourceOut) == time(segment.sourceIn) {
                 let index = runs.count - 1
                 runs[index].segment.sourceOut = segment.sourceOut
@@ -130,18 +138,26 @@ public enum CompositionBuilder {
 
         let placed = placements(timeline.segments)
         var trackEnds: [CMPersistentTrackID: CMTime] = [:]
+        var usedAudio = Set<CMPersistentTrackID>()
         let runs = continuousRuns(timeline.segments, placed: placed)
         for (seg, output) in runs {
             guard let src = loaded[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
             let at = output.start
-            let range = CMTimeRange(start: time(seg.sourceIn), duration: output.duration)
-            try insert(range, of: src.video, into: src.compVideo, at: at, ends: &trackEnds)
-            if let audio = src.audio, let compAudio = src.compAudio {
-                try insert(range, of: audio, into: compAudio, at: at, ends: &trackEnds)
+            let sourceDuration = seg.speed == 1 ? output.duration
+                : CMTime(value: CMTimeValue((Double(output.duration.value) * seg.speed).rounded()), timescale: timescale)
+            let range = CMTimeRange(start: time(seg.sourceIn), duration: sourceDuration)
+            try insert(range, of: src.video, into: src.compVideo, at: at, ends: &trackEnds, outputDuration: output.duration)
+            if seg.includeAudio != false, let audio = src.audio, let compAudio = src.compAudio {
+                try insert(range, of: audio, into: compAudio, at: at, ends: &trackEnds, outputDuration: output.duration)
+                usedAudio.insert(compAudio.trackID)
             }
         }
 
-        let total = placed.map(\.end).max() ?? .zero
+        let pictureEnd = placed.map(\.end).max() ?? .zero
+        let total = max(pictureEnd, time(timeline.duration))
+        if total > pictureEnd {
+            composition.insertEmptyTimeRange(CMTimeRange(start: pictureEnd, end: total))
+        }
         let cutaways = await loadCutaways(timeline.cutaways, assets: cutawayAssets, into: composition, total: total)
         let cut = await loadCutout(cutout, timeline: timeline, placed: placed, sources: loaded, into: composition,
                                    total: total)
@@ -170,7 +186,7 @@ public enum CompositionBuilder {
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
         let extra = try await addAudio(audio, directory: projectDir, composition: composition,
                                        segments: timeline.segments, duration: total)
-        let cameraTracks = ordered.compactMap { loaded[$0]?.compAudio }
+        let cameraTracks = ordered.compactMap { loaded[$0]?.compAudio }.filter { usedAudio.contains($0.trackID) }
         var levels = extra.levels
         for track in cameraTracks { levels[track.trackID] = audio?.camera.volume ?? 1 }
         return BuiltComposition(
@@ -180,7 +196,7 @@ public enum CompositionBuilder {
             audioChannels: min(max(channels, extra.channels, cutaways.audio.channels), 2), renderSize: size, renderID: renderID,
             duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },
             cutawayNotes: cutaways.notes + cut.notes,
-            drawnCutaways: cutaways.layers.count)
+            drawnCutaways: cutaways.layers.count, audioRamps: extra.ramps)
     }
 
     private static func uniqueSourceIDs(_ timeline: RenderTimeline) -> [String] {
@@ -218,7 +234,8 @@ public enum CompositionBuilder {
     }
 
     private static func insert(_ range: CMTimeRange, of track: AVAssetTrack, into comp: AVMutableCompositionTrack,
-                               at: CMTime, ends: inout [CMPersistentTrackID: CMTime]) throws(RenderError) {
+                               at: CMTime, ends: inout [CMPersistentTrackID: CMTime],
+                               outputDuration: CMTime) throws(RenderError) {
         let end = ends[comp.trackID] ?? .zero
         // `placements` already snapped ≤ 1-tick overlaps; anything left is a real overlap.
         guard at >= end else {
@@ -227,9 +244,12 @@ public enum CompositionBuilder {
         do {
             if at > end { comp.insertEmptyTimeRange(CMTimeRange(start: end, end: at)) }
             try comp.insertTimeRange(range, of: track, at: at)
+            if range.duration != outputDuration {
+                comp.scaleTimeRange(CMTimeRange(start: at, duration: range.duration), toDuration: outputDuration)
+            }
         } catch {
             throw .invalidTimeline("insert \(range.start.seconds)+\(range.duration.seconds) failed: \(error.localizedDescription)")
         }
-        ends[comp.trackID] = at + range.duration
+        ends[comp.trackID] = at + outputDuration
     }
 }

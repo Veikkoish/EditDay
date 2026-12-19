@@ -132,3 +132,9 @@ Nothing is applied automatically. Only filler and pause removals support `accept
 id, version, digest and wordsDigest from the preview; other suggestions need a creative/manual edit.
 CLI equivalent: `fb suggest --accept <id> --version <n> --digest <d> --words-digest <w>`.
 Always listen to the result: hesitation and pauses can carry meaning. Never accept all suggestions blindly.
+
+Overlay `overlay_transform` sets x/y in canvas fractions, scale 0.1–4 and opacity 0–1.
+`overlay_fades` sets optional picture fadeIn/fadeOut in seconds (0–10; zero disables).
+Imported audio tracks support independent optional `fades` through `audio_mix`; linked mic fades follow
+original recording boundaries. Keep fades off unless they serve the edit. Source video sound is independent.
+In the app, select overlays and use ⌘C/⌘V to paste within the same project; lane menus choose a destination.

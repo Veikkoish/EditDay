@@ -19,7 +19,7 @@ extension ProjectSession {
     public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in
             guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
-                  mix.tracks.allSatisfy({ $0.offset.isFinite }) else { throw .user("Invalid track level or offset.") }
+                  mix.tracks.allSatisfy({ $0.offset.isFinite && ($0.fades?.isValid ?? true) }) else { throw .user("Invalid track level or offset.") }
             project.audioMix = mix
             return "Updated audio mix"
         }

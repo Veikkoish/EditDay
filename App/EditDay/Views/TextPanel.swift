@@ -12,6 +12,14 @@ struct TextPanel: View {
     private var busy: Bool { model.timeline.committing }
 
     var body: some View {
+        Group {
+            if still { content } else { ScrollView { content } }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Text").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
@@ -43,12 +51,9 @@ struct TextPanel: View {
                     .help("Add a \(preset.name.lowercased()) card for 3 s at the playhead")
                 }
             }
-            Text(hasFootage
-                 ? "A card lasts 3 s from the playhead. Click it on the timeline to change its size, position, color or box in the Inspector."
-                 : "Import footage first: text cards sit on the timeline at the playhead.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            if !hasFootage {
+                Text("Import footage first.").font(.caption).foregroundStyle(.secondary)
+            }
         }
         .padding(12)
     }

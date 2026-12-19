@@ -45,6 +45,7 @@ struct CutawayLayer: Sendable, Equatable {
     var mediaOffset: Double = 0
     var pushDuration: Double? = nil
     var transform: OverlayTransform? = nil
+    var fades: ClipFades? = nil
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }
@@ -85,10 +86,12 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// (and for gaps or sources without a matte), which renders exactly as before.
     let cutout: CutoutLayer?
     let sections: [CompositionSection]
+    /// Picture tweaks applied to the source frame only (not cutaways or captions).
+    let adjust: ColorAdjust?
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
-         cutout: CutoutLayer? = nil, sections: [CompositionSection] = []) {
+         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], adjust: ColorAdjust? = nil) {
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform
@@ -98,6 +101,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.cutaways = cutaways
         self.cutout = cutout
         self.sections = sections
+        self.adjust = adjust
     }
 
     var requiredSourceTrackIDs: [NSValue]? {

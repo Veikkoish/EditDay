@@ -18,6 +18,7 @@
     "transcript": { "$ref": "#/$defs/transcript" },
     "script": { "$ref": "#/$defs/scriptLink" },
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
+    "timelineEnd": { "type": "number", "minimum": 0 },
     "captions": { "$ref": "#/$defs/captions" },
     "compositionSections": {
       "type": "array",
@@ -52,7 +53,7 @@
           "properties": {
             "id": { "type": "string" }, "name": { "type": "string" }, "asset": { "type": "string" },
             "referenceSource": { "type": "string" }, "offset": { "type": "number" },
-            "level": { "$ref": "#/$defs/trackLevel" }
+            "level": { "$ref": "#/$defs/trackLevel" }, "fades": { "$ref": "#/$defs/clipFades" }
           }
         } }
       }
@@ -61,6 +62,13 @@
     "publish": { "type": "object", "additionalProperties": true }
   },
   "$defs": {
+    "clipFades": {
+      "type": "object", "required": ["fadeIn", "fadeOut"], "additionalProperties": true,
+      "properties": {
+        "fadeIn": { "type": "number", "minimum": 0, "maximum": 10 },
+        "fadeOut": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
     "trackLevel": {
       "type": "object", "required": ["gainDB", "muted"],
       "properties": { "gainDB": { "type": "number", "minimum": -60, "maximum": 0 }, "muted": { "type": "boolean" } }
@@ -181,6 +189,23 @@
         "source": { "type": "string" },
         "in": { "type": "number", "minimum": 0 },
         "out": { "type": "number", "minimum": 0 },
+        "outputStart": { "type": "number", "minimum": 0 },
+        "includeAudio": { "type": "boolean" },
+        "speed": { "type": "number", "minimum": 0.5, "maximum": 20, "description": "Playback speed multiplier; absent = 1." },
+        "adjust": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Picture tweaks; every value 0 = untouched.",
+          "properties": {
+            "exposure": { "type": "number", "minimum": -2, "maximum": 2 },
+            "contrast": { "type": "number", "minimum": -1, "maximum": 1 },
+            "saturation": { "type": "number", "minimum": -1, "maximum": 1 },
+            "temperature": { "type": "number", "minimum": -1, "maximum": 1 },
+            "tint": { "type": "number", "minimum": -1, "maximum": 1 },
+            "highlights": { "type": "number", "minimum": -1, "maximum": 1 },
+            "shadows": { "type": "number", "minimum": -1, "maximum": 1 }
+          }
+        },
         "crop": { "$ref": "#/$defs/crop" }
       }
     },
@@ -259,7 +284,7 @@
         "motionRange": { "$ref": "#/$defs/outputRange", "description": "Original time base for cached motion." },
         "transform": {
           "type": "object",
-          "additionalProperties": false,
+          "additionalProperties": true,
           "required": ["x", "y", "scale", "opacity"],
           "properties": {
             "x": { "type": "number", "minimum": -2, "maximum": 2 },
@@ -269,6 +294,7 @@
           }
         },
         "mediaOffset": { "type": "number", "minimum": 0 },
+        "fades": { "$ref": "#/$defs/clipFades" },
         "includeAudio": { "type": "boolean", "description": "Opt-in source audio for V2+ video clips; absent is silent." },
         "lane": { "type": "integer", "minimum": -8, "maximum": 1 },
         "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }

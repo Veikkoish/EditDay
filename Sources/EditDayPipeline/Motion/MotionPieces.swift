@@ -35,8 +35,8 @@ public enum MotionPieces {
         let fps = project.format.fps
         guard fps.isFinite, fps > 0 else { throw .user("invalid project fps \(fps)") }
         let length = range.upperBound - range.lowerBound
-        guard length >= TimelineBuilder.minCutawayDuration - 1e-9 else {
-            throw .user("shorter than \(TimelineBuilder.minCutawayDuration) s in the output")
+        guard length.isFinite, (length * fps).rounded() >= 1 else {
+            throw .user("Motion must last at least one frame.")
         }
         let duration = (length * fps).rounded() / fps
 

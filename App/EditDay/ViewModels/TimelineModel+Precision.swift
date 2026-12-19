@@ -15,6 +15,7 @@ struct TimelineDrag: Equatable {
 }
 
 extension TimelineModel {
+    static var pictureLane: Int { -100 }
     var frames: FrameGrid { FrameGrid(fps: project?.content.timeline.fps ?? 30) }
 
     func range(of target: PrecisionTarget) -> ClosedRange<Double>? {
@@ -36,11 +37,11 @@ extension TimelineModel {
         project?.content.timeline.cutaways.first { $0.id == id }?.lane ?? 0
     }
 
-    func seekFrame(_ frame: Int) {
+    func seekFrame(_ frame: Int, precise: Bool = true) {
         guard let project else { return }
         let time = frames.seconds(min(max(frame, 0), frames.lastFrame(duration: project.content.duration)))
         project.playback.pause()
-        project.playback.seek(to: time)
+        project.playback.seek(to: time, precise: precise)
         follow(time)
     }
 
@@ -187,9 +188,16 @@ extension TimelineModel {
         if drag == nil {
             guard !committing, let range = range(of: target) else { deadGesture = true; return }
             project.playback.pause()
+            if viewport == nil { viewport = currentViewport }
             select(target)
+            let initialLane: Int
+            switch target {
+            case .picture: initialLane = Self.pictureLane
+            case .graphic(let id): initialLane = lane(id)
+            case .caption: initialLane = 0
+            }
             drag = TimelineDrag(target: target, edge: edge, base: project.base,
-                                wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: 0)
+                                wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: initialLane)
         }
         guard var d = drag, d.target == target, d.edge == edge else { return }
         let pps = currentViewport.pixelsPerSecond
@@ -199,11 +207,19 @@ extension TimelineModel {
         var position = raw
         if snap && !NSEvent.modifierFlags.contains(.option) {
             let map = project.content.map
-            var targets = [project.playback.time] + map.entries.flatMap { [$0.outputStart, $0.outputEnd] }
-            targets += grid.kept.flatMap { [$0.outputStart, $0.outputEnd] }
-            targets += project.content.timeline.cutaways.flatMap { [$0.outputStart, $0.outputEnd] }
-            targets += project.content.timeline.captions.flatMap { [$0.start, $0.end] }
-            position = TimelineSnap.snap(raw, to: targets, tolerance: min(0.25, 7 / pps))
+            var targets = [project.playback.time] + map.entries.filter {
+                target != .picture($0.cutID)
+            }.flatMap { [$0.outputStart, $0.outputEnd] }
+            targets += project.content.timeline.cutaways.filter {
+                target != .graphic($0.id)
+            }.flatMap { [$0.outputStart, $0.outputEnd] }
+            targets += project.content.timeline.captions.filter {
+                target != .caption($0.id)
+            }.flatMap { [$0.start, $0.end] }
+            let tolerance = min(0.25, 7 / pps)
+            position = edge == nil
+                ? TimelineSnap.moveStart(raw, duration: end - start, to: targets, tolerance: tolerance)
+                : TimelineSnap.snap(raw, to: targets, tolerance: tolerance)
         }
         let minimum = frames.seconds(1)
         var frame = frames.frame(at: position)
@@ -213,8 +229,11 @@ extension TimelineModel {
             var low = 0.0, high = project.content.duration
             if case .picture(let id) = target, let clip = project.content.map.entries.first(where: { $0.cutID == id }),
                let source = project.content.inputs.project.sources.first(where: { $0.id == clip.sourceId }) {
-                low = start - clip.sourceIn
-                high = end + source.duration - clip.sourceOut
+                let entries = project.content.map.entries
+                let index = entries.firstIndex { $0.cutID == id } ?? 0
+                low = max(index > 0 ? entries[index - 1].outputEnd : 0, start - clip.sourceIn)
+                high = min(index + 1 < entries.count ? entries[index + 1].outputStart : .infinity,
+                           end + source.duration - clip.sourceOut)
             }
             if edge == .start, case .graphic(let id) = target,
                let item = project.content.timeline.cutaways.first(where: { $0.id == id }),
@@ -233,6 +252,18 @@ extension TimelineModel {
             guard t >= low - 1e-8, t <= high + 1e-8 else { return }
             d.proposed = edge == .start ? t...end : start...t
             d.edit = frame == frames.frame(at: original) ? nil : .trim(target, edge, frame)
+        } else if case .picture(let id) = target {
+            frame = max(0, frame)
+            let t = frames.seconds(frame)
+            d.proposed = t...(t + end - start)
+            let row = Int((translation.height / rowStride).rounded())
+            let videoLane = max(-Cutaway.maxVideoTracks, min(-1, row))
+            d.lane = row < 0 ? videoLane : Self.pictureLane
+            if d.lane != Self.pictureLane {
+                d.edit = .pictureToVideo(id, startFrame: frame, lane: d.lane)
+            } else {
+                d.edit = frame == frames.frame(at: start) ? nil : .movePicture(id, startFrame: frame)
+            }
         } else if case .graphic(let id) = target {
             let length = end - start
             frame = max(0, min(frame, Int(floor((project.content.duration - length) * frames.fps + 1e-8))))
@@ -241,8 +272,16 @@ extension TimelineModel {
             // One row per lane height (plus the 3 pt gap); rows follow the on-screen order.
             let rows = cutawayLanes
             if let from = rows.firstIndex(of: lane(id)) {
-                let step = Int((translation.height / (TimelineModel.laneStride)).rounded())
-                d.lane = rows[min(rows.count - 1, max(0, from + step))]
+                let step = Int((translation.height / rowStride).rounded())
+                let destination = from + step
+                if destination >= rows.count,
+                   project.content.timeline.cutaways.first(where: { $0.id == id })?.kind == "video" {
+                    d.lane = Self.pictureLane
+                    d.edit = .videoToPicture(id, startFrame: frame)
+                    drag = d
+                    return
+                }
+                d.lane = rows[min(rows.count - 1, max(0, destination))]
             }
             d.edit = frame == frames.frame(at: original) && d.lane == lane(id)
                 ? nil : .moveGraphic(id, startFrame: frame, lane: d.lane)

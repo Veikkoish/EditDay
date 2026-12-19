@@ -4,7 +4,7 @@ import Foundation
 /// Pure value logic; the app only stores and renders it.
 public struct TimelineSelection: Equatable, Sendable {
     public private(set) var targets: Set<PrecisionTarget>
-    public private(set) var primary: PrecisionTarget?
+    public internal(set) var primary: PrecisionTarget?
 
     public init() {
         targets = []

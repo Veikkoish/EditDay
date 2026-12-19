@@ -25,6 +25,7 @@ struct SettingsView: View {
         }
         .frame(width: 500, height: 480)
         .task { await refresh() }
+        .onChange(of: caption) { _, _ in UserDefaults.standard.removeObject(forKey: "customCaptionDefault") }
         .onChange(of: platform) { _, value in
             let selected: PublishPlatform = value == "tiktok" ? .tiktok : value == "shorts" ? .youtube : .instagram
             UserDefaults.standard.set(selected.rawValue, forKey: PublishPlatform.key)

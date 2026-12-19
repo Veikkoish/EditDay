@@ -53,10 +53,6 @@ struct ProjectMediaPanel: View {
                     ForEach(mediaItems, id: \.self) { MediaThumbnail(url: $0, cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters", isDirectory: true)) }
                 }
             }
-            if !mediaItems.isEmpty {
-                Text("Drag a clip onto the timeline to add it as a cutaway.")
-                    .font(.caption2).foregroundStyle(.tertiary)
-            }
         }
         .padding(8)
     }

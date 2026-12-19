@@ -36,20 +36,24 @@ extension EditDayCompositor {
             image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                             tx: cx - scale * cx, ty: cy - scale * cy))
         }
-        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform, canvas: canvas)
+        let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
+                                      duration: (cutaway.end - cutaway.start).seconds) ?? 1
+        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform, canvas: canvas, fade: fade)
     }
 
     /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space.
-    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize) -> CIImage {
-        guard let transform, transform.isValid, !transform.isIdentity else { return image }
+    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, fade: Double = 1) -> CIImage {
+        let transform = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
+        let opacity = transform.opacity * min(1, max(0, fade))
+        guard !transform.isIdentity || opacity != 1 else { return image }
         let scale = transform.scale
         let affine = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
             tx: box.midX * (1 - scale) + transform.x * canvas.width,
             ty: box.midY * (1 - scale) - transform.y * canvas.height)
         var result = image.transformed(by: affine)
-        if transform.opacity != 1 {
+        if opacity != 1 {
             result = result.applyingFilter("CIColorMatrix", parameters: [
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: transform.opacity)
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)
             ])
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))

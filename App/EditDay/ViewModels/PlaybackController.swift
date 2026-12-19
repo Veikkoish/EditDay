@@ -19,15 +19,14 @@ final class PlaybackController {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var observer: Any?
-    @ObservationIgnored private var seekID = 0
-    @ObservationIgnored private var seeking = false
+    @ObservationIgnored private var seekQueue = PlaybackSeekQueue()
 
     init() {
         observer = player.addPeriodicTimeObserver(
             forInterval: CMTime(value: 1, timescale: 30), queue: .main
         ) { [weak self] t in
             MainActor.assumeIsolated {
-                guard let self, self.hasItem, !self.seeking else { return }
+                guard let self, self.hasItem, !self.seekQueue.isSeeking else { return }
                 self.time = t.seconds.isFinite ? t.seconds : 0
                 self.isPlaying = self.player.rate != 0
             }
@@ -38,6 +37,7 @@ final class PlaybackController {
         task?.cancel()
         generation += 1
         player.pause()
+        resetSeeks()
         player.replaceCurrentItem(with: nil)
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
@@ -70,6 +70,7 @@ final class PlaybackController {
     }
 
     private func clear(message: String) {
+        resetSeeks()
         player.replaceCurrentItem(with: nil)
         item = nil
         hasItem = false
@@ -82,10 +83,11 @@ final class PlaybackController {
     private func install(_ new: PreviewItem) {
         let rate = player.rate
         defer { holdingPlayhead = false }
-        var target = seeking || rate == 0 ? time : player.currentTime().seconds
+        var target = seekQueue.isSeeking || rate == 0 ? time : player.currentTime().seconds
         if !target.isFinite { target = 0 }
         if let old = item, !holdingPlayhead { target = new.map.outputTime(mapping: target, from: old.map) }
         target = min(max(target, 0), new.duration)
+        resetSeeks()
         player.replaceCurrentItem(with: new.playerItem)
         item = new
         hasItem = true
@@ -95,19 +97,27 @@ final class PlaybackController {
         if rate != 0 { player.rate = rate }
     }
 
-    func seek(to t: Double) {
-        guard hasItem else { return }
+    /// One decode in flight; newer scrub targets replace the queued target rather than cancel it.
+    func seek(to t: Double, precise: Bool = true) {
+        guard hasItem, t.isFinite, duration.isFinite else { return }
         let clamped = min(max(t, 0), duration)
         time = clamped
-        seekID += 1
-        seeking = true
-        let request = seekID
-        player.seek(to: cm(clamped), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        if let request = seekQueue.submit(time: clamped, precise: precise) { performSeek(request) }
+    }
+
+    private func performSeek(_ request: PlaybackSeekQueue.Request) {
+        let tolerance = request.precise ? CMTime.zero : cm(0.1)
+        player.seek(to: cm(request.time), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.seekID == request else { return }
-                self.seeking = false
+                guard let self else { return }
+                if let next = self.seekQueue.complete(id: request.id) { self.performSeek(next) }
             }
         }
+    }
+
+    private func resetSeeks() {
+        seekQueue.reset()
+        player.currentItem?.cancelPendingSeeks()
     }
 
     func togglePlay() {

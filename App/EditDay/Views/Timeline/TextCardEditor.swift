@@ -59,8 +59,9 @@ struct TextCardEditor: View {
                         StillField(text: font)
                         StillField(text: color)
                     } else {
-                    TextField("Text", text: $text, axis: .vertical)
-                        .lineLimit(3...6).textFieldStyle(.roundedBorder)
+                    TextField("Text", text: $text)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { save() } }
                     Picker("Font", selection: $font) {
                         Text("Rounded").tag("rounded"); Text("Sans").tag("sans")
                         Text("Serif").tag("serif"); Text("Mono").tag("mono")

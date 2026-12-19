@@ -30,10 +30,23 @@ struct TransportBar: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                     guard geo.size.width > 0 else { return }
+                    playback.seek(to: playback.duration * value.location.x / geo.size.width, precise: false)
+                }.onEnded { value in
+                    guard geo.size.width > 0 else { return }
                     playback.seek(to: playback.duration * value.location.x / geo.size.width)
                 })
             }
             .frame(height: 16)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Playhead")
+            .accessibilityValue(TimeLabel.format(time))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: playback.seek(to: time + 1)
+                case .decrement: playback.seek(to: time - 1)
+                @unknown default: break
+                }
+            }
             Text("\(TimeLabel.format(time)) / \(TimeLabel.format(duration))")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -66,6 +79,7 @@ struct BottomPanel: View {
                 HStack { SegmentedBar(options: tabs, selection: tab) { $0.rawValue }; Spacer(minLength: 0) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
+            .layoutPriority(1)
             if current == .transcript, let range = model.selection {
                 HStack(spacing: 8) {
                     Text("\(range.count) selected").font(.caption).foregroundStyle(.secondary)
@@ -76,13 +90,17 @@ struct BottomPanel: View {
                 .padding(.horizontal, 12).padding(.bottom, 7)
             }
             Divider()
-            switch current {
-            case .transcript: TranscriptView(model: model, scrollable: scrollable)
-            case .captions: CaptionListView(model: model, scrollable: scrollable)
-            case .media: ProjectMediaPanel(model: model)
-            case .audio: AudioPanel(model: model)
-            case .text: TextPanel(model: model)
+            Group {
+                switch current {
+                case .transcript: TranscriptView(model: model, scrollable: scrollable)
+                case .captions: CaptionListView(model: model, scrollable: scrollable)
+                case .media: ProjectMediaPanel(model: model)
+                case .audio: AudioPanel(model: model)
+                case .text: TextPanel(model: model, still: !scrollable)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
         }
     }
 

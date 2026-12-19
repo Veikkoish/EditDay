@@ -67,8 +67,8 @@ public struct SessionContent: Sendable, Equatable {
             if let e = map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) {
                 let entry = map.entries[e]
                 item.kept = true
-                item.outputStart = entry.outputStart + (min(max(w.start, entry.sourceIn), entry.sourceOut) - entry.sourceIn)
-                item.outputEnd = entry.outputStart + (min(max(w.end, entry.sourceIn), entry.sourceOut) - entry.sourceIn)
+                item.outputStart = entry.output(atSource: w.start)
+                item.outputEnd = entry.output(atSource: w.end)
             }
             return item
         }

@@ -105,17 +105,17 @@ import Testing
         let short = WordGrid(words: [Word(text: "a", start: 0, end: 0.3)],
                              map: TimelineMap(cuts: [Cut(id: "c", source: "s", in: 0, out: 1)]), sourceId: "s")
         #expect(CutawayDrag.propose(handle: .end, original: 0...0.3, delta: 0, grid: short, before: nil, after: nil,
-                                    snapTargets: [], snapTolerance: 0) == nil)
+                                    snapTargets: [], snapTolerance: 0, minDuration: 0.5) == nil)
     }
 
     @Test func minimumTrimClampsAtLastValidWord() throws {
         let short = (0..<10).map { Word(text: "w", start: Double($0) * 0.2, end: Double($0) * 0.2 + 0.18) }
         let g = WordGrid(words: short, map: TimelineMap(cuts: [Cut(id: "c", source: "s", in: 0, out: 2)]), sourceId: "s")
         let end = try #require(CutawayDrag.propose(handle: .end, original: 0...1.98, delta: -5, grid: g, before: nil,
-                                                   after: nil, snapTargets: [], snapTolerance: 0))
+                                                   after: nil, snapTargets: [], snapTolerance: 0, minDuration: 0.5))
         #expect(end.endWord == 2 && end.clamped)
         let start = try #require(CutawayDrag.propose(handle: .start, original: 0...1.98, delta: 5, grid: g, before: nil,
-                                                     after: nil, snapTargets: [], snapTolerance: 0))
+                                                     after: nil, snapTargets: [], snapTolerance: 0, minDuration: 0.5))
         #expect(start.startWord == 7 && start.clamped)
     }
 

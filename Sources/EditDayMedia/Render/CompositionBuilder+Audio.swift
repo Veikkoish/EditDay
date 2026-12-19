@@ -6,6 +6,38 @@ extension CompositionBuilder {
         var tracks: [AVAssetTrack] = []
         var levels: [CMPersistentTrackID: Float] = [:]
         var channels = 1
+        var ramps: [CMPersistentTrackID: [AudioRamp]] = [:]
+    }
+
+    struct AudioRamp {
+        var range: CMTimeRange
+        /// Relative to the track's static level, before mastering.
+        var start: Float
+        var end: Float
+    }
+
+    /// Maps the original asset's fade envelope onto this placed portion of the clip.
+    static func fadeRamps(_ fades: ClipFades?, asset: CMTimeRange, sourceStart: CMTime, sourceEnd: CMTime,
+                          outputStart: CMTime) -> [AudioRamp] {
+        guard let fades, fades.isValid, fades.fadeIn > 0 || fades.fadeOut > 0 else { return [] }
+        let duration = asset.duration.seconds
+        guard duration.isFinite, duration > 0 else { return [] }
+        let normalized = fades.normalized(duration: duration)
+        let origin = asset.start.seconds
+        let first = sourceStart.seconds, last = sourceEnd.seconds
+        guard origin.isFinite, first.isFinite, last.isFinite, last > first else { return [] }
+        let points = ([first, last, origin + normalized.fadeIn, origin + duration - normalized.fadeOut])
+            .filter { $0 >= first && $0 <= last }.sorted()
+        var ramps: [AudioRamp] = []
+        for (a, b) in zip(points, points.dropFirst()) where b > a {
+            let start = outputStart + time(a - first)
+            let end = outputStart + time(b - first)
+            guard end > start else { continue }
+            ramps.append(AudioRamp(range: CMTimeRange(start: start, end: end),
+                                  start: Float(normalized.gain(at: a - origin, duration: duration)),
+                                  end: Float(normalized.gain(at: b - origin, duration: duration))))
+        }
+        return ramps
     }
 
     static func addAudio(_ audio: ProjectAudio?, directory: URL?, composition: AVMutableComposition,
@@ -29,12 +61,14 @@ extension CompositionBuilder {
                    let info = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                     result.channels = max(result.channels, Int(info.pointee.mChannelsPerFrame))
                 }
+                var ramps: [AudioRamp] = []
                 func place(start: Double, end: Double, output: Double) throws {
                     let first = time(max(range.start.seconds, start - clip.offset))
                     let last = time(min(range.end.seconds, end - clip.offset))
                     guard first < last else { return }
                     let at = time(output + first.seconds + clip.offset - start)
                     try dst.insertTimeRange(CMTimeRange(start: first, end: last), of: source, at: at)
+                    ramps += fadeRamps(clip.fades, asset: range, sourceStart: first, sourceEnd: last, outputStart: at)
                 }
                 if let id = clip.referenceSource {
                     for segment in segments where segment.sourceId == id {
@@ -45,6 +79,7 @@ extension CompositionBuilder {
                 }
                 result.tracks.append(dst)
                 result.levels[dst.trackID] = clip.level.volume
+                if !ramps.isEmpty { result.ramps[dst.trackID] = ramps }
             } catch {
                 throw .reader("Cannot place audio " + clip.name + ": " + error.localizedDescription)
             }

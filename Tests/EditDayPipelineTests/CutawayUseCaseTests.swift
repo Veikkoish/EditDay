@@ -85,9 +85,9 @@ import Testing
         let file = try outsideFile(f, "desk.png")
         let edit = CutawayEdit(paths: f.sb.paths)
         let short = try edit.add(.init(startWord: 0, endWord: 0, asset: file.path), projectDir: f.dir)
-        #expect(short.lines.contains { $0.hasPrefix("note: cutaway c1: shorter than") })
+        #expect(!short.lines.contains { $0.contains("shorter than") })
         let long = try edit.add(.init(startWord: 0, endWord: 6, asset: file.path), projectDir: f.dir)
-        #expect(!long.lines.contains { $0.contains("c1") || $0.contains("truncated") })
+        #expect(long.lines.contains { $0.contains("c1") })
         let later = try edit.add(.init(startWord: 3, endWord: 6, asset: file.path), projectDir: f.dir)
         #expect(later.lines.contains { $0.hasPrefix("note: cutaway c2: truncated to") })
     }
@@ -97,7 +97,7 @@ import Testing
         let file = try outsideFile(f, "desk.png")
         _ = try CutawayEdit(paths: f.sb.paths).add(.init(startWord: 0, endWord: 0, asset: file.path), projectDir: f.dir)
         let notes = RenderProject.summaryNotes(inputs: try RenderInputs.load(projectDir: f.dir), render: ["later"])
-        #expect(notes.count == 2 && notes.first?.hasPrefix("cutaway c1: shorter than") == true && notes.last == "later")
+        #expect(notes == ["later"])
     }
 
     @Test func escapingAssetIsDropped() throws {
@@ -142,10 +142,10 @@ import Testing
             return "text"
         }
         let list = try CutawayList().run(projectDir: f.dir)
-        #expect(Set(list.dropped.map(\.reason)) == [.tooShort, .unsupportedKind])
-        #expect(list.cutaways.allSatisfy { $0.outputStart == nil })
+        #expect(Set(list.dropped.map(\.reason)) == [.unsupportedKind])
+        #expect(list.cutaways.first { $0.id == "c1" }?.outputStart != nil)
         let lines = list.humanLines
-        #expect(lines.contains { $0.hasPrefix("not rendered: cutaway c1: shorter than") && $0.hasSuffix("[tooShort]") })
+        #expect(!lines.contains { $0.contains("shorter than") })
         #expect(lines.contains { $0.hasPrefix("not rendered: cutaway m1: kind text") })
         let json = String(decoding: try JSONEncoder().encode(list), as: UTF8.self)
         #expect(json.contains("unsupportedKind"))

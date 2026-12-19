@@ -54,7 +54,7 @@ import Testing
         return (0..<h).filter { isWhite(px, ($0 * w + x) * 4) }.count
     }
 
-    @Test func unreadablePhotoAndTooShortVideoAreSkipped() async throws {
+    @Test func unreadablePhotoIsSkippedAndShortVideoIsRendered() async throws {
         let dir = try RenderTestSupport.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let garbage = dir.appendingPathComponent("garbage.png")
@@ -68,9 +68,8 @@ import Testing
                        .init(id: "v", kind: "video", asset: "x.mp4", outputStart: 0.6, outputEnd: 1, assetIn: 0.8)])
         let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": video],
                                                        cutawayAssets: ["p": garbage, "v": video], renderID: UUID())
-        #expect(built.cutawayNotes == ["cutaway p skipped: photo unreadable",
-                                       "cutaway v skipped: shorter than 0.5 s after clamping to the asset"])
-        #expect(built.videoTracks.count == 1)
+        #expect(built.cutawayNotes == ["cutaway p skipped: photo unreadable"])
+        #expect(built.videoTracks.count == 2)
     }
 
     @Test func instructionsSplitAtCutawayBounds() async throws {
@@ -85,14 +84,14 @@ import Testing
         let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": source],
                                                        cutawayAssets: ["v": source, "m": source], renderID: UUID())
         let instructions = built.videoComposition.instructions.compactMap { $0 as? EditDayInstruction }
-        // [0, .25) A; [.25, .75) A + video (clamped: 0.5 s of asset left); [.75, 1) A.
-        #expect(instructions.map { $0.timeRange.start.seconds } == [0, 0.25, 0.75])
-        #expect(instructions.map { $0.cutaway?.id } == [nil, "v", nil])
+        // The short motion layer remains visible from .8 to .9.
+        #expect(instructions.map { $0.timeRange.start.seconds } == [0, 0.25, 0.75, 0.8, 0.9])
+        #expect(instructions.map { $0.cutaway?.id } == [nil, "v", nil, "m", nil])
         #expect(instructions[1].requiredSourceTrackIDs?.count == 2)
-        #expect(built.videoTracks.count == 2 && built.audioTracks.count == 1)
+        #expect(built.videoTracks.count == 3 && built.audioTracks.count == 1)
         #expect(built.composition.tracks(withMediaType: .audio).count == 1)
         #expect(built.duration == CMTime(value: 30_000, timescale: 30_000))
-        #expect(built.cutawayNotes.count == 1 && built.cutawayNotes[0].hasPrefix("cutaway m "))
+        #expect(built.cutawayNotes.isEmpty)
     }
 
     @Test(.enabled(if: renderHasFFmpeg))

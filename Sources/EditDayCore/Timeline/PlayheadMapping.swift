@@ -13,9 +13,9 @@ extension TimelineMap {
         // A split can change the ID of the right half while leaving output time unchanged.
         if let entry = matches.first(where: { $0.cutID == previous?.cutID })
             ?? matches.min(by: {
-                abs($0.outputStart + s.time - $0.sourceIn - t) < abs($1.outputStart + s.time - $1.sourceIn - t)
+                abs($0.output(atSource: s.time) - t) < abs($1.output(atSource: s.time) - t)
             }) {
-            return min(max(entry.outputStart + s.time - entry.sourceIn, 0), duration)
+            return min(max(entry.output(atSource: s.time), 0), duration)
         }
         let next = entries.filter { $0.sourceId == s.sourceId && $0.sourceIn >= s.time }
             .min { $0.sourceIn < $1.sourceIn }

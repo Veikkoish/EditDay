@@ -39,10 +39,13 @@ struct CutLane: View {
                         let t = entry.outputStart + location.x / viewport.pixelsPerSecond
                         model.timeline.seekFrame(model.timeline.frames.frame(at: t))
                     }
+                    .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                        .onChanged { model.timeline.dragChanged(target, edge: nil, translation: $0.translation) }
+                        .onEnded { _ in model.timeline.dragEnded() })
                     .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
                     .offset(x: x)
             }
-            if let d = model.timeline.drag, case .picture = d.target {
+            if let d = model.timeline.drag, d.lane == TimelineModel.pictureLane {
                 DragPreview(drag: d, viewport: viewport)
             }
         }

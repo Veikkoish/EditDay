@@ -9,6 +9,7 @@ struct StyleInspector: View {
     @Bindable var model: ProjectModel
     /// Snapshot mode: no ScrollView (ImageRenderer draws none).
     var still = false
+    @State private var savedDefault = false
 
     var body: some View {
         if still {
@@ -69,6 +70,16 @@ struct StyleInspector: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Background box, \(style.box ? "on" : "off")")
+            Button("Save as Default") {
+                let value = CaptionDefault(preset: current, style: style)
+                if let data = try? JSONEncoder().encode(value) {
+                    UserDefaults.standard.set(data, forKey: "customCaptionDefault")
+                    UserDefaults.standard.set(current, forKey: "defaultCaptionStyle")
+                    savedDefault = true
+                }
+            }
+            .help("Use this caption style for new projects")
+            if savedDefault { Text("Default saved").font(.caption).foregroundStyle(.secondary) }
             Text("Applies to every caption in the project. Choosing a preset resets these.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -91,7 +102,7 @@ private struct PresetSwatch: View {
                     Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
                         .resizable().scaledToFit()
                 }
-                .frame(height: 70)
+                .frame(height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.12),
                                                                           lineWidth: selected ? 2 : 1))

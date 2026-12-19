@@ -40,10 +40,7 @@ struct SelectionInspector: View {
                 CardInspector(model: model, item: model.content.captions[i])
             }
         case .picture(let id):
-            if let clip = model.content.map.entries.first(where: { $0.cutID == id }) {
-                Text("Source \(clip.sourceId)  ·  \(TimeLabel.format(clip.sourceIn)) – \(TimeLabel.format(clip.sourceOut))")
-                    .font(.caption.monospacedDigit()).padding(12)
-            }
+            PictureInspector(model: model, cutID: id).id(id)
         case nil:
             hint
         }
@@ -96,6 +93,13 @@ struct CutawayInspector: View {
             }
             Divider()
             OverlayTransformEditor(model: model, cutaway: c, still: still).id(c.id)
+            ClipFadeControls(title: "Picture fades", value: c.fades, base: model.base, still: still) { fades, base in
+                Task {
+                    _ = await model.commit { session throws(PipelineError) in
+                        try await session.setOverlayFades(id: c.id, fades: fades, expected: base)
+                    }
+                }
+            }.id("fades-" + c.id)
             Divider()
             if c.kind == .motion {
                 MotionInspector(model: model, cutaway: c, still: still)

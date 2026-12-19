@@ -68,6 +68,7 @@ public enum PrecisionGroup {
 
         if !entries.isEmpty {
             project.cuts = cuts.filter { !pictures.contains($0.id) }
+            PrecisionPicture.placeAfterRemoval(&project.cuts, original: map, removed: pictures)
             for entry in entries.sorted(by: { $0.outputStart > $1.outputStart }) {
                 PrecisionPicture.ripple(&project, entry.outputStart..<entry.outputEnd)
             }

@@ -18,7 +18,7 @@ import Testing
         #expect(project.extras["notes"] == .string("top-level unknown"))
         #expect(project.sources[0].extras["notes"] == .string("front camera"))
         #expect(project.sources[1].role == .unknown("drone"))
-        #expect(project.cuts[0].extras["speed"] == .number(1.25))
+        #expect(project.cuts[0].speed == 1.25)
         #expect(project.cutaways[0].extras["credit"]?["license"] == .string("CC-BY-4.0"))
         #expect(project.cutaways[0].start == .word(40))
         #expect(project.cutaways[1].start == .t(12.3))

@@ -21,6 +21,16 @@ struct AudioMixer: View {
                             editTrack(track.id) { $0.level = level }
                         }
                         platforms(track)
+                        ClipFadeControls(title: "Audio fades", value: track.fades, base: model.base) { fades, base in
+                            var edited = mix
+                            guard let index = edited.tracks.firstIndex(where: { $0.id == track.id }) else { return }
+                            edited.tracks[index].fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades
+                            let value = edited
+                            Task {
+                                _ = await model.commit { session throws(PipelineError) in try await session.setAudioMix(value, expected: base) }
+                            }
+                        }
+                        .help("Fades follow the original recording boundaries, including for a linked microphone.")
                         if let credit = track.attribution, !credit.isEmpty { Text(credit).font(.caption).textSelection(.enabled) }
                         HStack {
                             Text("Offset (seconds)")
@@ -35,7 +45,7 @@ struct AudioMixer: View {
                     }
                 }
             }
-            .frame(height: min(CGFloat(mix.tracks.count) * 148, 320))
+            .frame(height: min(CGFloat(mix.tracks.count) * 205, 360))
         }
         .disabled(model.timeline.committing)
         .padding().frame(width: 375)

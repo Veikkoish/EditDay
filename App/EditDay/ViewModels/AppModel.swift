@@ -139,10 +139,14 @@ final class AppModel {
         openGeneration += 1
         let paths = paths
         let style = UserDefaults.standard.string(forKey: "defaultCaptionStyle") ?? "default"
+        let captionDefault = UserDefaults.standard.data(forKey: "customCaptionDefault")
+            .flatMap { try? JSONDecoder().decode(CaptionDefault.self, from: $0) }
         Task {
             _ = await activation?.value
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
-                Result { () throws(PipelineError) in try NewProject(paths: paths).run(name: name, style: style) }
+                Result { () throws(PipelineError) in
+                    try NewProject(paths: paths).run(name: name, style: style, captionDefault: captionDefault)
+                }
             }.value
             creating = false
             switch result {

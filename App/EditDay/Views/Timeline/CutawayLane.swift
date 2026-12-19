@@ -20,7 +20,7 @@ struct CutawayLane: View {
             ForEach(model.timeline.blocks.filter { model.timeline.lane($0.id) == lane }) { block in
                 CutawayBlockView(model: model, block: block, viewport: viewport, acceptsDrops: acceptsDrops)
             }
-            if let d = model.timeline.drag, case .graphic = d.target, d.lane == lane {
+            if let d = model.timeline.drag, d.lane == lane {
                 DragPreview(drag: d, viewport: viewport)
             }
         }
@@ -94,7 +94,7 @@ struct CutawayBlockView: View {
                         .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
                         .onSubmit { commitEdit() }
                         .onExitCommand { editing = false }
-                        .onChange(of: focused) { _, now in if !now && editing { commitEdit() } }
+                        .onChange(of: focused) { was, now in if was && !now && editing { commitEdit() } }
                 }
             }
             .gesture(move)

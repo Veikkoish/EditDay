@@ -36,10 +36,11 @@ public enum TimelineBuilder {
     public static func buildDetailed(project: Project, words: WordTranscript?, captions: [CaptionCard]?,
                                      style: CaptionStyle) -> Detailed {
         let cuts = effectiveCuts(project)
-        let map = TimelineMap(cuts: cuts)
+        let map = TimelineMap(cuts: cuts, minimumDuration: project.timelineEnd ?? 0)
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
             RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
-                                   outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center")
+                                   outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center", includeAudio: cut.includeAudio,
+                                   speed: e.speed, adjust: cut.adjust)
         }
         let speechSource = words?.source ?? talentSource(project)?.id ?? cuts.first?.source ?? ""
         var cards = captions
@@ -83,6 +84,7 @@ public enum TimelineBuilder {
                                       fps: project.format.fps, segments: segments, captions: out.map(\.caption),
                                       cutaways: cutaways.kept, background: background(of: project))
         timeline.compositionSections = project.compositionSections ?? []
+        timeline.sequenceEnd = project.timelineEnd
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped)
     }
@@ -123,8 +125,8 @@ public enum TimelineBuilder {
                       exactJoin(map.entries[lo - 1], map.entries[lo]) { lo -= 1 }
                 while hi + 1 < map.entries.count, map.entries[hi].sourceOut < w.end,
                       exactJoin(map.entries[hi], map.entries[hi + 1]) { hi += 1 }
-                let s = e.outputStart + (min(max(w.start, map.entries[lo].sourceIn), map.entries[hi].sourceOut) - e.sourceIn)
-                let en = e.outputStart + (min(max(w.end, map.entries[lo].sourceIn), map.entries[hi].sourceOut) - e.sourceIn)
+                let s = e.output(atSource: min(max(w.start, map.entries[lo].sourceIn), map.entries[hi].sourceOut), unclamped: true)
+                let en = e.output(atSource: min(max(w.end, map.entries[lo].sourceIn), map.entries[hi].sourceOut), unclamped: true)
                 mapped.append(MappedWord(index: i, entry: ei, start: s, end: en))
             }
             for run in splitRuns(mapped, map: map) {
@@ -174,10 +176,12 @@ public enum TimelineBuilder {
 
     static func exactJoin(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
         a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) < 1e-9
+            && abs(b.outputStart - a.outputEnd) < 1e-9
     }
 
     static func contiguous(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
         a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) <= contiguity
+            && abs(b.outputStart - a.outputEnd) < 1e-9
     }
 
     static let trailingPunctuation: Set<Character> = [".", ",", "?", "!", "…", ";", ":"]
@@ -211,8 +215,8 @@ public enum TimelineBuilder {
                 last += 1
             }
             let e = map.entries[first]
-            let s = e.outputStart + card.start - e.sourceIn
-            return Mapped(caption: .init(text: text, start: s, end: s + card.end - card.start), card: index)
+            let s = e.output(atSource: card.start, unclamped: true)
+            return Mapped(caption: .init(text: text, start: s, end: s + (card.end - card.start) / e.speed), card: index)
         }.sorted { $0.caption.start < $1.caption.start }
     }
 

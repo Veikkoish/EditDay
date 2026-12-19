@@ -1,0 +1,37 @@
+import AVFoundation
+import CoreImage
+import EditDayCore
+import Foundation
+import Testing
+@testable import EditDayMedia
+
+@Suite struct ClipSpeedAdjustRenderTests {
+    @Test func speedScalesCompositionDuration() async throws {
+        let video = try CutawayRenderTests.fixture("rotated", "mp4")
+        func duration(_ speed: Double) async throws -> Double {
+            let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [
+                .init(sourceId: "a", sourceIn: 0, sourceOut: 1, outputStart: 0, cropMode: "center", includeAudio: nil,
+                      speed: speed)
+            ], captions: [], cutaways: [])
+            let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": video], renderID: UUID())
+            return built.duration.seconds
+        }
+        #expect(abs(try await duration(1) - 1) < 0.01)
+        #expect(abs(try await duration(4) - 0.25) < 0.01)
+    }
+
+    @Test func adjustChangesPixelsAndIdentityDoesNot() {
+        let base = CIImage(color: CIColor(red: 0.3, green: 0.3, blue: 0.3)).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
+        func pixel(_ image: CIImage) -> [Float] {
+            var out = [Float](repeating: 0, count: 4)
+            EditDayCompositor.ciContext.render(image, toBitmap: &out, rowBytes: 16, bounds: CGRect(x: 1, y: 1, width: 1, height: 1),
+                                               format: .RGBAf, colorSpace: nil)
+            return out
+        }
+        let plain = pixel(base)
+        #expect(pixel(EditDayCompositor.apply(ColorAdjust(), to: base)) == plain)
+        #expect(pixel(EditDayCompositor.apply(ColorAdjust(exposure: 1), to: base))[0] > plain[0] + 0.1)
+        let warm = pixel(EditDayCompositor.apply(ColorAdjust(temperature: 0.8), to: base))
+        #expect(warm[0] > warm[2])
+    }
+}

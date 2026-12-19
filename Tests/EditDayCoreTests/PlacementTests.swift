@@ -84,9 +84,9 @@ import Testing
                      cut("motion", .t(1), .t(3), kind: CutawayKind(rawValue: "text")),
                      cut("pip", .t(1), .t(3), placement: CutawayPlacement(rawValue: "pip")),
                      cut("none", .t(1), .t(3), asset: nil), cut("range", .word(1), .word(99))], words: words)
-        #expect(r.kept.isEmpty)
+        #expect(r.kept.map(\.id) == ["short"])
         let reasons = Dictionary(uniqueKeysWithValues: r.dropped.map { ($0.id, $0.reason) })
-        #expect(reasons == ["cut": .fullyCut, "short": .tooShort, "motion": .unsupportedKind,
+        #expect(reasons == ["cut": .fullyCut, "motion": .unsupportedKind,
                             "pip": .unsupportedPlacement, "none": .missingAsset, "range": .invalidAnchor])
         #expect(run([cut("x", .word(1), .word(2))], words: nil).dropped.first?.reason == .invalidAnchor)
     }
@@ -94,9 +94,9 @@ import Testing
     @Test func laterStartTruncatesEarlier() {
         let r = run([cut("b", .t(2), .t(4)), cut("a", .t(0), .t(3)), cut("sliver", .t(7), .t(9)),
                      cut("last", .t(7.2), .t(10))], words: words)
-        #expect(r.kept.map(\.id) == ["a", "b", "last"])
+        #expect(r.kept.map(\.id) == ["a", "b", "sliver", "last"])
         #expect(r.kept[0].outputEnd == 2)
-        #expect(r.dropped.map(\.id) == ["sliver"])
+        #expect(r.dropped.isEmpty)
     }
 
     @Test func timelineDecodesWithoutCutaways() throws {

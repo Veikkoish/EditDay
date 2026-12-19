@@ -49,7 +49,7 @@ extension CompositionBuilder {
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
                                                   box: c.placement.box, mediaOffset: c.mediaOffset,
-                                                  pushDuration: c.pushDuration, transform: c.transform))
+                                                  pushDuration: c.pushDuration, transform: c.transform, fades: c.fades))
                 continue
             }
             do {
@@ -57,7 +57,7 @@ extension CompositionBuilder {
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
                                                   slowPush: push, box: c.placement.box,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
-                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform))
+                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, fades: c.fades))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
                 if c.kind == "video", c.lane < 0, c.includeAudio == true {
@@ -124,7 +124,6 @@ extension CompositionBuilder {
         let phase = loops ? CMTime(value: offset.value % period.value, timescale: timescale) : offset
         let duration = loops ? end - start : min(end - start, period - phase)
         guard duration > .zero else { throw .pastEnd(c.assetIn) }
-        guard c.isManual || duration >= time(TimelineBuilder.minCutawayDuration) else { throw .tooShort }
         guard let track = composition.addMutableTrack(withMediaType: .video,
                                                       preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw .unreadable("cannot add a video track") }
@@ -170,7 +169,7 @@ extension CompositionBuilder {
         }
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
         var result: [EditDayInstruction] = []
-        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil) {
+        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil, adjust: ColorAdjust? = nil) {
             var cuts = [range.start]
             cuts += bounds.filter { $0 > range.start && $0 < range.end }
             cuts.append(range.end)
@@ -184,7 +183,7 @@ extension CompositionBuilder {
                     cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
                     sections: timeline.compositionSections.filter {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
-                    }))
+                    }, adjust: src == nil ? nil : adjust))
             }
         }
         var cursor = CMTime.zero
@@ -193,7 +192,8 @@ extension CompositionBuilder {
             let start = output.start, end = output.end
             if start > cursor { append(CMTimeRange(start: cursor, end: start), nil) }
             let from = max(start, cursor)
-            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId], cutouts[seg.sourceId]) }
+            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId], cutouts[seg.sourceId],
+                                  adjust: seg.adjust?.isIdentity == false ? seg.adjust : nil) }
             cursor = max(cursor, end)
         }
         if total > cursor { append(CMTimeRange(start: cursor, end: total), nil) }
@@ -213,7 +213,7 @@ enum CutawayLoadError: Error, CustomStringConvertible {
         case .noVideo: "asset has no video track"
         case .unreadable(let message): "asset unreadable: \(message)"
         case .pastEnd(let assetIn): "in point \(assetIn) s is past the asset's end"
-        case .tooShort: "shorter than \(TimelineBuilder.minCutawayDuration) s after clamping to the asset"
+        case .tooShort: "empty range after clamping to the asset"
         }
     }
 }

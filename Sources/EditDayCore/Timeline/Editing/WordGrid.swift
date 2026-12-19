@@ -44,6 +44,15 @@ public struct WordGrid: Sendable, Equatable {
 }
 
 public enum TimelineSnap {
+    /// Move a range using the nearer of its two edges, preserving its duration.
+    public static func moveStart(_ start: Double, duration: Double, to targets: [Double], tolerance: Double) -> Double {
+        let offsets = [start, start + duration].compactMap { edge -> Double? in
+            guard let target = targets.min(by: { abs($0 - edge) < abs($1 - edge) }),
+                  abs(target - edge) <= tolerance else { return nil }
+            return target - edge
+        }
+        return start + (offsets.min(by: { abs($0) < abs($1) }) ?? 0)
+    }
     /// The target nearest to `t` within `tolerance` (seconds), else `t`.
     public static func snap(_ t: Double, to targets: [Double], tolerance: Double) -> Double {
         guard let best = targets.min(by: { abs($0 - t) < abs($1 - t) }), abs(best - t) <= tolerance else { return t }

@@ -12,11 +12,23 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var outputStart: Double
         /// Crop mode from the cut (`center` default; `auto-face` falls back to center until Vision lands).
         public var cropMode: String
+        public var includeAudio: Bool?
+        /// Playback speed multiplier (1 = real time).
+        public var speed: Double = 1
+        public var adjust: ColorAdjust?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
+            self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
+                      cropMode: cropMode, includeAudio: nil)
+        }
+        public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center",
+                    includeAudio: Bool?, speed: Double = 1, adjust: ColorAdjust? = nil) {
             self.sourceId = sourceId; self.sourceIn = sourceIn; self.sourceOut = sourceOut
             self.outputStart = outputStart; self.cropMode = cropMode
+            self.includeAudio = includeAudio
+            self.speed = PlaybackSpeed.clamp(speed); self.adjust = adjust
         }
-        public var duration: Double { sourceOut - sourceIn }
+        public var sourceSpan: Double { sourceOut - sourceIn }
+        public var duration: Double { sourceSpan / speed }
         public var outputEnd: Double { outputStart + duration }
     }
 
@@ -68,11 +80,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// top-left origin. Applied before cover-fit. Use `validCrop`: an out-of-range crop is ignored with a note.
         public var crop: NormalizedRect?
         public var transform: OverlayTransform?
+        public var fades: ClipFades?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
                     isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil,
-                    transform: OverlayTransform? = nil) {
+                    transform: OverlayTransform? = nil, fades: ClipFades? = nil) {
             self.includeAudio = includeAudio
             self.pushDuration = pushDuration
             track = lane == 0 ? nil : lane
@@ -82,6 +95,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
             self.outputStart = outputStart; self.outputEnd = outputEnd
             self.assetIn = assetIn; self.motion = motion; self.placement = placement; self.crop = crop
             self.transform = transform
+            self.fades = fades
         }
         public var duration: Double { outputEnd - outputStart }
 
@@ -112,6 +126,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     /// nil unless the project's layout is cutout and it has a usable background.
     public var compositionSections: [CompositionSection] = []
     public var background: Background?
+    public var sequenceEnd: Double?
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
                 cutaways: [Cutaway] = [], background: Background? = nil,
@@ -122,7 +137,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, compositionSections, background
+        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd
     }
 
     public init(from decoder: any Decoder) throws {
@@ -135,7 +150,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
         compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections) ?? []
         background = try c.decodeIfPresent(Background.self, forKey: .background)
+        sequenceEnd = try c.decodeIfPresent(Double.self, forKey: .sequenceEnd)
     }
 
-    public var duration: Double { segments.last?.outputEnd ?? 0 }
+    public var duration: Double { max(segments.last?.outputEnd ?? 0, sequenceEnd ?? 0) }
 }

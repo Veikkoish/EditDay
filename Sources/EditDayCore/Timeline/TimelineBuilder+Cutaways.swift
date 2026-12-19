@@ -8,7 +8,7 @@ public struct DroppedCutaway: Codable, Sendable, Equatable {
         case invalidAnchor
         /// Nothing of the range is left in the kept output.
         case fullyCut
-        /// Shorter than `TimelineBuilder.minCutawayDuration`, before or after overlap truncation.
+        /// No positive output duration remains.
         case tooShort
     }
 
@@ -23,7 +23,8 @@ public struct DroppedCutaway: Codable, Sendable, Equatable {
 }
 
 extension TimelineBuilder {
-    public static let minCutawayDuration = 0.5
+    /// Default minimum for interactive handles. Rendering accepts any positive range.
+    public static let minCutawayDuration = 1.0 / 30
 
     /// Output range a cutaway's anchors map to, on its own: no asset check and no overlap truncation.
     /// Nil when an anchor does not resolve or nothing of the range is kept.
@@ -86,8 +87,8 @@ extension TimelineBuilder {
                 }
                 range = resolved
             }
-            guard c.manualRange != nil || range.upperBound - range.lowerBound >= minCutawayDuration - 1e-9 else {
-                drop(c.id, .tooShort, "shorter than \(minCutawayDuration) s in the output"); continue
+            guard range.upperBound - range.lowerBound > 1e-9 else {
+                drop(c.id, .tooShort, "empty output range"); continue
             }
             let assetIn = c.params?["in"]?.doubleValue ?? 0
             mapped.append(RenderTimeline.Cutaway(
@@ -96,7 +97,7 @@ extension TimelineBuilder {
                 crop: c.kind == .motion ? nil : crop(c.params?["crop"]), lane: c.lane,
                 mediaOffset: c.mediaOffset, isManual: c.manualRange != nil,
                 pushDuration: c.motionRange.map { $0.upperBound - $0.lowerBound }, includeAudio: c.includeAudio,
-                transform: c.transform.flatMap { $0.isValid ? $0 : nil }))
+                transform: c.transform.flatMap { $0.isValid ? $0 : nil }, fades: c.fades.flatMap { $0.isValid ? $0 : nil }))
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()
@@ -107,8 +108,8 @@ extension TimelineBuilder {
         for var c in sorted.reversed() {
             if kept.last?.lane != c.lane { nextStart = .infinity }
             c.outputEnd = min(c.outputEnd, nextStart)
-            guard c.duration > 1e-9, c.isManual || c.duration >= minCutawayDuration - 1e-9 else {
-                drop(c.id, .tooShort, "shorter than \(minCutawayDuration) s before the next cutaway starts"); continue
+            guard c.duration > 1e-9 else {
+                drop(c.id, .tooShort, "no duration before the next cutaway starts"); continue
             }
             nextStart = c.outputStart
             kept.append(c)

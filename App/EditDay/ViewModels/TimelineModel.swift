@@ -23,6 +23,10 @@ final class TimelineModel {
     /// Nil = fit the whole output into the view.
     var viewport: TimelineViewport?
     var width: Double = 0
+    var rowStride: Double = 33
+    /// Rubber-band selection in lane-stack coordinates (nil when not dragging).
+    var marqueeRect: CGRect?
+    var marqueeState: MarqueeState?
     /// Every selected item across all lanes; the logic lives in Core.
     var selection = TimelineSelection()
     /// The primary selection, which the inspector and single-item verbs act on. Setting it replaces the selection.
@@ -86,7 +90,7 @@ final class TimelineModel {
         selection = selection.surviving(ids: alive)
         if var v = viewport {
             v.duration = content.duration
-            viewport = v.pixelsPerSecond * v.duration <= width ? nil : clampedViewport(v)
+            viewport = clampedViewport(v)
         }
         refreshMotionStatus(content)
     }
@@ -243,9 +247,6 @@ final class TimelineModel {
 
     func addVideoTrack() { addedVideoTracks = min(Cutaway.maxVideoTracks, extraVideoTracks + 1) }
 
-    /// Lane height plus spacing, in points (kept in sync with `TimelinePanel`).
-    static var laneStride: CGFloat { CGFloat(UserDefaults.standard.double(forKey: "timelineTrackHeight").nonZero ?? 30) + 3 }
-
     static func laneName(_ lane: Int) -> String { lane >= 0 ? "G\(lane + 1)" : "V\(1 - lane)" }
 
     /// Adds a text card at the playhead (one strict edit), selects it so the Inspector opens its motion editor and
@@ -318,19 +319,28 @@ final class TimelineModel {
 
     func zoom(by factor: Double, around t: Double) {
         let v = currentViewport.zoomed(by: factor, around: t)
-        viewport = v.pixelsPerSecond * v.duration <= width ? nil : clampedViewport(v)
+        viewport = normalizedViewport(v)
     }
 
     func scroll(byPixels dx: Double) {
-        guard var v = viewport else { return }
+        var v = currentViewport
         v.origin += dx / v.pixelsPerSecond
-        viewport = clampedViewport(v)
+        viewport = normalizedViewport(v)
     }
 
+    /// The view can scroll past the last clip, up to where the end sits 10 % in from the left edge, so there is
+    /// always empty timeline to the right (export still stops at the last element).
     func clampedViewport(_ v: TimelineViewport) -> TimelineViewport {
         var out = v
-        out.origin = min(max(0, v.origin), max(0, v.duration - width / v.pixelsPerSecond))
+        let span = width / v.pixelsPerSecond
+        out.origin = min(max(0, v.origin), max(0, v.duration - span * 0.1))
         return out
+    }
+
+    /// nil (fit the whole video) only while nothing is scrolled or zoomed in.
+    func normalizedViewport(_ v: TimelineViewport) -> TimelineViewport? {
+        let c = clampedViewport(v)
+        return c.pixelsPerSecond * c.duration <= width && c.origin <= 1e-9 ? nil : c
     }
 }
 

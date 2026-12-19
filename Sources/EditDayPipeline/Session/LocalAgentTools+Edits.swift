@@ -21,6 +21,12 @@ extension LocalAgentTools {
             guard (-Cutaway.maxVideoTracks...1).contains(lane) else { throw .user("Invalid video/graphics lane") }
             updated = try await session.addCutaway(file: localFile(a), at: number(a, "time"), lane: lane, expected: base)
         case "remove_cutaway": updated = try await session.removeCutaway(id: string(a, "id"), expected: base)
+        case "overlay_fades":
+            guard let value = a["fades"] else { throw .user("Missing fades") }
+            let fades: ClipFades
+            do { fades = try JSONDecoder().decode(ClipFades.self, from: JSONEncoder().encode(value)) }
+            catch { throw .user("Invalid fade settings") }
+            updated = try await session.setOverlayFades(id: string(a, "id"), fades: fades, expected: base)
         case "overlay_transform":
             guard let value = a["transform"] else { throw .user("Missing transform") }
             let transform: OverlayTransform

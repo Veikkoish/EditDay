@@ -54,10 +54,10 @@ import Testing
         #expect(TimelineMap(cuts: p.cuts).outputTime(mapping: 3.5, from: old) == 3.5)
         _ = try PrecisionPicture.apply(.trim(.picture("y"), .start, 75), project: &p)
         #expect(p.cuts[1].in == 3.5)
-        #expect(p.compositionSections?.first?.endMs == 2700)
+        #expect(p.compositionSections?.first?.endMs == 3200)
         _ = try PrecisionPicture.apply(.delete(.picture("x")), project: &p)
         #expect(p.compositionSections?.first?.startMs == 0)
-        #expect(p.compositionSections?.first?.endMs == 700)
+        #expect(p.compositionSections?.first?.endMs == 1200)
     }
 
     @Test func restorePreservesSplit() {

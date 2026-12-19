@@ -10,17 +10,36 @@ public struct TimelineMap: Sendable, Equatable {
         public var sourceIn: Double
         public var sourceOut: Double
         public var outputStart: Double
-        public var duration: Double { max(0, sourceOut - sourceIn) }
+        /// Playback speed multiplier (1 = real time).
+        public var speed: Double = 1
+        /// Length of the kept source range in source seconds.
+        public var sourceSpan: Double { max(0, sourceOut - sourceIn) }
+        public var duration: Double { sourceSpan / speed }
         public var outputEnd: Double { outputStart + duration }
+        /// Output time of a source instant (clamped into this entry's range).
+        public func output(atSource time: Double) -> Double {
+            outputStart + (min(max(time, sourceIn), sourceOut) - sourceIn) / speed
+        }
+        /// Like `output(atSource:)` but extrapolating past the entry (words that straddle joined entries).
+        func output(atSource time: Double, unclamped: Bool) -> Double {
+            unclamped ? outputStart + (time - sourceIn) / speed : output(atSource: time)
+        }
+        /// Source instant at an output time (clamped into this entry's range).
+        public func source(atOutput t: Double) -> Double {
+            min(sourceOut, sourceIn + max(0, t - outputStart) * speed)
+        }
     }
 
     public let entries: [Entry]
+    private let minimumDuration: Double
 
-    public init(cuts: [Cut]) {
+    public init(cuts: [Cut], minimumDuration: Double = 0) {
+        self.minimumDuration = minimumDuration.isFinite ? max(0, minimumDuration) : 0
         var t = 0.0
         var list: [Entry] = []
         for cut in cuts where cut.out > cut.in {
-            let e = Entry(cutID: cut.id, sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out, outputStart: t)
+            let e = Entry(cutID: cut.id, sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out,
+                          outputStart: max(t, cut.outputStart ?? t), speed: cut.effectiveSpeed)
             list.append(e)
             t = e.outputEnd
         }
@@ -28,7 +47,7 @@ public struct TimelineMap: Sendable, Equatable {
     }
 
     /// Total output duration.
-    public var duration: Double { entries.last?.outputEnd ?? 0 }
+    public var duration: Double { max(entries.last?.outputEnd ?? 0, minimumDuration) }
 
     /// Index of the first entry (array order) whose source range contains `time` (inclusive bounds).
     public func entryIndex(forSource sourceId: String, time: Double) -> Int? {
@@ -39,14 +58,15 @@ public struct TimelineMap: Sendable, Equatable {
     public func outputTime(forSource sourceId: String, time: Double) -> Double? {
         guard let i = entryIndex(forSource: sourceId, time: time) else { return nil }
         let e = entries[i]
-        return e.outputStart + (time - e.sourceIn)
+        return e.output(atSource: time)
     }
 
     /// Source instant shown at output time `t` (nil outside [0, duration]).
     public func sourceTime(forOutput t: Double) -> (sourceId: String, time: Double)? {
         guard let last = entries.last, t >= 0, t <= last.outputEnd + 1e-9 else { return nil }
-        let e = entries.first { t + 1e-9 >= $0.outputStart && t + 1e-9 < $0.outputEnd } ?? last
-        return (e.sourceId, min(e.sourceOut, e.sourceIn + max(0, t - e.outputStart)))
+        guard let e = entries.first(where: { t + 1e-9 >= $0.outputStart && t + 1e-9 < $0.outputEnd })
+            ?? (abs(t - last.outputEnd) < 1e-9 ? last : nil) else { return nil }
+        return (e.sourceId, e.source(atOutput: t))
     }
 
     /// Kept source ranges of one source, sorted and merged (touching ranges merge).
@@ -72,7 +92,7 @@ public struct TimelineMap: Sendable, Equatable {
         let w = words[index]
         guard let i = entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) else { return nil }
         let e = entries[i]
-        return e.outputStart + (min(max(w.start, e.sourceIn), e.sourceOut) - e.sourceIn)
+        return e.output(atSource: w.start)
     }
 
     /// Index of the word being spoken (or last started) at output time `t`, if any.

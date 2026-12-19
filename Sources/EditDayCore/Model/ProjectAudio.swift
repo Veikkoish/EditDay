@@ -17,6 +17,7 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     public var platforms: [String]?
     public var licensedPlatforms: [String]?
     public var attribution: String?
+    public var fades: ClipFades?
     public var level = TrackLevel()
     public init(id: UUID, name: String, asset: String, referenceSource: String?, offset: Double) {
         self.id = id

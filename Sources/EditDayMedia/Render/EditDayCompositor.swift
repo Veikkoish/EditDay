@@ -103,8 +103,9 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         if section?.mode != .hidden, instruction.trackID != kCMPersistentTrackID_Invalid,
            let source = request.sourceReadOnlyPixelBuffer(byTrackID: instruction.trackID) {
             let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
-            let person = Self.fill(frame, transform: instruction.preferredTransform,
+            var person = Self.fill(frame, transform: instruction.preferredTransform,
                                    naturalSize: instruction.naturalSize, canvas: canvas)
+            if let adjust = instruction.adjust { person = Self.apply(adjust, to: person) }
             if let section {
                 if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
                                                 request: request, canvas: canvas) {

@@ -21,7 +21,8 @@ public struct NewProject: Sendable {
     public init(paths: EditDayPaths) { self.paths = paths }
 
     public func run(
-        name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil, style: String = "default"
+        name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil, style: String = "default",
+        captionDefault: CaptionDefault? = nil
     ) throws(PipelineError) -> NewProjectSummary {
         guard Self.validLayouts.contains(layout) else {
             throw .user("unknown layout '\(layout)'; valid values: \(Self.validLayouts.joined(separator: ", "))")
@@ -44,6 +45,10 @@ public struct NewProject: Sendable {
         do { _ = try StyleLoader.load(name: style) } catch { throw .graphics(error) }
         var project = Project.new(id: slug, title: projectTitle, layout: LayoutKind(rawValue: layout))
         project.style = style
+        if let captionDefault {
+            do { _ = try StyleLoader.load(name: captionDefault.preset) } catch { throw .graphics(error) }
+            captionDefault.apply(to: &project)
+        }
         _ = try wrapStore { () throws(StoreError) in try ProjectStore.create(at: dir, project: project) }
 
         var copied = false

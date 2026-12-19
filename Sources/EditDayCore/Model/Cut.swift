@@ -36,19 +36,40 @@ public struct Cut: Codable, Sendable, Equatable {
     public var source: String
     public var `in`: Double
     public var out: Double
+    /// Optional output position. Absent cuts follow the previous cut as in older projects.
+    public var outputStart: Double?
+    /// Nil follows the source audio. False mutes this picture's linked sound.
+    public var includeAudio: Bool?
     public var crop: Crop?
+    /// Playback speed multiplier (nil = 1). Output length is `(out - in) / speed`.
+    public var speed: Double?
+    /// Basic picture adjustments (nil = untouched).
+    public var adjust: ColorAdjust?
     public var extras: [String: JSONValue]
+
+    /// Speed clamped to the supported range; 1 when unset or invalid.
+    public var effectiveSpeed: Double { PlaybackSpeed.clamp(speed) }
 
     public init(
         id: String, source: String, in: Double, out: Double, crop: Crop? = nil,
-        extras: [String: JSONValue] = [:]
+        extras: [String: JSONValue] = [:], outputStart: Double? = nil
+    ) {
+        self.init(id: id, source: source, in: `in`, out: out, crop: crop, extras: extras,
+                  outputStart: outputStart, includeAudio: nil)
+    }
+
+    public init(
+        id: String, source: String, in: Double, out: Double, crop: Crop? = nil,
+        extras: [String: JSONValue] = [:], outputStart: Double? = nil, includeAudio: Bool?
     ) {
         self.id = id; self.source = source; self.in = `in`; self.out = out
         self.crop = crop; self.extras = extras
+        self.outputStart = outputStart
+        self.includeAudio = includeAudio
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust
     }
 
     public init(from decoder: any Decoder) throws {
@@ -57,7 +78,11 @@ public struct Cut: Codable, Sendable, Equatable {
         source = try c.decode(String.self, forKey: .source)
         self.in = try c.decode(Double.self, forKey: .in)
         out = try c.decode(Double.self, forKey: .out)
+        outputStart = try c.decodeIfPresent(Double.self, forKey: .outputStart)
+        includeAudio = try c.decodeIfPresent(Bool.self, forKey: .includeAudio)
         crop = try c.decodeIfPresent(Crop.self, forKey: .crop)
+        speed = try c.decodeIfPresent(Double.self, forKey: .speed)
+        adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -67,7 +92,11 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encode(source, forKey: .source)
         try c.encode(self.in, forKey: .in)
         try c.encode(out, forKey: .out)
+        try c.encodeIfPresent(outputStart, forKey: .outputStart)
+        try c.encodeIfPresent(includeAudio, forKey: .includeAudio)
         try c.encodeIfPresent(crop, forKey: .crop)
+        try c.encodeIfPresent(speed, forKey: .speed)
+        try c.encodeIfPresent(adjust, forKey: .adjust)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

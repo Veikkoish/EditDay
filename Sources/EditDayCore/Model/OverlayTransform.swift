@@ -7,6 +7,8 @@ public struct OverlayTransform: Codable, Sendable, Equatable {
     public var scale: Double
     public var opacity: Double
 
+    public var extras: [String: JSONValue] = [:]
+
     public init(x: Double = 0, y: Double = 0, scale: Double = 1, opacity: Double = 1) {
         self.x = x; self.y = y; self.scale = scale; self.opacity = opacity
     }
@@ -17,4 +19,22 @@ public struct OverlayTransform: Codable, Sendable, Equatable {
     }
 
     public var isIdentity: Bool { self == Self() }
+    enum CodingKeys: String, ExtrasCodingKeys { case x, y, scale, opacity }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        x = try c.decode(Double.self, forKey: .x)
+        y = try c.decode(Double.self, forKey: .y)
+        scale = try c.decode(Double.self, forKey: .scale)
+        opacity = try c.decode(Double.self, forKey: .opacity)
+        extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(x, forKey: .x)
+        try c.encode(y, forKey: .y)
+        try c.encode(scale, forKey: .scale)
+        try c.encode(opacity, forKey: .opacity)
+        try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+    }
+
 }

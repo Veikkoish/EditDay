@@ -55,6 +55,7 @@ struct CaptionRow: View {
     /// Captured when editing starts.
     @State private var target: CaptionTarget?
     @State private var originalCaption: CaptionItem?
+    @State private var submitting = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -84,10 +85,16 @@ struct CaptionRow: View {
                     .onSubmit {
                         if draft == caption.text {
                             model.editingCaption = nil
-                        } else {
-                            model.setCaption(target, text: draft)
+                        } else if !submitting {
+                            submitting = true
+                            Task {
+                                let saved = await model.submitCaption(target, text: draft)
+                                submitting = false
+                                if saved, model.editingCaption == caption.id { model.editingCaption = nil }
+                            }
                         }
                     }
+                    .disabled(submitting)
                     .onExitCommand { model.editingCaption = nil }
                 Button("Cancel") { model.editingCaption = nil }
             } else {

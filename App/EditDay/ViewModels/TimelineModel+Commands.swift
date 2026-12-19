@@ -27,7 +27,7 @@ extension TimelineModel {
         let x = v.x(at: t)
         let anchor = x >= 0 && x <= width ? t : v.time(at: width / 2)
         let next = v.withZoomFraction(fraction, width: max(width, 1), anchor: anchor)
-        viewport = next.pixelsPerSecond * next.duration <= width ? nil : clampedViewport(next)
+        viewport = normalizedViewport(next)
     }
 
     /// The span of everything selected, in output seconds.
@@ -41,6 +41,6 @@ extension TimelineModel {
     func zoomToSelection() {
         guard let project, let range = selectionRange else { return }
         let next = TimelineViewport.showing(range, duration: project.content.duration, width: max(width, 1))
-        viewport = next.pixelsPerSecond * next.duration <= width ? nil : clampedViewport(next)
+        viewport = normalizedViewport(next)
     }
 }

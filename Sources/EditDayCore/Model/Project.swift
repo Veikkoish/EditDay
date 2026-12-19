@@ -18,6 +18,8 @@ public struct Project: Codable, Sendable, Equatable {
     /// The matched script, if any.
     public var script: ScriptLink?
     public var cuts: [Cut]
+    /// Optional end of the sequence, including empty space after the last picture.
+    public var timelineEnd: Double?
     public var captions: Captions
     public var cutaways: [Cutaway]
     /// nil = key absent; `.null` = explicit null.
@@ -49,7 +51,7 @@ public struct Project: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts
+        case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts, timelineEnd
         case captions, cutaways, compositionSections, background, music, audioMix, publish
     }
 
@@ -69,6 +71,7 @@ public struct Project: Codable, Sendable, Equatable {
         transcript = try c.decodeIfPresent(Transcript.self, forKey: .transcript)
         script = try c.decodeIfPresent(ScriptLink.self, forKey: .script)
         cuts = try c.decodeIfPresent([Cut].self, forKey: .cuts) ?? []
+        timelineEnd = try c.decodeIfPresent(Double.self, forKey: .timelineEnd)
         captions = try c.decodeIfPresent(Captions.self, forKey: .captions) ?? Captions()
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
         compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections)
@@ -92,6 +95,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encodeIfPresent(transcript, forKey: .transcript)
         try c.encodeIfPresent(script, forKey: .script)
         try c.encode(cuts, forKey: .cuts)
+        try c.encodeIfPresent(timelineEnd, forKey: .timelineEnd)
         try c.encode(captions, forKey: .captions)
         try c.encodeIfPresent(compositionSections, forKey: .compositionSections)
         try c.encode(cutaways, forKey: .cutaways)

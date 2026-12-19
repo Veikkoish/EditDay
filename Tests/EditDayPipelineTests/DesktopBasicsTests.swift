@@ -4,6 +4,24 @@ import Testing
 @testable import EditDayPipeline
 
 struct DesktopBasicsTests {
+    @Test func savedCaptionDefaultIsUsedForNewProjects() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = EditDayPaths(home: root.appendingPathComponent("home"), userHome: root)
+        var style = CaptionStyle.default
+        style.font = "Helvetica Neue"
+        style.size = 0.065
+        style.color = "#FFE600"
+        style.box = true
+        let saved = try JSONDecoder().decode(CaptionDefault.self,
+            from: JSONEncoder().encode(CaptionDefault(preset: "outline", style: style)))
+        let made = try NewProject(paths: paths).run(name: "Custom", projectsDir: root, captionDefault: saved)
+        let inputs = try RenderInputs.load(projectDir: URL(fileURLWithPath: made.path))
+        #expect(inputs.project.style == "outline")
+        #expect(inputs.style.font == style.font && inputs.style.size == style.size)
+        #expect(inputs.style.color == style.color && inputs.style.box == style.box)
+    }
+
     @Test func newProjectStyleIsValidatedAndSaved() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -28,6 +28,12 @@ public enum EditorLayout {
     public static let audioRowHeight = 25.0
     public static let audioRowsShown = 3
 
+    /// Keep every lane equally tall. The lane area scrolls when the minimum no longer fits.
+    public static func equalTrackHeight(available: Double, count: Int) -> Double {
+        guard count > 0 else { return 24 }
+        return max(24, (max(0, available) - 20 - Double(count + 1) * 3) / Double(count))
+    }
+
     public enum LibraryMode: Equatable, Sendable {
         case collapsed, drawer, column
     }
