@@ -68,6 +68,7 @@ final class ProjectModel {
     private(set) var exportedFile: URL?
     private(set) var exportedPlatform: String?
     private(set) var exportedVersion: Int?
+    private(set) var exportedTrackSignature: String?
     private(set) var exportError: String?
     /// Drafts for the Publish tab; in memory only until publishing is built.
     var publishTitle = ""
@@ -193,7 +194,11 @@ final class ProjectModel {
         timeline.contentChanged(new)
         markChanges(from: old, to: new)
         if old.wordsDigest != new.wordsDigest { selection = nil }
-        if old.captions != new.captions { editingCaption = nil }
+        if let id = editingCaption,
+           old.captions.first(where: { $0.id == id }) != new.captions.first(where: { $0.id == id }) {
+            editingCaption = nil
+            statusLine = "The caption changed; its draft was cancelled."
+        }
         playback.rebuild(session: session)
         await refreshCaptionRects()
     }
@@ -301,6 +306,7 @@ final class ProjectModel {
                     exportedFile = file
                     exportedPlatform = platform
                     exportedVersion = startVersion
+                    exportedTrackSignature = summary.trackSignature ?? ""
                     statusLine = "Exported \(file.lastPathComponent)"
                 } catch {
                     failure = "Rendered to \(rendered.path), but copying it to \(folder) failed: \(error.localizedDescription)"

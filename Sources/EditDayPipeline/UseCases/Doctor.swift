@@ -39,7 +39,7 @@ public struct Doctor: Sendable {
     public var skillsDir: URL
 
     /// SHA-256 of `integrations/claude-code/skills/editday/SKILL.md`. A test keeps it in sync with the file.
-    public static let skillHash = "59dee59b721c1e0c57b9cb1aa71aa265a56ea361ec0add0bdcab73f62cf12382"
+    public static let skillHash = "b620e149ea0967b25c5daeb745ea6a862d2e30c970a0b57b0ae4d37cf57f23ac"
 
     public init(
         paths: EditDayPaths, secrets: Secrets,

@@ -85,8 +85,12 @@ import Testing
         let good: JSONValue = .object(["text": .string("hi"), "size": .int(80), "position": .string("top"),
                                        "color": .string("#fff"), "box": .bool(true)])
         #expect(MotionTemplates.problems(good, schema: schema).isEmpty)
+        for preset in TextCardPreset.all {
+            let values = preset.params(text: preset.sample)["values"] ?? .null
+            #expect(MotionTemplates.problems(values, schema: schema).isEmpty, "\(preset.name)")
+        }
         for bad: JSONValue in [.object(["position": .string("middle")]), .object(["size": .string("big")]),
-                               .object(["box": .string("yes")]), .object(["extra": .int(1)])] {
+                               .object(["box": .string("yes")]), .object(["font": .string("arbitrary")]), .object(["extra": .int(1)])] {
             #expect(!MotionTemplates.problems(bad, schema: schema).isEmpty, "\(bad)")
         }
     }

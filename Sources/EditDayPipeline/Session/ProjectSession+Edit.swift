@@ -21,8 +21,8 @@ extension ProjectSession {
 
     /// Removes words `range` (indices into `content.transcript`) from the cut list. Command `cut`.
     @discardableResult
-    public func removeWords(_ range: ClosedRange<Int>, wordsDigest: String?) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "cut") { project, content throws(PipelineError) in
+    public func removeWords(_ range: ClosedRange<Int>, wordsDigest: String?, expected: EditBase? = nil) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "cut", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
             let words = try Self.words(content, range)
             project.cuts = CutEditor.removeWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
@@ -33,8 +33,8 @@ extension ProjectSession {
 
     /// Restores words `range` into the cut list. Command `restore`.
     @discardableResult
-    public func restoreWords(_ range: ClosedRange<Int>, wordsDigest: String?) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "restore") { project, content throws(PipelineError) in
+    public func restoreWords(_ range: ClosedRange<Int>, wordsDigest: String?, expected: EditBase? = nil) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "restore", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
             let words = try Self.words(content, range)
             let duration = project.sources.first { $0.id == content.sourceId }?.duration
@@ -48,9 +48,9 @@ extension ProjectSession {
     /// Command `caption-text`.
     @discardableResult
     public func setCaptionText(
-        card: Int, text: String?, wordsDigest: String?, start: Double, end: Double
+        card: Int, text: String?, wordsDigest: String?, start: Double, end: Double, expected: EditBase? = nil
     ) async throws(PipelineError) -> ProjectSnapshot {
-        try await edit(command: "caption-text") { project, content throws(PipelineError) in
+        try await edit(command: "caption-text", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
             let cards = content.inputs.detailed.cards
             guard cards.indices.contains(card) else { throw .user("no caption card \(card)") }

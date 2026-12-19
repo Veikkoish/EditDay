@@ -26,6 +26,7 @@ enum SnapshotKind: String, CaseIterable {
     case audio
     case timelineAudio = "timeline-audio"
     case text
+    case textEdit = "text-edit"
     /// A Lower third text card added at `--time` on a scratch copy and rendered, shown on the phone preview.
     case phoneText = "phone-text"
 
@@ -46,6 +47,15 @@ enum SnapshotKind: String, CaseIterable {
             }) else { throw PipelineError.user(model.errorMessage ?? "--preset \(preset) failed") }
         }
         switch self {
+        case .textEdit:
+            guard let preset = TextCardPreset.all.first(where: { $0.name == "Quote" }) else { throw PipelineError.user("Missing text preset") }
+            var card = Cutaway(id: "draft", start: .t(0), end: .t(3), kind: .motion,
+                               params: preset.params(text: "One clear idea at a time."))
+            card.manualRange = 0...min(3, model.content.duration)
+            let image = try await TextCardPreview.image(cutaway: card, params: preset.params(text: "One clear idea at a time."),
+                                                       inputs: model.content.inputs, projectDir: dir)
+            return AnyView(TextCardEditor(model: model, edit: TextCardEdit(cutaway: card, base: model.base),
+                                          still: true, initialPreview: image))
         case .quickStart:
             return AnyView(QuickStartGuide(dismiss: {}).padding(24).frame(width: 440, height: 320))
         case .settings:

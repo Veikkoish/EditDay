@@ -32,7 +32,17 @@ final class KeyMonitor {
               !(window.firstResponder is NSText) else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased()
-        if flags == .command, key == "v" { return app.pasteFiles() }
+        if flags == .command, key == "v" {
+            if let timeline = app.project?.timeline, timeline.canPasteOverlays {
+                if !event.isARepeat { timeline.pasteOverlays() }
+                return true
+            }
+            return app.pasteFiles()
+        }
+        if flags == .command, key == "c", let timeline = app.project?.timeline, timeline.canCopyOverlays {
+            if !event.isARepeat { timeline.copyOverlays() }
+            return true
+        }
         if key == "?", flags.subtracting(.shift).isEmpty {
             if !event.isARepeat { Shortcuts.run(.shortcutSheet, app: app) }
             return true

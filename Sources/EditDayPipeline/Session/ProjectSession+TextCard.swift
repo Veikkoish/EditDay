@@ -11,18 +11,23 @@ public struct TextCardPreset: Sendable, Equatable, Identifiable {
     public var size: Double
     public var position: String
     public var box: Bool
+    public var font: String = "rounded"
 
     public static let all: [TextCardPreset] = [
         .init(name: "Title", hint: "Large, centered", sample: "Your title", size: 120, position: "center", box: false),
         .init(name: "Lower third", hint: "Small, boxed, near the bottom", sample: "Name · role", size: 56, position: "lower-third", box: true),
-        .init(name: "Big word", hint: "One huge word at the top", sample: "WOW", size: 220, position: "top", box: false),
+        .init(name: "Big word", hint: "One large word at the top", sample: "Focus", size: 220, position: "top", box: false),
+        .init(name: "Subtitle", hint: "Quiet boxed line near the bottom", sample: "A brief explanation", size: 48, position: "lower-third", box: true, font: "sans"),
+        .init(name: "Quote", hint: "Centered serif quotation", sample: "A useful quotation", size: 88, position: "center", box: false, font: "serif"),
+        .init(name: "Stat", hint: "Clear monospaced figure", sample: "42 percent", size: 140, position: "center", box: true, font: "mono"),
+        .init(name: "Name tag", hint: "Compact name label", sample: "Name · role", size: 48, position: "lower-third", box: true, font: "rounded"),
     ]
 
     /// `params` of the motion cutaway for `text`.
     public func params(text: String) -> JSONValue {
         .object(["template": .string("text-card"), "backdrop": .string("none"),
                  "values": .object(["text": .string(text), "size": .number(size),
-                                    "position": .string(position), "box": .bool(box)])])
+                                    "position": .string(position), "box": .bool(box), "font": .string(font)])])
     }
 }
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import EditDayCore
+import EditDayMedia
 import EditDayServices
 import Foundation
 
@@ -29,8 +30,17 @@ struct RenderSource: Sendable {
         guard let data = try? Data(contentsOf: url),
               let record = try? JSONDecoder().decode(RenderRecord.self, from: data),
               record.preset == "final", !record.preview, record.projectVersion == project.version,
+              (record.trackSignature ?? "") == EditorTrackState.load(directory: projectDir).renderSignature,
               FileManager.default.fileExists(atPath: record.report.file.path) else {
             throw .invalid("No final render of v\(project.version). Render first.")
+        }
+        if let identity = record.fileIdentity {
+            guard ContentHashCache.fileIdentity(record.report.file) == identity else {
+                throw .invalid("The render file changed after it was verified. Render again.")
+            }
+        } else if FileManager.default.fileExists(atPath: projectDir.appendingPathComponent("derived/editor-tracks.json").path) {
+            // Legacy renders did not record hidden/muted state. Its past settings cannot be reconstructed.
+            throw .invalid("This older render has no track-settings verification. Render again.")
         }
         let audio = project.audioMix
         if let platform, record.platform != platform {

@@ -52,8 +52,13 @@ enum SnapshotMode {
         let projectArg = project
         Task { @MainActor in
             do {
-                let view = try await kind.makeView(projectDir: try resolve(projectArg), time: timeArg, select: selectArg,
-                                                    preset: presetArg)
+                let directory = try resolve(projectArg)
+                var view = try await kind.makeView(projectDir: directory, time: timeArg, select: selectArg, preset: presetArg)
+                if [SnapshotKind.windowMin, .windowFull, .timeline, .timelineZoom, .timelineTall].contains(kind) {
+                    let frames = try await TimelineFilmstrip.preload(projectDir: directory,
+                        cacheDirectory: EditDayPaths().cacheDir.appendingPathComponent("posters"))
+                    view = AnyView(view.environment(\.filmstripFrames, frames))
+                }
                 try write(view, to: out)
                 exit(0)
             } catch let error as PipelineError {

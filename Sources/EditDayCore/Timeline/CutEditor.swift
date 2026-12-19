@@ -71,6 +71,33 @@ public enum CutEditor {
         return insert(start...end, into: cuts, sourceId: sourceId)
     }
 
+    /// Removes an output interval across cuts while preserving source order and unique cut ids.
+    public static func removeOutputRange(_ range: ClosedRange<Double>, cuts: [Cut]) -> [Cut] {
+        guard range.lowerBound.isFinite, range.upperBound.isFinite, range.lowerBound >= 0,
+              range.upperBound > range.lowerBound else { return cuts }
+        var result: [Cut] = []
+        var ids = Set(cuts.map(\.id))
+        var cursor = 0.0
+        for cut in cuts {
+            let duration = max(0, cut.out - cut.in)
+            defer { cursor += duration }
+            let start = max(cursor, range.lowerBound), end = min(cursor + duration, range.upperBound)
+            guard end > start else { result.append(cut); continue }
+            var pieces: [Cut] = []
+            if start - cursor > sliver {
+                var left = cut; left.out = cut.in + start - cursor; pieces.append(left)
+            }
+            if cursor + duration - end > sliver {
+                var right = cut; right.in = cut.in + end - cursor; pieces.append(right)
+            }
+            for (index, var piece) in pieces.enumerated() {
+                if index > 0 { piece.id = freshId(&ids) }
+                result.append(piece)
+            }
+        }
+        return result
+    }
+
     // MARK: - Range operations
 
     /// Removes `range` (source time) from every cut of `sourceId`, splitting cuts in place.

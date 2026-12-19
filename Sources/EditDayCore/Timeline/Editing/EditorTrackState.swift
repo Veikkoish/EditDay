@@ -16,6 +16,12 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
         hidden = try c.decodeIfPresent(Set<Int>.self, forKey: .hidden) ?? []
         muted = try c.decodeIfPresent(Set<Int>.self, forKey: .muted) ?? []
     }
+    /// Only preferences that change picture/sound participate in render freshness.
+    public var renderSignature: String {
+        guard !hidden.isEmpty || !muted.isEmpty else { return "" }
+        return "h:" + hidden.sorted().map(String.init).joined(separator: ",")
+            + ";m:" + muted.sorted().map(String.init).joined(separator: ",")
+    }
     public init() {}
 
     public static func load(directory: URL) -> Self {

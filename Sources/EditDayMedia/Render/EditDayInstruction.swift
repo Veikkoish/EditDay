@@ -18,7 +18,7 @@ struct CutawayLayer: Sendable, Equatable {
     enum Source: Sendable, Equatable {
         /// A photo supplied by `LayerProvider.still(cutawayID:canvas:)`.
         case still
-        /// A muted composition video track (no audio track is ever added for it). `alpha` comes from the asset's
+        /// A composition video track (source audio is separately opt-in). `alpha` comes from the asset's
         /// format description (HEVC with alpha for motion pieces); opaque video is `.none`.
         case video(trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform, naturalSize: CGSize,
                    alpha: AlphaMode)
@@ -44,6 +44,7 @@ struct CutawayLayer: Sendable, Equatable {
     var crop: NormalizedRect? = nil
     var mediaOffset: Double = 0
     var pushDuration: Double? = nil
+    var transform: OverlayTransform? = nil
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }

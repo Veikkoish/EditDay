@@ -3,6 +3,12 @@ import EditDayPipeline
 import EditDayServices
 import SwiftUI
 
+struct CatalogSearchContext: Equatable {
+    var query: String
+    var genre: String
+    var artist: String?
+}
+
 extension MusicBrowser {
     var musicLibrary: MusicLibrary { MusicLibrary(paths: model.paths) }
 
@@ -14,7 +20,18 @@ extension MusicBrowser {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if searching && tracks.isEmpty { ProgressView().controlSize(.small) }
                 ForEach(MusicLibrary.filter(tracks, artist: artist)) { trackRow($0) }
-                if !searching && MusicLibrary.filter(tracks, artist: artist).isEmpty { Text("No usable tracks found.").foregroundStyle(.secondary) }
+                if let _ = nextPage, catalogContext != nil {
+                    Button("Load More") { loadMore() }.disabled(searching)
+                }
+                if !searching && nextPage == nil && MusicLibrary.filter(tracks, artist: artist).isEmpty {
+                    Text("No usable catalog tracks found.").foregroundStyle(.secondary)
+                    if !query.isEmpty || !genre.isEmpty || !artist.isEmpty || searchedArtist != nil {
+                        Button("Clear Search") {
+                            query = ""
+                            if genre.isEmpty { newSearch() } else { genre = "" }
+                        }
+                    }
+                }
             }
         }
         .frame(minHeight: 60, maxHeight: .infinity)
@@ -35,7 +52,7 @@ extension MusicBrowser {
                 ForEach(artists) { Text($0.name + " (\($0.count))").tag($0.name) }
             }
             .labelsHidden().fixedSize()
-            Button { searchedArtist = artist; Task { await search() } } label: { Image(systemName: "person.crop.circle.badge.plus") }
+            Button { searchedArtist = artist; search() } label: { Image(systemName: "person.crop.circle.badge.plus") }
                 .disabled(artist.isEmpty || searching).help("Find more tracks by this artist")
             if let searchedArtist {
                 Text("by " + searchedArtist).foregroundStyle(.secondary).lineLimit(1)
@@ -50,7 +67,7 @@ extension MusicBrowser {
     func newSearch() {
         searchedArtist = nil
         artist = ""
-        Task { await search() }
+        search()
     }
 
     func trackRow(_ track: CatalogTrack) -> some View {
@@ -75,14 +92,52 @@ extension MusicBrowser {
 
     }
 
-    func search() async {
+    /// Only the latest request may update the browser after an asynchronous search.
+    func search() {
+        let id = UUID()
+        searchID = id
         searching = true
-        defer { searching = false }
-        do {
-            tracks = try await musicLibrary.search(query, genre: genre.isEmpty ? nil : genre, artist: searchedArtist)
-            if !artist.isEmpty, !tracks.contains(where: { $0.artist.localizedCaseInsensitiveCompare(artist) == .orderedSame }) { artist = "" }
+        nextPage = nil
+        catalogContext = nil
+        let context = CatalogSearchContext(query: query, genre: genre, artist: searchedArtist)
+        Task {
+            defer { if searchID == id { searching = false } }
+            do throws(PipelineError) {
+                let page = try await musicLibrary.searchPage(context.query, genre: context.genre.isEmpty ? nil : context.genre,
+                                                             artist: context.artist)
+                guard searchID == id else { return }
+                stop()
+                tracks = MusicLibrary.merging([], with: page.tracks)
+                catalogContext = context
+                nextPage = page.nextPage
+                if !artist.isEmpty, !tracks.contains(where: { $0.artist.localizedCaseInsensitiveCompare(artist) == .orderedSame }) {
+                    artist = ""
+                }
+            } catch {
+                guard searchID == id else { return }
+                model.errorMessage = error.message
+            }
         }
-        catch { model.errorMessage = error.message }
+    }
+
+    func loadMore() {
+        guard !searching, let number = nextPage, let context = catalogContext else { return }
+        let id = searchID
+        searching = true
+        Task {
+            defer { if searchID == id { searching = false } }
+            do throws(PipelineError) {
+                let page = try await musicLibrary.searchPage(context.query, genre: context.genre.isEmpty ? nil : context.genre,
+                                                             artist: context.artist, page: number)
+                guard searchID == id, catalogContext == context, nextPage == number else { return }
+                stop()
+                tracks = MusicLibrary.merging(tracks, with: page.tracks)
+                nextPage = page.nextPage
+            } catch {
+                guard searchID == id else { return }
+                model.errorMessage = error.message
+            }
+        }
     }
 
     func previewCatalog(_ track: CatalogTrack) {

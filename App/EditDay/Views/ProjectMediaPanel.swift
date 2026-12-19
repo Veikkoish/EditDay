@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import SwiftUI
 import EditDayPipeline
 import UniformTypeIdentifiers
@@ -42,12 +41,22 @@ struct ProjectMediaPanel: View {
                 .menuStyle(.borderlessButton).fixedSize()
             }
             ScrollView {
+                if mediaItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        EmptyHint(text: "No media yet.")
+                        Button("Import Footage…") { app?.importFootagePicker() }
+                            .disabled(app?.importing == true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 160), spacing: 8)], spacing: 8) {
-                    ForEach(mediaItems, id: \.self) { MediaThumbnail(url: $0) }
+                    ForEach(mediaItems, id: \.self) { MediaThumbnail(url: $0, cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters", isDirectory: true)) }
                 }
             }
-            Text("Drag a clip onto the timeline to add it as a cutaway.")
-                .font(.caption2).foregroundStyle(.tertiary)
+            if !mediaItems.isEmpty {
+                Text("Drag a clip onto the timeline to add it as a cutaway.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
         }
         .padding(8)
     }
@@ -64,6 +73,7 @@ struct ProjectMediaPanel: View {
 /// A draggable media tile with a poster frame (image thumbnail or the first second of a video).
 private struct MediaThumbnail: View {
     let url: URL
+    let cacheDirectory: URL
     @State private var image: CGImage?
 
     var body: some View {
@@ -82,25 +92,6 @@ private struct MediaThumbnail: View {
         }
         .draggable(url)
         .help(url.lastPathComponent)
-        .task(id: url) { image = await Self.poster(url) }
-    }
-
-    private static func poster(_ url: URL) async -> CGImage? {
-        if let still = await Thumbnails.image(url, maxSize: 240) { return still }
-        let asset = AVURLAsset(url: url)
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 240, height: 240)
-        // Any nearby frame will do; exact-time seeks fail on some codecs and short clips.
-        generator.requestedTimeToleranceBefore = .positiveInfinity
-        generator.requestedTimeToleranceAfter = .positiveInfinity
-        let duration = (try? await asset.load(.duration).seconds) ?? 0
-        let wanted = duration.isFinite && duration > 0 ? min(1, duration / 2) : 0
-        for seconds in [wanted, 0] {
-            if let frame = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image {
-                return frame
-            }
-        }
-        return nil
+        .task(id: url) { image = await MediaPoster.image(url, cacheDirectory: cacheDirectory) }
     }
 }

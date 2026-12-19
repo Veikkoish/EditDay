@@ -15,6 +15,8 @@ public struct RenderRecord: Codable, Sendable, Equatable {
     public var captionCount: Int
     public var projectVersion: Int
     public var platform: String? = nil
+    public var trackSignature: String? = nil
+    public var fileIdentity: String? = nil
 }
 
 public struct RenderSummary: Codable, Sendable, Equatable {
@@ -39,6 +41,7 @@ public struct RenderSummary: Codable, Sendable, Equatable {
     public var cutaways: Int? = nil
     /// Skipped cutaways and similar render notes, one line each.
     public var notes: [String]? = nil
+    public var trackSignature: String? = nil
 
     public var humanLines: [String] {
         func f(_ v: Double?) -> String { v.map { Format.number($0, 1) } ?? "-" }
@@ -152,9 +155,10 @@ public struct RenderProject: Sendable {
                 progress: progress)
         } catch { throw .render(error) }
 
+        guard let fileIdentity = ContentHashCache.fileIdentity(report.file) else { throw .user("Cannot verify the completed export. Render again.") }
         let record = RenderRecord(
             report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
-            projectVersion: project.version, platform: platform)
+            projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity)
         try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile))
 
         if !preview {
@@ -172,7 +176,7 @@ public struct RenderProject: Sendable {
             captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
-            cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes))
+            cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes), trackSignature: inputs.trackSignature)
     }
 
     /// Cutaways dropped before rendering, then those the composition skipped.

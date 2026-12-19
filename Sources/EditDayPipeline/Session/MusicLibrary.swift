@@ -25,6 +25,23 @@ public struct MusicLibrary: Sendable {
         catch { throw AssetSearch.map(error) }
     }
 
+    public func searchPage(_ query: String, genre: String? = nil, artist: String? = nil,
+                           page: Int = 1) async throws(PipelineError) -> CatalogPage {
+        let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
+        let ledger: UsageLedger
+        do { ledger = UsageLedger(paths: paths, config: config, pricing: try Pricing.bundled()) } catch {
+            throw .user("cannot load pricing.json: \(error)")
+        }
+        do { return try await OpenverseMusicClient(ledger: ledger, transport: transport).searchPage(query, genre: genre, artist: artist, page: page) }
+        catch { throw AssetSearch.map(error) }
+    }
+
+    /// Preserve the first occurrence of each catalog ID when appending pages.
+    public static func merging(_ existing: [CatalogTrack], with incoming: [CatalogTrack]) -> [CatalogTrack] {
+        var seen = Set<String>()
+        return (existing + incoming).filter { seen.insert($0.id).inserted }
+    }
+
     /// Downloads the track once (explicit selection only) and returns the cached file.
     public func file(for track: CatalogTrack) async throws(PipelineError) -> URL {
         do { return try await MusicCache(paths: paths, transport: transport).fetch(track) }

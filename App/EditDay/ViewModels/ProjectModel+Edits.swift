@@ -72,7 +72,7 @@ extension ProjectModel {
         }
         let cards = content.inputs.detailed.cards
         guard cards.indices.contains(card) else { return nil }
-        return CaptionTarget(card: card, wordsDigest: content.wordsDigest, start: cards[card].start, end: cards[card].end)
+        return CaptionTarget(card: card, base: base, wordsDigest: content.wordsDigest, start: cards[card].start, end: cards[card].end)
     }
 
     func setCaption(_ target: CaptionTarget?, text: String?) {
@@ -89,7 +89,7 @@ extension ProjectModel {
         }
         perform { s throws(PipelineError) in
             try await s.setCaptionText(card: target.card, text: text, wordsDigest: target.wordsDigest,
-                                       start: target.start, end: target.end)
+                                       start: target.start, end: target.end, expected: target.base)
         }
     }
 
@@ -119,6 +119,24 @@ extension ProjectModel {
             } catch {
                 errorMessage = error.message
             }
+        }
+    }
+
+    func generateCaptions() {
+        guard workflowProgress == nil else { return }
+        let dir = directory
+        workflowProgress = "Generating captions…"
+        Task {
+            let failure = await Task.detached { () -> String? in
+                do throws(PipelineError) {
+                    _ = try GenerateCaptions().run(projectDir: dir)
+                    return nil
+                } catch { return error.message }
+            }.value
+            _ = await session.reload()
+            await sync()
+            workflowProgress = nil
+            if let failure { errorMessage = failure }
         }
     }
 

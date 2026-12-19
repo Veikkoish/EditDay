@@ -8,7 +8,7 @@ public struct ContentHashCache: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    struct Fingerprint: Codable, Equatable {
+    struct Fingerprint: Codable, Equatable, Sendable {
         var path: String
         var device: UInt64
         var inode: UInt64
@@ -24,7 +24,7 @@ public struct ContentHashCache: Sendable {
         var hash: String
     }
 
-    private func fingerprint(_ url: URL) -> Fingerprint? {
+    static func fingerprint(_ url: URL) -> Fingerprint? {
         var info = stat()
         guard fstatat(AT_FDCWD, url.path, &info, 0) == 0,
               (info.st_mode & S_IFMT) == S_IFREG else { return nil }
@@ -35,6 +35,16 @@ public struct ContentHashCache: Sendable {
                            changedNanos: Int64(info.st_ctimespec.tv_nsec))
     }
 
+    /// Identity of a local file generation, without reading its contents. Atomic replacement changes it.
+    public static func fileIdentity(_ url: URL) -> String? {
+        let canonical = url.resolvingSymlinksInPath().standardizedFileURL
+        guard let fingerprint = fingerprint(canonical) else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(fingerprint) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     public func sha256(_ url: URL) throws(MediaError) -> String {
         try sha256(url, hashFile: ContentHasher.sha256)
     }
@@ -42,18 +52,18 @@ public struct ContentHashCache: Sendable {
     // Injectable hashing lets tests observe hits and mutations without timing assumptions.
     func sha256(_ url: URL, hashFile: (URL) throws(MediaError) -> String) throws(MediaError) -> String {
         let canonical = url.resolvingSymlinksInPath().standardizedFileURL
-        guard let before = fingerprint(canonical) else { return try hashFile(canonical) }
+        guard let before = Self.fingerprint(canonical) else { return try hashFile(canonical) }
         let key = SHA256.hash(data: Data(before.path.utf8)).map { String(format: "%02x", $0) }.joined()
         let entryURL = directory.appendingPathComponent(key + ".json")
         if let data = try? Data(contentsOf: entryURL),
            let entry = try? JSONDecoder().decode(Entry.self, from: data),
            entry.fingerprint == before, Self.validHash(entry.hash),
-           fingerprint(canonical) == before {
+           Self.fingerprint(canonical) == before {
             return entry.hash
         }
         let hash = try hashFile(canonical)
         // Do not cache a hash if the file changed or was replaced while being read.
-        guard fingerprint(canonical) == before else {
+        guard Self.fingerprint(canonical) == before else {
             throw .io(path: canonical.path, message: "File changed while hashing.")
         }
         if let data = try? JSONEncoder().encode(Entry(fingerprint: before, hash: hash)) {

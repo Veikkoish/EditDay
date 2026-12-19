@@ -22,6 +22,11 @@ public struct CatalogTrack: Codable, Identifiable, Equatable, Sendable {
     public static let platforms = ["youtube", "instagram", "tiktok"]
 }
 
+public struct CatalogPage: Sendable, Equatable {
+    public var tracks: [CatalogTrack]
+    public var nextPage: Int?
+}
+
 /// Openverse audio search (no key; recorded at $0). Aggregates Jamendo, Freesound and Wikimedia Commons.
 ///
 /// Only CC0, public domain and CC BY are returned. Share-alike, non-commercial and no-derivatives tracks are
@@ -39,12 +44,22 @@ public struct OpenverseMusicClient: Sendable {
 
     public func search(_ query: String, genre: String? = nil, artist: String? = nil,
                        limit: Int = 20) async throws(SearchError) -> [CatalogTrack] {
+        let page = try await searchPage(query, genre: genre, artist: artist, page: 1)
+        return Array(page.tracks.prefix(max(0, limit)))
+    }
+
+    /// The server's next URL is never followed. Page requests always use the fixed endpoint.
+    public func searchPage(_ query: String, genre: String? = nil, artist: String? = nil,
+                           page: Int = 1) async throws(SearchError) -> CatalogPage {
+        let number = min(10_000, max(1, page))
         let text = [query, genre ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        var parameters = [("category", "music"), ("license_type", "commercial"), ("page_size", "20")]
+        var parameters = [("category", "music"), ("license_type", "commercial"), ("page_size", "20"),
+                          ("page", String(number))]
         if !text.isEmpty { parameters.insert(("q", text), at: 0) }
         if let artist = artist?.trimmingCharacters(in: .whitespaces), !artist.isEmpty { parameters.append(("creator", artist)) }
         let body = try request.decode(Response.self, from: try await request.get(Self.endpoint, query: parameters))
-        return (body.results ?? []).compactMap(Self.track).prefix(limit).map { $0 }
+        return CatalogPage(tracks: (body.results ?? []).compactMap(Self.track),
+                           nextPage: body.next != nil && number < 10_000 ? number + 1 : nil)
     }
 
     static func track(_ r: Response.Result) -> CatalogTrack? {
@@ -80,6 +95,7 @@ public struct OpenverseMusicClient: Sendable {
             var genres: [String]?
         }
         var results: [Result]?
+        var next: String?
     }
 }
 

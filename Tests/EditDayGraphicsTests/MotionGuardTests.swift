@@ -45,9 +45,10 @@ struct MotionGuardTests {
         let url = try #require(MotionRenderers.templatesDirectory).appendingPathComponent("text-card.params.schema.json")
         let schema = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
         let props = try #require(schema["properties"]?.objectValue)
-        #expect(Set(props.keys) == ["text", "size", "position", "color", "box"])
+        #expect(Set(props.keys) == ["text", "size", "position", "color", "box", "font"])
         #expect(props["box"]?["type"]?.stringValue == "boolean" && props["size"]?["type"]?.stringValue == "number")
         #expect(props["position"]?["enum"] == .array([.string("top"), .string("center"), .string("lower-third")]))
+        #expect(props["font"]?["enum"] == .array([.string("rounded"), .string("sans"), .string("serif"), .string("mono")]))
         #expect(schema["additionalProperties"] == .bool(false))
         #expect(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().appendingPathComponent("text-card.html").path))
     }

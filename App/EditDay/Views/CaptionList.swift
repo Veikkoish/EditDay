@@ -4,11 +4,26 @@ import SwiftUI
 /// Caption cards in output order. Double-click a row to edit its text; Return saves, Esc cancels.
 struct CaptionListView: View {
     @Bindable var model: ProjectModel
+    @Environment(AppModel.self) private var app: AppModel?
     var scrollable = true
 
     var body: some View {
         if model.content.captions.isEmpty {
-            EmptyHint(text: "No captions yet.")
+            VStack(alignment: .leading, spacing: 6) {
+                EmptyHint(text: "No captions yet.")
+                if let progress = model.workflowProgress {
+                    ProgressView().controlSize(.small)
+                    Text(progress).font(.caption)
+                } else if !model.content.transcript.isEmpty {
+                    Button("Generate Captions") { model.generateCaptions() }
+                } else if !model.content.inputs.project.sources.contains(where: { $0.role == .talent }) {
+                    ImportFootageButton()
+                } else {
+                    Button("Transcribe Locally") { app?.startWorkflow(model, transcribe: true) }
+                        .disabled(app?.importing == true)
+                }
+            }
+            .padding(8)
         } else if scrollable {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -39,6 +54,7 @@ struct CaptionRow: View {
     @State private var draft = ""
     /// Captured when editing starts.
     @State private var target: CaptionTarget?
+    @State private var originalCaption: CaptionItem?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -54,7 +70,16 @@ struct CaptionRow: View {
                     .onAppear {
                         draft = caption.text
                         target = model.captionTarget(caption)
+                        originalCaption = caption
                         focused = true
+                    }
+                    .onChange(of: model.base) {
+                        // An unrelated edit may advance the project base while this card is unchanged.
+                        if originalCaption == caption, let refreshed = model.captionTarget(caption),
+                           refreshed.wordsDigest == target?.wordsDigest,
+                           refreshed.start == target?.start, refreshed.end == target?.end {
+                            target = refreshed
+                        }
                     }
                     .onSubmit {
                         if draft == caption.text {

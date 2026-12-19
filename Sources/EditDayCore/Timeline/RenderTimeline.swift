@@ -67,10 +67,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// `params.crop` (photo/video only; nil for motion): the part of the upright asset frame to show, normalized,
         /// top-left origin. Applied before cover-fit. Use `validCrop`: an out-of-range crop is ignored with a note.
         public var crop: NormalizedRect?
+        public var transform: OverlayTransform?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
-                    isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil) {
+                    isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil,
+                    transform: OverlayTransform? = nil) {
             self.includeAudio = includeAudio
             self.pushDuration = pushDuration
             track = lane == 0 ? nil : lane
@@ -79,6 +81,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
             self.id = id; self.kind = kind; self.asset = asset
             self.outputStart = outputStart; self.outputEnd = outputEnd
             self.assetIn = assetIn; self.motion = motion; self.placement = placement; self.crop = crop
+            self.transform = transform
         }
         public var duration: Double { outputEnd - outputStart }
 

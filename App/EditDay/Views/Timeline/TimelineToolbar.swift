@@ -57,6 +57,13 @@ struct ZoomSlider: View {
         .help("Timeline zoom")
         .accessibilityLabel("Timeline zoom")
         .accessibilityValue(value.formatted(.percent.precision(.fractionLength(0))))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onChange(min(1, value + 0.1))
+            case .decrement: onChange(max(0, value - 0.1))
+            @unknown default: break
+            }
+        }
     }
 }
 

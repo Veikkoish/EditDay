@@ -168,6 +168,9 @@ struct TimelinePanel: View {
                 Text(TimelineModel.laneName(lane)).frame(height: trackHeight)
                     .foregroundStyle(model.timeline.trackState.locked.contains(lane) ? Color.orange : Color.secondary)
                     .contextMenu {
+                        Button("Paste Overlays Here") { model.timeline.pasteOverlays(lane: lane) }
+                            .disabled(!model.timeline.canPasteOverlays || model.timeline.trackState.locked.contains(lane))
+                        Divider()
                         Button(model.timeline.trackState.locked.contains(lane) ? "Unlock Track" : "Lock Track") {
                             model.timeline.toggleTrackLock(lane)
                         }

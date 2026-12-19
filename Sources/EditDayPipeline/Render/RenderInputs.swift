@@ -24,6 +24,7 @@ public struct RenderInputs: Sendable, Equatable {
     public var cutawayAssets: [String: URL]
     /// The project folder these inputs were loaded from (mattes and backgrounds resolve against it).
     public var projectDir: URL? = nil
+    public var trackSignature: String = ""
 
     public var timeline: RenderTimeline { detailed.timeline }
 
@@ -107,7 +108,7 @@ public struct RenderInputs: Sendable, Equatable {
         var inputs = RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
                                   detailed: detailed, sources: sources,
                                   captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
-                                  cutawayAssets: cutawayAssets, projectDir: projectDir)
+                                  cutawayAssets: cutawayAssets, projectDir: projectDir, trackSignature: trackState.renderSignature)
         inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
         return inputs
     }

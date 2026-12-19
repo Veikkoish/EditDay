@@ -50,7 +50,8 @@ struct ExportSheet: View {
 
     /// The last export, while it still matches the project as it is now.
     private var finished: URL? {
-        model.exportedVersion == model.version && model.exportedPlatform == platformID ? model.exportedFile : nil
+        model.exportedVersion == model.version && model.exportedPlatform == platformID
+            && model.exportedTrackSignature == model.timeline.trackState.renderSignature ? model.exportedFile : nil
     }
 
     private var busy: Bool {

@@ -47,9 +47,11 @@ public struct PlanRoughcut: Sendable {
     }
 
     public func run(dryRun: Bool = false, projectDir: URL,
-                    initialProject: Project? = nil, wordsDigest: String? = nil) async throws(PipelineError) -> RoughcutSummary {
+                    initialProject: Project? = nil, wordsDigest: String? = nil, expected: EditBase? = nil) async throws(PipelineError) -> RoughcutSummary {
         let store = ProjectStore(directory: projectDir)
-        let project = try wrapStore { () throws(StoreError) in try store.load() }
+        let snapshot = try wrapStore { () throws(StoreError) in try store.loadSnapshot() }
+        let project = snapshot.project
+        if let expected, EditBase(snapshot) != expected { throw ProjectSession.staleEdit }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         guard FileManager.default.fileExists(atPath: wordsURL.path) else {
             throw .user("no transcript (derived/words.json); run fb transcribe first")
@@ -92,7 +94,7 @@ public struct PlanRoughcut: Sendable {
             let updated = try wrapStore { () throws(StoreError) in
                 try store.mutate(command: "roughcut") { p in
                     let previous = p
-                    guard p == project, initialProject == nil ||
+                    guard p == project, (expected == nil || (try? store.loadSnapshot()).map(EditBase.init) == expected), initialProject == nil ||
                         (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
                         throw PipelineError.user("Project changed while cutting. Reload and retry.")
                     }

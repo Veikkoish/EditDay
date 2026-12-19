@@ -28,6 +28,11 @@ extension ProjectSession {
     @discardableResult
     public func importAudio(file: URL, referenceSource: String?, expected: EditBase,
                             licensedPlatforms: [String]? = nil, attribution: String? = nil) async throws(PipelineError) -> ProjectSnapshot {
+        let store = ProjectStore(directory: directory)
+        let diskBase = try await io.run { () throws(PipelineError) -> EditBase in
+            try wrapStore { () throws(StoreError) in EditBase(try store.loadSnapshot()) }
+        }
+        guard diskBase == expected, EditBase(snapshot) == expected else { throw Self.staleEdit }
         var mix = content.inputs.project.audioMix ?? ProjectAudio()
         let id = UUID()
         let asset = "assets/audio/" + id.uuidString + "." + file.pathExtension
@@ -53,6 +58,17 @@ extension ProjectSession {
         track.platforms = licensedPlatforms
         track.attribution = attribution
         mix.tracks.append(track)
-        return try await setAudioMix(mix, expected: expected)
+        do {
+            return try await setAudioMix(mix, expected: expected)
+        } catch {
+            if error == Self.staleEdit {
+                // A strict conflict guarantees no save occurred. Other errors may follow a save.
+                _ = try? await io.run { () throws(PipelineError) in
+                    do { try FileManager.default.removeItem(at: destination) }
+                    catch { throw .user(error.localizedDescription) }
+                }
+            }
+            throw error
+        }
     }
 }

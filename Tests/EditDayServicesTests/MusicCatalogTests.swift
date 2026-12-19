@@ -38,6 +38,36 @@ import Testing
         #expect(query.contains("creator=Ada") && !query.contains("q="))
     }
 
+    @Test func filteredPageStillContinuesAtFixedEndpoint() async throws {
+        let sb = try SearchSandbox()
+        let body = Data("""
+        {"next":"https://attacker.example/redirect?page=99","results":[
+          {"id":"bad","url":"https://cdn.example.org/bad.mp3","license":"by-nc","filetype":"mp3"}
+        ]}
+        """.utf8)
+        let transport = FakeTransport(body: body)
+        let page = try await OpenverseMusicClient(ledger: sb.ledger(), transport: transport)
+            .searchPage("calm", genre: "ambient", artist: "Ada", page: 2)
+        #expect(page.tracks.isEmpty && page.nextPage == 3)
+        let url = try #require(transport.requests.first?.url)
+        #expect(url.host == "api.openverse.org" && url.pathComponents == ["/", "v1", "audio"])
+        let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(query.contains(URLQueryItem(name: "page", value: "2")))
+        #expect(query.contains(URLQueryItem(name: "creator", value: "Ada")))
+    }
+
+    @Test func limitsAndPageBoundsAreSafe() async throws {
+        let sb = try SearchSandbox()
+        let transport = FakeTransport(body: Self.body)
+        let ledger = try sb.ledger()
+        let client = OpenverseMusicClient(ledger: ledger, transport: transport)
+        let negative = try await client.search("", limit: -1)
+        #expect(negative.isEmpty)
+        let page = try await client.searchPage("", page: -1)
+        #expect(page.nextPage == nil)
+        #expect(transport.requests.last?.url?.query?.contains("page=1") == true)
+    }
+
     @Test func cacheDownloadsOnceAndClears() async throws {
         let sb = try SearchSandbox()
         let track = try #require(OpenverseMusicClient.track(.init(

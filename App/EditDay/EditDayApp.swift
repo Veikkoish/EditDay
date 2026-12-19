@@ -68,6 +68,11 @@ struct AppCommands: Commands {
             .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandMenu("Timeline") {
+            Button("Copy Overlays  ⌘C") { app.project?.timeline.copyOverlays() }
+                .disabled(app.project?.timeline.canCopyOverlays != true)
+            Button("Paste Overlays  ⌘V") { app.project?.timeline.pasteOverlays() }
+                .disabled(app.project?.timeline.canPasteOverlays != true)
+            Divider()
             item(.split)
             item(.delete)
             item(.join)

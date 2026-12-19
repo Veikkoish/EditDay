@@ -95,6 +95,8 @@ struct CutawayInspector: View {
                 .help("Mix this clip’s sound with the main audio. Muting the video track silences it.")
             }
             Divider()
+            OverlayTransformEditor(model: model, cutaway: c, still: still).id(c.id)
+            Divider()
             if c.kind == .motion {
                 MotionInspector(model: model, cutaway: c, still: still)
             } else {

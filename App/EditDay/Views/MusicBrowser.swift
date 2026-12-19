@@ -20,6 +20,9 @@ struct MusicBrowser: View {
     @State var adding = false
     @State var tracks: [CatalogTrack] = []
     @State var searching = false
+    @State var searchID = UUID()
+    @State var catalogContext: CatalogSearchContext?
+    @State var nextPage: Int?
     @State var genre = ""
     /// Artist chosen from the result list (filters locally) and the one the last search asked Openverse for.
     @State var artist = ""
@@ -106,7 +109,7 @@ struct MusicBrowser: View {
                         .disabled(searching).help("Search")
                 }
             }
-            .onChange(of: genre) { newSearch() }
+            .onChange(of: genre) { if provider == .catalog { newSearch() } }
             if let url = provider.url {
                 Link(provider == .youtube ? "Open YouTube Studio" : "Open " + provider.rawValue, destination: url)
                 if provider == .instagram || provider == .tiktok {
@@ -117,6 +120,15 @@ struct MusicBrowser: View {
             if provider == .catalog { catalog } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
+                    if matches.isEmpty {
+                        if !query.isEmpty {
+                            Text("No matching audio references.").foregroundStyle(.secondary)
+                            Button("Clear Search") { query = "" }
+                        } else {
+                            Text("No " + provider.rawValue + " audio registered.").foregroundStyle(.secondary)
+                            Button("Register Audio…") { choose() }
+                        }
+                    }
                     ForEach(matches) { item in
                         HStack(spacing: 4) {
                             Button { preview(item) } label: {
@@ -145,9 +157,17 @@ struct MusicBrowser: View {
             }
         }
         .font(.caption).controlSize(.small)
-        .onChange(of: provider) { stop() }
-        .onDisappear { stop() }
-        .task { if tracks.isEmpty { await search() }; cacheInfo = musicLibrary.cacheUsage() }
+        .onChange(of: provider) {
+            invalidateSearch()
+            stop()
+            query = ""
+            if provider == .catalog, tracks.isEmpty { search() }
+        }
+        .onDisappear { invalidateSearch(); stop() }
+        .task {
+            if provider == .catalog, tracks.isEmpty { search() }
+            cacheInfo = musicLibrary.cacheUsage()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { event in
             if let finished = event.object as? AVPlayerItem, finished === player?.currentItem { stop() }
         }
@@ -156,6 +176,11 @@ struct MusicBrowser: View {
                 save(records.filter { $0.id != updated.id } + [updated])
             }
         }
+    }
+
+    func invalidateSearch() {
+        searchID = UUID()
+        searching = false
     }
 
     private var nativeNote: Binding<String> {

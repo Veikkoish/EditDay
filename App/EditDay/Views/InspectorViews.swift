@@ -149,8 +149,38 @@ struct InspectorView: View {
             switch model.inspectorTab {
             case .selection: SelectionInspector(model: model)
             case .style: StyleInspector(model: model)
-            case .activity: ActivityFeed(entries: model.activity) { model.revert(before: $0) }
+            case .activity:
+                VStack(spacing: 0) {
+                    AgentActivityBadge(directory: model.directory)
+                    ActivityFeed(entries: model.activity) { model.revert(before: $0) }
+                }
             case .usage: UsagePanel(paths: model.paths)
+            }
+        }
+    }
+}
+
+
+private struct AgentActivityBadge: View {
+    let directory: URL
+    @State private var activity: AgentActivity?
+    var body: some View {
+        Group {
+            if let activity {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Agent: " + activity.tool.replacingOccurrences(of: "_", with: " "))
+                        .font(.caption).lineLimit(1)
+                    Spacer()
+                }
+                .padding(10)
+                Divider()
+            }
+        }
+        .task(id: directory) {
+            while !Task.isCancelled {
+                activity = AgentActivity.load(directory: directory)
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
         }
     }

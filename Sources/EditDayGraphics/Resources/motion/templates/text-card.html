@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!-- EditDay motion template "text-card" (contract: README.md). One piece of text over the video: fades in, holds, fades out.
      Values: text (string), size (number, px on a 1080-wide canvas, default 96), position (top | center | lower-third),
-     color (CSS color, default white), box (boolean, dark rounded box behind the text). No cues. Pair with backdrop "none".
+     color (CSS color, default white), box (boolean, dark rounded box behind the text),
+     font (rounded | sans | serif | mono, default rounded). No cues. Pair with backdrop "none".
      Self-contained on purpose: the render cache hashes this file only. -->
 <html><head><meta charset="utf-8"><style>
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
@@ -22,6 +23,12 @@ const pos = ['top', 'center', 'lower-third'].includes(V.position) ? V.position :
 const want = (typeof V.size === 'number' && V.size >= 8 ? Math.min(V.size, 400) : 96) * W / 1080;
 const wrap = document.getElementById('wrap'), card = document.getElementById('card'), bg = document.getElementById('bg');
 card.textContent = text;
+switch (V.font) {
+  case 'sans': card.style.fontFamily = '-apple-system, Helvetica, sans-serif'; break;
+  case 'serif': card.style.fontFamily = 'Georgia, serif'; break;
+  case 'mono': card.style.fontFamily = 'ui-monospace, Menlo, monospace'; break;
+  default: card.style.fontFamily = 'ui-rounded, sans-serif';
+}
 card.style.color = typeof V.color === 'string' && V.color ? V.color : '#fff';
 if (V.box === true) card.classList.add('box');
 bg.style.background = BD === 'solid' ? '#111214' : BD === 'scrim' ? '#000' : 'transparent';

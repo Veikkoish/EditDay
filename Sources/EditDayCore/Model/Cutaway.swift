@@ -22,6 +22,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var mediaOffset: Double = 0
     public var manualRange: ClosedRange<Double>?
     public var motionRange: ClosedRange<Double>?
+    public var transform: OverlayTransform?
     public var extras: [String: JSONValue]
 
     public init(
@@ -35,7 +36,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio
+        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform
     }
 
     public init(from decoder: any Decoder) throws {
@@ -53,6 +54,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         mediaOffset = try c.decodeIfPresent(Double.self, forKey: .mediaOffset) ?? 0
         manualRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .manualRange)
         motionRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .motionRange)
+        transform = try c.decodeIfPresent(OverlayTransform.self, forKey: .transform)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -71,6 +73,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         if mediaOffset != 0 { try c.encode(mediaOffset, forKey: .mediaOffset) }
         try c.encodeIfPresent(manualRange, forKey: .manualRange)
         try c.encodeIfPresent(motionRange, forKey: .motionRange)
+        try c.encodeIfPresent(transform, forKey: .transform)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

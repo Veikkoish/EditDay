@@ -21,6 +21,15 @@
     },
     "box": {
       "type": "boolean"
+    },
+    "font": {
+      "type": "string",
+      "enum": [
+        "rounded",
+        "sans",
+        "serif",
+        "mono"
+      ]
     }
   }
 }

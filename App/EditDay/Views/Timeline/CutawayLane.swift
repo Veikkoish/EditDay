@@ -34,6 +34,8 @@ struct CutawayBlockView: View {
     var acceptsDrops: Bool
     @State private var editing = false
     @State private var draft = ""
+    @State private var editBase: EditBase?
+    @State private var editParams: JSONValue?
     @FocusState private var focused: Bool
 
     /// The editable text of a text card (`params.values.text`), nil for other cutaways.
@@ -44,13 +46,13 @@ struct CutawayBlockView: View {
 
     private func commitEdit() {
         defer { editing = false }
-        guard let old = cardText, let params = block.cutaway.params, case .object(var top) = params,
-              case .object(var values)? = top["values"] else { return }
+        guard let base = editBase, let params = editParams, case .object(var top) = params,
+              case .object(var values)? = top["values"], let old = values["text"]?.stringValue else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text != old else { return }
         values["text"] = .string(text)
         top["values"] = .object(values)
-        model.timeline.setParams(block.id, .object(top), base: model.base)
+        model.timeline.setParams(block.id, .object(top), base: base)
     }
 
     var body: some View {
@@ -77,6 +79,8 @@ struct CutawayBlockView: View {
                 guard let text = cardText else { return }
                 model.timeline.click(.graphic(c.id))
                 draft = text
+                editBase = model.base
+                editParams = c.params
                 editing = true
                 focused = true
             }

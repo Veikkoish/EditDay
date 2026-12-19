@@ -60,7 +60,7 @@ If `fb` says there is no active project, ask which video, then `fb open <name>` 
 | `fb usage [--month YYYY-MM]` | Metered API usage and cost. |
 | `fb doctor` | Check tools, keys, disk and this skill's install state. |
 
-Every command takes `--json`; project commands also take `--project <dir>`. `fb <command> --help` is the source of truth.
+Summary commands take `--json`; project commands also take `--project <dir>`. `fb mcp` reserves stdout for newline-delimited protocol messages. `fb <command> --help` is the source of truth.
 
 Not available yet: publishing (later). If asked for it, say so; don't improvise with ffmpeg or hand-edited JSON.
 
@@ -104,3 +104,31 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
 - The user may be editing in the app at the same time. If `fb` reports a version conflict, re-run `fb status` and
   re-plan from the new state; don't force the old edit over theirs.
 - Never delete source media or renders unless the user asks.
+
+## Local agent tools
+Run `fb mcp --project /absolute/project` as a stdio subprocess. Protocol version: 2024-11-05.
+Initialize, send `notifications/initialized`, then use `tools/list` and `tools/call`.
+No network model is called: `transcribe` uses local whisper. There are no publish tools.
+`roughcut` previews by default. Applying it requires the version and digest returned with that preview.
+`status` returns version, digest, wordsDigest, paged words, cutaways and audio mix.
+Every session edit requires the exact version and digest from that state. Word edits also require wordsDigest.
+Refresh status after an edit or a stale-state error. Never retry a stale edit with guessed values.
+The Activity tab shows current agent work and the shared history provides revert/undo.
+
+Video lanes use -1 for V2, -2 for V3 (up to -8). Graphics use 0/1 for G1/G2.
+`add_cutaway` copies a local clip to a chosen lane. Video sound stays off until `video_audio` opts in.
+Track Hide removes picture and sound; Mute silences source sound while preserving picture.
+`text_card` adds an editable Title, Lower third, Big word, Subtitle, Quote, Stat or Name tag.
+Text cards support rounded/sans/serif/mono fonts and color. Double-click one in the phone preview for a draft editor; Save is one undo step.
+`frame` returns a PNG path for the edited output; `export` produces a verified local movie.
+
+Worked example: inspect `status`, then call `add_cutaway` with file `/tmp/demo.mp4`, time 3, lane -1,
+and that status's version/digest. Read status again. Call `video_audio` with the returned clip id,
+enabled true, and the refreshed version/digest. Export a preview, inspect a frame, then export final.
+If the clip does not help the story, use `undo` with the current version/digest.
+
+`fb suggest --json` (or MCP `suggestions`) previews deterministic filler, pause, emphasis, B-roll and opening ideas.
+Nothing is applied automatically. Only filler and pause removals support `accept_suggestion`, which requires
+id, version, digest and wordsDigest from the preview; other suggestions need a creative/manual edit.
+CLI equivalent: `fb suggest --accept <id> --version <n> --digest <d> --words-digest <w>`.
+Always listen to the result: hesitation and pauses can carry meaning. Never accept all suggestions blindly.

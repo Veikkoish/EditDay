@@ -17,11 +17,18 @@ struct CutLane: View {
                 let width = max(1, entry.duration * viewport.pixelsPerSecond)
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.accentColor.opacity(selected ? 0.62 : i.isMultiple(of: 2) ? 0.38 : 0.26))
+                    .overlay {
+                        if let url = model.content.inputs.sources[entry.sourceId] {
+                            TimelineFilmstrip(url: url, from: entry.sourceIn, to: entry.sourceOut,
+                                cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters"))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? .white : Color.accentColor))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
                             Text("\(sourceName(entry.sourceId)) • \(i + 1)")
-                                .font(.system(size: 10, weight: .medium)).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
+                                .font(.system(size: 10, weight: .medium)).shadow(color: .black, radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
                     .modifier(TrimHandles(timeline: model.timeline, target: target, width: width))
@@ -106,6 +113,8 @@ struct ClipMenu: View {
             Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }
         }
         if case .graphic(let id) = target {
+            Button("Copy Overlays  ⌘C") { if !group { timeline.select(target) }; timeline.copyOverlays() }
+            Button("Paste Overlays  ⌘V") { timeline.pasteOverlays() }.disabled(!timeline.canPasteOverlays)
             Button("Duplicate  ⌘D") { timeline.select(target); timeline.duplicateSelection() }
             Menu("Move to Track") {
                 ForEach(timeline.cutawayLanes, id: \.self) { lane in

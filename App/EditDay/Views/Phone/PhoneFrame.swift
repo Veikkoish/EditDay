@@ -18,6 +18,7 @@ struct PhoneFrame: View {
     /// CANVAS-normalized frame of the caption on screen now.
     var captionRect: NormalizedRect?
     var title: String
+    var overlay: ((CGSize) -> AnyView)? = nil
 
     static let screenAspect = 9.0 / 19.5
 
@@ -88,6 +89,17 @@ struct PhoneFrame: View {
             .animation(.easeInOut(duration: 0.25), value: mode)
             .animation(.easeInOut(duration: 0.2), value: showSafeZones)
             .allowsHitTesting(false)
+            if let overlay {
+                ZStack(alignment: .topLeading) {
+                    Color.clear.allowsHitTesting(false)
+                    overlay(videoRect.size)
+                        .frame(width: videoRect.width, height: videoRect.height)
+                        .offset(x: videoRect.minX - boxRect.minX, y: videoRect.minY - boxRect.minY)
+                }
+                .frame(width: boxRect.width, height: boxRect.height, alignment: .topLeading)
+                .contentShape(Rectangle()).clipped()
+                .offset(x: boxRect.minX, y: boxRect.minY)
+            }
         }
     }
 
