@@ -54,6 +54,36 @@ import Testing
         #expect(params.getVolumeRamp(for: CompositionBuilder.time(0.1), startVolume: &start, endVolume: nil, timeRange: nil))
         #expect(start == 0)
     }
+    @Test func trimmedMusicPlaysOnlyTheTrimmedRangeAtItsOffset() async throws {
+        let video = try CutawayRenderTests.fixture("rotated", "mp4")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let samples = (0..<16_000).map { Float(sin(Double($0) * 2 * .pi * 440 / 16_000) * 0.2) }
+        let wav = try AudioSilenceTests.writeWAV(samples)
+        defer { try? FileManager.default.removeItem(at: wav) }
+        try FileManager.default.copyItem(at: wav, to: folder.appendingPathComponent("tone.wav"))
+        let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [
+            .init(sourceId: "a", sourceIn: 0, sourceOut: 1, outputStart: 0)
+        ], captions: [], cutaways: [])
+        var audio = ProjectAudio()
+        audio.camera.muted = true
+        var clip = ProjectAudioTrack(id: UUID(), name: "Tone", asset: "tone.wav", referenceSource: nil, offset: 0)
+        clip.trimIn = 0.25; clip.trimOut = 0.75
+        audio.tracks = [clip]
+        let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": video], renderID: UUID(),
+                                                      audio: audio, projectDir: folder)
+        let pcm = try await AudioPass.read(built, frames: 48_000)
+        func rms(_ start: Double, _ end: Double) -> Double {
+            let channels = built.audioChannels
+            let slice = pcm[(Int(start * 48_000) * channels)..<(Int(end * 48_000) * channels)]
+            return sqrt(slice.reduce(0.0) { $0 + Double($1 * $1) } / Double(slice.count))
+        }
+        #expect(rms(0.3, 0.7) > 0.05)
+        #expect(rms(0.0, 0.2) < 0.01)
+        #expect(rms(0.8, 0.99) < 0.01)
+    }
+
     @Test func decodedLinkedCutsKeepTheOriginalFadeEnvelope() async throws {
         let source = try CutawayRenderTests.fixture("rotated", "mp4")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

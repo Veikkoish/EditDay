@@ -29,6 +29,10 @@ struct MeteredRequest: Sendable {
         let estimate = ledger.estimate(service: service, units: 1)
         do { try ledger.checkBudget(service: service, estimatedUSD: estimate) } catch { throw .ledger(error) }
         let response = try await transport.send(request, maxBytes: Self.maxResponseBytes)
+        if response.status == 429 {
+            let seconds = response.retryAfter.flatMap(Self.retrySeconds) ?? 60
+            throw .rateLimited(service: name.capitalized, minutes: max(1, Int(ceil(min(seconds, 86_400) / 60))))
+        }
         guard (200..<300).contains(response.status) else { throw .http(service: name, status: response.status) }
         // Billed once the API answers 2xx, so record before parsing.
         do {
@@ -36,6 +40,15 @@ struct MeteredRequest: Sendable {
                 project: project, service: service, operation: "search", units: 1, unit: unit, estCostUSD: estimate))
         } catch { throw .ledger(error) }
         return response.body
+    }
+
+    static func retrySeconds(_ value: String) -> Double? {
+        if let seconds = Double(value), seconds.isFinite, seconds >= 0 { return seconds }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        return formatter.date(from: value).map { max(0, $0.timeIntervalSinceNow) }
     }
 
     func decode<T: Decodable>(_ type: T.Type, from data: Data) throws(SearchError) -> T {

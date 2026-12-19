@@ -45,12 +45,12 @@ extension ProjectSession {
             guard total > 0 else { throw .user("Import footage before adding text.") }
             let length = min(3, total)
             let start = max(0, min(time, total - length)), end = start + length
-            guard let first = content.map.sourceTime(forOutput: start + 0.001),
-                  let last = content.map.sourceTime(forOutput: end - 0.001) else {
-                throw .user("Put the playhead on a part of the timeline that has footage.")
-            }
+            // The card is placed by its output range (manualRange); the source anchors are only a fallback, so
+            // text may start in a gap or run past the end of the footage.
+            let first = content.map.sourceTime(forOutput: start + 0.001)?.time ?? 0
+            let last = content.map.sourceTime(forOutput: end - 0.001)?.time ?? first
             let id = CutawayEdit.nextID(project.cutaways)
-            var c = Cutaway(id: id, start: .t(first.time), end: .t(last.time), kind: .motion, params: preset.params(text: clean))
+            var c = Cutaway(id: id, start: .t(first), end: .t(max(first, last)), kind: .motion, params: preset.params(text: clean))
             c.manualRange = start...end
             var inputs = content.inputs
             inputs.project = project

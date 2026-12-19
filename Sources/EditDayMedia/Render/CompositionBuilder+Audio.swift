@@ -62,13 +62,18 @@ extension CompositionBuilder {
                     result.channels = max(result.channels, Int(info.pointee.mChannelsPerFrame))
                 }
                 var ramps: [AudioRamp] = []
+                // Trim narrows the usable part of the recording; fades then follow the trimmed edges.
+                let usableStart = max(range.start.seconds, clip.trimIn ?? 0)
+                let usableEnd = min(range.end.seconds, clip.trimOut ?? .infinity)
+                guard usableEnd > usableStart else { throw RenderError.invalidTimeline("Empty trim for " + clip.name) }
+                let envelope = CMTimeRange(start: time(usableStart), end: time(usableEnd))
                 func place(start: Double, end: Double, output: Double) throws {
-                    let first = time(max(range.start.seconds, start - clip.offset))
-                    let last = time(min(range.end.seconds, end - clip.offset))
+                    let first = time(max(usableStart, start - clip.offset))
+                    let last = time(min(usableEnd, end - clip.offset))
                     guard first < last else { return }
                     let at = time(output + first.seconds + clip.offset - start)
                     try dst.insertTimeRange(CMTimeRange(start: first, end: last), of: source, at: at)
-                    ramps += fadeRamps(clip.fades, asset: range, sourceStart: first, sourceEnd: last, outputStart: at)
+                    ramps += fadeRamps(clip.fades, asset: envelope, sourceStart: first, sourceEnd: last, outputStart: at)
                 }
                 if let id = clip.referenceSource {
                     for segment in segments where segment.sourceId == id {

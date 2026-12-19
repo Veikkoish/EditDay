@@ -15,7 +15,6 @@ extension MusicBrowser {
     private var artists: [ArtistCount] { MusicLibrary.artists(in: tracks) }
 
     @ViewBuilder var catalog: some View {
-        if !artists.isEmpty || searchedArtist != nil { artistBar }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if searching && tracks.isEmpty { ProgressView().controlSize(.small) }
@@ -35,17 +34,10 @@ extension MusicBrowser {
             }
         }
         .frame(minHeight: 60, maxHeight: .infinity)
-        HStack {
-            Text("Cache " + Int64(cacheInfo.bytes).formatted(.byteCount(style: .file)))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Clear") { musicLibrary.clearCache(); cacheInfo = musicLibrary.cacheUsage() }
-                .disabled(cacheInfo.files == 0).help("Delete downloaded catalog tracks. Tracks already in projects are kept.")
-        }
     }
 
     /// Artist browse: pick a creator from the results to filter them, or ask the catalog for more of their tracks.
-    private var artistBar: some View {
+    var artistBar: some View {
         HStack(spacing: 4) {
             Picker("Artist", selection: $artist) {
                 Text("All artists").tag("")
@@ -78,13 +70,14 @@ extension MusicBrowser {
             .help("Preview (streams, nothing is saved)")
             VStack(alignment: .leading) {
                 Text(track.title).lineLimit(1)
-                Text([track.artist, track.license, Duration.seconds(track.duration).formatted(.time(pattern: .minuteSecond))]
+                Text([track.artist, track.catalogSource.title, track.isSoundEffect ? "Sound effect" : "",
+                      track.duration > 0 ? Duration.seconds(track.duration).formatted(.time(pattern: .minuteSecond)) : ""]
                     .filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Button { addCatalog(track) } label: { Image(systemName: "plus.circle") }
-                .disabled(adding).help("Download and add to the timeline")
+                .disabled(adding).help(track.catalogSource == .local ? "Add to timeline" : "Download and add to the timeline")
         }
         .contextMenu {
             if let page = track.pageURL { Link("Open Source Page", destination: page) }
@@ -103,13 +96,15 @@ extension MusicBrowser {
         Task {
             defer { if searchID == id { searching = false } }
             do throws(PipelineError) {
-                let page = try await musicLibrary.searchPage(context.query, genre: context.genre.isEmpty ? nil : context.genre,
-                                                             artist: context.artist)
+                let page = try await musicLibrary.searchCatalog(context.query, genre: context.genre.isEmpty ? nil : context.genre,
+                                                                artist: context.artist, source: sourceFilter)
                 guard searchID == id else { return }
                 stop()
-                tracks = MusicLibrary.merging([], with: page.tracks)
+                tracks = MusicSearch.merging([], with: page.tracks)
                 catalogContext = context
                 nextPage = page.nextPage
+                sourceCursors = page.nextSources
+                catalogNotes = page.notes
                 if !artist.isEmpty, !tracks.contains(where: { $0.artist.localizedCaseInsensitiveCompare(artist) == .orderedSame }) {
                     artist = ""
                 }
@@ -127,12 +122,14 @@ extension MusicBrowser {
         Task {
             defer { if searchID == id { searching = false } }
             do throws(PipelineError) {
-                let page = try await musicLibrary.searchPage(context.query, genre: context.genre.isEmpty ? nil : context.genre,
-                                                             artist: context.artist, page: number)
+                let page = try await musicLibrary.searchCatalog(context.query, genre: context.genre.isEmpty ? nil : context.genre,
+                                                                artist: context.artist, source: sourceFilter, cursors: sourceCursors)
                 guard searchID == id, catalogContext == context, nextPage == number else { return }
                 stop()
-                tracks = MusicLibrary.merging(tracks, with: page.tracks)
+                tracks = MusicSearch.merging(tracks, with: page.tracks)
                 nextPage = page.nextPage
+                sourceCursors = page.nextSources
+                catalogNotes = page.notes
             } catch {
                 guard searchID == id else { return }
                 model.errorMessage = error.message
@@ -152,6 +149,11 @@ extension MusicBrowser {
 
     func addCatalog(_ track: CatalogTrack) {
         guard !adding else { return }
+        if track.catalogSource == .local {
+            stop()
+            addFile(track.url)
+            return
+        }
         stop()
         adding = true
         Task {
@@ -162,7 +164,6 @@ extension MusicBrowser {
                 let base = model.base
                 _ = await model.commit { session throws(PipelineError) in
                     try await session.importAudio(file: file, referenceSource: nil, expected: base,
-                                                  licensedPlatforms: CatalogTrack.platforms,
                                                   attribution: track.credit.isEmpty ? nil : track.credit)
                 }
             } catch { model.errorMessage = error.message }

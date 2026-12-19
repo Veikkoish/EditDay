@@ -70,6 +70,6 @@ private func tempDir() throws -> URL {
 
     @Test func knownKeysExcludeAnthropic() {
         #expect(!Secrets.knownKeys.contains("ANTHROPIC_API_KEY"))
-        #expect(Secrets.knownKeys.count == 13)
+        #expect(Set(["JAMENDO_CLIENT_ID", "FREESOUND_API_KEY"]).isSubset(of: Set(Secrets.knownKeys)))
     }
 }

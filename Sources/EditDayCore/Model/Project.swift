@@ -20,6 +20,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var cuts: [Cut]
     /// Optional end of the sequence, including empty space after the last picture.
     public var timelineEnd: Double?
+    /// True once every picture was deleted on purpose: an empty `cuts` then stays empty instead of meaning "the whole talent source".
+    public var timelineCleared: Bool?
     public var captions: Captions
     public var cutaways: [Cutaway]
     /// nil = key absent; `.null` = explicit null.
@@ -51,7 +53,7 @@ public struct Project: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts, timelineEnd
+        case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts, timelineEnd, timelineCleared
         case captions, cutaways, compositionSections, background, music, audioMix, publish
     }
 
@@ -72,6 +74,7 @@ public struct Project: Codable, Sendable, Equatable {
         script = try c.decodeIfPresent(ScriptLink.self, forKey: .script)
         cuts = try c.decodeIfPresent([Cut].self, forKey: .cuts) ?? []
         timelineEnd = try c.decodeIfPresent(Double.self, forKey: .timelineEnd)
+        timelineCleared = try c.decodeIfPresent(Bool.self, forKey: .timelineCleared)
         captions = try c.decodeIfPresent(Captions.self, forKey: .captions) ?? Captions()
         cutaways = try c.decodeIfPresent([Cutaway].self, forKey: .cutaways) ?? []
         compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections)
@@ -96,6 +99,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encodeIfPresent(script, forKey: .script)
         try c.encode(cuts, forKey: .cuts)
         try c.encodeIfPresent(timelineEnd, forKey: .timelineEnd)
+        try c.encodeIfPresent(timelineCleared, forKey: .timelineCleared)
         try c.encode(captions, forKey: .captions)
         try c.encodeIfPresent(compositionSections, forKey: .compositionSections)
         try c.encode(cutaways, forKey: .cutaways)

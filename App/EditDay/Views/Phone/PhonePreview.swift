@@ -53,6 +53,7 @@ struct PhonePreviewContent: View {
 struct PhonePreview: View {
     @Bindable var model: ProjectModel
     @State private var editingText: TextCardEdit?
+    @State private var enlarged = false
 
     var body: some View {
         PhonePreviewContent(
@@ -61,6 +62,20 @@ struct PhonePreview: View {
             captionRect: model.currentCaptionRect, title: model.title,
             onEditCaption: { editOnScreen() }, overlay: overlayHandles)
         .popover(item: $editingText) { edit in TextCardEditor(model: model, edit: edit) }
+        .overlay(alignment: .bottomTrailing) {
+            Button { enlarged = true } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(6)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .padding(10)
+            .help("Open a bigger preview")
+            .accessibilityLabel("Enlarge preview")
+        }
+        .sheet(isPresented: $enlarged) { EnlargedPreview(model: model) }
     }
     private var overlayHandles: ((CGSize) -> AnyView)? {
         guard model.inspectorTab == .selection, case .graphic(let id) = model.timeline.selected,
@@ -88,4 +103,28 @@ struct PhonePreview: View {
         } else { model.editCurrentCaption() }
     }
 
+}
+
+/// A larger copy of the preview in a resizable sheet. It shares the project's player, so playback stays in sync.
+struct EnlargedPreview: View {
+    @Bindable var model: ProjectModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PhonePreviewContent(
+                mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
+                video: model.playback.hasItem ? .player(model.playback.player) : .empty,
+                captionRect: model.currentCaptionRect, title: model.title)
+            TransportBar(playback: model.playback)
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+        }
+        .frame(minWidth: 560, idealWidth: 760, minHeight: 640, idealHeight: 920)
+        .background(Color(white: 0.08))
+    }
 }

@@ -35,8 +35,9 @@ final class TimelineModel {
         set { selection.select(newValue) }
     }
     var pictureIDs: Set<String> { selection.pictureIDs }
+    var audioDurations: [UUID: Double] = [:]
     var snap = true
-    /// The audio mixer popover, opened from the toolbar or by clicking an imported audio row.
+    /// The audio mixer popover, opened from the toolbar.
     var showMixer = false
     var drag: TimelineDrag?
     /// Extra video tracks (V2, V3, …) the user added with "+" before any clip is on them.
@@ -59,7 +60,7 @@ final class TimelineModel {
     @ObservationIgnored private var statusGeneration = 0
 
     var currentViewport: TimelineViewport {
-        viewport ?? .fitting(duration: project?.content.duration ?? 0, width: max(width, 1))
+        viewport ?? .fitting(duration: project?.content.duration ?? 0, width: max(width * 0.85, 1))
     }
 
     func close() {
@@ -87,6 +88,7 @@ final class TimelineModel {
         var alive = Set(content.map.entries.map { PrecisionTarget.picture($0.cutID) })
         alive.formUnion(blocks.map { .graphic($0.id) })
         alive.formUnion(content.timeline.captions.map { .caption($0.id) })
+        alive.formUnion((inputs.project.audioMix?.tracks ?? []).map { .audio($0.id) })
         selection = selection.surviving(ids: alive)
         if var v = viewport {
             v.duration = content.duration

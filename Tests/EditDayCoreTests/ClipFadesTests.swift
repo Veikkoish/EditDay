@@ -39,3 +39,16 @@ import Testing
     }
 
 }
+
+@Suite struct AudioTrimModelTests {
+    @Test func trimFieldsAreOptionalAndRoundTrip() throws {
+        let legacy = Data(#"{"id":"00000000-0000-0000-0000-000000000001","name":"M","asset":"assets/audio/m.wav","offset":2,"level":{"gainDB":0,"muted":false}}"#.utf8)
+        var track = try JSONDecoder().decode(ProjectAudioTrack.self, from: legacy)
+        #expect(track.trimIn == nil && track.trimOut == nil && track.isTrimValid)
+        #expect(!String(decoding: try JSONEncoder().encode(track), as: UTF8.self).contains("trim"))
+        track.trimIn = 1; track.trimOut = 5
+        #expect(try JSONDecoder().decode(ProjectAudioTrack.self, from: JSONEncoder().encode(track)) == track)
+        track.trimOut = 0.5
+        #expect(!track.isTrimValid)
+    }
+}

@@ -27,6 +27,12 @@ extension TimelineModel {
         case .graphic(let id):
             guard let block = blocks.first(where: { $0.id == id }) else { return nil }
             return block.shown ?? block.range
+        case .audio(let id):
+            guard let track = project.content.inputs.project.audioMix?.tracks.first(where: { $0.id == id }),
+                  track.referenceSource == nil, let duration = audioDurations[id] else { return nil }
+            let start = max(0, track.offset + (track.trimIn ?? 0))
+            let end = track.offset + min(duration, track.trimOut ?? duration)
+            return start < end ? start...end : nil
         case .caption(let id):
             guard let caption = project.content.timeline.captions.first(where: { $0.id == id }) else { return nil }
             return caption.start...caption.end
@@ -86,6 +92,13 @@ extension TimelineModel {
             project.statusLine = "Split inside the clip with at least one frame on each side."
             return
         }
+        if case .audio(let id) = target {
+            editAudio(id) { track, duration, grid in
+                let (left, right) = try AudioTrackEditing.split(track, frame: frame, duration: duration, grid: grid)
+                return [left, right]
+            }
+            return
+        }
         // The left half keeps its id, so it stays selected and ⌘B then ⌫ works without reselecting.
         apply(.split(target, frame)) { [weak self] in self?.select(target) }
     }
@@ -94,6 +107,12 @@ extension TimelineModel {
         guard let project, let selected, let range = range(of: selected) else { return }
         let original = frames.frame(at: edge == .start ? range.lowerBound : range.upperBound)
         let frame = delta.map { original + $0 } ?? frames.frame(at: project.playback.time)
+        if case .audio(let id) = selected {
+            editAudio(id) { track, duration, grid in
+                [try AudioTrackEditing.trim(track, edge: edge, frame: frame, duration: duration, grid: grid)]
+            }
+            return
+        }
         apply(.trim(selected, edge, frame))
     }
 
@@ -130,6 +149,7 @@ extension TimelineModel {
         switch target {
         case .picture:
             return project.content.map.entries.sorted { $0.outputStart < $1.outputStart }.map { .picture($0.cutID) }
+        case .audio: return [target]
         case .caption:
             return project.content.timeline.captions.sorted { $0.start < $1.start }.map { .caption($0.id) }
         case .graphic(let id):
@@ -183,6 +203,23 @@ extension TimelineModel {
         }
     }
 
+    func snapTargets(excluding target: PrecisionTarget) -> [Double] {
+        guard let project else { return [] }
+        var targets = [project.playback.time] + project.content.map.entries.filter {
+            target != .picture($0.cutID)
+        }.flatMap { [$0.outputStart, $0.outputEnd] }
+        targets += project.content.timeline.cutaways.filter {
+            target != .graphic($0.id)
+        }.flatMap { [$0.outputStart, $0.outputEnd] }
+        targets += project.content.timeline.captions.filter {
+            target != .caption($0.id)
+        }.flatMap { [$0.start, $0.end] }
+        targets += (project.content.inputs.project.audioMix?.tracks ?? []).filter {
+            target != .audio($0.id)
+        }.compactMap { range(of: .audio($0.id)) }.flatMap { [$0.lowerBound, $0.upperBound] }
+        return targets
+    }
+
     func dragChanged(_ target: PrecisionTarget, edge: PrecisionEdge?, translation: CGSize) {
         guard !deadGesture, !isLocked(target), let project else { return }
         if drag == nil {
@@ -195,6 +232,7 @@ extension TimelineModel {
             case .picture: initialLane = Self.pictureLane
             case .graphic(let id): initialLane = lane(id)
             case .caption: initialLane = 0
+            case .audio: return
             }
             drag = TimelineDrag(target: target, edge: edge, base: project.base,
                                 wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: initialLane)
@@ -206,16 +244,7 @@ extension TimelineModel {
         let raw = original + translation.width / pps
         var position = raw
         if snap && !NSEvent.modifierFlags.contains(.option) {
-            let map = project.content.map
-            var targets = [project.playback.time] + map.entries.filter {
-                target != .picture($0.cutID)
-            }.flatMap { [$0.outputStart, $0.outputEnd] }
-            targets += project.content.timeline.cutaways.filter {
-                target != .graphic($0.id)
-            }.flatMap { [$0.outputStart, $0.outputEnd] }
-            targets += project.content.timeline.captions.filter {
-                target != .caption($0.id)
-            }.flatMap { [$0.start, $0.end] }
+            let targets = snapTargets(excluding: target)
             let tolerance = min(0.25, 7 / pps)
             position = edge == nil
                 ? TimelineSnap.moveStart(raw, duration: end - start, to: targets, tolerance: tolerance)
@@ -226,7 +255,7 @@ extension TimelineModel {
         d.snapped = raw != position
         if case .graphic(let id) = target { d.lane = lane(id) }
         if let edge {
-            var low = 0.0, high = project.content.duration
+            var low = 0.0, high = Double.infinity
             if case .picture(let id) = target, let clip = project.content.map.entries.first(where: { $0.cutID == id }),
                let source = project.content.inputs.project.sources.first(where: { $0.id == clip.sourceId }) {
                 let entries = project.content.map.entries
@@ -247,7 +276,8 @@ extension TimelineModel {
                 }
             }
             if edge == .start { high = end - minimum } else { low = start + minimum }
-            frame = min(Int(floor(high * frames.fps + 1e-8)), max(Int(ceil(low * frames.fps - 1e-8)), frame))
+            frame = max(Int(ceil(low * frames.fps - 1e-8)), frame)
+            if high.isFinite { frame = min(Int(floor(high * frames.fps + 1e-8)), frame) }
             let t = frames.seconds(frame)
             guard t >= low - 1e-8, t <= high + 1e-8 else { return }
             d.proposed = edge == .start ? t...end : start...t
@@ -265,10 +295,9 @@ extension TimelineModel {
                 d.edit = frame == frames.frame(at: start) ? nil : .movePicture(id, startFrame: frame)
             }
         } else if case .graphic(let id) = target {
-            let length = end - start
-            frame = max(0, min(frame, Int(floor((project.content.duration - length) * frames.fps + 1e-8))))
+            frame = max(0, frame)
             let t = frames.seconds(frame)
-            d.proposed = t...(t + length)
+            d.proposed = t...(t + end - start)
             // One row per lane height (plus the 3 pt gap); rows follow the on-screen order.
             let rows = cutawayLanes
             if let from = rows.firstIndex(of: lane(id)) {

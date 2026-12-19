@@ -9,7 +9,9 @@ final class FakeTransport: HTTPTransport {
     private let state = Mutex<[URLRequest]>([])
     private let result: Result<HTTPResponse, SearchError>
 
-    init(status: Int = 200, body: Data = Data()) { result = .success(HTTPResponse(status: status, body: body)) }
+    init(status: Int = 200, body: Data = Data(), retryAfter: String? = nil) {
+        result = .success(HTTPResponse(status: status, body: body, retryAfter: retryAfter))
+    }
     init(error: SearchError) { result = .failure(error) }
 
     var requests: [URLRequest] { state.withLock { $0 } }

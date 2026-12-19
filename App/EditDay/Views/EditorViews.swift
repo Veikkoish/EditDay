@@ -14,12 +14,14 @@ struct TransportBar: View {
             Button {
                 playback.togglePlay()
             } label: {
-                Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill").frame(width: 20)
+                Image(systemName: playback.isAtEnd ? "arrow.counterclockwise" : playback.isPlaying ? "pause.fill" : "play.fill")
+                    .frame(width: 20)
             }
             .buttonStyle(.plain)
-            .help("Play/pause (space)")
+            .accessibilityLabel(playback.isAtEnd ? "Replay" : playback.isPlaying ? "Pause" : "Play")
+            .help(playback.isAtEnd ? "Replay from start (space)" : "Play/pause (space)")
             GeometryReader { geo in
-                let fraction = duration > 0 ? time / duration : 0
+                let fraction = duration > 0 ? min(max(time / duration, 0), 1) : 0
                 ZStack(alignment: .leading) {
                     Capsule().fill(.quaternary).frame(height: 4)
                     Capsule().fill(Color.accentColor).frame(width: geo.size.width * fraction, height: 4)

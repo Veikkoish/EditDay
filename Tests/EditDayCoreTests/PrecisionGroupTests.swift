@@ -66,7 +66,7 @@ import Testing
         let p = fixture()
         let timeline = render(p)
         for targets: Set<PrecisionTarget> in [
-            [], [.picture("a"), .picture("b"), .picture("c")], [.picture("a"), .graphic("nope")],
+            [], [.picture("a"), .graphic("nope")],
             [.picture("a"), .caption("caption-99")], [.picture("zzz")],
         ] {
             var copy = p
@@ -75,6 +75,15 @@ import Testing
             }
             #expect(copy == p)
         }
+    }
+
+    @Test func deletingEveryPictureClearsTheTimelineAndStaysCleared() throws {
+        var p = fixture()
+        try PrecisionGroup.apply(.deleteMany([.picture("a"), .picture("b"), .picture("c")]), project: &p, timeline: render(p))
+        #expect(p.cuts.isEmpty && p.timelineCleared == true)
+        // An empty cut list normally means "the whole talent source"; a cleared timeline must stay empty.
+        #expect(TimelineBuilder.effectiveCuts(p).isEmpty)
+        #expect(TimelineMap(cuts: TimelineBuilder.effectiveCuts(p)).duration == 0)
     }
 
     @Test func duplicatePlacement() throws {
@@ -94,14 +103,15 @@ import Testing
         try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
         #expect(p.cutaways[1].lane == 0 && p.cutaways[1].manualRange == 2...3)
         #expect(Set(p.cutaways.map(\.id)).count == 4)
-        // No room before the end: refused, nothing added.
+        // Copies can extend past the picture end.
         var full = p
-        #expect(throws: (any Error).self) {
-            try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 170), project: &full, timeline: render(full))
-        }
-        #expect(full == p)
+        try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 180), project: &full, timeline: render(full))
+        #expect(full.cutaways[1].manualRange == 6...7)
+        #expect(render(full).duration == 7)
+        let copied = full
         #expect(throws: (any Error).self) {
             try PrecisionGroup.apply(.duplicateGraphic("nope", startFrame: 0), project: &full, timeline: render(full))
         }
+        #expect(full == copied)
     }
 }

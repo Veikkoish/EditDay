@@ -2,6 +2,9 @@
   "openai.whisper-1": { "unit": "minute", "usd": 0.006 },
   "brave.search": { "unit": "query", "usd": 0.005 },
   "giphy.search": { "unit": "call", "usd": 0 },
+  "jamendo.search": { "unit": "call", "usd": 0 },
+  "freesound.search": { "unit": "call", "usd": 0 },
+  "ccmixter.search": { "unit": "call", "usd": 0 },
   "openverse.search": { "unit": "call", "usd": 0 },
   "wikipedia.search": { "unit": "call", "usd": 0 }
 }

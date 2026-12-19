@@ -17,6 +17,7 @@ struct LeftPanelSplit: View {
                     .frame(height: top)
                 Rectangle().fill(Color.white.opacity(0.10)).frame(height: 6)
                     .contentShape(Rectangle())
+                    .pointerStyle(.rowResize)
                     .gesture(DragGesture(minimumDistance: 1)
                         .onChanged { value in
                             let start = dragStart ?? top

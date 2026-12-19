@@ -13,12 +13,14 @@ final class PlaybackController {
     private(set) var isPlaying = false
     private(set) var hasItem = false
     private(set) var error: String?
+    private(set) var isAtEnd = false
 
     /// Kept alive while its player item plays (dropping it unregisters the captions).
     @ObservationIgnored private var item: PreviewItem?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var seekQueue = PlaybackSeekQueue()
 
     init() {
@@ -28,6 +30,7 @@ final class PlaybackController {
             MainActor.assumeIsolated {
                 guard let self, self.hasItem, !self.seekQueue.isSeeking else { return }
                 self.time = t.seconds.isFinite ? t.seconds : 0
+                self.isAtEnd = self.duration > 0 && self.time >= self.duration && self.player.rate == 0
                 self.isPlaying = self.player.rate != 0
             }
         }
@@ -40,6 +43,8 @@ final class PlaybackController {
         resetSeeks()
         player.replaceCurrentItem(with: nil)
         if let observer { player.removeTimeObserver(observer) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         observer = nil
         item = nil
         hasItem = false
@@ -70,6 +75,9 @@ final class PlaybackController {
     }
 
     private func clear(message: String) {
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        isAtEnd = false
         resetSeeks()
         player.replaceCurrentItem(with: nil)
         item = nil
@@ -89,6 +97,17 @@ final class PlaybackController {
         target = min(max(target, 0), new.duration)
         resetSeeks()
         player.replaceCurrentItem(with: new.playerItem)
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: new.playerItem, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.time = self.duration
+                self.isAtEnd = true
+                self.isPlaying = false
+            }
+        }
         item = new
         hasItem = true
         error = nil
@@ -102,6 +121,7 @@ final class PlaybackController {
         guard hasItem, t.isFinite, duration.isFinite else { return }
         let clamped = min(max(t, 0), duration)
         time = clamped
+        isAtEnd = duration > 0 && clamped >= duration
         if let request = seekQueue.submit(time: clamped, precise: precise) { performSeek(request) }
     }
 
@@ -125,7 +145,7 @@ final class PlaybackController {
         if player.rate != 0 {
             pause()
         } else {
-            if time >= duration - 0.00001 { seek(to: 0) }
+            if isAtEnd || time >= duration - 0.00001 { seek(to: 0) }
             player.rate = 1
             isPlaying = true
         }

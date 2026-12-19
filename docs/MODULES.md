@@ -10,7 +10,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | `EditDaySpeech` | Transcription engines | Apple Speech, whisper.cpp, word splitting |
 | `EditDayVision` | Vision/frame analysis | Person matte, face presence, frame sampling, OCR, perceptual hash |
 | `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing (render guard: frame cap + wall budget), `text-card` template |
-| `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
+| `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Music/` catalog clients, parallel search and cache; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
 | `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check, `EvalReport` |
 | `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/ingest/status/doctor; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching, local MCP tools; `UseCases/EditorSuggestions` deterministic previews/accept |
 | `fb` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |

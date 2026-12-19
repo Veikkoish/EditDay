@@ -53,6 +53,18 @@ public struct MediaProbe: Sendable {
         }
     }
 
+    /// Reads the duration of a local audio file for older projects without stored duration.
+    public static func audioDuration(_ url: URL) -> Double? {
+        let duration: Double
+        if let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 {
+            duration = Double(file.length) / file.processingFormat.sampleRate
+        } else {
+            // Movie containers can contain audio that AVAudioFile cannot open.
+            duration = AVURLAsset(url: url).duration.seconds
+        }
+        return duration.isFinite && duration > 0 ? duration : nil
+    }
+
     /// True when the transform flips the image (negative determinant), e.g. a mirrored front-camera clip.
     /// `MediaInfo` (EditDayCore) has no mirrored field, so callers that care must check the track transform themselves;
     /// `rotationDegrees` ignores the flip and reports only the rotation component.

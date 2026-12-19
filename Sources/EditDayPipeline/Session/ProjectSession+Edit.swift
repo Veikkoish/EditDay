@@ -164,9 +164,9 @@ extension ProjectSession {
         let base = snapshot
         var project = base.project
         let summary = try body(&project, content)
-        if command != "precision", project.cuts != base.project.cuts {
-            guard !project.cuts.isEmpty else { throw .user("The final picture cannot be deleted.") }
-            PrecisionPicture.rippleTranscript(&project, from: base.project)
+        if project.cuts != base.project.cuts {
+            project.timelineCleared = project.cuts.isEmpty ? true : nil
+            if command != "precision" { PrecisionPicture.rippleTranscript(&project, from: base.project) }
         }
         let store = ProjectStore(directory: directory), edited = project, dir = directory
         let saved: ProjectSnapshot

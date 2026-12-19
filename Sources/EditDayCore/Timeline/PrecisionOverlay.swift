@@ -89,7 +89,7 @@ public enum PrecisionOverlay {
             }
             project.captions.manual.removeAll { $0.id == id }
             project.captions.manual += replacements
-        case .picture: throw Failure("Select a graphic or caption.")
+        case .picture, .audio: throw Failure("Select a graphic or caption.")
         }
     }
 
@@ -125,9 +125,9 @@ public enum PrecisionOverlay {
         case .trim(_, .start, let frame):
             let limit = min(start, up(max(0, earliest)))
             a = max(limit, min(down(end - minimum), grid.seconds(frame)))
-        case .trim(_, .end, let frame): b = min(down(timeline.duration), max(up(start + minimum), grid.seconds(frame)))
+        case .trim(_, .end, let frame): b = max(up(start + minimum), grid.seconds(frame))
         case .moveGraphic(_, let frame, _):
-            a = max(0, min(down(timeline.duration - (end - start)), grid.seconds(frame)))
+            a = max(0, grid.seconds(frame))
             b = a + (end - start)
         }
         guard b - a >= minimum - epsilon else { throw Failure("Keep at least one frame.") }

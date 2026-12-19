@@ -42,6 +42,24 @@ import Testing
         #expect(copy.cutaways.first { $0.id == "v" }?.lane == -1)
     }
 
+    @Test(arguments: [CutawayKind.photo, .video, .motion])
+    func graphicsCanMoveAndTrimPastPicture(_ kind: CutawayKind) throws {
+        var p = TimelineBuilderTests.project(cuts: [Cut(id: "a", source: "a", in: 0, out: 2)])
+        p.cutaways = [Cutaway(id: "g", start: .t(0), end: .t(1), kind: kind, asset: "clip")]
+        try PrecisionOverlay.apply(.moveGraphic("g", startFrame: 90, lane: 0), project: &p, timeline: render(p))
+        #expect(p.cutaways[0].manualRange == 3...4)
+        #expect(render(p).duration == 4)
+        try PrecisionOverlay.apply(.trim(.graphic("g"), .end, 150), project: &p, timeline: render(p))
+        #expect(p.cutaways[0].manualRange == 3...5)
+        #expect(render(p).duration == 5)
+    }
+
+    @Test func pictureEndRemainsASnapTarget() {
+        #expect(TimelineSnap.snap(2.04, to: [0, 2], tolerance: 0.1) == 2)
+        #expect(TimelineSnap.snap(2.3, to: [0, 2], tolerance: 0.1) == 2.3)
+        #expect(TimelineSnap.moveStart(1.04, duration: 1, to: [0, 2], tolerance: 0.1) == 1)
+    }
+
     @Test(arguments: [CutawayKind.video, .motion])
     func sourceHandleAndRipple(_ kind: CutawayKind) throws {
         var p = TimelineBuilderTests.project(cuts: [])

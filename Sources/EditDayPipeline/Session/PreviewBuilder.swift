@@ -59,7 +59,7 @@ public enum PreviewBuilder {
         -> PreviewItem
     {
         let timeline = content.timeline
-        guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the project has no sources") }
+        guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the timeline is empty") }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         let built: BuiltComposition
@@ -93,7 +93,7 @@ public enum StillFrame {
     public static func image(content: SessionContent, atOutput time: Double,
                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
         let timeline = content.timeline
-        guard !timeline.segments.isEmpty else { throw .user("nothing to show: the project has no sources") }
+        guard !timeline.segments.isEmpty else { throw .user("nothing to show: the timeline is empty") }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         defer { layers.unregister() }  // also keeps the registration alive until the frame is generated

@@ -37,21 +37,10 @@ struct MusicDetails: View {
             TextField("Title", text: $item.title)
             TextField("Artist", text: $item.artist)
             TextField("Category", text: $item.category)
-            TextField("License or permission", text: $item.license)
-            TextField("Required credits", text: $item.attribution)
-            ForEach([MusicProvider.youtube, .instagram, .tiktok], id: \.self) { platform in
-                Toggle("Licensed for " + platform.rawValue, isOn: Binding {
-                    item.licensedPlatforms.contains(platform.platform)
-                } set: { enabled in
-                    item.licensedPlatforms.removeAll { $0 == platform.platform }
-                    if enabled { item.licensedPlatforms.append(platform.platform) }
-                })
-            }
             HStack {
                 Button("Cancel") { dismiss() }
                 Button("Save") { save(item); dismiss() }
-                    .disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              item.license.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.licensedPlatforms.isEmpty)
+                    .disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .keyboardShortcut(.defaultAction)
             }
         }

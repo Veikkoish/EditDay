@@ -5,7 +5,7 @@ import Foundation
 public struct Secrets: Sendable {
     /// ANTHROPIC_API_KEY is intentionally excluded (ADR 0008).
     public static let knownKeys = [
-        "OPENAI_API_KEY", "BRAVE_API_KEY", "GIPHY_API_KEY", "PIXABAY_API_KEY", "FREESOUND_API_KEY", "PEXELS_API_KEY",
+        "OPENAI_API_KEY", "BRAVE_API_KEY", "GIPHY_API_KEY", "PIXABAY_API_KEY", "FREESOUND_API_KEY", "JAMENDO_CLIENT_ID", "PEXELS_API_KEY",
         "YOUTUBE_CLIENT_SECRET_FILE",
         "META_APP_ID", "META_APP_SECRET", "META_CONFIG_ID", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_SANDBOX_MESSAGE",
     ]

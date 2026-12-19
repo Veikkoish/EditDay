@@ -33,6 +33,7 @@ public enum SearchError: Error, Equatable, Sendable {
     case missingKey(String)
     case ledger(UsageError)
     case http(service: String, status: Int)
+    case rateLimited(service: String, minutes: Int)
     case transport(String)
     case decode(service: String)
     case tooLarge(maxBytes: Int)
@@ -44,6 +45,7 @@ public enum SearchError: Error, Equatable, Sendable {
         switch self {
         case .missingKey(let name): "\(name) is not set (see fb doctor); or try --source openverse"
         case .ledger(let e): "usage ledger: \(e)"
+        case .rateLimited(let s, let minutes): "\(s) rate limit, try again in \(minutes) min"
         case .http(let s, let status): "\(s) returned HTTP \(status)"
         case .transport(let m): m
         case .decode(let s): "\(s): unexpected response format"

@@ -11,7 +11,7 @@ public struct FrameGrid: Equatable, Sendable {
 }
 
 public enum PrecisionTarget: Hashable, Sendable {
-    case picture(String), graphic(String), caption(String)
+    case picture(String), graphic(String), caption(String), audio(UUID)
 }
 
 public enum PrecisionEdge: Hashable, Sendable { case start, end }
@@ -90,8 +90,8 @@ public enum PrecisionPicture {
             cuts[i].out = right.in
             cuts.insert(right, at: i + 1)
         case .delete:
-            guard cuts.count > 1 else { throw Failure("The final picture cannot be deleted.") }
             cuts.remove(at: i)
+            project.timelineCleared = cuts.isEmpty ? true : nil
             placeAfterRemoval(&cuts, original: map, removed: [id])
             ripple(&project, start..<end)
         case .trim(_, let edge, let frame):

@@ -15,25 +15,16 @@ public struct MusicLibrary: Sendable {
     public func cacheUsage() -> (bytes: Int, files: Int) { MusicCache(paths: paths).usage() }
     @discardableResult public func clearCache() -> Int { MusicCache(paths: paths).clear() }
 
-    public func search(_ query: String, genre: String? = nil, artist: String? = nil) async throws(PipelineError) -> [CatalogTrack] {
+    public func searchCatalog(_ query: String, genre: String? = nil, artist: String? = nil,
+                              source: CatalogSource? = nil, cursors: [CatalogSource: Int]? = nil) async throws(PipelineError) -> CatalogPage {
         let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
         let ledger: UsageLedger
         do { ledger = UsageLedger(paths: paths, config: config, pricing: try Pricing.bundled()) } catch {
             throw .user("cannot load pricing.json: \(error)")
         }
-        do { return try await OpenverseMusicClient(ledger: ledger, transport: transport).search(query, genre: genre, artist: artist) }
-        catch { throw AssetSearch.map(error) }
-    }
-
-    public func searchPage(_ query: String, genre: String? = nil, artist: String? = nil,
-                           page: Int = 1) async throws(PipelineError) -> CatalogPage {
-        let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
-        let ledger: UsageLedger
-        do { ledger = UsageLedger(paths: paths, config: config, pricing: try Pricing.bundled()) } catch {
-            throw .user("cannot load pricing.json: \(error)")
-        }
-        do { return try await OpenverseMusicClient(ledger: ledger, transport: transport).searchPage(query, genre: genre, artist: artist, page: page) }
-        catch { throw AssetSearch.map(error) }
+        let secrets = Secrets(paths: paths)
+        return await MusicSearch(secrets: secrets, ledger: ledger, transport: transport)
+            .search(query, genre: genre, artist: artist, source: source, cursors: cursors)
     }
 
     /// Preserve the first occurrence of each catalog ID when appending pages.

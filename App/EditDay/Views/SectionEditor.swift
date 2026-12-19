@@ -1,10 +1,12 @@
 import EditDayCore
 import SwiftUI
 
-/// Follow the playhead until the first edit. A draft stays pinned while scrubbing.
+/// Follow the playhead until the first edit. A draft stays pinned while scrubbing and applies itself shortly
+/// after the last change (when valid), so there is no Apply button.
 struct SectionEditor: View {
     let model: ProjectModel
     @State private var draft: CompositionSection?
+    @State private var pending: Task<Void, Never>?
 
     private var duration: Int { Int((model.content.duration * 1000).rounded()) }
 
@@ -50,7 +52,21 @@ struct SectionEditor: View {
         }
         .controlSize(.small)
         .padding(12)
-        .onChange(of: model.version) { draft = nil }
+        .onChange(of: model.version) { pending?.cancel(); draft = nil }
+        .onChange(of: draft) { _, value in schedule(value) }
+        .onDisappear { pending?.cancel() }
+    }
+
+    /// Applies `value` after 0.6 s without further edits, if it is valid and not already what the project has.
+    private func schedule(_ value: CompositionSection?) {
+        pending?.cancel()
+        guard let value else { return }
+        pending = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, value.isValid(durationMs: duration),
+                  value != current, !model.content.timeline.compositionSections.contains(value) else { return }
+            model.applySection(value)
+        }
     }
 
     private func range(_ section: CompositionSection) -> String {
@@ -118,9 +134,8 @@ struct SectionEditor: View {
             }
             .disabled(value.startMs < 0 || value.endMs > duration || value.endMs <= value.startMs)
             Spacer()
-            Button("Cancel") { draft = nil }.disabled(draft == nil)
-            Button("Apply") { model.applySection(value) }
-                .buttonStyle(.borderedProminent).disabled(!valid)
+            Text("Applies automatically").font(.caption).foregroundStyle(.secondary)
+            Button("Cancel") { pending?.cancel(); draft = nil }.disabled(draft == nil)
         }
     }
 

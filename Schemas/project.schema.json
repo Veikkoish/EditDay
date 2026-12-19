@@ -19,6 +19,7 @@
     "script": { "$ref": "#/$defs/scriptLink" },
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "timelineEnd": { "type": "number", "minimum": 0 },
+    "timelineCleared": { "type": "boolean", "description": "Every picture was deleted on purpose; empty cuts stay empty." },
     "captions": { "$ref": "#/$defs/captions" },
     "compositionSections": {
       "type": "array",
@@ -53,6 +54,8 @@
           "properties": {
             "id": { "type": "string" }, "name": { "type": "string" }, "asset": { "type": "string" },
             "referenceSource": { "type": "string" }, "offset": { "type": "number" },
+            "trimIn": { "type": "number", "minimum": 0 }, "trimOut": { "type": "number", "minimum": 0 },
+            "sourceDuration": { "type": "number", "exclusiveMinimum": 0 },
             "level": { "$ref": "#/$defs/trackLevel" }, "fades": { "$ref": "#/$defs/clipFades" }
           }
         } }

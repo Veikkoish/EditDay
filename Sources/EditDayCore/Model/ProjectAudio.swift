@@ -17,8 +17,27 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     public var platforms: [String]?
     public var licensedPlatforms: [String]?
     public var attribution: String?
+    /// Duration of the original recording in seconds. Absent in older projects.
+    public var sourceDuration: Double?
     public var fades: ClipFades?
+    /// Trim, in the recording's own time: playback starts at `trimIn` (default 0) and stops at `trimOut`
+    /// (default: the end). `offset` stays the output time of recording time 0, so trimming never moves the audio.
+    public var trimIn: Double?
+    public var trimOut: Double?
     public var level = TrackLevel()
+
+    /// End in output time for an independent recording, after trimming.
+    public var outputEnd: Double? {
+        guard referenceSource == nil, let duration = sourceDuration, duration.isFinite, duration > 0 else { return nil }
+        let end = offset + min(duration, trimOut ?? duration)
+        let start = max(0, offset + (trimIn ?? 0))
+        return end.isFinite && end > start ? end : nil
+    }
+
+    public var isTrimValid: Bool {
+        let lo = trimIn ?? 0
+        return lo.isFinite && lo >= 0 && (trimOut.map { $0.isFinite && $0 > lo } ?? true)
+    }
     public init(id: UUID, name: String, asset: String, referenceSource: String?, offset: Double) {
         self.id = id
         self.name = name

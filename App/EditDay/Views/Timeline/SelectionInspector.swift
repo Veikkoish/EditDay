@@ -39,6 +39,27 @@ struct SelectionInspector: View {
                model.content.captions.indices.contains(i) {
                 CardInspector(model: model, item: model.content.captions[i])
             }
+        case .audio(let id):
+            if let track = model.content.inputs.project.audioMix?.tracks.first(where: { $0.id == id }) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(track.name, systemImage: "waveform").font(.headline)
+                    TrackLevelControl(model: model, track: track)
+                    if let credit = track.attribution, !credit.isEmpty { Text(credit).font(.caption).textSelection(.enabled) }
+                    if track.referenceSource != nil {
+                        Text("Timing follows the linked camera clip.").foregroundStyle(.secondary)
+                    }
+                    ClipFadeControls(title: "Audio fades", value: track.fades, base: model.base) { fades, base in
+                        var mix = model.content.inputs.project.audioMix ?? ProjectAudio()
+                        guard let index = mix.tracks.firstIndex(where: { $0.id == id }) else { return }
+                        mix.tracks[index].fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades
+                        let value = mix
+                        model.timeline.commit { session throws(PipelineError) in
+                            try await session.setAudioMix(value, expected: base)
+                        }
+                    }
+                }
+                .padding(12)
+            } else { hint }
         case .picture(let id):
             PictureInspector(model: model, cutID: id).id(id)
         case nil:

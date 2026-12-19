@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import EditDayCore
 import EditDayPipeline
 import SwiftUI
@@ -40,6 +41,9 @@ struct AudioMixer: View {
                             }), format: .number.precision(.fractionLength(0...4)))
                                 .frame(width: 76)
                             Spacer()
+                            if track.trimIn != nil || track.trimOut != nil {
+                                Button("Reset trim") { editTrack(track.id) { $0.trimIn = nil; $0.trimOut = nil } }
+                            }
                             Button("Remove") { update { $0.tracks.removeAll { $0.id == track.id } } }
                         }
                     }
@@ -112,6 +116,11 @@ struct ImportedAudioLane: View {
     let viewport: TimelineViewport
     @State private var duration = 0.0
     @State private var peaks: [UInt8] = []
+    /// Running drag on an unlinked track (music, voice-over): body moves it, the ends trim it.
+    @State private var drag: (kind: DragKind, seconds: Double)?
+    @State private var dragBase: EditBase?
+    enum DragKind { case move, trimIn, trimOut }
+    private let handleWidth = 7.0
     /// Durations and peaks loaded ahead of time for `--snapshot` (ImageRenderer does not run `.task`).
     @MainActor static var preloaded: [String: (duration: Double, peaks: [UInt8])] = [:]
 
@@ -126,6 +135,31 @@ struct ImportedAudioLane: View {
     /// A stretch of the track on the output timeline and the track time at its left end.
     private struct Span { var range: Range<Double>; var audioAt: Double }
 
+    /// The track as it would be after the running drag.
+    private var shown: ProjectAudioTrack {
+        guard let drag else { return track }
+        return Self.applying(drag.kind, seconds: drag.seconds, to: track, duration: knownDuration)
+    }
+    private var knownDuration: Double { duration > 0 ? duration : Self.preloaded[track.asset]?.duration ?? 0 }
+    /// Linked microphone tracks follow their camera clips and are positioned in the mixer only.
+    private var editable: Bool { track.referenceSource == nil }
+
+    /// Pure edit of a track by a drag of `seconds` (frame-snapped by the caller).
+    static func applying(_ kind: DragKind, seconds dt: Double, to track: ProjectAudioTrack, duration: Double) -> ProjectAudioTrack {
+        var t = track
+        let minimum = 0.1
+        let lo = track.trimIn ?? 0
+        let hi = min(duration, track.trimOut ?? duration)
+        switch kind {
+        case .move: t.offset = track.offset + dt
+        case .trimIn: t.trimIn = min(max(0, lo + dt), max(0, hi - minimum))
+        case .trimOut: t.trimOut = max(min(duration, hi + dt), lo + minimum)
+        }
+        if let v = t.trimIn, v <= 1e-6 { t.trimIn = nil }
+        if let v = t.trimOut, duration > 0, v >= duration - 1e-6 { t.trimOut = nil }
+        return t
+    }
+
     var body: some View {
         let dim = track.level.muted
         GeometryReader { geo in
@@ -139,7 +173,19 @@ struct ImportedAudioLane: View {
                             .fill(Color.teal.opacity(dim ? 0.15 : 0.35))
                             .frame(width: right - left)
                             .overlay { waveform(span, left: left, right: right, height: geo.size.height) }
-                            .clipped().offset(x: left)
+                            .clipped()
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .strokeBorder(model.timeline.selection.contains(.audio(track.id)) ? .white : .clear, lineWidth: 1.5)
+                                    .allowsHitTesting(false)
+                            }
+                            .overlay(alignment: .leading) { if editable { grips(span, left: left, right: right) } }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                model.timeline.click(.audio(track.id))
+                            }
+                            .contextMenu { ClipMenu(timeline: model.timeline, target: .audio(track.id)) }
+                            .offset(x: left)
                     }
                 }
             }
@@ -147,9 +193,86 @@ struct ImportedAudioLane: View {
         .task(id: track.asset) {
             guard let file = assetFile else { duration = 0; peaks = []; return }
             let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
-            if !Task.isCancelled { duration = seconds.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+            if !Task.isCancelled {
+                duration = seconds.flatMap { $0.isFinite ? $0 : nil } ?? 0
+                if duration > 0 { model.timeline.audioDurations[track.id] = duration }
+            }
             let values = await LinkedWaveform.shared.peaks(file: file)
             if !Task.isCancelled { peaks = values }
+        }
+    }
+
+    /// Move gesture over the whole span, trim grips at its true ends (not where the view or the video clips it).
+    private func grips(_ span: Span, left: Double, right: Double) -> some View {
+        let t = shown
+        let trueStart = t.offset + (t.trimIn ?? 0)
+        let trueEnd = t.offset + min(knownDuration, t.trimOut ?? knownDuration)
+        // A grip exists only where the span really begins/ends, not where the view or the video clips it.
+        let startsHere = trueStart >= 0 && abs(viewport.x(at: trueStart) - left) < 0.5
+        let endsHere = abs(viewport.x(at: trueEnd) - right) < 0.5
+        return ZStack(alignment: .leading) {
+            Color.clear.contentShape(Rectangle()).gesture(dragGesture(.move))
+                .frame(width: right - left)
+            if startsHere {
+                Rectangle().fill(.white.opacity(0.55)).frame(width: 3)
+                    .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimIn))
+                    .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            }
+            if endsHere {
+                Rectangle().fill(.white.opacity(0.55)).frame(width: 3)
+                    .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimOut))
+                    .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                    .offset(x: right - left - handleWidth)
+            }
+        }
+        .frame(width: right - left, alignment: .leading)
+    }
+
+    private func dragGesture(_ kind: DragKind) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .onChanged { value in
+                if drag == nil {
+                    dragBase = model.base
+                    model.timeline.click(.audio(track.id))
+                    model.playback.pause()
+                }
+                let frames = model.timeline.frames
+                var dt = value.translation.width / viewport.pixelsPerSecond
+                if model.timeline.snap && !NSEvent.modifierFlags.contains(.option) {
+                    let targets = model.timeline.snapTargets(excluding: .audio(track.id))
+                    let tolerance = min(0.25, 7 / viewport.pixelsPerSecond)
+                    let start = track.offset + (track.trimIn ?? 0)
+                    let end = track.offset + min(knownDuration, track.trimOut ?? knownDuration)
+                    switch kind {
+                    case .move:
+                        dt = TimelineSnap.moveStart(start + dt, duration: end - start,
+                                                    to: targets, tolerance: tolerance) - start
+                    case .trimIn:
+                        dt = TimelineSnap.snap(start + dt, to: targets, tolerance: tolerance) - start
+                    case .trimOut:
+                        dt = TimelineSnap.snap(end + dt, to: targets, tolerance: tolerance) - end
+                    }
+                }
+                drag = (kind, (dt * frames.fps).rounded() / frames.fps)
+            }
+            .onEnded { _ in
+                defer { drag = nil; dragBase = nil }
+                guard let drag, let base = dragBase, drag.seconds != 0 else { return }
+                commit(Self.applying(drag.kind, seconds: drag.seconds, to: track, duration: knownDuration), base: base)
+            }
+    }
+
+    private func commit(_ edited: ProjectAudioTrack, base: EditBase) {
+        guard edited != track, var mix = model.content.inputs.project.audioMix,
+              let index = mix.tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        var updated = edited
+        if updated.sourceDuration == nil, knownDuration.isFinite, knownDuration > 0 {
+            updated.sourceDuration = knownDuration
+        }
+        mix.tracks[index] = updated
+        let value = mix
+        model.timeline.commit { session throws(PipelineError) in
+            try await session.setAudioMix(value, expected: base)
         }
     }
 
@@ -185,11 +308,12 @@ struct ImportedAudioLane: View {
     }
 
     private var spans: [Span] {
-        let duration = duration > 0 ? duration : Self.preloaded[track.asset]?.duration ?? 0
+        let duration = knownDuration
         guard duration > 0 else { return [] }
+        let track = shown
         let start = track.offset, end = start + duration
         guard let source = track.referenceSource else {
-            let lo = max(0, start), hi = min(end, model.content.duration)
+            let lo = max(0, start + (track.trimIn ?? 0)), hi = start + min(duration, track.trimOut ?? duration)
             return lo < hi ? [Span(range: lo..<hi, audioAt: lo - start)] : []
         }
         return model.content.map.entries.compactMap { clip in

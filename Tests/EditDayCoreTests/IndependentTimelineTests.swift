@@ -35,10 +35,11 @@ import Testing
         #expect(map.entries[0].outputEnd == 3 && map.entries[1].outputStart == 3.5)
         #expect(map.duration == 6)
         _ = try PrecisionPicture.apply(.trim(.picture("a2"), .end, 150), project: &p, timeline: render(p))
-        #expect(render(p).duration == 6)
+        // The trailing empty space is no longer part of the rendered sequence.
+        #expect(render(p).duration == 5)
         let copy = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(p))
         #expect(copy == p)
-        #expect(render(copy).duration == 6)
+        #expect(render(copy).duration == 5)
     }
 
     @Test func transfersPreserveTimingAndRejectCollisions() throws {

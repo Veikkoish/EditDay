@@ -19,7 +19,7 @@ extension ProjectSession {
     public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in
             guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
-                  mix.tracks.allSatisfy({ $0.offset.isFinite && ($0.fades?.isValid ?? true) }) else { throw .user("Invalid track level or offset.") }
+                  mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true) }) else { throw .user("Invalid track level or offset.") }
             project.audioMix = mix
             return "Updated audio mix"
         }
@@ -39,8 +39,10 @@ extension ProjectSession {
         let destination = directory.appending(path: asset)
         let reference = referenceSource.flatMap { content.inputs.sources[$0] }
         let offset: Double
+        let info: MediaInfo
         do {
-            guard try await MediaProbe.probe(file).hasAudio else { throw PipelineError.user("No audio track in " + file.lastPathComponent) }
+            info = try await MediaProbe.probe(file)
+            guard info.hasAudio else { throw PipelineError.user("No audio track in " + file.lastPathComponent) }
             if referenceSource != nil {
                 guard let reference else { throw PipelineError.user("Choose a clip with camera audio to align against.") }
                 offset = try await AudioAlignment.offset(reference: reference, recording: file)
@@ -54,6 +56,7 @@ extension ProjectSession {
         } catch { throw .user("Cannot import " + file.lastPathComponent + ": " + error.localizedDescription) }
         var track = ProjectAudioTrack(id: id, name: file.lastPathComponent, asset: asset,
                                             referenceSource: referenceSource, offset: offset)
+        if info.duration.isFinite, info.duration > 0 { track.sourceDuration = info.duration }
         track.licensedPlatforms = licensedPlatforms
         track.platforms = licensedPlatforms
         track.attribution = attribution

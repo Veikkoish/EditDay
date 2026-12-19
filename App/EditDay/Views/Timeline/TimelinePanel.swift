@@ -31,7 +31,7 @@ struct TimelinePanel: View {
                 labels(trackHeight: trackHeight)
                 GeometryReader { geo in
                 let width = Double(geo.size.width)
-                let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width, 1))
+                let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width * 0.85, 1))
                 VStack(alignment: .leading, spacing: 3) {
                     TimelineRuler(viewport: v, frames: timeline.frames)
                         .frame(height: 20)
@@ -71,11 +71,7 @@ struct TimelinePanel: View {
                         })
                     ForEach(audioTracks) { track in
                         ImportedAudioLane(model: model, track: track, viewport: v)
-                            .overlay(alignment: .leading) {
-                                TrackLevelControl(model: model, track: track, still: still != nil).padding(.leading, 3)
-                            }
                             .frame(height: trackHeight)
-                            .contentShape(Rectangle()).onTapGesture { timeline.showMixer = true }
                     }
                     Spacer(minLength: 0)
                 }

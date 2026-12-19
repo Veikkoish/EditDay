@@ -36,7 +36,16 @@ public enum TimelineBuilder {
     public static func buildDetailed(project: Project, words: WordTranscript?, captions: [CaptionCard]?,
                                      style: CaptionStyle) -> Detailed {
         let cuts = effectiveCuts(project)
-        let map = TimelineMap(cuts: cuts, minimumDuration: project.timelineEnd ?? 0)
+        let pictureEnd = TimelineMap(cuts: cuts).duration
+        // Older projects may retain a trailing sequence end after a picture was shortened.
+        // Placed items determine the current end, including independent audio.
+        let audioEnd = (project.audioMix?.tracks ?? []).compactMap(\.outputEnd).max() ?? 0
+        let graphicEnd = project.cutaways.filter {
+            ["photo", "video", "motion"].contains($0.kind.rawValue) && $0.placement.rawValue == "full"
+                && $0.asset?.isEmpty == false
+        }.compactMap { $0.manualRange?.upperBound }.filter(\.isFinite).max() ?? 0
+        let captionEnd = project.captions.manual.map(\.end).filter(\.isFinite).max() ?? 0
+        let map = TimelineMap(cuts: cuts, minimumDuration: max(0, audioEnd, graphicEnd, captionEnd))
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
             RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
                                    outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center", includeAudio: cut.includeAudio,
@@ -61,7 +70,7 @@ public enum TimelineBuilder {
                 out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides)
             }
         }
-        let closed = holdShortCards(closeGaps(out.map(\.caption)), duration: map.duration)
+        let closed = holdShortCards(closeGaps(out.map(\.caption)), duration: pictureEnd)
         let keys = (cards ?? []).map(\.originKey)
         var counts: [String: Int] = [:]
         for i in out.indices {
@@ -84,7 +93,9 @@ public enum TimelineBuilder {
                                       fps: project.format.fps, segments: segments, captions: out.map(\.caption),
                                       cutaways: cutaways.kept, background: background(of: project))
         timeline.compositionSections = project.compositionSections ?? []
-        timeline.sequenceEnd = project.timelineEnd
+        let visibleEnd = max(pictureEnd, audioEnd, cutaways.kept.map(\.outputEnd).max() ?? 0,
+                             timeline.captions.map(\.end).max() ?? 0)
+        timeline.sequenceEnd = visibleEnd > pictureEnd ? visibleEnd : nil
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped)
     }
@@ -98,7 +109,7 @@ public enum TimelineBuilder {
 
     /// Project cuts, or the whole first talent source when there are none.
     public static func effectiveCuts(_ project: Project) -> [Cut] {
-        if !project.cuts.isEmpty { return project.cuts }
+        if !project.cuts.isEmpty || project.timelineCleared == true { return project.cuts }
         guard let src = talentSource(project), src.duration > 0 else { return [] }
         return [Cut(id: "c1", source: src.id, in: 0, out: src.duration)]
     }

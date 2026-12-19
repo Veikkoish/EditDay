@@ -4,7 +4,10 @@ import Foundation
 public struct HTTPResponse: Sendable {
     public var status: Int
     public var body: Data
-    public init(status: Int, body: Data) { self.status = status; self.body = body }
+    public var retryAfter: String?
+    public init(status: Int, body: Data, retryAfter: String? = nil) {
+        self.status = status; self.body = body; self.retryAfter = retryAfter
+    }
 }
 
 /// The only network seam of the search clients and the downloader. Tests inject a fake.
@@ -43,7 +46,7 @@ public struct URLSessionTransport: HTTPTransport {
             }
             body.append(contentsOf: chunk)
             if body.count > maxBytes { throw SearchError.tooLarge(maxBytes: maxBytes) }
-            return HTTPResponse(status: http.statusCode, body: body)
+            return HTTPResponse(status: http.statusCode, body: body, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
         } catch let error as SearchError {
             throw error
         } catch let error as URLError {

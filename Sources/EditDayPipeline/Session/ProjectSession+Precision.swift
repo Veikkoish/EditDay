@@ -82,6 +82,7 @@ private extension PrecisionTarget {
         case .picture: "picture"
         case .graphic: "graphic"
         case .caption: "caption"
+        case .audio: "audio"
         }
     }
 }

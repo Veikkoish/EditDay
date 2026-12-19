@@ -49,7 +49,7 @@ struct ProjectMediaPanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 160), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 112), spacing: 8)], spacing: 8) {
                     ForEach(mediaItems, id: \.self) { MediaThumbnail(url: $0, cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters", isDirectory: true)) }
                 }
             }

@@ -8,6 +8,9 @@ public enum PrecisionGroup {
     /// Returns false for edits that are not group edits.
     public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline) throws -> Bool {
         switch edit {
+        case .delete(.audio(let id)):
+            try deleteMany([.audio(id)], project: &project, timeline: timeline)
+            return true
         case .deleteMany(let targets):
             try deleteMany(targets, project: &project, timeline: timeline)
             return true
@@ -26,11 +29,13 @@ public enum PrecisionGroup {
                                    timeline: RenderTimeline) throws {
         guard !targets.isEmpty else { throw Failure("Nothing selected.") }
         var pictures = Set<String>(), graphics = Set<String>(), captions = Set<String>()
+        var audio = Set<UUID>()
         for target in targets {
             switch target {
             case .picture(let id): pictures.insert(id)
             case .graphic(let id): graphics.insert(id)
             case .caption(let id): captions.insert(id)
+            case .audio(let id): audio.insert(id)
             }
         }
         let cuts = TimelineBuilder.effectiveCuts(project)
@@ -38,9 +43,6 @@ public enum PrecisionGroup {
         let entries = map.entries.filter { pictures.contains($0.cutID) }
         guard entries.count == pictures.count, pictures.isSubset(of: Set(cuts.map(\.id))) else {
             throw Failure("Picture no longer available.")
-        }
-        guard cuts.count > pictures.count || pictures.isEmpty else {
-            throw Failure("The final picture cannot be deleted.")
         }
         guard graphics.isSubset(of: Set(project.cutaways.map(\.id))),
               graphics.isSubset(of: Set(timeline.cutaways.map(\.id))) else {
@@ -51,6 +53,10 @@ public enum PrecisionGroup {
             throw Failure("Caption no longer available.")
         }
 
+        guard audio.isSubset(of: Set((project.audioMix?.tracks ?? []).map(\.id))) else {
+            throw Failure("Audio no longer available.")
+        }
+        project.audioMix?.tracks.removeAll { audio.contains($0.id) }
         project.cutaways.removeAll { graphics.contains($0.id) }
         // An automatic card is hidden by its origin, which would also hide split siblings: keep those as manual cards.
         let hidden = Set(cards.filter { !$0.isManual }.compactMap(\.origin))
@@ -68,6 +74,7 @@ public enum PrecisionGroup {
 
         if !entries.isEmpty {
             project.cuts = cuts.filter { !pictures.contains($0.id) }
+            project.timelineCleared = project.cuts.isEmpty ? true : nil
             PrecisionPicture.placeAfterRemoval(&project.cuts, original: map, removed: pictures)
             for entry in entries.sorted(by: { $0.outputStart > $1.outputStart }) {
                 PrecisionPicture.ripple(&project, entry.outputStart..<entry.outputEnd)
@@ -83,13 +90,12 @@ public enum PrecisionGroup {
         }
         let grid = FrameGrid(fps: timeline.fps)
         let length = item.outputEnd - item.outputStart
-        let latest = floor((timeline.duration - length) * grid.fps + epsilon) / grid.fps
         let first = max(0, grid.seconds(startFrame))
         func occupied(_ lane: Int) -> [(Double, Double)] {
             timeline.cutaways.filter { $0.lane == lane }.map { ($0.outputStart, $0.outputEnd) }.sorted { $0.0 < $1.0 }
         }
         func fits(_ t: Double, lane: Int) -> Bool {
-            t <= latest + epsilon && !occupied(lane).contains { t + length > $0.0 + epsilon && t < $0.1 - epsilon }
+            !occupied(lane).contains { t + length > $0.0 + epsilon && t < $0.1 - epsilon }
         }
         /// First frame-aligned start at or after `first` where the lane has room.
         func firstFree(lane: Int) -> Double? {

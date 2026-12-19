@@ -22,6 +22,11 @@ extension TimelineModel {
             rows.append(Marquee.Row(targets: items, selectable: usable))
         }
         rows.append(Marquee.Row(targets: content.map.entries.map { (.picture($0.cutID), $0.outputStart...$0.outputEnd) }))
+        for track in content.inputs.project.audioMix?.tracks ?? [] {
+            let target = PrecisionTarget.audio(track.id)
+            let items = range(of: target).map { [(target, $0)] } ?? []
+            rows.append(Marquee.Row(targets: items))
+        }
         return rows
     }
 

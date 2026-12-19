@@ -4,6 +4,25 @@ import Testing
 @testable import EditDayPipeline
 
 @Suite struct AudioImportTests {
+    @Test func importedAndLegacyAudioExtendTheSequence() async throws {
+        let fixture = try SessionFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let file = fixture.dir.appendingPathComponent("derived/audio/long.wav")
+        try SessionFixture.writeWAV(to: file, seconds: 12, tones: [])
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let before = await session.snapshot
+        let saved = try await session.importAudio(file: file, referenceSource: nil, expected: EditBase(before))
+        let track = try #require(saved.project.audioMix?.tracks.first)
+        #expect(track.sourceDuration == 12)
+        #expect(await session.content.duration == 12)
+
+        var legacy = saved.project
+        legacy.audioMix?.tracks[0].sourceDuration = nil
+        let loaded = try RenderInputs.load(project: legacy, projectDir: fixture.dir)
+        #expect(loaded.timeline.duration == 12)
+        #expect(legacy.audioMix?.tracks[0].sourceDuration == nil)
+    }
+
     @Test func staleImportDoesNotCopyAudio() async throws {
         let fixture = try SessionFixture()
         defer { withExtendedLifetime(fixture) {} }
