@@ -52,6 +52,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var outputStart: Double
         public var outputEnd: Double
         /// Seconds into the asset where playback starts (`params.in`).
+        public var includeAudio: Bool?
         public var pushDuration: Double?
         private var track: Int?
         private var offset: Double?
@@ -69,7 +70,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
-                    isManual: Bool = false, pushDuration: Double? = nil) {
+                    isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil) {
+            self.includeAudio = includeAudio
             self.pushDuration = pushDuration
             track = lane == 0 ? nil : lane
             offset = mediaOffset == 0 ? nil : mediaOffset

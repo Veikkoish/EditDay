@@ -258,7 +258,8 @@
         "manualRange": { "$ref": "#/$defs/outputRange" },
         "motionRange": { "$ref": "#/$defs/outputRange", "description": "Original time base for cached motion." },
         "mediaOffset": { "type": "number", "minimum": 0 },
-        "lane": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "includeAudio": { "type": "boolean", "description": "Opt-in source audio for V2+ video clips; absent is silent." },
+        "lane": { "type": "integer", "minimum": -8, "maximum": 1 },
         "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }
       }
     }

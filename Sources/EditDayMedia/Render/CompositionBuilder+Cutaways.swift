@@ -4,18 +4,19 @@ import Foundation
 import ImageIO
 
 extension CompositionBuilder {
-    /// Cutaways ready for the instructions, plus the muted composition tracks added for video cutaways.
+    /// Cutaways ready for the instructions, plus the composition tracks added for video cutaways.
     struct LoadedCutaways {
         var layers: [CutawayLayer] = []
         var tracks: [AVMutableCompositionTrack] = []
         /// Retained for the duration of the build: AVAssetTrack does not keep its asset alive.
         var assets: [AVURLAsset] = []
         var notes: [String] = []
+        var audio = AdditionalAudio()
     }
 
     /// Resolves `timeline.cutaways` (sorted, non-overlapping) on the tick grid, clamped to `[0, total]`.
     /// - photo: no track; the compositor asks the `LayerProvider` for the image.
-    /// - video: one composition video track per cutaway and never an audio track (muted, PLAN §1). The asset range
+    /// - video: one composition video track per cutaway; source audio is opt-in. The asset range
     ///   `[assetIn, assetIn + duration]` is clamped to the asset's length and the cutaway ends with it.
     /// - motion: a rendered HEVC-with-alpha piece; same path as video with `assetIn` ignored (always 0). The alpha
     ///   mode comes from the track's format description, so a hand-added alpha `.mov` keeps its alpha as `video`.
@@ -59,6 +60,15 @@ extension CompositionBuilder {
                                                   mediaOffset: c.mediaOffset, pushDuration: c.pushDuration))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
+                if c.kind == "video", c.lane < 0, c.includeAudio == true {
+                    do {
+                        let sound = try await addVideoAudio(asset: loaded.asset, video: loaded.track, composition: composition)
+                        result.audio.tracks += sound.tracks
+                        result.audio.channels = max(result.audio.channels, sound.channels)
+                    } catch {
+                        result.notes.append("cutaway \(c.id): audio skipped: \(error.localizedDescription)")
+                    }
+                }
             } catch {
                 result.notes.append("cutaway \(c.id) skipped: \(error.description)")
             }

@@ -84,6 +84,16 @@ struct CutawayInspector: View {
                 }
                 if block.shown == nil { row("Note", "not shown in the current render") }
             }
+            if c.kind == .video && c.lane < 0 {
+                Toggle("Include source audio", isOn: Binding(get: { c.includeAudio == true }, set: { enabled in
+                    let base = model.base
+                    Task {
+                        do { try await model.session.setVideoAudio(id: c.id, enabled: enabled, expected: base) }
+                        catch { model.errorMessage = error.localizedDescription }
+                    }
+                }))
+                .help("Mix this clip’s sound with the main audio. Muting the video track silences it.")
+            }
             Divider()
             if c.kind == .motion {
                 MotionInspector(model: model, cutaway: c, still: still)

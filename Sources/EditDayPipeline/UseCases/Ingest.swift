@@ -63,8 +63,9 @@ public struct Ingest: Sendable {
         }
 
         // 1. Hash (max 2 at a time, off the caller's executor).
+        let hashCache = ContentHashCache(directory: paths.cacheDir.appendingPathComponent("content-hashes", isDirectory: true))
         var hashes: [String] = []
-        for r in await Self.boundedMap(urls, { url in Result { () throws(MediaError) in try ContentHasher.sha256(url) } }) {
+        for r in await Self.boundedMap(urls, { url in Result { () throws(MediaError) in try hashCache.sha256(url) } }) {
             switch r {
             case .success(let h): hashes.append(h)
             case .failure(let error): throw .media(error)

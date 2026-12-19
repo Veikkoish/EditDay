@@ -5,6 +5,17 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
     public var addedVideoTracks = 0
     public var locked: Set<Int> = []
     public var hidden: Set<Int> = []
+    public var muted: Set<Int> = []
+
+    enum CodingKeys: String, CodingKey { case addedVideoTracks, locked, hidden, muted }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        addedVideoTracks = try c.decodeIfPresent(Int.self, forKey: .addedVideoTracks) ?? 0
+        locked = try c.decodeIfPresent(Set<Int>.self, forKey: .locked) ?? []
+        hidden = try c.decodeIfPresent(Set<Int>.self, forKey: .hidden) ?? []
+        muted = try c.decodeIfPresent(Set<Int>.self, forKey: .muted) ?? []
+    }
     public init() {}
 
     public static func load(directory: URL) -> Self {
@@ -27,6 +38,7 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
         guard addedVideoTracks > 0, !occupied.contains(-addedVideoTracks) else { return false }
         locked.remove(-addedVideoTracks)
         hidden.remove(-addedVideoTracks)
+        muted.remove(-addedVideoTracks)
         addedVideoTracks -= 1
         return true
     }

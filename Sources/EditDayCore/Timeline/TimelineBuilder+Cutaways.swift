@@ -95,7 +95,7 @@ extension TimelineBuilder {
                 assetIn: assetIn.isFinite ? max(0, assetIn) : 0, motion: c.motion == "slow-push" ? c.motion : nil,
                 crop: c.kind == .motion ? nil : crop(c.params?["crop"]), lane: c.lane,
                 mediaOffset: c.mediaOffset, isManual: c.manualRange != nil,
-                pushDuration: c.motionRange.map { $0.upperBound - $0.lowerBound }))
+                pushDuration: c.motionRange.map { $0.upperBound - $0.lowerBound }, includeAudio: c.includeAudio))
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()

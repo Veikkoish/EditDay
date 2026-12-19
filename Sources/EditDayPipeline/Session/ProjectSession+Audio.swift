@@ -4,6 +4,18 @@ import Foundation
 
 extension ProjectSession {
     @discardableResult
+    public func setVideoAudio(id: String, enabled: Bool, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "video-audio", expected: expected) { project, _ throws(PipelineError) in
+            let index = try Self.cutawayIndex(id, in: project)
+            guard project.cutaways[index].kind == .video, project.cutaways[index].lane < 0 else {
+                throw .user("Source audio is available for video tracks V2 and above.")
+            }
+            project.cutaways[index].includeAudio = enabled
+            return "Video \(id): audio \(enabled ? "on" : "off")"
+        }
+    }
+
+    @discardableResult
     public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in
             guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),

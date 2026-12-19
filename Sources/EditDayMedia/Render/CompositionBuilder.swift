@@ -12,7 +12,7 @@ public struct BuiltComposition {
     /// AVAssetReaderVideoCompositionOutput. Every track an instruction requires must be listed here.
     public let videoTracks: [AVAssetTrack]
     /// Composition audio tracks (one per source with audio), for AVAssetReaderAudioMixOutput.
-    /// Cutaways never add audio tracks (muted, PLAN §1).
+    /// Includes opted-in video clips and imported audio.
     public let audioTracks: [AVAssetTrack]
     public let levels: [CMPersistentTrackID: Float]
     public func audioMix(master: Float = 1) -> AVAudioMix? {
@@ -176,8 +176,8 @@ public enum CompositionBuilder {
         return BuiltComposition(
             composition: composition, videoComposition: videoComposition,
             videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks,
-            audioTracks: cameraTracks + extra.tracks, levels: levels,
-            audioChannels: min(max(channels, extra.channels), 2), renderSize: size, renderID: renderID,
+            audioTracks: cameraTracks + cutaways.audio.tracks + extra.tracks, levels: levels,
+            audioChannels: min(max(channels, extra.channels, cutaways.audio.channels), 2), renderSize: size, renderID: renderID,
             duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },
             cutawayNotes: cutaways.notes + cut.notes,
             drawnCutaways: cutaways.layers.count)

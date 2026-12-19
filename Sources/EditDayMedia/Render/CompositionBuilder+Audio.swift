@@ -51,4 +51,40 @@ extension CompositionBuilder {
         }
         return result
     }
+    /// Follows the exact video mappings so source trims, timeline offsets and loops stay in sync.
+    /// A video without an audio stream is valid and simply contributes no sound.
+    static func addVideoAudio(asset: AVURLAsset, video: AVMutableCompositionTrack,
+                              composition: AVMutableComposition) async throws -> AdditionalAudio {
+        guard let source = try await asset.loadTracks(withMediaType: .audio).first else { return AdditionalAudio() }
+        let available = try await source.load(.timeRange)
+        let mappings = try await video.load(.segments).filter { !$0.isEmpty }.map(\.timeMapping)
+        guard let destination = composition.addMutableTrack(withMediaType: .audio,
+                                                            preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { throw RenderError.invalidTimeline("Cannot add video clip audio") }
+        do {
+            var inserted = false
+            for mapping in mappings {
+                let start = max(mapping.source.start, available.start)
+                let end = min(mapping.source.end, available.end)
+                guard end > start else { continue }
+                let at = mapping.target.start + start - mapping.source.start
+                try destination.insertTimeRange(CMTimeRange(start: start, end: end), of: source, at: at)
+                inserted = true
+            }
+            guard inserted else {
+                composition.removeTrack(destination)
+                return AdditionalAudio()
+            }
+            var channels = 1
+            if let format = try await source.load(.formatDescriptions).first,
+               let info = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
+                channels = Int(info.pointee.mChannelsPerFrame)
+            }
+            return AdditionalAudio(tracks: [destination], channels: channels)
+        } catch {
+            composition.removeTrack(destination)
+            throw error
+        }
+    }
+
 }

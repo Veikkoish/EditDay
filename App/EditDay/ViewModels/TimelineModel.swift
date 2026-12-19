@@ -225,6 +225,12 @@ final class TimelineModel {
         Task { await project?.session.reloadContent() }
     }
 
+    func toggleTrackMuted(_ lane: Int) {
+        if !trackState.muted.insert(lane).inserted { trackState.muted.remove(lane) }
+        saveTrackState()
+        Task { await project?.session.reloadContent() }
+    }
+
     func removeEmptyTrack() {
         let occupied = Set(project?.content.inputs.project.cutaways.map(\.lane) ?? [])
         if trackState.removeLastEmptyTrack(occupied: occupied) { saveTrackState() }

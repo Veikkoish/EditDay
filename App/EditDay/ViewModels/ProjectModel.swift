@@ -51,6 +51,16 @@ final class ProjectModel {
     private(set) var changedCards: Set<Int> = []
     private(set) var reloadError: String?
     private(set) var renderProgress: Double?
+    private var renderRunID = UUID()
+    private var renderTask: Task<Result<RenderSummary, PipelineError>, Never>?
+    private(set) var renderCancelling = false
+    var canCancelRender: Bool { renderTask != nil && !renderCancelling }
+
+    func cancelRender() {
+        guard renderTask != nil else { return }
+        renderCancelling = true
+        renderTask?.cancel()
+    }
     let youtubePublish: PublishModel
     let instagramPublish: InstagramPublishModel
     let tiktokPublish: TikTokPublishModel
@@ -257,6 +267,9 @@ final class ProjectModel {
     func render(platform: String? = nil) {
         guard renderProgress == nil else { return }
         renderProgress = 0
+        renderCancelling = false
+        let runID = UUID()
+        renderRunID = runID
         statusLine = nil
         exportedFile = nil
         exportError = nil
@@ -264,18 +277,21 @@ final class ProjectModel {
         let folder = ExportFolder.path
         let progress: @Sendable (Double) -> Void = { [weak self] value in
             Task { @MainActor in
-                guard let self, let current = self.renderProgress else { return }
+                guard let self, self.renderRunID == runID, !self.renderCancelling, let current = self.renderProgress else { return }
                 self.renderProgress = max(current, value)
             }
         }
-        Task {
-            let result: Result<RenderSummary, PipelineError> = await Task.detached {
+        let worker = Task.detached { () -> Result<RenderSummary, PipelineError> in
                 do throws(PipelineError) {
                     return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, progress: progress))
                 } catch {
                     return .failure(error)
                 }
-            }.value
+        }
+        renderTask = worker
+        Task {
+            let result = await worker.value
+            renderTask = nil
             var failure: String?
             switch result {
             case .success(let summary):
@@ -289,9 +305,12 @@ final class ProjectModel {
                 } catch {
                     failure = "Rendered to \(rendered.path), but copying it to \(folder) failed: \(error.localizedDescription)"
                 }
-            case .failure(let error): failure = error.message
+            case .failure(let error):
+                if renderCancelling { statusLine = "Export cancelled" }
+                else { failure = error.message }
             }
             renderProgress = nil
+            renderCancelling = false
             exportError = failure
             if let failure, !showExport { errorMessage = failure }
         }

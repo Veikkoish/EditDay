@@ -17,6 +17,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
     /// (`-1` = V2, `-2` = V3, …) that sit between V1 (the talking head) and the graphics.
     public var lane: Int = 0
     public static let maxVideoTracks = 8
+    /// Opt in to source sound; old projects and graphics remain silent.
+    public var includeAudio: Bool?
     public var mediaOffset: Double = 0
     public var manualRange: ClosedRange<Double>?
     public var motionRange: ClosedRange<Double>?
@@ -33,7 +35,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange
+        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio
     }
 
     public init(from decoder: any Decoder) throws {
@@ -47,6 +49,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         motion = try c.decodeIfPresent(String.self, forKey: .motion)
         params = try c.decodeJSONIfPresent(forKey: .params)
         lane = try c.decodeIfPresent(Int.self, forKey: .lane) ?? 0
+        includeAudio = try c.decodeIfPresent(Bool.self, forKey: .includeAudio)
         mediaOffset = try c.decodeIfPresent(Double.self, forKey: .mediaOffset) ?? 0
         manualRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .manualRange)
         motionRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .motionRange)
@@ -63,6 +66,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(asset, forKey: .asset)
         try c.encodeIfPresent(motion, forKey: .motion)
         try c.encodeIfPresent(params, forKey: .params)
+        try c.encodeIfPresent(includeAudio, forKey: .includeAudio)
         if lane != 0 { try c.encode(lane, forKey: .lane) }
         if mediaOffset != 0 { try c.encode(mediaOffset, forKey: .mediaOffset) }
         try c.encodeIfPresent(manualRange, forKey: .manualRange)

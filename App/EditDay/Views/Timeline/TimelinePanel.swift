@@ -174,6 +174,11 @@ struct TimelinePanel: View {
                         Button(model.timeline.trackState.hidden.contains(lane) ? "Show Track" : "Hide Track") {
                             model.timeline.toggleTrackHidden(lane)
                         }
+                        if lane < 0 {
+                            Button(model.timeline.trackState.muted.contains(lane) ? "Unmute Track" : "Mute Track") {
+                                model.timeline.toggleTrackMuted(lane)
+                            }
+                        }
                         if lane < 0 && lane == -model.timeline.addedVideoTracks {
                             Button("Remove Empty Track") { model.timeline.removeEmptyTrack() }
                                 .disabled(model.content.inputs.project.cutaways.contains { $0.lane == lane })

@@ -49,13 +49,18 @@ public enum Exporter {
         let duration = built.duration
         guard duration > .zero else { throw .invalidTimeline("empty composition") }
 
+        try Task.checkCancellation(or: .cancelled)
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
-        } catch {
-            throw .writer(path: url.path, message: error.localizedDescription)
-        }
+            let available = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                .volumeAvailableCapacityForImportantUsage
+            try ExportValidation.checkSpace(available: available,
+                required: ExportValidation.requiredBytes(duration: duration.seconds, bitsPerSecond: preset.bitsPerSecond), path: url.path)
+        } catch let error as RenderError { throw error }
+        catch { throw .writer(path: url.path, message: error.localizedDescription) }
+        let staging = url.deletingLastPathComponent().appendingPathComponent(".export-" + UUID().uuidString + ".mp4")
+        defer { try? fm.removeItem(at: staging) }
 
         // Pass 1: audio.
         var mastered: AudioPass.Mastered?
@@ -70,14 +75,23 @@ public enum Exporter {
         try Task.checkCancellation(or: .cancelled)
 
         // Pass 2: video through the compositor + mastered audio → file.
-        let session = try WriteSession(built: built, url: url, preset: preset,
+        let session = try WriteSession(built: built, url: staging, preset: preset,
                                        fps: timeline.fps > 0 ? timeline.fps : built.fps, audio: mastered,
                                        progress: progress)
         try await session.run()
 
+        try Task.checkCancellation(or: .cancelled)
+        try await ExportValidation.checkFile(staging, expected: duration.seconds, fps: built.fps,
+                                             expectsAudio: mastered != nil, expectedSize: built.renderSize)
         // Pass 3: loudness of what was actually written.
         var loudnessOut: Loudness?
-        if mastered != nil { loudnessOut = try await mastering.measure(file: url) }
+        if mastered != nil { loudnessOut = try await mastering.measure(file: staging) }
+        try Task.checkCancellation(or: .cancelled)
+        do {
+            if fm.fileExists(atPath: url.path) {
+                _ = try fm.replaceItemAt(url, withItemAt: staging)
+            } else { try fm.moveItem(at: staging, to: url) }
+        } catch { throw .writer(path: url.path, message: error.localizedDescription) }
         progress?(1)
         let elapsed = started.duration(to: clock.now)
         return ExportReport(

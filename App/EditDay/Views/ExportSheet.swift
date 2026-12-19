@@ -80,6 +80,10 @@ struct ExportSheet: View {
             HStack {
                 Button(model.renderProgress == nil ? "Close" : "Hide") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                if model.renderProgress != nil {
+                    Button(model.renderCancelling ? "Cancelling…" : "Cancel Export") { model.cancelRender() }
+                        .disabled(!model.canCancelRender)
+                }
                 Spacer()
                 actions
             }
@@ -110,7 +114,7 @@ struct ExportSheet: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let progress = model.renderProgress {
                 ProgressView(value: progress) {
-                    Text("Exporting… \(progress.formatted(.percent.precision(.fractionLength(0))))")
+                    Text(model.renderCancelling ? "Cancelling export…" : "Exporting… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .monospacedDigit()
                 }
             } else if let error = model.exportError {

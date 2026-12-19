@@ -80,8 +80,12 @@ public struct RenderInputs: Sendable, Equatable {
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
         var renderable = project
-        let hidden = EditorTrackState.load(directory: projectDir).hidden
+        let trackState = EditorTrackState.load(directory: projectDir)
+        let hidden = trackState.hidden
         renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) || hidden.contains($0.lane) }
+        for i in renderable.cutaways.indices where trackState.muted.contains(renderable.cutaways[i].lane) {
+            renderable.cutaways[i].includeAudio = false
+        }
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
         var sectionEnd = 0
         for section in detailed.timeline.compositionSections {
