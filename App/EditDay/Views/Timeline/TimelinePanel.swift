@@ -12,6 +12,7 @@ struct TimelinePanel: View {
     @State private var rulerScrubFrame: Int?
     @State private var wheel = ScrollWheelMonitor()
     @State private var pinchStart: TimelineViewport?
+    @State private var verticalOverflow = false
     /// Height limits from `EditorLayout`; nil = the minimum height. A still panel is fixed at `ideal`.
     var heights: EditorLayout.TimelineHeights?
 
@@ -88,6 +89,7 @@ struct TimelinePanel: View {
                 .simultaneousGesture(still == nil ? DragGesture(minimumDistance: 4, coordinateSpace: .named("timelineLanes"))
                     .onChanged { timeline.marqueeChanged(start: $0.startLocation, location: $0.location, viewport: v) }
                     .onEnded { _ in timeline.marqueeEnded() } : nil)
+                .onDisappear { timeline.marqueeEnded() }
                 .modifier(LaneDrop(enabled: still == nil) { urls, x in
                     guard let file = urls.first(where: \.isFileURL) else { return false }
                     timeline.addDropped(file, at: v.time(at: x), lane: 0)
@@ -102,6 +104,9 @@ struct TimelinePanel: View {
             }
             .onAppear { timeline.rowStride = trackHeight + 3 }
             .onChange(of: trackHeight) { _, height in timeline.rowStride = height + 3 }
+            .onChange(of: contentHeight > area.size.height + 1, initial: true) { _, overflow in
+                verticalOverflow = overflow
+            }
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let point): hoverX = point.x
@@ -134,6 +139,9 @@ struct TimelinePanel: View {
                     let raw = dy == 0 ? dx : dy
                     let step: Double = event.hasPreciseScrollingDeltas ? 0.01 : 0.1; timeline.zoom(by: pow(2.718281828, Double(raw) * step), around: v.time(at: x))
                 } else {
+                    if verticalOverflow, abs(dy) > abs(dx), !event.modifierFlags.contains(.shift) {
+                        return false
+                    }
                     let step: Double = event.hasPreciseScrollingDeltas ? 1 : 10
                     let delta: Double = Double(abs(dx) > abs(dy) ? dx : dy)
                     timeline.scroll(byPixels: -delta * step)

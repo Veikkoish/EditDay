@@ -262,7 +262,7 @@ import Testing
         #expect(t.requests.withLock { $0 } == 0)
     }
 
-    @Test(arguments: ["pixabay", "pexels", "freesound"]) func pendingSources(_ source: String) async throws {
+    @Test(arguments: ["pixabay", "pexels"]) func pendingSources(_ source: String) async throws {
         let f = try SessionFixture()
         let t = Fake(.failure(.transport("unexpected")))
         await #expect(throws: PipelineError.self) {
@@ -275,7 +275,7 @@ import Testing
         let sb = try Sandbox()
         let checks = Doctor(paths: sb.paths, secrets: Secrets(environment: [:], paths: sb.paths), searchDirs: [], environment: [:])
             .run().checks
-        for key in ["PIXABAY_API_KEY", "FREESOUND_API_KEY", "PEXELS_API_KEY"] {
+        for key in ["PIXABAY_API_KEY", "PEXELS_API_KEY"] {
             #expect(checks.first { $0.name == key }?.level == .warn)
         }
     }

@@ -97,12 +97,13 @@ private struct PresetSwatch: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                ZStack {
-                    LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
-                    Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
-                        .resizable().scaledToFit()
-                }
-                .frame(height: 40)
+                // The sample is an overlay at natural size: it is cropped by the fixed-size tile and never sizes it.
+                LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
+                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .overlay {
+                        Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
+                            .fixedSize()
+                    }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.12),
                                                                           lineWidth: selected ? 2 : 1))

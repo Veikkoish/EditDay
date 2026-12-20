@@ -37,8 +37,30 @@ struct ProjectMediaPanel: View {
                 Button("Import…") { app?.importFootagePicker() }.controlSize(.small)
                 Menu {
                     Button("Choose Default Browse Folder…") { chooseFolder() }
+                    Divider()
+                    Toggle("Use Preview Proxies", isOn: Binding(
+                        get: { model.playback.useProxies }, set: { model.setPreviewProxies($0) }))
+                    Menu("Create Preview Proxy") {
+                        ForEach(model.content.inputs.project.sources.filter { $0.display != nil }, id: \.id) { source in
+                            Button(URL(fileURLWithPath: source.path).lastPathComponent) {
+                                model.createPreviewProxy(source)
+                            }
+                        }
+                    }
+                    .disabled(model.previewProxyBusy || !model.content.inputs.project.sources.contains { $0.display != nil })
                 } label: { Image(systemName: "gearshape") }
                 .menuStyle(.borderlessButton).fixedSize()
+            }
+            if model.previewProxyBusy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Creating preview proxy…").font(.caption)
+                    Spacer()
+                    Button("Cancel") { model.cancelPreviewProxy() }.controlSize(.small)
+                }
+            } else if model.playback.useProxies {
+                Text("Preview proxies enabled. Exports use originals.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 if mediaItems.isEmpty {

@@ -41,14 +41,6 @@ struct SectionEditor: View {
             } else {
                 Text("Import footage to edit a section.")
             }
-            Button("Apply Cutout to Whole Video") { model.cutoutWholeVideo() }
-                .disabled(duration == 0 || model.preparingSectionMattes)
-            if model.preparingSectionMattes {
-                HStack { ProgressView().controlSize(.small); Text("Preparing cutout…") }
-            }
-            if let message = model.sectionMatteError {
-                Text(message).foregroundStyle(.red).textSelection(.enabled)
-            }
         }
         .controlSize(.small)
         .padding(12)
@@ -145,6 +137,24 @@ struct SectionEditor: View {
             Slider(value: binding, in: bounds, step: 0.01)
             TextField(name, value: binding, format: .number.precision(.fractionLength(2)))
                 .frame(width: 50)
+        }
+    }
+}
+
+/// Shown in the inspector for selected video clips.
+struct CutoutWholeVideoButton: View {
+    let model: ProjectModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Apply Cutout to Whole Video") { model.cutoutWholeVideo() }
+                .disabled(model.content.duration == 0 || model.preparingSectionMattes)
+            if model.preparingSectionMattes {
+                HStack { ProgressView().controlSize(.small); Text("Preparing cutout…") }
+            }
+            if let message = model.sectionMatteError {
+                Text(message).foregroundStyle(.red).textSelection(.enabled)
+            }
         }
     }
 }

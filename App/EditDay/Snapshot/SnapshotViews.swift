@@ -6,6 +6,7 @@ import SwiftUI
 /// Fixed-size, non-scrolling compositions of the app's views for `--snapshot`.
 enum SnapshotKind: String, CaseIterable {
     case quickStart = "quick-start"
+    case setup
     case settings
     case errorToast = "error-toast"
     case timelineZoom = "timeline-zoom"
@@ -58,6 +59,8 @@ enum SnapshotKind: String, CaseIterable {
                                           still: true, initialPreview: image))
         case .quickStart:
             return AnyView(QuickStartGuide(dismiss: {}).padding(24).frame(width: 440, height: 320))
+        case .setup:
+            return AnyView(SetupDefaultsView())
         case .settings:
             return AnyView(SettingsView(paths: paths, snapshot: true))
         case .errorToast:

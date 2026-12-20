@@ -14,6 +14,7 @@ final class PlaybackController {
     private(set) var hasItem = false
     private(set) var error: String?
     private(set) var isAtEnd = false
+    var useProxies = false
 
     /// Kept alive while its player item plays (dropping it unregisters the captions).
     @ObservationIgnored private var item: PreviewItem?
@@ -58,13 +59,14 @@ final class PlaybackController {
     func rebuild(session: ProjectSession, debounce: Bool = true) {
         generation += 1
         let mine = generation
+        let useProxies = useProxies
         task?.cancel()
         task = Task { [weak self] in
             if debounce {
                 do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             }
             do throws(PipelineError) {
-                let new = try await PreviewBuilder.makePlayerItem(session)
+                let new = try await PreviewBuilder.makePlayerItem(session, useProxies: useProxies)
                 guard let self, mine == self.generation else { return }
                 self.install(new)
             } catch {

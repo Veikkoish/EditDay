@@ -16,16 +16,17 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
         public var adjust: ColorAdjust?
+        public var zoomKeyframes: [ZoomKeyframe]?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
         }
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center",
-                    includeAudio: Bool?, speed: Double = 1, adjust: ColorAdjust? = nil) {
+                    includeAudio: Bool?, speed: Double = 1, adjust: ColorAdjust? = nil, zoomKeyframes: [ZoomKeyframe]? = nil) {
             self.sourceId = sourceId; self.sourceIn = sourceIn; self.sourceOut = sourceOut
             self.outputStart = outputStart; self.cropMode = cropMode
             self.includeAudio = includeAudio
-            self.speed = PlaybackSpeed.clamp(speed); self.adjust = adjust
+            self.speed = PlaybackSpeed.clamp(speed); self.adjust = adjust; self.zoomKeyframes = zoomKeyframes
         }
         public var sourceSpan: Double { sourceOut - sourceIn }
         public var duration: Double { sourceSpan / speed }
@@ -80,12 +81,13 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// top-left origin. Applied before cover-fit. Use `validCrop`: an out-of-range crop is ignored with a note.
         public var crop: NormalizedRect?
         public var transform: OverlayTransform?
+        public var transformKeyframes: [OverlayKeyframe]?
         public var fades: ClipFades?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
                     isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil,
-                    transform: OverlayTransform? = nil, fades: ClipFades? = nil) {
+                    transform: OverlayTransform? = nil, fades: ClipFades? = nil, transformKeyframes: [OverlayKeyframe]? = nil) {
             self.includeAudio = includeAudio
             self.pushDuration = pushDuration
             track = lane == 0 ? nil : lane
@@ -95,6 +97,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
             self.outputStart = outputStart; self.outputEnd = outputEnd
             self.assetIn = assetIn; self.motion = motion; self.placement = placement; self.crop = crop
             self.transform = transform
+            self.transformKeyframes = transformKeyframes
             self.fades = fades
         }
         public var duration: Double { outputEnd - outputStart }

@@ -38,6 +38,8 @@ final class ProjectModel {
     let paths: EditDayPaths
     let playback = PlaybackController()
     let timeline = TimelineModel()
+    var previewProxyBusy = false
+    @ObservationIgnored var previewProxyTask: Task<Void, Never>?
 
     private(set) var title = ""
     private(set) var version = 0
@@ -47,6 +49,8 @@ final class ProjectModel {
     private(set) var historyState: HistoryState
     private(set) var activity: [ProjectStore.Activity] = []
     private(set) var captionRects: [NormalizedRect] = []
+    private(set) var captionViolations: [Platform.ID: [CaptionItem]] = [:]
+    private(set) var captionBoundsReady = false
     private(set) var changedWords: Set<Int> = []
     private(set) var changedCards: Set<Int> = []
     private(set) var reloadError: String?
@@ -141,6 +145,7 @@ final class ProjectModel {
     }
 
     func close() {
+        previewProxyTask?.cancel()
         eventTask?.cancel()
         highlightTask?.cancel()
         sectionPreparationEnabled = false
@@ -247,8 +252,25 @@ final class ProjectModel {
         boundsGeneration += 1
         let mine = boundsGeneration
         let content = content
+        captionRects = []
+        captionViolations = [:]
+        captionBoundsReady = false
         let rects = await Task.detached { CaptionBounds.normalized(content: content) }.value
-        if mine == boundsGeneration { captionRects = rects }
+        guard mine == boundsGeneration else { return }
+        captionRects = rects
+        for platform in platforms {
+            captionViolations[platform.id] = CaptionSafeZoneNavigation.violations(
+                captions: content.captions, bounds: rects, platform: platform)
+        }
+        captionBoundsReady = rects.count == content.captions.count
+    }
+
+    func visitCaptionViolation(for platform: Platform.ID, forward: Bool) {
+        guard let time = CaptionSafeZoneNavigation.destination(
+            in: captionViolations[platform] ?? [], at: playback.time, forward: forward) else { return }
+        playback.pause()
+        playback.seek(to: time)
+        timeline.follow(time)
     }
 
     // MARK: - Derived

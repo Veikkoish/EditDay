@@ -128,6 +128,10 @@ struct CutawayInspector: View {
                 CropEditor(model: model, cutaway: c, still: still)
                 Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
             }
+            if c.kind == .video {
+                Divider()
+                CutoutWholeVideoButton(model: model)
+            }
             Divider()
             Button(role: .destructive) { model.timeline.deleteCutaway(c.id) } label: {
                 Label("Delete cutaway", systemImage: "trash")

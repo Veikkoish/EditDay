@@ -49,7 +49,7 @@ public enum TimelineBuilder {
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
             RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
                                    outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center", includeAudio: cut.includeAudio,
-                                   speed: e.speed, adjust: cut.adjust)
+                                   speed: e.speed, adjust: cut.adjust, zoomKeyframes: cut.zoomKeyframes)
         }
         let speechSource = words?.source ?? talentSource(project)?.id ?? cuts.first?.source ?? ""
         var cards = captions
@@ -96,6 +96,14 @@ public enum TimelineBuilder {
         let visibleEnd = max(pictureEnd, audioEnd, cutaways.kept.map(\.outputEnd).max() ?? 0,
                              timeline.captions.map(\.end).max() ?? 0)
         timeline.sequenceEnd = visibleEnd > pictureEnd ? visibleEnd : nil
+        // A trim can leave a section past the current end; keep only the part that is still on the timeline.
+        let endMs = Int((timeline.duration * 1000).rounded())
+        timeline.compositionSections = timeline.compositionSections.compactMap { section in
+            guard section.endMs > endMs else { return section }
+            var clipped = section
+            clipped.endMs = endMs
+            return clipped.endMs > clipped.startMs ? clipped : nil
+        }
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped)
     }

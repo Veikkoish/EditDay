@@ -42,26 +42,59 @@ extension TimelineModel {
                 return
             }
             let flags = NSEvent.modifierFlags
-            marqueeState = .active(base: flags.contains(.command) || flags.contains(.shift) ? selection : nil)
+            marqueeState = .active(base: flags.contains(.command) || flags.contains(.shift) ? selection : nil,
+                                   anchorTime: t, anchorY: start.y)
         }
-        guard case .active(let base) = marqueeState else { return }
-        marqueeRect = CGRect(x: min(start.x, location.x), y: min(start.y, location.y),
-                             width: abs(location.x - start.x), height: abs(location.y - start.y))
-        let t0 = v.origin + min(start.x, location.x) / v.pixelsPerSecond
-        let t1 = v.origin + max(start.x, location.x) / v.pixelsPerSecond
-        let span = Marquee.rows(y: min(start.y, location.y)...max(start.y, location.y), top: Self.marqueeTop,
+        guard case .active = marqueeState else { return }
+        marqueePointer = location
+        updateMarquee()
+        if Marquee.scrollStep(pointerX: location.x, width: width) != 0 {
+            startMarqueeScroll()
+        } else {
+            marqueeScrollTask?.cancel()
+            marqueeScrollTask = nil
+        }
+    }
+
+    private func updateMarquee() {
+        guard case .active(let base, let anchorTime, let anchorY) = marqueeState,
+              let location = marqueePointer else { return }
+        let v = currentViewport
+        let anchorX = v.x(at: anchorTime)
+        marqueeRect = CGRect(x: min(anchorX, location.x), y: min(anchorY, location.y),
+                             width: abs(location.x - anchorX), height: abs(location.y - anchorY))
+        let endTime = v.time(at: location.x)
+        let rows = marqueeRows()
+        let span = Marquee.rows(y: min(anchorY, location.y)...max(anchorY, location.y), top: Self.marqueeTop,
                                 stride: rowStride, gap: Self.rowGap, count: rows.count)
-        let found = Marquee.targets(rows: rows, range: span, time: t0...t1)
+        let found = Marquee.targets(rows: rows, range: span, time: min(anchorTime, endTime)...max(anchorTime, endTime))
         let starts = Dictionary(uniqueKeysWithValues: rows.flatMap(\.targets).map { ($0.target, $0.range.lowerBound) })
         selection.apply(marquee: found, adding: base) { starts[$0] ?? 0 }
     }
 
+    private func startMarqueeScroll() {
+        guard marqueeScrollTask == nil else { return }
+        marqueeScrollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+                guard let self, let pointer = self.marqueePointer else { return }
+                let step = Marquee.scrollStep(pointerX: pointer.x, width: self.width)
+                guard step != 0 else { self.marqueeScrollTask = nil; return }
+                self.scroll(byPixels: step)
+                self.updateMarquee()
+            }
+        }
+    }
+
     func marqueeEnded() {
         let wasActive = marqueeRect != nil
+        marqueeScrollTask?.cancel()
+        marqueeScrollTask = nil
+        marqueePointer = nil
         marqueeState = nil
         marqueeRect = nil
         if wasActive { NSApp?.keyWindow?.makeFirstResponder(nil); revealInInspector() }
     }
 }
 
-enum MarqueeState { case ignored, active(base: TimelineSelection?) }
+enum MarqueeState { case ignored, active(base: TimelineSelection?, anchorTime: Double, anchorY: Double) }

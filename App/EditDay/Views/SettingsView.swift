@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var bytes: Int64 = 0
     @State private var busy = false
     @State private var error: String?
+    @State private var showSetup = false
     var paths = EditDayPaths()
     var snapshot = false
 
@@ -25,6 +26,7 @@ struct SettingsView: View {
         }
         .frame(width: 500, height: 480)
         .task { await refresh() }
+        .sheet(isPresented: $showSetup) { SetupDefaultsView() }
         .onChange(of: caption) { _, _ in UserDefaults.standard.removeObject(forKey: "customCaptionDefault") }
         .onChange(of: platform) { _, value in
             let selected: PublishPlatform = value == "tiktok" ? .tiktok : value == "shorts" ? .youtube : .instagram
@@ -65,6 +67,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             }
+            Button("Set Up Defaults…") { showSetup = true }
             Button("Show Quick Start Again") { guideRead = false }
         }
     }

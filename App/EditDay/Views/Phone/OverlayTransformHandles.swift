@@ -10,9 +10,9 @@ struct OverlayTransformHandles: View {
     @State private var draft = OverlayTransform()
     @State private var start: OverlayTransform?
     @State private var base: EditBase?
-    @State private var saving = false
+    @State private var editing: OverlayKeyContext?
 
-    private var current: OverlayTransform { cutaway.transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform() }
+    private var current: OverlayTransform { model.overlayContext(id: cutaway.id)?.transform ?? OverlayTransform() }
 
     var body: some View {
         GeometryReader { geo in
@@ -32,15 +32,17 @@ struct OverlayTransformHandles: View {
                 .help("Drag to move this overlay. Drag its lower-right handle to resize.")
         }
         .coordinateSpace(name: "overlayTransformCanvas")
-        .disabled(saving || model.timeline.isLocked(.graphic(cutaway.id)))
+        .disabled(model.timeline.isLocked(.graphic(cutaway.id)) ||
+                  (model.overlayContext(id: cutaway.id).map { !$0.keys.isEmpty && $0.localTime == nil } ?? true))
         .onAppear { draft = current }
-        .onChange(of: cutaway.transform) { if start == nil { draft = current } }
+        .onChange(of: current) { if start == nil { draft = current } }
     }
     private func begin() -> OverlayTransform {
         if let start { return start }
         let original = current
-        start = original; base = model.base
+        start = original; base = model.base; editing = model.overlayContext(id: cutaway.id)
         model.playback.pause()
+        if model.timeline.selected != .graphic(cutaway.id) { model.timeline.selected = .graphic(cutaway.id) }
         return original
     }
     private func moveGesture(size: CGSize) -> some Gesture {
@@ -65,17 +67,11 @@ struct OverlayTransformHandles: View {
             .onEnded { _ in commit() }
     }
     private func commit() {
-        guard let base, let start else { return }
-        let transform = draft, id = cutaway.id
-        self.start = nil; self.base = nil
+        guard let base, let start, let editing else { self.start = nil; self.base = nil; return }
+        let transform = draft
+        self.start = nil; self.base = nil; self.editing = nil
+        draft = start
         guard transform != start else { return }
-        saving = true
-        Task {
-            let ok = await model.commit { session throws(PipelineError) in
-                try await session.setOverlayTransform(id: id, transform: transform, expected: base)
-            }
-            saving = false
-            if !ok { draft = model.content.inputs.project.cutaways.first { $0.id == id }?.transform ?? OverlayTransform() }
-        }
+        model.editOverlayTransform(transform, id: cutaway.id, context: editing, base: base)
     }
 }

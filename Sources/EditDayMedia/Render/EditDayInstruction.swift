@@ -45,11 +45,17 @@ struct CutawayLayer: Sendable, Equatable {
     var mediaOffset: Double = 0
     var pushDuration: Double? = nil
     var transform: OverlayTransform? = nil
+    var transformKeyframes: [OverlayKeyframe] = []
     var fades: ClipFades? = nil
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }
         return nil
+    }
+
+    func transform(at time: CMTime) -> OverlayTransform {
+        OverlayKeyframe.value(at: (time - start).seconds + mediaOffset, keys: transformKeyframes,
+                              fallback: transform ?? OverlayTransform())
     }
 
     /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).
@@ -88,10 +94,19 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let sections: [CompositionSection]
     /// Picture tweaks applied to the source frame only (not cutaways or captions).
     let adjust: ColorAdjust?
+    let zoomKeyframes: [ZoomKeyframe]
+    let zoomSourceIn: Double
+    let zoomOutputStart: Double
+    let zoomSpeed: Double
+
+    func zoom(at time: CMTime) -> Double {
+        ZoomKeyframe.scale(at: zoomSourceIn + (time.seconds - zoomOutputStart) * zoomSpeed, keys: zoomKeyframes)
+    }
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
-         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], adjust: ColorAdjust? = nil) {
+         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], adjust: ColorAdjust? = nil,
+         zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1) {
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform
@@ -102,6 +117,10 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.cutout = cutout
         self.sections = sections
         self.adjust = adjust
+        self.zoomKeyframes = ZoomKeyframe.ordered(zoomKeyframes)
+        self.zoomSourceIn = zoomSourceIn
+        self.zoomOutputStart = zoomOutputStart
+        self.zoomSpeed = zoomSpeed
     }
 
     var requiredSourceTrackIDs: [NSValue]? {

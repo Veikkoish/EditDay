@@ -1,4 +1,5 @@
 import AppKit
+import EditDayCore
 import SwiftUI
 
 /// Where finished videos go. Editable in the export sheet; `~/Movies/editday-exports` by default.
@@ -110,6 +111,7 @@ struct ExportSheet: View {
                 }
             }
             .disabled(busy)
+            captionCheck
             let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []
             Text("\(platform.rawValue) audio mix · " + (tracks.isEmpty ? "Video audio settings only" : tracks.map(\.name).joined(separator: ", ")))
                 .font(.caption).foregroundStyle(.secondary)
@@ -130,6 +132,37 @@ struct ExportSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var captionCheck: some View {
+        let destination: PreviewMode = platform == .youtube ? .shorts : platform == .instagram ? .reels : .tiktok
+        let zone: Platform.ID = platform == .youtube ? .shorts : platform == .instagram ? .instagram : .tiktok
+        let flagged = model.captionViolations[zone] ?? []
+        return VStack(alignment: .leading, spacing: 6) {
+            if !model.captionBoundsReady {
+                Label("Checking caption placement…", systemImage: "hourglass")
+                    .foregroundStyle(.secondary)
+            } else if let first = flagged.first {
+                Label("\(flagged.count) captions may be covered by platform controls.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Button("Review in Preview") {
+                    model.previewMode = destination
+                    model.showSafeZones = true
+                    model.playback.pause()
+                    model.playback.seek(to: first.outputStart)
+                    model.timeline.follow(first.outputStart)
+                    dismiss()
+                }
+                .disabled(busy)
+            } else if model.content.captions.isEmpty {
+                Label("No captions to check", systemImage: "text.bubble")
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("Captions clear of the estimated safe-zone boundaries", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
     }
 
     private var publishTab: some View {

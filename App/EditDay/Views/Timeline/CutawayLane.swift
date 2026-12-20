@@ -114,6 +114,16 @@ struct CutawayBlockView: View {
                 }
             })
             .help(c.asset ?? c.id)
+            .overlay(alignment: .topLeading) {
+                if selected, let context = model.overlayContext(id: c.id) {
+                    let grid = context.editing.grid
+                    KeyframeTimelineMarkers(times: context.times, start: block.range.lowerBound,
+                        pixelsPerSecond: viewport.pixelsPerSecond, now: model.playback.time, grid: grid) {
+                            model.playback.pause()
+                            model.timeline.seekFrame(grid.frame(at: $0))
+                        }
+                }
+            }
             .offset(x: x)
     }
 

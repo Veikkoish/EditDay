@@ -42,7 +42,7 @@ public struct AssetFetchSummary: Codable, Sendable, Equatable {
 /// `fb assets search | fetch`.
 public struct AssetSearch: Sendable {
     static let file = "derived/candidates.json"
-    static let pendingSources = ["pixabay", "pexels", "freesound"]
+    static let pendingSources = ["pixabay", "pexels"]
 
     private let paths: EditDayPaths
     private let secrets: Secrets

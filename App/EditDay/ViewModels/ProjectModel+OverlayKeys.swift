@@ -1,0 +1,55 @@
+import EditDayCore
+import EditDayPipeline
+import Foundation
+
+struct OverlayKeyContext {
+    let editing: OverlayKeyframeEditing
+    let keys: [OverlayKeyframe]
+    let localTime: Double?
+    let fallback: OverlayTransform
+
+    var transform: OverlayTransform {
+        OverlayKeyframe.value(at: localTime ?? 0, keys: keys, fallback: fallback)
+    }
+    var index: Int? { localTime.flatMap { editing.index(at: $0, keys: keys) } }
+    var times: [Double] { editing.visible(keys).map(editing.outputTime) }
+}
+
+extension ProjectModel {
+    func overlayContext(id: String) -> OverlayKeyContext? {
+        guard let clip = content.timeline.cutaways.first(where: { $0.id == id }),
+              let cutaway = content.inputs.project.cutaways.first(where: { $0.id == id }) else { return nil }
+        let grid = timeline.frames
+        let editing = OverlayKeyframeEditing(start: clip.outputStart, end: clip.outputEnd, offset: clip.mediaOffset, grid: grid)
+        return OverlayKeyContext(editing: editing, keys: KeyframeCurve.ordered(cutaway.transformKeyframes ?? []),
+            localTime: editing.localTime(frame: grid.frame(at: playback.time)),
+            fallback: cutaway.transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform())
+    }
+
+    func saveOverlayKeys(_ keys: [OverlayKeyframe], id: String, base: EditBase) {
+        Task {
+            _ = await commit { session throws(PipelineError) in
+                try await session.setOverlayKeyframes(id: id, keys: keys, expected: base)
+            }
+        }
+    }
+
+    /// Both canvas handles and Inspector controls use this edit path.
+    func editOverlayTransform(_ transform: OverlayTransform, id: String, context: OverlayKeyContext, base: EditBase) {
+        guard transform.isValid else { return }
+        if context.keys.isEmpty {
+            Task {
+                _ = await commit { session throws(PipelineError) in
+                    try await session.setOverlayTransform(id: id, transform: transform, expected: base)
+                }
+            }
+        } else if let time = context.localTime {
+            saveOverlayKeys(context.editing.setting(transform, at: time, keys: context.keys), id: id, base: base)
+        }
+    }
+
+    func insertOverlayKeyframe(id: String) {
+        guard let context = overlayContext(id: id), let time = context.localTime else { return }
+        saveOverlayKeys(context.editing.setting(context.transform, at: time, keys: context.keys), id: id, base: base)
+    }
+}

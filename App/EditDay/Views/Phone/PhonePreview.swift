@@ -12,6 +12,7 @@ struct PhonePreviewContent: View {
     let title: String
     var onEditCaption: () -> Void = {}
     var overlay: ((CGSize) -> AnyView)? = nil
+    var navigation: CaptionZoneControls? = nil
 
     @ViewBuilder private var controls: some View {
         SegmentedBar(options: PreviewMode.allCases, selection: $mode) { $0.label }
@@ -44,6 +45,9 @@ struct PhonePreviewContent: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: onEditCaption)
                 .help("Double-click to edit the text card or caption on screen")
+            if safeZones, mode != .raw, let navigation {
+                navigation
+            }
         }
         .padding(6)
     }
@@ -60,7 +64,7 @@ struct PhonePreview: View {
             mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
             video: model.playback.hasItem ? .player(model.playback.player) : .empty,
             captionRect: model.currentCaptionRect, title: model.title,
-            onEditCaption: { editOnScreen() }, overlay: overlayHandles)
+            onEditCaption: { editOnScreen() }, overlay: overlayHandles, navigation: zoneControls)
         .popover(item: $editingText) { edit in TextCardEditor(model: model, edit: edit) }
         .overlay(alignment: .bottomTrailing) {
             Button { enlarged = true } label: {
@@ -77,11 +81,22 @@ struct PhonePreview: View {
         }
         .sheet(isPresented: $enlarged) { EnlargedPreview(model: model) }
     }
+    private var zoneControls: CaptionZoneControls? { CaptionZoneControls(model: model) }
+    /// Drag handles for the selected graphic, or else for the text card showing at the playhead, so text can be
+    /// moved straight on the preview without selecting it first (a drag selects it).
     private var overlayHandles: ((CGSize) -> AnyView)? {
-        guard model.inspectorTab == .selection, case .graphic(let id) = model.timeline.selected,
-              let layer = model.content.timeline.cutaways.first(where: { $0.id == id && $0.outputStart <= model.playback.time && model.playback.time < $0.outputEnd }),
-              let clip = model.content.inputs.project.cutaways.first(where: { $0.id == id }) else { return nil }
-        return { _ in AnyView(OverlayTransformHandles(model: model, cutaway: clip, box: layer.placement.box).id(id)) }
+        let time = model.playback.time
+        let visible = model.content.timeline.cutaways.filter { $0.outputStart <= time && time < $0.outputEnd }
+        let clips = model.content.inputs.project.cutaways
+        let selectedID: String? = {
+            guard model.inspectorTab == .selection, case .graphic(let id) = model.timeline.selected else { return nil }
+            return id
+        }()
+        let layer = visible.first { $0.id == selectedID } ?? visible.last { layer in
+            clips.first { $0.id == layer.id }?.params?["template"]?.stringValue == "text-card"
+        }
+        guard let layer, let clip = clips.first(where: { $0.id == layer.id }) else { return nil }
+        return { _ in AnyView(OverlayTransformHandles(model: model, cutaway: clip, box: layer.placement.box).id(clip.id)) }
     }
 
     private func editOnScreen() {
@@ -115,7 +130,7 @@ struct EnlargedPreview: View {
             PhonePreviewContent(
                 mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
                 video: model.playback.hasItem ? .player(model.playback.player) : .empty,
-                captionRect: model.currentCaptionRect, title: model.title)
+                captionRect: model.currentCaptionRect, title: model.title, navigation: CaptionZoneControls(model: model))
             TransportBar(playback: model.playback)
             HStack {
                 Spacer()

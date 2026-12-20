@@ -2,6 +2,16 @@ import Testing
 @testable import EditDayCore
 
 @Suite struct MarqueeTests {
+    @Test func edgeScrollingIsBoundedAndDirectional() {
+        #expect(Marquee.scrollStep(pointerX: 50, width: 100) == 0)
+        #expect(Marquee.scrollStep(pointerX: 0, width: 100) == -12)
+        #expect(Marquee.scrollStep(pointerX: 100, width: 100) == 12)
+        #expect(Marquee.scrollStep(pointerX: -100, width: 100) == -12)
+        #expect(Marquee.scrollStep(pointerX: 10, width: 100) < 0)
+        #expect(Marquee.scrollStep(pointerX: 0, width: 0) == 0)
+        #expect(Marquee.scrollStep(pointerX: .nan, width: 100) == 0)
+    }
+
     private let rows: [Marquee.Row] = [
         .init(targets: [(.caption("a"), 0...2), (.caption("b"), 3...5)]),
         .init(targets: [(.graphic("g"), 1...4)]),

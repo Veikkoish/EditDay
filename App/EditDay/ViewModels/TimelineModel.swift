@@ -27,6 +27,8 @@ final class TimelineModel {
     /// Rubber-band selection in lane-stack coordinates (nil when not dragging).
     var marqueeRect: CGRect?
     var marqueeState: MarqueeState?
+    @ObservationIgnored var marqueeScrollTask: Task<Void, Never>?
+    @ObservationIgnored var marqueePointer: CGPoint?
     /// Every selected item across all lanes; the logic lives in Core.
     var selection = TimelineSelection()
     /// The primary selection, which the inspector and single-item verbs act on. Setting it replaces the selection.

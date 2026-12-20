@@ -1,172 +1,125 @@
 import AVFoundation
 import EditDayPipeline
+import EditDayCore
 import EditDayServices
 import SwiftUI
 
-struct CatalogSearchContext: Equatable {
-    var query: String
-    var genre: String
-    var artist: String?
-}
-
 extension MusicBrowser {
-    var musicLibrary: MusicLibrary { MusicLibrary(paths: model.paths) }
-
-    private var artists: [ArtistCount] { MusicLibrary.artists(in: tracks) }
-
     @ViewBuilder var catalog: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if searching && tracks.isEmpty { ProgressView().controlSize(.small) }
-                ForEach(MusicLibrary.filter(tracks, artist: artist)) { trackRow($0) }
-                if let _ = nextPage, catalogContext != nil {
+                ForEach(tracks) { trackRow($0) }
+                if nextPage != nil {
                     Button("Load More") { loadMore() }.disabled(searching)
                 }
-                if !searching && nextPage == nil && MusicLibrary.filter(tracks, artist: artist).isEmpty {
-                    Text("No usable catalog tracks found.").foregroundStyle(.secondary)
-                    if !query.isEmpty || !genre.isEmpty || !artist.isEmpty || searchedArtist != nil {
-                        Button("Clear Search") {
-                            query = ""
-                            if genre.isEmpty { newSearch() } else { genre = "" }
-                        }
-                    }
+                if !searching && nextPage == nil && tracks.isEmpty {
+                    Text(query.isEmpty ? "No audio files in the music folder." : "No matching audio files.")
+                        .foregroundStyle(.secondary)
+                    if !query.isEmpty { Button("Clear Search") { query = ""; newSearch() } }
+                    Button("Choose Music Folder…") { showCatalogOptions = true }
                 }
             }
         }
         .frame(minHeight: 60, maxHeight: .infinity)
     }
 
-    /// Artist browse: pick a creator from the results to filter them, or ask the catalog for more of their tracks.
-    var artistBar: some View {
-        HStack(spacing: 4) {
-            Picker("Artist", selection: $artist) {
-                Text("All artists").tag("")
-                ForEach(artists) { Text($0.name + " (\($0.count))").tag($0.name) }
-            }
-            .labelsHidden().fixedSize()
-            Button { searchedArtist = artist; search() } label: { Image(systemName: "person.crop.circle.badge.plus") }
-                .disabled(artist.isEmpty || searching).help("Find more tracks by this artist")
-            if let searchedArtist {
-                Text("by " + searchedArtist).foregroundStyle(.secondary).lineLimit(1)
-                Button { newSearch() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).help("Back to the normal search")
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// A fresh text/genre search: forgets any artist restriction.
-    func newSearch() {
-        searchedArtist = nil
-        artist = ""
-        search()
-    }
+    func newSearch() { search() }
 
     func trackRow(_ track: CatalogTrack) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             Button { previewCatalog(track) } label: {
                 Image(systemName: previewTrack == track.id ? "stop.fill" : "play.fill")
             }
-            .help("Preview (streams, nothing is saved)")
-            VStack(alignment: .leading) {
+            .help("Preview")
+            VStack(alignment: .leading, spacing: 2) {
                 Text(track.title).lineLimit(1)
-                Text([track.artist, track.catalogSource.title, track.isSoundEffect ? "Sound effect" : "",
-                      track.duration > 0 ? Duration.seconds(track.duration).formatted(.time(pattern: .minuteSecond)) : ""]
-                    .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .foregroundStyle(.secondary).lineLimit(1)
+                MusicWaveform(url: track.url, progress: previewTrack == track.id ? previewProgress : nil) {
+                    previewCatalog(track, from: $0)
+                }
+                .frame(height: 22)
             }
-            Spacer()
             Button { addCatalog(track) } label: { Image(systemName: "plus.circle") }
-                .disabled(adding).help(track.catalogSource == .local ? "Add to timeline" : "Download and add to the timeline")
+                .disabled(adding).help("Add to timeline")
         }
-        .contextMenu {
-            if let page = track.pageURL { Link("Open Source Page", destination: page) }
-        }
-
     }
 
-    /// Only the latest request may update the browser after an asynchronous search.
-    func search() {
+    /// Only the latest request may update the browser after the folder scan.
+    func search(page number: Int = 1) {
+        if number != 1 {
+            let page = MusicLibrary.page(catalogSnapshot, number: number)
+            tracks = MusicLibrary.merging(tracks, with: page.tracks)
+            nextPage = page.nextPage
+            return
+        }
         let id = UUID()
         searchID = id
         searching = true
         nextPage = nil
-        catalogContext = nil
-        let context = CatalogSearchContext(query: query, genre: genre, artist: searchedArtist)
+        let (text, folder) = (query, libraryFolder)
         Task {
-            defer { if searchID == id { searching = false } }
-            do throws(PipelineError) {
-                let page = try await musicLibrary.searchCatalog(context.query, genre: context.genre.isEmpty ? nil : context.genre,
-                                                                artist: context.artist, source: sourceFilter)
-                guard searchID == id else { return }
-                stop()
-                tracks = MusicSearch.merging([], with: page.tracks)
-                catalogContext = context
-                nextPage = page.nextPage
-                sourceCursors = page.nextSources
-                catalogNotes = page.notes
-                if !artist.isEmpty, !tracks.contains(where: { $0.artist.localizedCaseInsensitiveCompare(artist) == .orderedSame }) {
-                    artist = ""
-                }
-            } catch {
-                guard searchID == id else { return }
-                model.errorMessage = error.message
-            }
+            let snapshot = await Task.detached { MusicLibrary().scan(text, folder: folder) }.value
+            guard searchID == id else { return }
+            searching = false
+            catalogSnapshot = snapshot
+            let page = MusicLibrary.page(snapshot, number: 1)
+            stop()
+            tracks = page.tracks
+            nextPage = page.nextPage
+            catalogNotes = page.notes
         }
     }
 
     func loadMore() {
-        guard !searching, let number = nextPage, let context = catalogContext else { return }
-        let id = searchID
-        searching = true
-        Task {
-            defer { if searchID == id { searching = false } }
-            do throws(PipelineError) {
-                let page = try await musicLibrary.searchCatalog(context.query, genre: context.genre.isEmpty ? nil : context.genre,
-                                                                artist: context.artist, source: sourceFilter, cursors: sourceCursors)
-                guard searchID == id, catalogContext == context, nextPage == number else { return }
-                stop()
-                tracks = MusicSearch.merging(tracks, with: page.tracks)
-                nextPage = page.nextPage
-                sourceCursors = page.nextSources
-                catalogNotes = page.notes
-            } catch {
-                guard searchID == id else { return }
-                model.errorMessage = error.message
+        guard !searching, let number = nextPage else { return }
+        search(page: number)
+    }
+
+    /// Plays `track`; `fraction` (0...1) starts or jumps there. A plain press on the playing track stops it.
+    func previewCatalog(_ track: CatalogTrack, from fraction: Double? = nil) {
+        if previewTrack == track.id, let fraction, let player {
+            seek(player, fraction: fraction)
+            return
+        }
+        let playing = previewTrack == track.id
+        stop()
+        guard !playing || fraction != nil else { return }
+        model.playback.pause()
+        let next = AVPlayer(url: track.url)
+        player = next
+        previewTrack = track.id
+        previewProgress = fraction ?? 0
+        if let fraction { seek(next, fraction: fraction, startPlaying: true) } else { next.play() }
+    }
+
+    private func seek(_ player: AVPlayer, fraction: Double, startPlaying: Bool = false) {
+        pendingPlay = pendingPlay || startPlaying
+        seekTask?.cancel()
+        player.currentItem?.cancelPendingSeeks()
+        previewProgress = fraction
+        seekTask = Task { @MainActor in
+            guard let item = player.currentItem else { seekTask = nil; return }
+            let duration = (try? await item.asset.load(.duration))?.seconds
+            guard !Task.isCancelled else { return }
+            if let duration, let seconds = PlaybackSeek.seconds(fraction: fraction, duration: duration) {
+                _ = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                                      toleranceBefore: .zero, toleranceAfter: .zero)
             }
+            guard !Task.isCancelled else { return }
+            if pendingPlay { player.play(); pendingPlay = false }
+            seekTask = nil
         }
     }
 
-    func previewCatalog(_ track: CatalogTrack) {
-        let playing = previewTrack == track.id
-        stop()
-        guard !playing else { return }
-        model.playback.pause()
-        player = AVPlayer(url: track.url)
-        previewTrack = track.id
-        player?.play()
+    func updateProgress() {
+        guard seekTask == nil, previewTrack != nil, let player, let item = player.currentItem,
+              item.duration.seconds.isFinite, item.duration.seconds > 0,
+              player.currentTime().seconds.isFinite else { return }
+        previewProgress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
     }
 
     func addCatalog(_ track: CatalogTrack) {
-        guard !adding else { return }
-        if track.catalogSource == .local {
-            stop()
-            addFile(track.url)
-            return
-        }
         stop()
-        adding = true
-        Task {
-            defer { adding = false }
-            do throws(PipelineError) {
-                let file = try await musicLibrary.file(for: track)
-                cacheInfo = musicLibrary.cacheUsage()
-                let base = model.base
-                _ = await model.commit { session throws(PipelineError) in
-                    try await session.importAudio(file: file, referenceSource: nil, expected: base,
-                                                  attribution: track.credit.isEmpty ? nil : track.credit)
-                }
-            } catch { model.errorMessage = error.message }
-        }
+        addFile(track.url)
     }
 }

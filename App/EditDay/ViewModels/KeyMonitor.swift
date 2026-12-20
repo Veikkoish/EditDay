@@ -104,6 +104,14 @@ final class KeyMonitor {
             break
         }
         switch key {
+        case "i":
+            switch timeline.selected {
+            case .picture(let id):
+                if !event.isARepeat { project.playback.pause(); project.insertZoomKeyframe(cutID: id) }
+            case .graphic(let id):
+                if !event.isARepeat { project.playback.pause(); project.insertOverlayKeyframe(id: id) }
+            default: return false
+            }
         case " ": if !event.isARepeat { project.playback.togglePlay() }
         case "j": project.playback.backward()
         case "k": project.playback.pause()

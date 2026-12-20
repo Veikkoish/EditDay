@@ -38,7 +38,7 @@ extension EditDayCompositor {
         }
         let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
                                       duration: (cutaway.end - cutaway.start).seconds) ?? 1
-        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform, canvas: canvas, fade: fade)
+        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade)
     }
 
     /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space.

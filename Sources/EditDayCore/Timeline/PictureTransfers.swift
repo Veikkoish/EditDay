@@ -30,7 +30,7 @@ extension PrecisionPicture {
         }
         let cut = cuts[i], start = max(0, grid.seconds(frame)), end = start + cut.out - cut.in
         guard cut.crop == nil || (cut.crop?.mode == "center" && cut.crop?.params == nil && cut.crop?.extras.isEmpty == true),
-              cut.extras.isEmpty else {
+              cut.extras.isEmpty, cut.zoomKeyframes?.isEmpty != false else {
             throw Failure("Remove picture-specific settings before moving this clip to a video track.")
         }
         guard !timeline.cutaways.contains(where: {

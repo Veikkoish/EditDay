@@ -49,7 +49,7 @@ extension CompositionBuilder {
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
                                                   box: c.placement.box, mediaOffset: c.mediaOffset,
-                                                  pushDuration: c.pushDuration, transform: c.transform, fades: c.fades))
+                                                  pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades))
                 continue
             }
             do {
@@ -57,7 +57,7 @@ extension CompositionBuilder {
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
                                                   slowPush: push, box: c.placement.box,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
-                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, fades: c.fades))
+                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
                 if c.kind == "video", c.lane < 0, c.includeAudio == true {
@@ -169,7 +169,8 @@ extension CompositionBuilder {
         }
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
         var result: [EditDayInstruction] = []
-        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil, adjust: ColorAdjust? = nil) {
+        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil,
+                    segment: RenderTimeline.Segment? = nil, placement: CMTimeRange = .zero) {
             var cuts = [range.start]
             cuts += bounds.filter { $0 > range.start && $0 < range.end }
             cuts.append(range.end)
@@ -183,7 +184,9 @@ extension CompositionBuilder {
                     cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
                     sections: timeline.compositionSections.filter {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
-                    }, adjust: src == nil ? nil : adjust))
+                    }, adjust: segment?.adjust?.isIdentity == false ? segment?.adjust : nil,
+                    zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
+                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1))
             }
         }
         var cursor = CMTime.zero
@@ -193,7 +196,7 @@ extension CompositionBuilder {
             if start > cursor { append(CMTimeRange(start: cursor, end: start), nil) }
             let from = max(start, cursor)
             if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId], cutouts[seg.sourceId],
-                                  adjust: seg.adjust?.isIdentity == false ? seg.adjust : nil) }
+                                  segment: seg, placement: output) }
             cursor = max(cursor, end)
         }
         if total > cursor { append(CMTimeRange(start: cursor, end: total), nil) }

@@ -46,16 +46,16 @@ public enum PreviewBuilder {
     }
 
     @MainActor
-    public static func makePlayerItem(_ session: ProjectSession) async throws(PipelineError) -> PreviewItem {
+    public static func makePlayerItem(_ session: ProjectSession, useProxies: Bool = false) async throws(PipelineError) -> PreviewItem {
         let content = await session.content
         let version = await session.snapshot.version
-        return try await makePlayerItem(content: content, projectVersion: version)
+        return try await makePlayerItem(content: content, projectVersion: version, useProxies: useProxies)
     }
 
     /// Everything (composition, player item, audio mix) is built in this one function: `BuiltComposition` is not
     /// Sendable, so it never leaves it.
     @MainActor
-    public static func makePlayerItem(content: SessionContent, projectVersion: Int) async throws(PipelineError)
+    public static func makePlayerItem(content: SessionContent, projectVersion: Int, useProxies: Bool = false) async throws(PipelineError)
         -> PreviewItem
     {
         let timeline = content.timeline
@@ -64,7 +64,14 @@ public enum PreviewBuilder {
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         let built: BuiltComposition
         do {
-            built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
+            let sources: [String: URL]
+            if useProxies, let directory = content.inputs.projectDir {
+                let inputs = content.inputs
+                sources = await Task.detached { PreviewProxies(projectDir: directory).sources(for: inputs) }.value
+            } else {
+                sources = content.inputs.sources
+            }
+            built = try await CompositionBuilder.build(timeline: timeline, sources: sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: renderSize, renderID: layers.renderID,
                                                        cutout: cutout.input, audio: content.inputs.project.audioMix, projectDir: content.inputs.projectDir)

@@ -134,6 +134,9 @@ CLI equivalent: `fb suggest --accept <id> --version <n> --digest <d> --words-dig
 Always listen to the result: hesitation and pauses can carry meaning. Never accept all suggestions blindly.
 
 Overlay `overlay_transform` sets x/y in canvas fractions, scale 0.1–4 and opacity 0–1.
+`overlay_keyframes` replaces the same transform keys shown in the app. Each key has `time` in original overlay-local seconds,
+`transform` with x/y/scale/opacity, and `interpolation` of smooth, linear or hold. Empty keys restore the static transform.
+Clear keys before using `overlay_transform` on an animated overlay.
 `overlay_fades` sets optional picture fadeIn/fadeOut in seconds (0–10; zero disables).
 Imported audio tracks support independent optional `fades` through `audio_mix`; linked mic fades follow
 original recording boundaries. Keep fades off unless they serve the edit. Source video sound is independent.

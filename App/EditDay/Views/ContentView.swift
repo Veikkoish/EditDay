@@ -7,6 +7,7 @@ struct ContentView: View {
     @Bindable var app: AppModel
     @State private var keys = KeyMonitor()
     @AppStorage("didReadQuickStart") private var guideRead = false
+    @State private var showSetup = false
     @State private var newName = ""
 
     var body: some View {
@@ -60,8 +61,15 @@ struct ContentView: View {
             Button("Cancel", role: .cancel) { newName = "" }
         }
         .sheet(isPresented: $app.showShortcuts) { ShortcutSheet { app.showShortcuts = false } }
+        .sheet(isPresented: $showSetup) { SetupDefaultsView() }
         .overlay(alignment: .topLeading) {
-            if !guideRead { QuickStartGuide { guideRead = true }.padding(.leading, 60).padding(.top, 60) }
+            if !guideRead {
+                QuickStartGuide(dismiss: { guideRead = true }, setup: {
+                    guideRead = true
+                    showSetup = true
+                })
+                .padding(.leading, 60).padding(.top, 60)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if let message = app.project?.errorMessage ?? app.errorMessage {

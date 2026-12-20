@@ -12,6 +12,24 @@ public actor LinkedWaveform {
     }
     private var cache: [Key: [UInt8]] = [:]
     private let limit = 8 * 1024 * 1024
+    private var activeDecodes = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    private func acquireDecoder() async {
+        if activeDecodes < 2 {
+            activeDecodes += 1
+        } else {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+    }
+
+    private func releaseDecoder() {
+        if waiting.isEmpty {
+            activeDecodes -= 1
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
 
     public func peaks(projectDir: URL, ids: Set<String>) async -> [String: [UInt8]] {
         guard let project = try? ProjectStore(directory: projectDir).load() else { return [:] }
@@ -30,6 +48,10 @@ public actor LinkedWaveform {
     public func peaks(file url: URL) async -> [UInt8] {
         let key = Key(url: url, modified: try? url.resourceValues(forKeys: [.contentModificationDateKey])
             .contentModificationDate)
+        if let cached = cache[key] { return cached }
+        await acquireDecoder()
+        defer { releaseDecoder() }
+        guard !Task.isCancelled else { return [] }
         if let cached = cache[key] { return cached }
         let values = await Self.decode(url)
         guard !Task.isCancelled else { return values }

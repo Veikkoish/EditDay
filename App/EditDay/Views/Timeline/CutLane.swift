@@ -43,6 +43,17 @@ struct CutLane: View {
                         .onChanged { model.timeline.dragChanged(target, edge: nil, translation: $0.translation) }
                         .onEnded { _ in model.timeline.dragEnded() })
                     .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
+                    .overlay(alignment: .topLeading) {
+                        if selected, let cut = TimelineBuilder.effectiveCuts(model.content.inputs.project).first(where: { $0.id == entry.cutID }) {
+                            let grid = model.timeline.frames
+                            let times = ZoomKeyframeEditing.visible(cut.zoomKeyframes ?? [], in: entry).map { entry.output(atSource: $0.sourceTime) }
+                            KeyframeTimelineMarkers(times: times, start: entry.outputStart, pixelsPerSecond: viewport.pixelsPerSecond,
+                                now: model.playback.time, grid: grid) {
+                                    model.playback.pause()
+                                    model.timeline.seekFrame(grid.frame(at: $0))
+                                }
+                        }
+                    }
                     .offset(x: x)
             }
             if let d = model.timeline.drag, d.lane == TimelineModel.pictureLane {

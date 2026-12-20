@@ -106,9 +106,10 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             var person = Self.fill(frame, transform: instruction.preferredTransform,
                                    naturalSize: instruction.naturalSize, canvas: canvas)
             if let adjust = instruction.adjust { person = Self.apply(adjust, to: person) }
+            let zoom = instruction.zoom(at: request.compositionTime)
             if let section {
                 if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
-                                                request: request, canvas: canvas) {
+                                                request: request, canvas: canvas, zoom: zoom) {
                     image = subject.composited(over: image)
                 } else if instruction.cutout != nil {
                     request.finish(with: NSError(domain: "EditDayCompositor", code: 2, userInfo: [
@@ -118,10 +119,10 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
                 }
             } else if let cutout = instruction.cutout, cutout.background != nil,
                let masked = cutoutImage(cutout, person: person, request: request, renderID: instruction.renderID,
-                                        canvas: canvas) {
+                                        canvas: canvas, zoom: zoom) {
                 image = masked
             } else {
-                image = person.composited(over: image)
+                image = Self.zoom(person, scale: zoom, canvas: canvas).composited(over: image)
             }
         }
         if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
@@ -137,6 +138,16 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         } catch {
             request.finish(with: error)
         }
+    }
+
+    /// Zoom about the center of the canvas, keeping picture and matte registered.
+    static func zoom(_ image: CIImage, scale: Double, canvas: CGSize) -> CIImage {
+        guard scale != 1 else { return image }
+        let bounds = CGRect(origin: .zero, size: canvas)
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                          tx: canvas.width * (1 - scale) / 2,
+                                          ty: canvas.height * (1 - scale) / 2)
+        return image.cropped(to: bounds).transformed(by: transform).cropped(to: bounds)
     }
 
     /// Source frame → upright (preferredTransform applied once) → scale-to-fill → center crop to `canvas`.

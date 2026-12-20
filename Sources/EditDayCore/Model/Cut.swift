@@ -45,6 +45,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var speed: Double?
     /// Basic picture adjustments (nil = untouched).
     public var adjust: ColorAdjust?
+    /// Optional zoom animation in source time.
+    public var zoomKeyframes: [ZoomKeyframe]?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid.
@@ -69,7 +71,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, zoomKeyframes
     }
 
     public init(from decoder: any Decoder) throws {
@@ -83,6 +85,7 @@ public struct Cut: Codable, Sendable, Equatable {
         crop = try c.decodeIfPresent(Crop.self, forKey: .crop)
         speed = try c.decodeIfPresent(Double.self, forKey: .speed)
         adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
+        zoomKeyframes = try c.decodeIfPresent([ZoomKeyframe].self, forKey: .zoomKeyframes)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -97,6 +100,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(crop, forKey: .crop)
         try c.encodeIfPresent(speed, forKey: .speed)
         try c.encodeIfPresent(adjust, forKey: .adjust)
+        try c.encodeIfPresent(zoomKeyframes, forKey: .zoomKeyframes)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

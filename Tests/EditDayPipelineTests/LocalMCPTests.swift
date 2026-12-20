@@ -72,4 +72,36 @@ struct LocalMCPTests {
         let bad = try await tool(server, "cut_words", ["first": 0])
         #expect(bad["result"]?["isError"]?.boolValue == true)
     }
+    @Test func agentGraphicsUseTheEditableTransformTrack() async throws {
+        let f = try SessionFixture()
+        let server = LocalMCPServer(projectDir: f.dir, paths: f.sb.paths)
+        try await initialize(server)
+        var state = try output(await tool(server, "status"))
+        func base(_ state: JSONValue) throws -> [String: JSONValue] {
+            ["version": try #require(state["version"]), "digest": try #require(state["digest"])]
+        }
+        var args = try base(state)
+        args["text"] = .string("Example")
+        args["time"] = .number(1)
+        let created = try await tool(server, "text_card", .object(args))
+        #expect(created["result"]?["isError"]?.boolValue == false)
+        let id = try #require(f.store.load().cutaways.last?.id)
+        state = try output(await tool(server, "status"))
+        args = try base(state)
+        args["id"] = .string(id)
+        args["keys"] = [
+            ["time": 0, "transform": ["x": 0, "y": 0, "scale": 1, "opacity": 0], "interpolation": "linear"],
+            ["time": 1, "transform": ["x": 0.2, "y": 0, "scale": 1.2, "opacity": 1], "interpolation": "smooth"]
+        ]
+        let result = try await tool(server, "overlay_keyframes", .object(args))
+        #expect(result["result"]?["isError"]?.boolValue == false)
+        #expect(try f.store.load().cutaways.last?.transformKeyframes?.count == 2)
+        state = try output(await tool(server, "status"))
+        args = try base(state)
+        args["id"] = .string(id)
+        args["transform"] = ["x": 0, "y": 0, "scale": 1, "opacity": 1]
+        let staticEdit = try await tool(server, "overlay_transform", .object(args))
+        #expect(staticEdit["result"]?["isError"]?.boolValue == true)
+    }
+
 }

@@ -19,11 +19,15 @@ struct PictureInspector: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Source \(entry.sourceId)  ·  \(TimeLabel.format(entry.sourceIn)) – \(TimeLabel.format(entry.sourceOut))")
                     .font(.caption.monospacedDigit())
-                SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed, sourceSpan: entry.sourceSpan)
+                SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed)
                     .id("speed-" + cutID)
+                Divider()
+                ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID)
                 Divider()
                 AdjustControls(model: model, ids: ids, cutID: cutID, value: cut.adjust ?? ColorAdjust())
                     .id("adjust-" + cutID)
+                Divider()
+                CutoutWholeVideoButton(model: model)
             }
             .padding(12)
         }
@@ -34,7 +38,6 @@ struct SpeedControl: View {
     let model: ProjectModel
     let ids: [String]
     let value: Double
-    let sourceSpan: Double
     @State private var index = 0
     @State private var started: EditBase?
 
@@ -67,8 +70,6 @@ struct SpeedControl: View {
                 if !editing { commit(draftSpeed) }
             }
             .accessibilityLabel("Clip speed")
-            Text("Plays in \(TimeLabel.format(sourceSpan / draftSpeed)) (from \(TimeLabel.format(sourceSpan))). Sound speeds up with the picture.")
-                .font(.caption2).foregroundStyle(.secondary)
         }
         .onAppear { index = Self.index(of: value) }
         .onChange(of: value) { if started == nil { index = Self.index(of: value) } }

@@ -12,6 +12,11 @@ public struct LocalMusicCatalog: Sendable {
     public init(directory: URL = Self.defaultDirectory) { self.directory = directory }
 
     public func searchPage(_ query: String, page: Int = 1) -> CatalogPage {
+        Self.page(scan(query), number: page)
+    }
+
+    /// Scan once so callers can page a stable snapshot without re-enumerating the folder.
+    public func scan(_ query: String) -> CatalogPage {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
         guard FileManager.default.fileExists(atPath: directory.path),
               let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys,
@@ -33,9 +38,15 @@ public struct LocalMusicCatalog: Sendable {
                                        credit: "", source: "local", fileExtension: file.pathExtension.lowercased()))
         }
         tracks.sort { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
+        return CatalogPage(tracks: tracks, nextPage: nil)
+    }
+
+    public static func page(_ snapshot: CatalogPage, number page: Int) -> CatalogPage {
+        let tracks = snapshot.tracks
         let number = min(10_000, max(1, page))
         let start = min(tracks.count, (number - 1) * 20)
         let end = min(tracks.count, start + 20)
-        return CatalogPage(tracks: Array(tracks[start..<end]), nextPage: end < tracks.count ? number + 1 : nil)
+        return CatalogPage(tracks: Array(tracks[start..<end]), nextPage: end < tracks.count ? number + 1 : nil,
+                           notes: snapshot.notes)
     }
 }

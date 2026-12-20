@@ -20,8 +20,8 @@ public struct TimelineMap: Sendable, Equatable {
         public func output(atSource time: Double) -> Double {
             outputStart + (min(max(time, sourceIn), sourceOut) - sourceIn) / speed
         }
-        /// Like `output(atSource:)` but extrapolating past the entry (words that straddle joined entries).
-        func output(atSource time: Double, unclamped: Bool) -> Double {
+        /// Like `output(atSource:)` but optionally extrapolating past the entry at its playback speed.
+        public func output(atSource time: Double, unclamped: Bool) -> Double {
             unclamped ? outputStart + (time - sourceIn) / speed : output(atSource: time)
         }
         /// Source instant at an output time (clamped into this entry's range).

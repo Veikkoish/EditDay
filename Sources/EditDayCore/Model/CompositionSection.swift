@@ -50,14 +50,11 @@ extension Project {
             for source in old.entries where source.sourceId == target.sourceId &&
                 source.sourceIn < target.sourceOut && target.sourceIn < source.sourceOut {
                 for section in sections {
-                    let offset = source.sourceIn - source.outputStart
-                    let start = max(target.sourceIn, source.sourceIn, Double(section.startMs) / 1000 + offset)
-                    let end = min(target.sourceOut, source.sourceOut, Double(section.endMs) / 1000 + offset)
+                    let start = max(target.sourceIn, source.sourceIn, source.source(atOutput: Double(section.startMs) / 1000))
+                    let end = min(target.sourceOut, source.sourceOut, source.source(atOutput: Double(section.endMs) / 1000))
                     guard end > start else { continue }
                     var piece = section
-                    func output(_ t: Double) -> Int {
-                        Int(((target.outputStart + t - target.sourceIn) * 1000).rounded())
-                    }
+                    func output(_ t: Double) -> Int { Int((target.output(atSource: t) * 1000).rounded()) }
                     piece.startMs = output(start)
                     piece.endMs = output(end)
                     pieces.append(piece)

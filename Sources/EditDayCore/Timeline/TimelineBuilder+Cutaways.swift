@@ -97,7 +97,8 @@ extension TimelineBuilder {
                 crop: c.kind == .motion ? nil : crop(c.params?["crop"]), lane: c.lane,
                 mediaOffset: c.mediaOffset, isManual: c.manualRange != nil,
                 pushDuration: c.motionRange.map { $0.upperBound - $0.lowerBound }, includeAudio: c.includeAudio,
-                transform: c.transform.flatMap { $0.isValid ? $0 : nil }, fades: c.fades.flatMap { $0.isValid ? $0 : nil }))
+                transform: c.transform.flatMap { $0.isValid ? $0 : nil }, fades: c.fades.flatMap { $0.isValid ? $0 : nil },
+                transformKeyframes: c.transformKeyframes.map { KeyframeCurve.ordered($0) }))
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()

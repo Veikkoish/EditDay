@@ -33,6 +33,12 @@ extension LocalAgentTools {
             do { transform = try JSONDecoder().decode(OverlayTransform.self, from: JSONEncoder().encode(value)) }
             catch { throw .user("Invalid overlay transform") }
             updated = try await session.setOverlayTransform(id: string(a, "id"), transform: transform, expected: base)
+        case "overlay_keyframes":
+            guard let value = a["keys"] else { throw .user("Missing keys") }
+            let keys: [OverlayKeyframe]
+            do { keys = try JSONDecoder().decode([OverlayKeyframe].self, from: JSONEncoder().encode(value)) }
+            catch { throw .user("Invalid overlay keyframes") }
+            updated = try await session.setOverlayKeyframes(id: string(a, "id"), keys: keys, expected: base)
         case "video_audio":
             updated = try await session.setVideoAudio(id: string(a, "id"), enabled: a["enabled"]?.boolValue == true, expected: base)
         case "text_card":

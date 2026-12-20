@@ -2,6 +2,15 @@ import Foundation
 
 /// Rubber-band selection maths for the timeline. Pure: the app supplies row geometry and each row's targets.
 public enum Marquee {
+    /// Horizontal pixels to scroll per animation tick near either viewport edge.
+    public static func scrollStep(pointerX: Double, width: Double) -> Double {
+        guard pointerX.isFinite, width.isFinite, width > 0 else { return 0 }
+        let margin = min(40, width / 3)
+        if pointerX < margin { return -12 * min(1, (margin - pointerX) / margin) }
+        if pointerX > width - margin { return 12 * min(1, (pointerX - width + margin) / margin) }
+        return 0
+    }
+
     /// One timeline row (caption strip, a cutaway lane, the main picture row) with its targets in output time.
     public struct Row: Sendable, Equatable {
         public var targets: [(target: PrecisionTarget, range: ClosedRange<Double>)]

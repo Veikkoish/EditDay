@@ -47,11 +47,15 @@ public enum PrecisionPicture {
                   last - first + 1 == indices.count else {
                 throw Failure("Command-click adjacent picture clips to join them.")
             }
+            let entries = TimelineMap(cuts: cuts).entries
+            guard entries.count == cuts.count else { throw Failure("Picture timing is invalid.") }
             for index in (first + 1)...last {
                 let left = cuts[index - 1], right = cuts[index]
                 guard left.source == right.source, abs(left.out - right.in) <= 1e-9,
-                      abs((mapForJoin(cuts, index - 1).outputEnd) - mapForJoin(cuts, index).outputStart) <= 1e-9,
-                      left.crop == right.crop, left.includeAudio == right.includeAudio, left.extras == right.extras else {
+                      abs(entries[index - 1].outputEnd - entries[index].outputStart) <= 1e-9,
+                      left.crop == right.crop, left.includeAudio == right.includeAudio, left.extras == right.extras,
+                      left.effectiveSpeed == right.effectiveSpeed, left.adjust == right.adjust,
+                      left.zoomKeyframes == right.zoomKeyframes else {
                     throw Failure("Join requires continuous footage from one source with matching clip settings.")
                 }
             }
@@ -68,14 +72,16 @@ public enum PrecisionPicture {
         }
         var cuts = TimelineBuilder.effectiveCuts(project)
         let map = TimelineMap(cuts: cuts, minimumDuration: project.timelineEnd ?? 0)
-        guard let i = cuts.firstIndex(where: { $0.id == id }),
+        guard map.entries.count == cuts.count, let i = cuts.firstIndex(where: { $0.id == id }),
               let entry = map.entries.first(where: { $0.cutID == id }),
               let source = project.sources.first(where: { $0.id == entry.sourceId })
         else { throw Failure("Picture no longer available.") }
         let grid = FrameGrid(fps: project.format.fps)
         let minimum = grid.seconds(1)
         let start = entry.outputStart, end = entry.outputEnd
-        let offset = entry.sourceIn - start
+        func sourceTime(_ output: Double) -> Double {
+            entry.sourceIn + (output - start) * entry.speed
+        }
         switch edit {
         case .split(_, let frame):
             let time = grid.seconds(frame)
@@ -85,7 +91,7 @@ public enum PrecisionPicture {
             var right = cuts[i]
             var ids = Set(cuts.map(\.id))
             right.id = CutEditor.freshId(&ids)
-            right.in = time + offset
+            right.in = entry.source(atOutput: time)
             if right.outputStart != nil { right.outputStart = time }
             cuts[i].out = right.in
             cuts.insert(right, at: i + 1)
@@ -101,14 +107,14 @@ public enum PrecisionPicture {
             let previousEnd = i > 0 ? map.entries[i - 1].outputEnd : 0
             let nextStart = i + 1 < map.entries.count ? map.entries[i + 1].outputStart : .infinity
             if edge == .start {
-                new = max(previousEnd, start - entry.sourceIn, min(proposed, end - minimum))
-                cuts[i].in = new + offset
+                new = max(previousEnd, start - entry.sourceIn / entry.speed, min(proposed, end - minimum))
+                cuts[i].in = sourceTime(new)
                 cuts[i].outputStart = new
             } else {
-                new = min(nextStart, end + source.duration - entry.sourceOut, max(proposed, start + minimum))
-                cuts[i].out = new + offset
+                new = min(nextStart, end + (source.duration - entry.sourceOut) / entry.speed, max(proposed, start + minimum))
+                cuts[i].out = sourceTime(new)
             }
-            guard abs(old - new) > 1e-9, cuts[i].out - cuts[i].in >= minimum - 1e-9
+            guard abs(old - new) > 1e-9, (cuts[i].out - cuts[i].in) / entry.speed >= minimum - 1e-9
             else { throw Failure("Picture edge is already at its limit.") }
             for n in cuts.indices where n != i || edge != .start {
                 cuts[n].outputStart = map.entries[n].outputStart
@@ -118,11 +124,12 @@ public enum PrecisionPicture {
         default: return false
         }
         project.cuts = cuts
+        if case .trim = edit, project.compositionSections != nil {
+            // Persist the same bounds used by the renderer so a later extension cannot revive trimmed sections.
+            let bounded = TimelineBuilder.build(project: project, words: nil, captions: nil, style: CaptionStyle())
+            project.compositionSections = bounded.compositionSections.isEmpty ? nil : bounded.compositionSections
+        }
         return true
-    }
-
-    private static func mapForJoin(_ cuts: [Cut], _ index: Int) -> TimelineMap.Entry {
-        TimelineMap(cuts: cuts).entries[index]
     }
 
     static func placeAfterRemoval(_ cuts: inout [Cut], original: TimelineMap, removed: Set<String>) {
@@ -152,11 +159,13 @@ public enum PrecisionPicture {
         }
     }
 
-    static func ripple(_ project: inout Project, _ removed: Range<Double>, _ inserted: Double = 0) {
+    static func ripple(_ project: inout Project, _ removed: Range<Double>, _ inserted: Double = 0,
+                       adjustSections: Bool = true) {
         if let end = project.timelineEnd {
             project.timelineEnd = max(0, max(removed.lowerBound, end - (removed.upperBound - removed.lowerBound)) + inserted)
         }
         PrecisionOverlay.ripple(project: &project, removed: removed, insertedDuration: inserted)
+        guard adjustSections else { return }
         func adjust(_ ms: Int, start: Bool) -> Int {
             let time = Double(ms) / 1000
             let at = removed.lowerBound
@@ -186,8 +195,7 @@ extension PrecisionPicture {
             var cursor = entry.sourceIn
             func gap(to end: Double) {
                 guard end > cursor + 1e-9 else { return }
-                let offset = entry.outputStart - entry.sourceIn
-                gaps.append((cursor + offset)..<(end + offset))
+                gaps.append(entry.output(atSource: cursor)..<entry.output(atSource: end))
             }
             for kept in shorter.keptRanges(for: entry.sourceId) where kept.upperBound > cursor {
                 gap(to: min(kept.lowerBound, entry.sourceOut))
@@ -202,10 +210,11 @@ extension PrecisionPicture {
                 let length = gap.upperBound - gap.lowerBound
                 delta -= length
                 let at = gap.lowerBound - delta
-                ripple(&project, at..<at, length)
+                ripple(&project, at..<at, length, adjustSections: false)
             } else {
-                ripple(&project, gap)
+                ripple(&project, gap, adjustSections: false)
             }
         }
+        project.remapSections(from: before)
     }
 }

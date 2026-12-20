@@ -17,7 +17,8 @@ struct LocalAgentTools: Sendable {
         ("add_cutaway", "Copy a local photo/video onto a graphics or video lane (-1=V2).", ["file": "string", "time": "number", "lane": "integer"], ["file", "time"]),
         ("remove_cutaway", "Remove a cutaway by id.", ["id": "string"], ["id"]),
         ("overlay_fades", "Set picture fades in seconds: fadeIn/fadeOut 0–10, zero disables.", ["id": "string", "fades": "object"], ["id", "fades"]),
-        ("overlay_transform", "Set overlay x/y canvas fractions, scale 0.1–4, opacity 0–1 (all four fields required).", ["id": "string", "transform": "object"], ["id", "transform"]),
+        ("overlay_transform", "Set a static overlay transform. Clear existing keyframes first.", ["id": "string", "transform": "object"], ["id", "transform"]),
+        ("overlay_keyframes", "Replace transform keys. Each key has time (original overlay-local seconds), transform {x,y,scale,opacity}, interpolation (smooth, linear, hold). Empty array clears keys.", ["id": "string", "keys": "array"], ["id", "keys"]),
         ("video_audio", "Opt a V2+ clip into source sound, or silence it.", ["id": "string", "enabled": "boolean"], ["id", "enabled"]),
         ("text_card", "Add a text card. Presets: Title, Lower third, Big word, Subtitle, Quote, Stat, Name tag.", ["text": "string", "time": "number", "preset": "string"], ["text", "time"]),
         ("import_audio", "Copy a local audio file; optional referenceSource aligns a mic to a camera source.", ["file": "string", "referenceSource": "string"], ["file"]),
@@ -27,7 +28,7 @@ struct LocalAgentTools: Sendable {
         ("accept_suggestion", "Accept one current filler/pause removal preview; creative suggestions stay manual.", ["id": "string", "wordsDigest": "string"], ["id", "wordsDigest"]),
         ("undo", "Undo the last saved edit against the supplied version and digest.", [:], [])
     ]
-    static let strict = Set(["cut_words", "restore_words", "add_cutaway", "remove_cutaway", "video_audio", "text_card", "import_audio", "audio_mix", "undo", "accept_suggestion", "overlay_transform", "overlay_fades"])
+    static let strict = Set(["cut_words", "restore_words", "add_cutaway", "remove_cutaway", "video_audio", "text_card", "import_audio", "audio_mix", "undo", "accept_suggestion", "overlay_transform", "overlay_fades", "overlay_keyframes"])
     static var names: Set<String> { Set(definitions.map { $0.0 }) }
     static var schemas: [JSONValue] {
         definitions.map { name, description, fields, required in
@@ -114,6 +115,7 @@ struct LocalAgentTools: Sendable {
             case "number": valid = value.doubleValue?.isFinite == true
             case "boolean": valid = value.boolValue != nil
             case "object": valid = value.objectValue != nil
+            case "array": valid = value.arrayValue != nil
             default: valid = false
             }
             guard valid else { throw .user("Invalid argument: " + key) }
