@@ -19,6 +19,7 @@ struct TransportBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(playback.isAtEnd ? "Replay" : playback.isPlaying ? "Pause" : "Play")
+            .accessibilityIdentifier("play-pause")
             .help(playback.isAtEnd ? "Replay from start (space)" : "Play/pause (space)")
             GeometryReader { geo in
                 let fraction = duration > 0 ? min(max(time / duration, 0), 1) : 0

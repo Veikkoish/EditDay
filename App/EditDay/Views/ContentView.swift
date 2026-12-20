@@ -91,15 +91,18 @@ struct ContentView: View {
                     .frame(minWidth: CGFloat(EditorLayout.leftMin), idealWidth: CGFloat(layout.left),
                            maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
+                    .uiTestID("left-panel")
                 PreviewColumn(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.previewMin), idealWidth: CGFloat(layout.preview),
                            maxWidth: CGFloat(EditorLayout.previewMax), maxHeight: .infinity)
+                    .uiTestID("preview-column")
                 InspectorView(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.inspectorMin), idealWidth: CGFloat(layout.inspector),
                            maxWidth: CGFloat(EditorLayout.inspectorMax), maxHeight: .infinity)
+                    .uiTestID("inspector")
             }
             .frame(minHeight: CGFloat(EditorLayout.topMinHeight))
-            TimelinePanel(model: project, heights: heights)
+            TimelinePanel(model: project, heights: heights).uiTestID("timeline")
         }
         .id(project.directory.path)
         .sheet(isPresented: Bindable(project).showExport) { ExportSheet(model: project) }
@@ -132,5 +135,13 @@ struct ContentView: View {
             Text("Drop a video here, or create a project with ⌘N.").foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .uiTestID("empty-state")
+    }
+}
+
+extension View {
+    /// Stable identifier for XCUITest and agent-driven checks; keeps children reachable.
+    func uiTestID(_ id: String) -> some View {
+        accessibilityElement(children: .contain).accessibilityIdentifier(id)
     }
 }

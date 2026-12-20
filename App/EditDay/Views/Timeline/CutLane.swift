@@ -55,6 +55,11 @@ struct CutLane: View {
                         }
                     }
                     .offset(x: x)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("clip-\(entry.cutID)")
+                    .accessibilityLabel("Video clip \(i + 1)")
+                    .accessibilityValue(selected ? "selected" : "not selected")
+                    .accessibilityAddTraits(.isButton)
             }
             if let d = model.timeline.drag, d.lane == TimelineModel.pictureLane {
                 DragPreview(drag: d, viewport: viewport)

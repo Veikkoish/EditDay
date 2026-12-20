@@ -66,9 +66,19 @@ final class AppModel {
     func start() async {
         let generation = openGeneration
         await refreshLibrary()
+        // UI tests (and agents) launch with `--open-project <dir>` to skip the library.
+        if let url = Self.launchProjectDirectory() {
+            open(url)
+            return
+        }
         if generation == openGeneration, project == nil, let active = projects.first(where: \.isActive) {
             open(URL(fileURLWithPath: active.path, isDirectory: true))
         }
+    }
+
+    static func launchProjectDirectory(_ arguments: [String] = CommandLine.arguments) -> URL? {
+        guard let flag = arguments.firstIndex(of: "--open-project"), flag + 1 < arguments.count else { return nil }
+        return URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
     }
 
     func refreshLibrary() async {

@@ -98,6 +98,11 @@ struct CutawayBlockView: View {
                 }
             }
             .gesture(move)
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("overlay-\(c.id)")
+            .accessibilityLabel("Overlay")
+            .accessibilityValue(selected ? "selected" : "not selected")
+            .accessibilityAddTraits(.isButton)
             .contextMenu {
                 if c.kind != .motion {
                     Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }

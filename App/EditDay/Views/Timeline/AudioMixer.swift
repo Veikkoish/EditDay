@@ -216,6 +216,7 @@ struct ImportedAudioLane: View {
             if startsHere {
                 Rectangle().fill(.white.opacity(0.55)).frame(width: 3)
                     .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimIn))
+                    .accessibilityElement().accessibilityIdentifier("audio-trim-in").accessibilityLabel("Trim audio start")
                     .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             }
             if endsHere {
@@ -223,6 +224,7 @@ struct ImportedAudioLane: View {
                     .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimOut))
                     .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
                     .offset(x: right - left - handleWidth)
+                    .accessibilityElement().accessibilityIdentifier("audio-trim-out").accessibilityLabel("Trim audio end")
             }
         }
         .frame(width: right - left, alignment: .leading)

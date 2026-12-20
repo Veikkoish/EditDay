@@ -38,6 +38,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDay
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  EditDayUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - App/EditDayUITests
+    dependencies:
+      - target: EditDay
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDayUITests
+        # The XCUITest runner must be (ad-hoc) signed or Gatekeeper calls it damaged.
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
 schemes:
   EditDay:
     build:
@@ -45,3 +62,7 @@ schemes:
         EditDay: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - EditDayUITests

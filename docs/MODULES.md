@@ -13,6 +13,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Music/` local music folder scan; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
 | `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check, `EvalReport` |
 | `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/ingest/status/doctor; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching, local MCP tools; `UseCases/EditorSuggestions` deterministic previews/accept |
+| `App/EditDayUITests` | XCUITest E2E | `scripts/ui-test.sh`; fixture from `scripts/make-ui-fixture.sh` |
 | `fb` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |
 | `App/EditDay` | SwiftUI app | `ViewModels/` (ProjectModel, TimelineModel, PlaybackController, publish models); `Views/` (`ContentView` layout, `AppChrome` header/rail/library, `Timeline/TimelineToolbar`, `StyleInspector`); `Snapshot/` for `--snapshot` UI tests (`window-min`, `window-full`, `timeline-tall` drawn from Core `EditorLayout`); `ProjectModel+Edits` holds transcript/caption/history edits |
 

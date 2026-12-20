@@ -159,6 +159,8 @@ struct WordChip: View {
             .padding(.horizontal, 3)
             .padding(.vertical, 2)
             .background(background, in: RoundedRectangle(cornerRadius: 4))
+            .accessibilityIdentifier("word-\(word.index)")
+            .accessibilityValue(word.kept ? "kept" : "removed")
     }
 
     private var background: Color {
