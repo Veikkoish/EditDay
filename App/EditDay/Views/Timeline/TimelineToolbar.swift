@@ -103,6 +103,9 @@ struct TimelineToolbar: View {
             ToolbarButton(help: "Snap is \(timeline.snap ? "on" : "off") (N). Snaps drags to words, playhead and clip edges. Hold Option to bypass.",
                           active: timeline.snap) { timeline.snap.toggle() } label: { MagnetIcon() }
                 .accessibilityValue(timeline.snap ? "On" : "Off")
+            ToolbarButton("diamond.circle", help: "Keyframes on every clip are \(timeline.showAllKeyframes ? "shown" : "hidden"). Off shows them only on the selected clip.",
+                          active: timeline.showAllKeyframes) { timeline.showAllKeyframes.toggle() }
+                .accessibilityValue(timeline.showAllKeyframes ? "On" : "Off")
             divider
             ToolbarButton("minus.magnifyingglass", help: tip(.zoomOut)) { timeline.zoomStep(1 / 1.75) }
             ZoomSlider(value: timeline.zoomFraction) { timeline.setZoomFraction($0) }

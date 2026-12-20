@@ -68,3 +68,32 @@ import Testing
     }
 
 }
+
+@Suite struct KeyframeMoveTests {
+    private let grid = FrameGrid(fps: 30)
+
+    @Test func zoomKeyMovesAndClampsToClip() throws {
+        let cut = Cut(id: "c", source: "s", in: 10, out: 18, outputStart: 5)
+        let entry = try #require(TimelineMap(cuts: [cut]).entries.first)
+        let keys = [ZoomKeyframe(sourceTime: 12, scale: 2), ZoomKeyframe(sourceTime: 16, scale: 3)]
+        let moved = ZoomKeyframeEditing.moving(from: 12, toOutput: 8, keys: keys, entry: entry, grid: grid)
+        #expect(moved.map(\.sourceTime) == [13, 16])
+        #expect(moved.first?.scale == 2)
+        let clamped = ZoomKeyframeEditing.moving(from: 16, toOutput: 99, keys: keys, entry: entry, grid: grid)
+        #expect(try #require(clamped.last).sourceTime < 18)
+        let early = ZoomKeyframeEditing.moving(from: 12, toOutput: 0, keys: keys, entry: entry, grid: grid)
+        #expect(early.first?.sourceTime == 10)
+        // onto another key, or a missing key: unchanged
+        #expect(ZoomKeyframeEditing.moving(from: 12, toOutput: 11, keys: keys, entry: entry, grid: grid) == keys)
+        #expect(ZoomKeyframeEditing.moving(from: 99, toOutput: 8, keys: keys, entry: entry, grid: grid) == keys)
+    }
+
+    @Test func overlayKeyMapsThroughTrimOffset() {
+        let editing = OverlayKeyframeEditing(start: 4, end: 8, offset: 1, grid: grid)
+        let keys = [OverlayKeyframe(time: 2, transform: OverlayTransform()), OverlayKeyframe(time: 4, transform: OverlayTransform())]
+        let moved = editing.moving(from: 2, toOutput: 6, keys: keys)
+        #expect(moved.map(\.time) == [3, 4])
+        #expect(editing.moving(from: 2, toOutput: 7, keys: keys) == keys)  // lands on the key at local 4
+        #expect(editing.moving(from: 2, toOutput: 0, keys: keys).first?.time == 1)
+    }
+}

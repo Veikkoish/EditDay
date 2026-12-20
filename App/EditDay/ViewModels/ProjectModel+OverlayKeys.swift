@@ -53,3 +53,12 @@ extension ProjectModel {
         saveOverlayKeys(context.editing.setting(context.transform, at: time, keys: context.keys), id: id, base: base)
     }
 }
+
+extension ProjectModel {
+    func moveOverlayKeyframe(id: String, at time: Double, to newTime: Double) {
+        guard let context = overlayContext(id: id),
+              let key = context.editing.visible(context.keys).first(where: { abs(context.editing.outputTime($0) - time) < 1e-6 }) else { return }
+        let keys = context.editing.moving(from: key.time, toOutput: newTime, keys: context.keys)
+        if keys != context.keys { saveOverlayKeys(keys, id: id, base: base) }
+    }
+}

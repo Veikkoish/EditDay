@@ -1,4 +1,5 @@
 import CoreGraphics
+@_exported import struct EditDayMedia.HoverScrubStrip
 import EditDayMedia
 import Foundation
 
@@ -16,6 +17,15 @@ public enum MediaPoster {
             if let image = await cache.image(url, maxSize: 160, videoTime: time) { result.append(image) }
         }
         return result
+    }
+
+    /// Hover-scrub frames for a media tile: in memory only, decoded straight from the file.
+    public static func scrubFrames(_ url: URL) async -> HoverScrubStrip? {
+        await HoverScrubFrames.shared.cached(url)
+    }
+
+    public static func loadScrubFrames(_ url: URL, maxSize: Int = 240) async -> AsyncStream<HoverScrubStrip> {
+        await HoverScrubFrames.shared.load(url, maxSize: maxSize)
     }
 
     public static func image(_ url: URL, cacheDirectory: URL, maxSize: Int = 240) async -> CGImage? {

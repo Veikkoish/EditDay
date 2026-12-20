@@ -39,6 +39,10 @@ final class TimelineModel {
     var pictureIDs: Set<String> { selection.pictureIDs }
     var audioDurations: [UUID: Double] = [:]
     var snap = true
+    /// Show keyframe diamonds on every clip, not only the selected one. Remembered between launches.
+    var showAllKeyframes = UserDefaults.standard.object(forKey: "showAllKeyframes") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showAllKeyframes, forKey: "showAllKeyframes") }
+    }
     /// The audio mixer popover, opened from the toolbar.
     var showMixer = false
     var drag: TimelineDrag?

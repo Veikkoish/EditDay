@@ -43,3 +43,14 @@ extension ProjectModel {
         saveZoomKeys(keys, cutID: cutID, base: base)
     }
 }
+
+extension ProjectModel {
+    /// Drags a zoom keyframe on the timeline: `time` is the key's output time, `to` where it was dropped.
+    func moveZoomKeyframe(cutID: String, at time: Double, to newTime: Double) {
+        guard let context = zoomContext(cutID: cutID),
+              let key = context.visible.first(where: { abs(context.outputTime($0) - time) < 1e-6 }) else { return }
+        let keys = ZoomKeyframeEditing.moving(from: key.sourceTime, toOutput: newTime, keys: context.keys,
+                                              entry: context.entry, grid: context.grid)
+        if keys != context.keys { saveZoomKeys(keys, cutID: cutID, base: base) }
+    }
+}

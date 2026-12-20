@@ -83,7 +83,10 @@ struct MotionInspector: View {
         let values = params["values"]?.objectValue ?? [:]
         return properties.keys.sorted().compactMap { name in
             guard let type = properties[name]?["type"]?.stringValue, let kind = MotionField.Kind(rawValue: type) else { return nil }
-            return MotionField(name: name, kind: kind, value: values[name])
+            let property = properties[name]
+            return MotionField(name: name, kind: kind, value: values[name],
+                               options: (property?["enum"]?.arrayValue ?? []).compactMap(\.stringValue),
+                               minimum: property?["minimum"]?.doubleValue, maximum: property?["maximum"]?.doubleValue)
         }
     }
 }
@@ -93,6 +96,16 @@ struct MotionField: Equatable {
     var name: String
     var kind: Kind
     var value: JSONValue?
+    /// Allowed values of a string property (schema `enum`); empty = free text.
+    var options: [String] = []
+    var minimum: Double?
+    var maximum: Double?
+
+    var isColor: Bool { kind == .string && options.isEmpty && name.lowercased().hasSuffix("color") }
+    var range: ClosedRange<Double>? {
+        guard kind == .number || kind == .integer, let minimum, let maximum, minimum < maximum else { return nil }
+        return minimum...maximum
+    }
 
     var text: String {
         if let s = value?.stringValue { return s }
@@ -133,6 +146,15 @@ struct MotionValueField: View {
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                 Spacer()
+            } else if !field.options.isEmpty {
+                MotionOptionPicker(field: field) { write($0.map { .string($0) }, base: model.base) }
+            } else if field.isColor {
+                MotionColorField(field: field) { write($0.map { .string($0) }, base: model.base) }
+            } else if let range = field.range {
+                MotionSliderField(field: field, range: range,
+                                  began: { base = model.base }) { write($0.map { .number($0) }, base: base ?? model.base) }
+            } else if field.kind == .number || field.kind == .integer {
+                MotionStepperField(field: field) { write($0.map { .number($0) }, base: model.base) }
             } else {
                 TextField("", text: $draft)
                     .textFieldStyle(.roundedBorder)

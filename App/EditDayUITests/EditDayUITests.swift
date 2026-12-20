@@ -256,6 +256,42 @@ final class EditDayUITests: XCTestCase {
         XCTAssertTrue(done, "proxy generation did not finish")
     }
 
+    func testKeyframeMarkerShowsUnselectedAndDrags() {
+        let overlay = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'overlay-'")).firstMatch
+        XCTAssertTrue(overlay.waitForExistence(timeout: 20))
+        word(7).click()
+        Thread.sleep(forTimeInterval: 0.5)
+        overlay.click()
+        XCTAssertTrue(waitFor { overlay.value as? String == "selected" })
+        let insert = app.buttons["diamond"].firstMatch
+        XCTAssertTrue(insert.waitForExistence(timeout: 5))
+        insert.click()
+        XCTAssertTrue(app.staticTexts["Interpolation"].firstMatch.waitForExistence(timeout: 5))
+        shot("kf-selected")
+        // deselect by selecting the video clip instead
+        let clip = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'clip-'")).firstMatch
+        clip.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
+        XCTAssertTrue(waitFor { clip.value as? String == "selected" })
+        XCTAssertTrue(waitFor { overlay.value as? String == "not selected" }, "overlay stayed selected")
+        
+        let toggle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keyframes on every clip'")).firstMatch
+        XCTAssertTrue(toggle.exists, "keyframe visibility toggle missing")
+        // The setting persists between runs: drive it to a known state each way.
+        if toggle.value as? String != "Off" { toggle.click() }
+        XCTAssertTrue(waitFor { toggle.value as? String == "Off" })
+        shot("kf-hidden")
+        toggle.click()
+        XCTAssertTrue(waitFor { toggle.value as? String == "On" })
+        shot("kf-visible-unselected")
+        // The overlay element spans the whole lane; the fixture key sits at the playhead (~3.3 s), about 40% along it.
+        let f = overlay.frame
+        let origin = overlay.coordinate(withNormalizedOffset: .zero)
+        let key = origin.withOffset(CGVector(dx: f.width * 0.396, dy: 7))
+        key.click(forDuration: 0.1, thenDragTo: key.withOffset(CGVector(dx: 60, dy: 0)))
+        Thread.sleep(forTimeInterval: 0.8)
+        shot("kf-dragged")
+    }
+
     private func waitFor(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

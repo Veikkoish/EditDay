@@ -45,14 +45,14 @@ struct CutLane: View {
                         .onEnded { _ in model.timeline.dragEnded() })
                     .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
                     .overlay(alignment: .topLeading) {
-                        if selected, let cut = TimelineBuilder.effectiveCuts(model.content.inputs.project).first(where: { $0.id == entry.cutID }) {
+                        if selected || model.timeline.showAllKeyframes, let cut = TimelineBuilder.effectiveCuts(model.content.inputs.project).first(where: { $0.id == entry.cutID }) {
                             let grid = model.timeline.frames
                             let times = ZoomKeyframeEditing.visible(cut.zoomKeyframes ?? [], in: entry).map { entry.output(atSource: $0.sourceTime) }
                             KeyframeTimelineMarkers(times: times, start: entry.outputStart, pixelsPerSecond: viewport.pixelsPerSecond,
-                                now: model.playback.time, grid: grid) {
+                                now: model.playback.time, grid: grid, dimmed: !selected, seek: {
                                     model.playback.pause()
                                     model.timeline.seekFrame(grid.frame(at: $0))
-                                }
+                                }, move: { model.moveZoomKeyframe(cutID: entry.cutID, at: $0, to: $1) })
                         }
                     }
                     .offset(x: x)

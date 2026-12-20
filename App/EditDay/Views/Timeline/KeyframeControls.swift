@@ -66,19 +66,48 @@ struct KeyframeTimelineMarkers: View {
     let pixelsPerSecond: Double
     let now: Double
     let grid: FrameGrid
+    /// Dimmed when the clip is not selected.
+    var dimmed = false
     let seek: (Double) -> Void
+    /// Called with a key's output time and where it was dropped.
+    var move: ((Double, Double) -> Void)?
 
     var body: some View {
         ForEach(times, id: \.self) { time in
-            Image(systemName: "diamond.fill")
-                .font(.system(size: 9))
-                .foregroundStyle(abs(now - time) <= grid.seconds(1) / 2 ? Color.yellow : Color.white)
-                .shadow(color: .black, radius: 2)
-                .frame(width: 14, height: 14)
-                .contentShape(Rectangle())
-                .highPriorityGesture(TapGesture().onEnded { seek(time) })
-                .position(x: max(7, (time - start) * pixelsPerSecond), y: 8)
-                .help("Keyframe")
+            KeyframeMarker(time: time, start: start, pixelsPerSecond: pixelsPerSecond, dimmed: dimmed,
+                           current: abs(now - time) <= grid.seconds(1) / 2, seek: seek, move: move)
         }
+    }
+}
+
+/// One diamond: click seeks, drag moves the key along the clip.
+private struct KeyframeMarker: View {
+    let time: Double
+    let start: Double
+    let pixelsPerSecond: Double
+    let dimmed: Bool
+    let current: Bool
+    let seek: (Double) -> Void
+    let move: ((Double, Double) -> Void)?
+    @State private var dragX: CGFloat?
+
+    var body: some View {
+        Image(systemName: "diamond.fill")
+            .font(.system(size: 9))
+            .foregroundStyle(current ? Color.yellow : Color.white)
+            .opacity(dimmed && dragX == nil ? 0.55 : 1)
+            .shadow(color: .black, radius: 2)
+            .frame(width: 14, height: 14)
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { if move != nil, abs($0.translation.width) >= 3 { dragX = $0.translation.width } }
+                .onEnded { value in
+                    dragX = nil
+                    if abs(value.translation.width) < 3 { seek(time) }
+                    else { move?(time, time + value.translation.width / pixelsPerSecond) }
+                })
+            .position(x: max(7, (time - start) * pixelsPerSecond) + (dragX ?? 0), y: 8)
+            .help("Keyframe: click to go to it, drag to move it")
+            .accessibilityLabel("Keyframe")
     }
 }

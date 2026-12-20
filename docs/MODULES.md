@@ -6,7 +6,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Module | Owns | Look here for |
 |---|---|---|
 | `EditDayCore` (Foundation only) | The data model and pure logic | `Model/` project types (cuts, cutaways, captions, anchors); `Persistence/` project.json, locks, history snapshots; `Text/` transcript correction, script matching, caption grouping; `Timeline/` cut editing, render timeline, precision edits, `TimelineSelection`; `Platforms/` platform presets; `Style/` caption style; `Model/PlaybackSpeed` + `ColorAdjust` (clip speed and picture tweaks on `Cut`) |
-| `EditDayMedia` | AVFoundation compositing, audio | `Render/` CompositionBuilder (+Audio, +Cutaways, +Cutout), mastering, export writer; `Audio/` loudness, limiter, silence detection; probing, hashing, disposable hash/poster caches; `FrameStats` (auto-adjust sampling); compositor `+Adjust` colour filters |
+| `EditDayMedia` | AVFoundation compositing, audio | `Render/` CompositionBuilder (+Audio, +Cutaways, +Cutout), mastering, export writer; `Audio/` loudness, limiter, silence detection; probing, hashing, disposable hash/poster caches; `HoverScrubFrames` (in-memory hover-scrub frames for media tiles); `FrameStats` (auto-adjust sampling); compositor `+Adjust` colour filters |
 | `EditDaySpeech` | Transcription engines | Apple Speech, whisper.cpp, word splitting |
 | `EditDayVision` | Vision/frame analysis | Person matte, face presence, frame sampling, OCR, perceptual hash |
 | `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing (render guard: frame cap + wall budget), `text-card` template |

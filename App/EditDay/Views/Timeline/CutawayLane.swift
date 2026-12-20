@@ -120,13 +120,13 @@ struct CutawayBlockView: View {
             })
             .help(c.asset ?? c.id)
             .overlay(alignment: .topLeading) {
-                if selected, let context = model.overlayContext(id: c.id) {
+                if selected || model.timeline.showAllKeyframes, let context = model.overlayContext(id: c.id) {
                     let grid = context.editing.grid
                     KeyframeTimelineMarkers(times: context.times, start: block.range.lowerBound,
-                        pixelsPerSecond: viewport.pixelsPerSecond, now: model.playback.time, grid: grid) {
+                        pixelsPerSecond: viewport.pixelsPerSecond, now: model.playback.time, grid: grid, dimmed: !selected, seek: {
                             model.playback.pause()
                             model.timeline.seekFrame(grid.frame(at: $0))
-                        }
+                        }, move: { model.moveOverlayKeyframe(id: c.id, at: $0, to: $1) })
                 }
             }
             .offset(x: x)

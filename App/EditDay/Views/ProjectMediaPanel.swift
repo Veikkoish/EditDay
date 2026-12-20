@@ -90,27 +90,66 @@ struct ProjectMediaPanel: View {
 }
 
 /// A draggable media tile with a poster frame (image thumbnail or the first second of a video).
+/// Hovering a video scrubs it: the cursor's horizontal position picks the frame, marked by an orange line.
 private struct MediaThumbnail: View {
     let url: URL
     let cacheDirectory: URL
     @State private var image: CGImage?
+    @State private var hover: Double?
+    @State private var scrub: HoverScrubStrip?
+
+    private var isVideo: Bool {
+        UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true
+    }
+    private var shown: CGImage? {
+        if let hover, let frame = scrub?.frame(at: hover) { return frame }
+        return image
+    }
+    /// The tile follows the media's own shape, so portrait footage stays portrait.
+    private var aspect: CGFloat {
+        guard let image, image.width > 0, image.height > 0 else { return 16.0 / 9.0 }
+        return CGFloat(image.width) / CGFloat(image.height)
+    }
 
     var body: some View {
         VStack(spacing: 2) {
-            ZStack {
-                Rectangle().fill(.quaternary)
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Image(systemName: "film").foregroundStyle(.secondary)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.quaternary)
+                    if let shown {
+                        Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: geo.size.height).clipped()
+                    } else {
+                        Image(systemName: "film").foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    if isVideo, let hover {
+                        Rectangle().fill(.orange).frame(width: 1.5)
+                            .offset(x: min(geo.size.width - 1.5, max(0, geo.size.width * hover - 0.75)))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        hover = geo.size.width > 0 ? Double(point.x / geo.size.width) : 0
+                    case .ended:
+                        hover = nil
+                    }
                 }
             }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .aspectRatio(aspect, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 5))
             Text(url.lastPathComponent).font(.caption2).lineLimit(1).truncationMode(.middle)
         }
         .draggable(url)
         .help(url.lastPathComponent)
         .task(id: url) { image = await MediaPoster.image(url, cacheDirectory: cacheDirectory) }
+        .task(id: isVideo && hover != nil) {
+            // Frames live in a shared in-memory cache; the tile drops its references when the cursor leaves.
+            guard isVideo, hover != nil else { scrub = nil; return }
+            for await strip in await MediaPoster.loadScrubFrames(url) { scrub = strip }
+        }
     }
 }

@@ -33,4 +33,19 @@ public struct OverlayKeyframeEditing: Sendable {
             update: { var key = $0; key.transform = transform; return key },
             create: { OverlayKeyframe(time: $0, transform: transform) })
     }
+
+    /// Moves the key at local time `from` to the frame nearest `outputTime`, kept inside the visible clip.
+    /// A move onto another key (or of a key that is not there) changes nothing.
+    public func moving(from: Double, toOutput outputTime: Double, keys: [OverlayKeyframe]) -> [OverlayKeyframe] {
+        let ordered = KeyframeCurve.ordered(keys)
+        guard outputTime.isFinite, let index = ordered.firstIndex(where: { abs($0.time - from) < 1e-6 }) else { return keys }
+        let frame = grid.seconds(1)
+        let last = max(start, end - frame)
+        let snapped = grid.seconds(grid.frame(at: min(max(outputTime, start), last)))
+        let target = max(0, min(max(snapped, start), last) - start + offset)
+        for (i, key) in ordered.enumerated() where i != index && abs(key.time - target) <= frame / 2 + 1e-9 { return keys }
+        var result = ordered
+        result[index].time = target
+        return KeyframeCurve.ordered(result)
+    }
 }
