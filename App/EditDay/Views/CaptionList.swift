@@ -68,6 +68,7 @@ struct CaptionRow: View {
                 TextField("Caption text (empty hides the caption)", text: $draft)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
+                    .accessibilityIdentifier("caption-field")
                     .onAppear {
                         draft = caption.text
                         target = model.captionTarget(caption)
@@ -99,6 +100,7 @@ struct CaptionRow: View {
                 Button("Cancel") { model.editingCaption = nil }
             } else {
                 Text(caption.text).font(.system(size: 13)).lineLimit(2)
+                    .accessibilityIdentifier("caption-text")
                 if caption.overridden && model.captionTarget(caption)?.manualID == nil {
                     Text("edited")
                         .font(.system(size: 10))

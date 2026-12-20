@@ -27,7 +27,7 @@ struct TrackLevelControl: View {
             if still {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.quaternary).frame(height: 3)
-                    Capsule().fill(Color.accentColor).frame(width: 72 * (gain + 60) / 60, height: 3)
+                    Capsule().fill(Surface.accent).frame(width: 72 * (gain + 60) / 60, height: 3)
                     Circle().fill(.white).frame(width: 9, height: 9).offset(x: (72 - 9) * (gain + 60) / 60)
                 }
                 .frame(width: 72)

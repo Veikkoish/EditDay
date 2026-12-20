@@ -17,7 +17,7 @@ struct SegmentedBar<Option: Identifiable & Equatable>: View {
                         .font(.system(size: 12, weight: option == selection ? .semibold : .regular))
                         .padding(.horizontal, horizontalPadding)
                         .padding(.vertical, 5)
-                        .background(option == selection ? AnyShapeStyle(Color.accentColor.opacity(0.22))
+                        .background(option == selection ? AnyShapeStyle(Surface.accent.opacity(0.22))
                             : AnyShapeStyle(Color.clear), in: Capsule())
                         .contentShape(Capsule())
                 }
@@ -42,7 +42,7 @@ struct PillToggle: View {
                 .font(.system(size: 12, weight: isOn ? .semibold : .regular))
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(isOn ? AnyShapeStyle(Color.accentColor.opacity(0.22))
+                .background(isOn ? AnyShapeStyle(Surface.accent.opacity(0.22))
                     : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
                 .contentShape(Capsule())
         }

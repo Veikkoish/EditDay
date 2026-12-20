@@ -204,9 +204,9 @@ struct CutawayBlockView: View {
 
     static func color(_ kind: String) -> Color {
         switch kind {
-        case "photo": .teal
-        case "video": .indigo
-        case "motion": .purple
+        case "photo": Lane.photo
+        case "video": Lane.video
+        case "motion": Lane.motion
         default: .gray
         }
     }

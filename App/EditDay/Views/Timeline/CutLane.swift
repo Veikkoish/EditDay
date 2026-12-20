@@ -16,15 +16,16 @@ struct CutLane: View {
                 let selected = model.timeline.selection.contains(target)
                 let width = max(1, entry.duration * viewport.pixelsPerSecond)
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.accentColor.opacity(selected ? 0.62 : i.isMultiple(of: 2) ? 0.38 : 0.26))
+                    .fill(Lane.picture.opacity(selected ? 0.75 : i.isMultiple(of: 2) ? 0.38 : 0.26))
                     .overlay {
                         if let url = model.content.inputs.sources[entry.sourceId] {
                             TimelineFilmstrip(url: url, from: entry.sourceIn, to: entry.sourceOut,
                                 cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters"))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay { Lane.picture.opacity(0.30).clipShape(RoundedRectangle(cornerRadius: 4)) }
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? .white : Color.accentColor))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.picture, lineWidth: 1.5))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
                             Text("\(sourceName(entry.sourceId)) • \(i + 1)")

@@ -8,7 +8,7 @@ struct ProjectRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Image(systemName: "film").foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                Image(systemName: "film").foregroundStyle(selected ? Surface.accent : Color.secondary)
                 Text(project.title).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
             }
             if project.unavailable == true {
@@ -22,7 +22,7 @@ struct ProjectRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(selected ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .background(selected ? Surface.accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
     }
 }

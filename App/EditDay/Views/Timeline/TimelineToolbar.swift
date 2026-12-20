@@ -17,7 +17,7 @@ struct ToolbarButton<Label: View>: View {
             label
                 .frame(width: Self.hitSize.width, height: Self.hitSize.height)
                 .foregroundStyle(active ? Color.white : (enabled ? Color.primary : Color.secondary.opacity(0.5)))
-                .background(active ? AnyShapeStyle(Color.accentColor)
+                .background(active ? AnyShapeStyle(Surface.accent)
                     : AnyShapeStyle(Color.white.opacity(hovering && enabled ? 0.14 : 0)), in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
         }
@@ -44,7 +44,7 @@ struct ZoomSlider: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(Color.white.opacity(0.14)).frame(height: 4)
-            Capsule().fill(Color.accentColor).frame(width: Self.width * value, height: 4)
+            Capsule().fill(Surface.accent).frame(width: Self.width * value, height: 4)
             Circle().fill(Color.white).frame(width: 12, height: 12)
                 .shadow(radius: 1)
                 .offset(x: (Self.width - 12) * value)

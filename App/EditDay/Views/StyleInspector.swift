@@ -64,7 +64,7 @@ struct StyleInspector: View {
                     Text("Background box").font(.system(size: 12))
                     Spacer()
                     Image(systemName: style.box ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 15)).foregroundStyle(style.box ? Color.accentColor : .secondary)
+                        .font(.system(size: 15)).foregroundStyle(style.box ? Surface.accent : .secondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -105,7 +105,7 @@ private struct PresetSwatch: View {
                             .fixedSize()
                     }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Color.accentColor : Color.white.opacity(0.12),
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Surface.accent : Color.white.opacity(0.12),
                                                                           lineWidth: selected ? 2 : 1))
                 Text(preset.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.secondary).lineLimit(1)
@@ -132,7 +132,7 @@ private struct ColorRow: View {
                     Circle().fill(Color(hex: hex)).frame(width: 16, height: 16)
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
                         .padding(2)
-                        .overlay(Circle().strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(on ? Surface.accent : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title) \(hex)\(on ? ", current" : "")")

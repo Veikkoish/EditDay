@@ -25,8 +25,8 @@ struct TransportBar: View {
                 let fraction = duration > 0 ? min(max(time / duration, 0), 1) : 0
                 ZStack(alignment: .leading) {
                     Capsule().fill(.quaternary).frame(height: 4)
-                    Capsule().fill(Color.accentColor).frame(width: geo.size.width * fraction, height: 4)
-                    Circle().fill(Color.accentColor).frame(width: 11, height: 11)
+                    Capsule().fill(Surface.accent).frame(width: geo.size.width * fraction, height: 4)
+                    Circle().fill(Surface.accent).frame(width: 11, height: 11)
                         .offset(x: (geo.size.width - 11) * fraction)
                 }
                 .frame(maxHeight: .infinity)

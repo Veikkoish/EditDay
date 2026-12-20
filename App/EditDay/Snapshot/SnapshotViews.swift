@@ -112,12 +112,12 @@ enum SnapshotKind: String, CaseIterable {
             model.selection = sampleSelection(model)
             return AnyView(BottomPanel(model: model, scrollable: false).frame(width: 900, height: 560))
         case .activity:
-            return AnyView(InspectorView.snapshot(tab: .activity) {
+            return AnyView(StatusCenter.snapshot(tab: .activity) {
                 ActivityFeed(entries: model.activity, scrollable: false)
             }.frame(width: 340, height: 900))
         case .usage:
             let report = try await usage(paths)
-            return AnyView(InspectorView.snapshot(tab: .usage) {
+            return AnyView(StatusCenter.snapshot(tab: .usage) {
                 UsagePanel(paths: paths, preloaded: report)
             }.frame(width: 340, height: 460))
         case .timeline, .timelineZoom:
@@ -326,7 +326,7 @@ enum SnapshotKind: String, CaseIterable {
                             Spacer(minLength: 0)
                         }
                         .frame(width: layout.rail)
-                        .background(Color(white: 0.10))
+                        .background(Surface.canvas)
                     } else {
                         LibraryRail().frame(width: layout.rail)
                     }
@@ -334,16 +334,16 @@ enum SnapshotKind: String, CaseIterable {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             LeftPanelSplit(model: model, scrollable: false)
-                            .frame(width: layout.left).clipped()
+                            .frame(width: layout.left).clipped().background(Surface.panel)
                             Divider()
                             VStack(spacing: 0) {
                                 phone.frame(maxHeight: .infinity)
                                 TransportBar(playback: model.playback, still: (t, model.content.duration))
                             }
-                            .frame(width: layout.preview)
+                            .frame(width: layout.preview).background(Surface.panel)
                             Divider()
                             InspectorView.snapshot(tab: .style) { StyleInspector(model: model, still: true) }
-                                .frame(width: layout.inspector)
+                                .frame(width: layout.inspector).background(Surface.panel)
                         }
                         .frame(height: top)
                         Divider()
@@ -352,6 +352,7 @@ enum SnapshotKind: String, CaseIterable {
                 }
             }
             .frame(width: size.width, height: size.height)
+            .background(Surface.canvas).tint(Surface.accent)
             .clipped()
         )
     }
@@ -370,7 +371,7 @@ enum SnapshotKind: String, CaseIterable {
                                    scrollable: false)
                         .frame(height: small ? 165 : 230)
                     Divider()
-                    InspectorView.snapshot(tab: .activity) {
+                    StatusCenter.snapshot(tab: .activity) {
                         ActivityFeed(entries: model.activity, scrollable: false)
                     }
                 }

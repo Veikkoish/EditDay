@@ -9,7 +9,7 @@ enum BottomTab: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
-    case selection = "Selection", style = "Style", activity = "Activity", usage = "Usage"
+    case selection = "Selection", style = "Style"
     var id: String { rawValue }
 }
 

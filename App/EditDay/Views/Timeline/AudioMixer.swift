@@ -164,13 +164,13 @@ struct ImportedAudioLane: View {
         let dim = track.level.muted
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Color.teal.opacity(0.06)
+                Lane.audio.opacity(0.06)
                 ForEach(Array(spans.enumerated()), id: \.offset) { _, span in
                     let left = max(0, viewport.x(at: span.range.lowerBound))
                     let right = min(geo.size.width, viewport.x(at: span.range.upperBound))
                     if right > left {
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.teal.opacity(dim ? 0.15 : 0.35))
+                            .fill(Lane.audio.opacity(dim ? 0.15 : 0.35))
                             .frame(width: right - left)
                             .overlay { waveform(span, left: left, right: right, height: geo.size.height) }
                             .clipped()

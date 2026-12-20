@@ -30,6 +30,11 @@ struct PictureInspector: View {
                 CutoutWholeVideoButton(model: model)
             }
             .padding(12)
+        } else if model.content.map.entries.contains(where: { $0.cutID == cutID }) {
+            Text("Split the clip (or run a rough cut) to set speed, zoom and colour for a part of it.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(12)
+                .accessibilityIdentifier("picture-inspector-needs-cut")
         }
     }
 }

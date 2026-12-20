@@ -43,6 +43,7 @@ struct AppHeader: View {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         .frame(maxWidth: 140).help(status)
                 }
+                StatusChip(model: project, compact: !labels)
                 Button("Export", systemImage: "square.and.arrow.up") { project.showExport = true }
                     .labelStyle(.iconOnly).help("Export the final video (⌘R)")
             }
@@ -64,7 +65,7 @@ struct LibraryRail: View {
         }
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.10))
+        .background(Surface.canvas)
     }
 }
 
@@ -93,6 +94,6 @@ struct LibraryColumn: View {
                            onNew: { app.showNewProject = true })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(white: 0.10))
+        .background(Surface.canvas)
     }
 }

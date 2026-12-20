@@ -38,6 +38,8 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: CGFloat(EditorLayout.minWindowWidth), minHeight: CGFloat(EditorLayout.minWindowHeight))
+        .background(Surface.canvas)
+        .tint(Surface.accent)
         .ignoresSafeArea(.container, edges: .top)
         .dropDestination(for: URL.self) { urls, _ in
             app.importFiles(urls)
@@ -91,14 +93,17 @@ struct ContentView: View {
                     .frame(minWidth: CGFloat(EditorLayout.leftMin), idealWidth: CGFloat(layout.left),
                            maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
+                    .background(Surface.panel)
                     .uiTestID("left-panel")
                 PreviewColumn(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.previewMin), idealWidth: CGFloat(layout.preview),
                            maxWidth: CGFloat(EditorLayout.previewMax), maxHeight: .infinity)
+                    .background(Surface.panel)
                     .uiTestID("preview-column")
                 InspectorView(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.inspectorMin), idealWidth: CGFloat(layout.inspector),
                            maxWidth: CGFloat(EditorLayout.inspectorMax), maxHeight: .infinity)
+                    .background(Surface.panel)
                     .uiTestID("inspector")
             }
             .frame(minHeight: CGFloat(EditorLayout.topMinHeight))
@@ -118,7 +123,7 @@ struct ContentView: View {
                     .padding(.leading, CGFloat(layout.rail))
                 LibraryColumn(app: app, collapsible: true, closeOnOpen: true)
                     .frame(width: CGFloat(layout.drawer))
-                    .background(Color(white: 0.13))
+                    .background(Surface.panel)
                     .overlay(alignment: .trailing) { Divider() }
                     .shadow(color: .black.opacity(0.4), radius: 12, x: 4)
                     .padding(.leading, CGFloat(layout.rail) + 1)

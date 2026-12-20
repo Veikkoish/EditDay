@@ -28,7 +28,7 @@ struct LeftPanelSplit: View {
         let left = min(room - Self.sideMin, max(Self.sideMin, room * columnRatio))
         return HStack(spacing: 0) {
             upper.frame(width: left)
-            Rectangle().fill(Color.white.opacity(0.10)).frame(width: Self.handle)
+            Rectangle().fill(Surface.line).frame(width: Self.handle)
                 .contentShape(Rectangle())
                 .pointerStyle(.columnResize)
                 .gesture(DragGesture(minimumDistance: 1)
@@ -51,7 +51,7 @@ struct LeftPanelSplit: View {
         let top = EditorLayout.leftPanelHeight(available: room, ratio: ratio)
         return VStack(spacing: 0) {
             upper.frame(height: top)
-            Rectangle().fill(Color.white.opacity(0.10)).frame(height: 6)
+            Rectangle().fill(Surface.line).frame(height: 6)
                 .contentShape(Rectangle())
                 .pointerStyle(.rowResize)
                 .gesture(DragGesture(minimumDistance: 1)

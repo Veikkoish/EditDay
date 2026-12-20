@@ -111,9 +111,10 @@ struct WordEditField: View {
             .frame(minWidth: 30)
             .padding(.horizontal, 3)
             .padding(.vertical, 2)
-            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor))
+            .background(Surface.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Surface.accent))
             .focused($focused)
+            .accessibilityIdentifier("word-field")
             .onAppear {
                 draft = text
                 focused = true
@@ -164,10 +165,10 @@ struct WordChip: View {
     }
 
     private var background: Color {
-        if current { return .accentColor }
-        if selected { return .accentColor.opacity(0.28) }
+        if current { return Surface.accent }
+        if selected { return Surface.accent.opacity(0.28) }
         if changed { return .yellow.opacity(0.4) }
-        if cutaway != nil { return .teal.opacity(0.28) }
+        if cutaway != nil { return Lane.picture.opacity(0.30) }
         return .clear
     }
 }

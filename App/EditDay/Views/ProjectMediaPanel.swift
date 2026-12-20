@@ -50,6 +50,7 @@ struct ProjectMediaPanel: View {
                     .disabled(model.previewProxyBusy || !model.content.inputs.project.sources.contains { $0.display != nil })
                 } label: { Image(systemName: "gearshape") }
                 .menuStyle(.borderlessButton).fixedSize()
+                .accessibilityLabel("Media settings").accessibilityIdentifier("media-settings")
             }
             if model.previewProxyBusy {
                 HStack {

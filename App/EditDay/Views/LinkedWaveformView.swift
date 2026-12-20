@@ -50,7 +50,7 @@ struct LinkedWaveformView: View {
                     path.addLine(to: CGPoint(x: x, y: mid + h))
                 }
             }
-            context.stroke(path, with: .color(.mint), lineWidth: 1.3)
+            context.stroke(path, with: .color(Lane.audio), lineWidth: 1.3)
         }
         .allowsHitTesting(false)
         .task(id: request) {

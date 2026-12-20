@@ -31,7 +31,7 @@ struct PhonePreviewContent: View {
                         safeZones.toggle()
                     } label: {
                         Image(systemName: "rectangle.dashed")
-                            .foregroundStyle(safeZones ? Color.accentColor : .secondary)
+                            .foregroundStyle(safeZones ? Surface.accent : .secondary)
                     }
                     .buttonStyle(.plain)
                     .disabled(mode == .raw)
@@ -140,6 +140,6 @@ struct EnlargedPreview: View {
             .padding(.bottom, 10)
         }
         .frame(minWidth: 560, idealWidth: 760, minHeight: 640, idealHeight: 920)
-        .background(Color(white: 0.08))
+        .background(Surface.canvas)
     }
 }

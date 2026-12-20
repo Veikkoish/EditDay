@@ -65,7 +65,7 @@ struct TimelinePanel: View {
                         })
                     LinkedWaveformView(timeline: model.content.timeline, projectDir: model.directory, viewport: v)
                         .frame(height: trackHeight)
-                        .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        .background(Lane.audio.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
                             timeline.seekFrame(timeline.frames.frame(at: v.time(at: $0.location.x)))
@@ -80,8 +80,8 @@ struct TimelinePanel: View {
                 .coordinateSpace(name: "timelineLanes")
                 .overlay(alignment: .topLeading) {
                     if let r = timeline.marqueeRect {
-                        Rectangle().fill(Color.accentColor.opacity(0.15))
-                            .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 1))
+                        Rectangle().fill(Surface.accent.opacity(0.15))
+                            .overlay(Rectangle().stroke(Surface.accent, lineWidth: 1))
                             .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                             .allowsHitTesting(false)
                     }
@@ -128,7 +128,7 @@ struct TimelinePanel: View {
             }
         }
         .frame(minHeight: limits.min, idealHeight: limits.ideal, maxHeight: limits.max)
-        .background(Color(white: 0.10))
+        .background(Surface.canvas)
         .onAppear {
             guard still == nil else { return }
             wheel.install { event in
@@ -169,7 +169,7 @@ struct TimelinePanel: View {
         VStack(spacing: 3) {
             Button { model.timeline.addVideoTrack() } label: { Image(systemName: "plus.square") }
                 .buttonStyle(.plain).frame(height: 20).help("Add a video track")
-            Text("CC").frame(height: trackHeight).foregroundStyle(.yellow)
+            Text("CC").frame(height: trackHeight).foregroundStyle(Lane.caption)
             ForEach(model.timeline.cutawayLanes, id: \.self) { lane in
                 Text(TimelineModel.laneName(lane)).frame(height: trackHeight)
                     .foregroundStyle(model.timeline.trackState.locked.contains(lane) ? Color.orange : Color.secondary)
@@ -193,11 +193,11 @@ struct TimelinePanel: View {
                                 .disabled(model.content.inputs.project.cutaways.contains { $0.lane == lane })
                         }
                     }
-                    .foregroundStyle(lane < 0 ? Color.indigo : .secondary)
+                    .foregroundStyle(lane < 0 ? Lane.video : .secondary)
                     .help(lane == 1 ? "Front graphics" : lane == 0 ? "Back graphics" : "Video track")
             }
-            Text("V1").frame(height: trackHeight).foregroundStyle(Color.accentColor)
-            Image(systemName: "waveform").frame(height: trackHeight).foregroundStyle(.teal).help("Audio linked to picture")
+            Text("V1").frame(height: trackHeight).foregroundStyle(Lane.picture)
+            Image(systemName: "waveform").frame(height: trackHeight).foregroundStyle(Lane.audio).help("Audio linked to picture")
             ForEach(Array(audioTracks.enumerated()), id: \.element.id) { index, _ in
                 Text("A\(index + 2)").frame(height: trackHeight)
             }
@@ -221,7 +221,7 @@ struct TimelinePanel: View {
             let width = timeline.viewport == nil ? geo.size.width : min(geo.size.width, timeline.width / v.pixelsPerSecond * scale)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.08))
-                Capsule().fill(Color.accentColor.opacity(0.45)).frame(width: max(width, 3)).offset(x: v.origin * scale)
+                Capsule().fill(Surface.accent.opacity(0.45)).frame(width: max(width, 3)).offset(x: v.origin * scale)
                 Rectangle().fill(.red).frame(width: 2).offset(x: (still ?? model.playback.time) * scale)
             }
             .frame(height: 7).frame(maxHeight: .infinity).clipped().contentShape(Rectangle())
@@ -330,7 +330,7 @@ struct LaneDrop: ViewModifier {
             content.dropDestination(for: URL.self) { urls, location in drop(urls, location.x) }
                 isTargeted: { targeted = $0 }
                 .overlay {
-                    if targeted { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
+                    if targeted { RoundedRectangle(cornerRadius: 5).strokeBorder(Surface.accent, lineWidth: 2).allowsHitTesting(false) }
                 }
         } else {
             content

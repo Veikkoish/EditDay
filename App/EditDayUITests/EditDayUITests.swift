@@ -162,6 +162,100 @@ final class EditDayUITests: XCTestCase {
         XCTAssertTrue(waitFor { !clear.isEnabled }, "undo did not remove the zoom keyframe")
     }
 
+    func testExportWritesVideoToChosenFolder() throws {
+        let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["EDITDAY_FIXTURE"] ?? "/tmp").appending(path: "exports")
+        try? FileManager.default.removeItem(at: out)
+        app.terminate()
+        app.launchArguments += ["-exportFolder", out.path]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+        let open = app.buttons["Export"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "header Export button missing")
+        open.click()
+        let go = app.sheets.buttons["Export"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 10), "export sheet did not open")
+        shot("export-sheet")
+        go.click()
+        let done = waitFor(timeout: 150) {
+            ((try? FileManager.default.contentsOfDirectory(atPath: out.path)) ?? []).contains { $0.hasSuffix(".mp4") || $0.hasSuffix(".mov") }
+        }
+        shot("export-finished")
+        XCTAssertTrue(done, "no exported video appeared in \(out.path)")
+        let size = ((try? FileManager.default.contentsOfDirectory(atPath: out.path)) ?? []).compactMap {
+            try? FileManager.default.attributesOfItem(atPath: out.appending(path: $0).path)[.size] as? Int
+        }.max() ?? 0
+        XCTAssertGreaterThan(size, 10_000, "exported file is empty")
+    }
+
+    func testPreviewProxyToggleShowsNotice() {
+        if app.buttons["Media"].waitForExistence(timeout: 20) { app.buttons["Media"].click() }
+        let gear = app.descendants(matching: .any).matching(identifier: "media-settings").firstMatch
+        XCTAssertTrue(gear.waitForExistence(timeout: 20), "media settings menu missing")
+        gear.click()
+        let toggle = app.menuItems["Use Preview Proxies"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "proxy toggle missing")
+        toggle.click()
+        let notice = app.staticTexts["Preview proxies enabled. Exports use originals."]
+        let shown = notice.waitForExistence(timeout: 5)
+        shot("proxies-enabled")
+        XCTAssertTrue(shown, "proxy notice did not appear")
+    }
+
+    func testCaptionEditSavesAndShowsEdited() {
+        let tab = app.buttons["Captions"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "Captions tab missing")
+        tab.click()
+        let text = app.staticTexts.matching(identifier: "caption-text").firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "no caption rows")
+        text.doubleClick()
+        let field = app.textFields["caption-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "caption editor did not open")
+        field.click()
+        app.typeKey(.rightArrow, modifierFlags: .command)
+        app.typeText(" edited")
+        shot("caption-editing")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["edited"].firstMatch.waitForExistence(timeout: 8), "caption did not save")
+        shot("caption-saved")
+    }
+
+    func testWordEditInPlace() {
+        let target = word(2)
+        XCTAssertTrue(target.waitForExistence(timeout: 20), "transcript words missing")
+        let before = target.label
+        target.click()
+        Thread.sleep(forTimeInterval: 1)
+        target.doubleClick()
+        let field = app.textFields["word-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "word editor did not open")
+        field.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("zebra")
+        app.typeKey(.return, modifierFlags: [])
+        shot("word-edited")
+        XCTAssertTrue(waitLabel(2, "zebra"), "word not renamed (was \(before))")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitLabel(2, before), "undo did not restore the word")
+    }
+
+    func testCreatePreviewProxyFinishes() {
+        if app.buttons["Media"].waitForExistence(timeout: 20) { app.buttons["Media"].click() }
+        let gear = app.descendants(matching: .any).matching(identifier: "media-settings").firstMatch
+        XCTAssertTrue(gear.waitForExistence(timeout: 20), "media settings menu missing")
+        gear.click()
+        let create = app.menuItems["Create Preview Proxy"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5), "create proxy item missing")
+        XCTAssertTrue(create.isEnabled, "no source is eligible for a proxy")
+        create.click()
+        let item = app.menuItems["talk.mp4"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "source submenu item missing")
+        item.click()
+        let notice = app.staticTexts["Preview proxies enabled. Exports use originals."]
+        let done = notice.waitForExistence(timeout: 90)
+        shot("proxy-created")
+        XCTAssertTrue(done, "proxy generation did not finish")
+    }
+
     private func waitFor(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

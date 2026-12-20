@@ -27,8 +27,8 @@ struct CaptionStrip: View {
         let width = max((caption.outputEnd - caption.outputStart) * viewport.pixelsPerSecond, 1)
         let selected = model.timeline.selection.contains(target)
         return RoundedRectangle(cornerRadius: 4)
-            .fill(Color.yellow.opacity(selected ? 0.45 : (caption.overridden ? 0.32 : 0.22)))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Color.white : Color.yellow.opacity(width > 8 ? 0.55 : 0.18)))
+            .fill(Lane.caption.opacity(selected ? 0.40 : (caption.overridden ? 0.32 : 0.22)))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.caption.opacity(width > 8 ? 0.55 : 0.18)))
             .overlay(alignment: .leading) {
                 if width + min(0, x) > 26 {
                     Text(caption.text).font(.system(size: 9)).lineLimit(1)
