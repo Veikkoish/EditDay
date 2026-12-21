@@ -37,6 +37,8 @@ final class ProjectModel {
     let directory: URL
     let paths: EditDayPaths
     let playback = PlaybackController()
+    /// Voice-over recording; lives here so a take survives switching tabs.
+    let voice = VoiceRecording()
     let timeline = TimelineModel()
     var previewProxyBusy = false
     @ObservationIgnored var previewProxyTask: Task<Void, Never>?
@@ -181,6 +183,13 @@ final class ProjectModel {
     }
 
     /// Mirrors the session's current state (one actor hop, so `base` and `content` belong together).
+    /// Before the project folder moves: a late draft save would recreate the old folder.
+    func finishDraftSaves() async {
+        await youtubePublish.finishDraftSaves()
+        await instagramPublish.finishDraftSaves()
+        await tiktokPublish.finishDraftSaves()
+    }
+
     func sync() async {
         let state = await session.state()
         let old = content, new = state.content

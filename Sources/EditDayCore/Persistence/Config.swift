@@ -2,7 +2,7 @@ import Foundation
 
 /// `$EDITDAY_HOME/config.json`. Unknown keys are preserved in `extras`.
 public struct Config: Codable, Sendable, Equatable {
-    public static let defaultProjectsDir = "~/Movies/EditDay"
+    public static let defaultProjectsDir = "~/Movies/EditDay-Projects"
     public static let defaultScriptsDir = "~/Documents/EditDay/Scripts"
     public static let defaultSpeechEngine = "whisper"
     public static let defaultScriptMatchThreshold = 0.35

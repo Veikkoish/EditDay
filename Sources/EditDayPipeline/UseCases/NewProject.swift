@@ -27,7 +27,8 @@ public struct NewProject: Sendable {
         guard Self.validLayouts.contains(layout) else {
             throw .user("unknown layout '\(layout)'; valid values: \(Self.validLayouts.joined(separator: ", "))")
         }
-        guard let slug = ProjectResolver.slugify(name) else { throw .user("invalid project name '\(name)'") }
+        let projectTitle = (title ?? name).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let folder = ProjectFolder.name(for: projectTitle) else { throw .user("invalid project name '\(projectTitle)'") }
         if let scriptFile, !FileManager.default.fileExists(atPath: scriptFile.path) {
             throw .user("script file not found: \(scriptFile.path)")
         }
@@ -37,11 +38,19 @@ public struct NewProject: Sendable {
         } else {
             root = try wrapStore { () throws(StoreError) in try Config.load(paths: paths).projectsURL(paths: paths) }
         }
-        let dir = URL(fileURLWithPath: root.path, isDirectory: true).appendingPathComponent(slug, isDirectory: true)
+        let dir = URL(fileURLWithPath: root.path, isDirectory: true).appendingPathComponent(folder, isDirectory: true)
         if FileManager.default.fileExists(atPath: dir.path) {
             throw .store(.alreadyExists(path: dir.path))
         }
-        let projectTitle = title ?? name
+        // Ids key publish state, so they stay unique even after the folder that first took one is renamed.
+        let base = ProjectResolver.slugify(name) ?? UUID().uuidString.lowercased()
+        let taken = Set(try ProjectLibrary.list(paths: paths, projectsDir: root).map(\.projectId))
+        var slug = base
+        var n = 2
+        while taken.contains(slug) {
+            slug = "\(base)-\(n)"
+            n += 1
+        }
         do { _ = try StyleLoader.load(name: style) } catch { throw .graphics(error) }
         var project = Project.new(id: slug, title: projectTitle, layout: LayoutKind(rawValue: layout))
         project.style = style

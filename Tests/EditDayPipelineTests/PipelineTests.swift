@@ -21,14 +21,14 @@ final class Sandbox: @unchecked Sendable {
 
     deinit { try? FileManager.default.removeItem(at: root) }
 
-    func makeProject(name: String = "My Test", script: Bool = false) throws -> NewProjectSummary {
+    func makeProject(name: String = "My Test", title: String = "A Title", script: Bool = false) throws -> NewProjectSummary {
         var scriptURL: URL?
         if script {
             let url = root.appendingPathComponent("script.md")
             try "hello script".write(to: url, atomically: true, encoding: .utf8)
             scriptURL = url
         }
-        return try NewProject(paths: paths).run(name: name, title: "A Title", scriptFile: scriptURL, projectsDir: projects)
+        return try NewProject(paths: paths).run(name: name, title: title, scriptFile: scriptURL, projectsDir: projects)
     }
 
     /// 1 s 320x240 clip with audio, via ffmpeg.
@@ -182,9 +182,9 @@ final class Sandbox: @unchecked Sendable {
 @Suite struct OpenAndResolveTests {
     @Test func openByNameAndPath() throws {
         let sb = try Sandbox()
-        let proj = try sb.makeProject(name: "alpha")
+        let proj = try sb.makeProject(name: "alpha", title: "alpha")
         try Config(projectsDir: sb.projects.path).save(paths: sb.paths)
-        _ = try sb.makeProject(name: "beta")
+        _ = try sb.makeProject(name: "beta", title: "beta")
         let byName = try OpenProject(paths: sb.paths).run(nameOrPath: "alpha")
         #expect(byName.path == proj.path)
         #expect(try ActiveProject.load(paths: sb.paths)?.path == proj.path)

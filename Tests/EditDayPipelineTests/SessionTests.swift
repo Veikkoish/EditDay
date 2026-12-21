@@ -218,7 +218,7 @@ import Testing
         let s = try await ImportFiles(paths: sb.paths).run(files: [clip], projectDir: nil, projectsDir: sb.projects)
         #expect(s.createdProject == "my-clip" && s.ingest?.added.count == 1)
         let again = try await ImportFiles(paths: sb.paths).run(files: [clip], projectDir: nil, projectsDir: sb.projects)
-        #expect(again.createdProject == "my-clip-2")
+        #expect(again.createdProject == "my-clip-2" && again.projectDir.hasSuffix(" 2"))
         let list = try ProjectLibrary.list(paths: sb.paths, projectsDir: sb.projects)
         #expect(list.count == 2 && list.filter(\.isActive).map(\.projectId) == ["my-clip-2"])
     }

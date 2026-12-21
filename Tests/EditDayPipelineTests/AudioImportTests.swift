@@ -23,6 +23,20 @@ import Testing
         #expect(legacy.audioMix?.tracks[0].sourceDuration == nil)
     }
 
+    @Test func recordedTakeLandsAtItsStartTimeWithName() async throws {
+        let fixture = try SessionFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let file = fixture.dir.appendingPathComponent("derived/audio/take.wav")
+        try SessionFixture.writeWAV(to: file, seconds: 2, tones: [])
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let before = await session.snapshot
+        let saved = try await session.importAudio(file: file, referenceSource: nil, expected: EditBase(before),
+                                                  name: "Voice-over", startOffset: 4.5)
+        let track = try #require(saved.project.audioMix?.tracks.first)
+        #expect(track.offset == 4.5)
+        #expect(track.name == "Voice-over")
+    }
+
     @Test func staleImportDoesNotCopyAudio() async throws {
         let fixture = try SessionFixture()
         defer { withExtendedLifetime(fixture) {} }

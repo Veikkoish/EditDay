@@ -101,6 +101,33 @@ public struct ActiveProject: Codable, Sendable, Equatable {
         try FileIO.writeAtomically(retained, to: file)
     }
 
+    /// Follows a moved project folder: rewrites its remembered location and, if it was active, the active marker.
+    public static func relocate(from old: URL, to new: URL, paths: EditDayPaths) throws(StoreError) {
+        let file = history(paths)
+        try FileIO.createDirectory(file.deletingLastPathComponent())
+        let lock = try FileLock.acquire(at: file.appendingPathExtension("lock"), timeout: 5)
+        defer { lock.release() }
+        let oldPath = old.standardizedFileURL.path, newPath = new.standardizedFileURL.path
+        func line(_ path: String) throws(StoreError) -> Data {
+            do { return try JSONEncoder().encode(path) + Data([10]) }
+            catch { throw .io(path: file.path, message: error.localizedDescription) }
+        }
+        var data = Data()
+        for entry in FileIO.exists(file) ? try FileIO.read(file).split(separator: 10) : [] {
+            if let value = try? JSONDecoder().decode(String.self, from: Data(entry)) {
+                let path = URL(fileURLWithPath: value).standardizedFileURL.path
+                if path == oldPath || path == newPath { continue }
+            }
+            data.append(contentsOf: entry)
+            data.append(10)
+        }
+        data.append(try line(newPath))
+        try FileIO.writeAtomically(data, to: file)
+        guard let active = try load(paths: paths), active.url.standardizedFileURL.path == oldPath else { return }
+        let moved = ActiveProject(path: newPath, setAt: active.setAt)
+        try FileIO.writeAtomically(try ProjectCoding.encodeCanonical(moved), to: paths.activeFile)
+    }
+
     public static func clear(paths: EditDayPaths) throws(StoreError) {
         let url = paths.activeFile
         guard FileIO.exists(url) else { return }

@@ -59,8 +59,8 @@ public struct ImportFiles: Sendable {
             guard let first = movies.first else { throw .noActiveProject }
             let root = try Self.projectsRoot(projectsDir, paths: paths)
             let base = first.deletingPathExtension().lastPathComponent
-            let name = Self.uniqueName(base, in: root)
-            let summary = try NewProject(paths: paths).run(name: name, title: base, projectsDir: root)
+            let name = ProjectFolder.freeTitle(base, in: root) ?? "import"
+            let summary = try NewProject(paths: paths).run(name: name, projectsDir: root)
             created = summary.id
             dir = URL(fileURLWithPath: summary.path, isDirectory: true)
         }
@@ -86,18 +86,6 @@ public struct ImportFiles: Sendable {
     static func projectsRoot(_ explicit: URL?, paths: EditDayPaths) throws(PipelineError) -> URL {
         if let explicit { return explicit }
         return try wrapStore { () throws(StoreError) in try Config.load(paths: paths).projectsURL(paths: paths) }
-    }
-
-    /// `name`, or `name 2`, `name 3`, … whose slug folder doesn't exist yet in `root`.
-    static func uniqueName(_ name: String, in root: URL) -> String {
-        var candidate = name
-        var n = 2
-        while let slug = ProjectResolver.slugify(candidate),
-              FileManager.default.fileExists(atPath: root.appendingPathComponent(slug).path) {
-            candidate = "\(name) \(n)"
-            n += 1
-        }
-        return ProjectResolver.slugify(candidate) == nil ? "import" : candidate
     }
 
     static func copyImage(_ url: URL, projectDir: URL) throws(PipelineError) -> String {

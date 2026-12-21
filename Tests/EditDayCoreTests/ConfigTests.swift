@@ -17,13 +17,13 @@ import Testing
         defer { tmp.cleanup() }
         let paths = EditDayPaths(environment: ["EDITDAY_HOME": tmp.url.path, "HOME": "/Users/x"])
         let config = try Config.load(paths: paths)
-        #expect(config.projectsDir == "~/Movies/EditDay")
+        #expect(config.projectsDir == "~/Movies/EditDay-Projects")
         #expect(config.scriptsDir == "~/Documents/EditDay/Scripts")
         #expect(config.footageDirs.isEmpty)
         #expect(config.budgets.isEmpty)
         #expect(config.speechEngine == "whisper")
         #expect(config.scriptMatchThreshold == 0.35)
-        #expect(config.projectsURL(paths: paths).path == "/Users/x/Movies/EditDay")
+        #expect(config.projectsURL(paths: paths).path == "/Users/x/Movies/EditDay-Projects")
     }
 
     @Test func configPreservesUnknownKeys() throws {

@@ -69,7 +69,7 @@ fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb o
 ## 3. Runtime layout (user data)
 ```
 ~/.editday/
-├── config.json                 projectsDir (default ~/Movies/EditDay), scriptsDir (default ~/Documents/EditDay/Scripts), footageDirs, budgets
+├── config.json                 projectsDir (default ~/Movies/EditDay-Projects), scriptsDir (default ~/Documents/EditDay/Scripts), footageDirs, budgets
 ├── active.json                 the project open in the app (fb defaults to it)
 ├── usage.jsonl                 metered API calls ledger (service, units, est. cost, project)
 ├── vocab.txt                   global vocabulary, grows from corrections

@@ -1,4 +1,5 @@
 import AppKit
+import EditDayMedia
 import EditDayPipeline
 import SwiftUI
 import UniformTypeIdentifiers
@@ -13,6 +14,7 @@ struct AudioPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             MusicBrowser(model: model).frame(maxHeight: .infinity)
+            RecordBar(model: model)
             HStack(spacing: 6) {
                 Button("Add Audio…") { chooseAudio(align: false) }
                     .help("Import a music or voice-over file onto its own audio track")

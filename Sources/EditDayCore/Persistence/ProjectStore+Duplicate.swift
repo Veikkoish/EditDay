@@ -13,7 +13,10 @@ extension ProjectStore {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: stage) }
         snapshot.id = UUID().uuidString.lowercased()
-        snapshot.title += " Copy"
+        let base = snapshot.title + " Copy"
+        guard let title = ProjectFolder.freeTitle(base, in: parent), let folder = ProjectFolder.name(for: title)
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        snapshot.title = title
         snapshot.publish = [:]
         for name in ["media", "assets", "derived", "script.md"] {
             let from = directory.appendingPathComponent(name)
@@ -28,13 +31,7 @@ extension ProjectStore {
             if fm.fileExists(atPath: item.path) { try fm.removeItem(at: item) }
         }
         _ = try ProjectStore.create(at: stage, project: snapshot)
-        var suffix = 1
-        var destination: URL
-        repeat {
-            let label = suffix == 1 ? " Copy" : " Copy " + String(suffix)
-            destination = parent.appendingPathComponent(directory.lastPathComponent + label)
-            suffix += 1
-        } while fm.fileExists(atPath: destination.path)
+        let destination = parent.appendingPathComponent(folder, isDirectory: true)
         try fm.moveItem(at: stage, to: destination)
         return destination
     }

@@ -41,6 +41,11 @@ public struct OpenProject: Sendable {
         if fm.fileExists(atPath: named.appendingPathComponent(ProjectStore.projectFileName).path) { return named }
         let cwdRelative = paths.expand(nameOrPath)
         if fm.fileExists(atPath: cwdRelative.appendingPathComponent(ProjectStore.projectFileName).path) { return cwdRelative }
+        // The folder is named after the title; still accept the project id.
+        let listed = try ProjectLibrary.list(paths: paths).filter { $0.unavailable != true }
+        if let match = listed.first(where: { $0.title == nameOrPath }) ?? listed.first(where: { $0.projectId == nameOrPath }) {
+            return URL(fileURLWithPath: match.path, isDirectory: true)
+        }
         throw .store(.notFound(path: named.path))
     }
 

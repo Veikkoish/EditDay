@@ -156,7 +156,11 @@ public struct HistoryService: Sendable {
         }
         let state = Self.state(of: all)
         let target = try pick(state)
-        let content = try project(atVersion: target)
+        var content = try project(atVersion: target)
+        // The folder moved with a later project rename, so the title stays with it.
+        if all.contains(where: { $0.version > target && Self.kind(of: $0.command) == RenameProject.command }) {
+            content.title = current.project.title
+        }
         let summary = "\(command) v\(current.version): restored v\(target)"
         let saved = try wrapStore { () throws(StoreError) in
             try store.save(content, expectedVersion: current.version, expectedDigest: current.digest,
@@ -180,6 +184,8 @@ public struct HistoryService: Sendable {
                 if undo.count >= 2, let top = undo.popLast() { redo.append(top) }
             case "redo":
                 if let r = redo.popLast() { undo.append(r) }
+            case RenameProject.command:
+                break  // the folder name, not an edit: nothing to undo
             default:
                 undo.append(e.version)
                 redo.removeAll()

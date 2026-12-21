@@ -90,6 +90,9 @@ final class PublishModel {
         Task { await refresh() }
     }
 
+    /// Waits for a queued draft save, which writes into the project folder.
+    func finishDraftSaves() async { await draftTask?.value }
+
     /// Called on focus loss and before an upload, never per keystroke. A busy lock is not an error.
     func saveDrafts() {
         guard !frozen, draftsLoaded, !busy else { return }

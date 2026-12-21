@@ -65,6 +65,7 @@ final class AppModel {
 
     func start() async {
         let generation = openGeneration
+        await migrateProjects()
         await refreshLibrary()
         // UI tests (and agents) launch with `--open-project <dir>` to skip the library.
         if let url = Self.launchProjectDirectory() {
@@ -74,6 +75,17 @@ final class AppModel {
         if generation == openGeneration, project == nil, let active = projects.first(where: \.isActive) {
             open(URL(fileURLWithPath: active.path, isDirectory: true))
         }
+    }
+
+    private func migrateProjects() async {
+        let paths = paths
+        let failure = await Task.detached { () -> PipelineError? in
+            do throws(PipelineError) {
+                try MigrateProjects(paths: paths).run()
+                return nil
+            } catch { return error }
+        }.value
+        if let failure { errorMessage = failure.message }
     }
 
     static func launchProjectDirectory(_ arguments: [String] = CommandLine.arguments) -> URL? {
@@ -223,11 +235,26 @@ extension AppModel {
             errorMessage = "Wait for export or publishing to finish before changing this project."
             return
         }
+        if case .rename = action, project?.directory.path == entry.path, project?.voice.isBusy == true {
+            errorMessage = "Stop the voice recording before renaming this project."
+            return
+        }
         creating = true
         let paths = paths
         let directory = URL(fileURLWithPath: entry.path, isDirectory: true)
+        // The folder moves on rename, so an open project is closed first and reopened afterwards.
+        var reopen: URL?
+        var closing: ProjectModel?
+        if case .rename = action, project?.directory.path == entry.path {
+            openGeneration += 1
+            closing = project
+            project?.close()
+            project = nil
+            reopen = directory
+        }
         Task {
             _ = await activation?.value
+            await closing?.finishDraftSaves()
             do {
                 let copy = try await Task.detached { () throws -> URL? in
                     let store = ProjectStore(directory: directory)
@@ -235,10 +262,7 @@ extension AppModel {
                     guard snapshot.id == entry.projectId else { throw CocoaError(.fileReadUnknown) }
                     switch action {
                     case .rename(let name):
-                        _ = try store.mutate(command: "rename") {
-                            $0.title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                            return "Renamed project"
-                        }
+                        return try RenameProject(paths: paths).run(directory: directory, title: name)
                     case .delete:
                         try FileManager.default.trashItem(at: directory, resultingItemURL: nil)
                         try ActiveProject.forget(directory, paths: paths)
@@ -252,11 +276,17 @@ extension AppModel {
                     project = nil
                 }
                 creating = false
-                if let copy { open(copy) }
+                // `copy` is the duplicate, or the renamed folder (reopened only if it was open).
+                switch action {
+                case .duplicate: if let copy { open(copy) }
+                case .rename: if reopen != nil, let copy { open(copy) }
+                case .delete: break
+                }
                 await refreshLibrary()
             } catch {
                 creating = false
-                errorMessage = error.localizedDescription
+                if let reopen { open(reopen) }
+                errorMessage = (error as? PipelineError)?.message ?? error.localizedDescription
                 await refreshLibrary()
             }
         }
