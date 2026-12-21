@@ -17,6 +17,8 @@ struct PhoneFrame: View {
     var showSafeZones: Bool
     /// CANVAS-normalized frame of the caption on screen now.
     var captionRect: NormalizedRect?
+    /// CANVAS-normalized frames of graphics on screen now; any under platform UI get a red outline.
+    var graphicRects: [NormalizedRect] = []
     var title: String
     var overlay: ((CGSize) -> AnyView)? = nil
 
@@ -80,6 +82,15 @@ struct PhoneFrame: View {
                     PlatformOverlay(platform: platform, size: size, title: title)
                         .id(platform.id)
                         .transition(.opacity)
+                    if showSafeZones {
+                        ForEach(Array(graphicRects.enumerated()), id: \.offset) { _, r in
+                            if platform.safeZoneFinding(for: r).isViolation {
+                                CaptionOutline(platform: platform, size: size, captionRect: r)
+                                    .accessibilityLabel("Graphic under \(platform.name) buttons")
+                                    .accessibilityIdentifier("graphic-obscured")
+                            }
+                        }
+                    }
                     if showSafeZones, let captionRect {
                         CaptionOutline(platform: platform, size: size, captionRect: captionRect)
                             .transition(.opacity)

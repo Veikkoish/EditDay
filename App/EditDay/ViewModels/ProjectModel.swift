@@ -284,6 +284,11 @@ final class ProjectModel {
         return captionRects[c.id]
     }
 
+    /// Canvas frames of the graphics showing now that are not plain full-frame backgrounds.
+    var currentGraphicRects: [NormalizedRect] {
+        content.timeline.cutaways.compactMap { $0.visibleFootprint(atOutput: playback.time) }
+    }
+
     var currentWord: Int? {
         guard playback.isPlaying || playback.time > 0 else { return nil }
         return content.wordIndex(atOutput: playback.time)

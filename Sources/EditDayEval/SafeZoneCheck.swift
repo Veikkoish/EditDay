@@ -27,11 +27,13 @@ public struct PlatformSafeZoneResult: Codable, Sendable, Equatable {
 
 public struct SafeZoneReport: Codable, Sendable, Equatable {
     public var captions: Int
+    /// Cutaway frames checked as well (nil in reports written before graphics were checked).
+    public var graphics: Int?
     public var platforms: [PlatformSafeZoneResult]
     public var pass: Bool { platforms.allSatisfy { $0.violations == 0 } }
 
     func markdownLines() -> [String] {
-        var l = ["", "Safe zones: \(pass ? "PASS" : "FAIL") (\(captions) captions)"]
+        var l = ["", "Safe zones: \(pass ? "PASS" : "FAIL") (\(captions) captions\(graphics.map { $0 > 0 ? ", \($0) graphics" : "" } ?? ""))"]
         for p in platforms {
             var s = "- \(p.platform.rawValue): \(p.violations) violation\(p.violations == 1 ? "" : "s")"
             if p.violations > 0 {
@@ -50,11 +52,11 @@ public struct SafeZoneReport: Codable, Sendable, Equatable {
 
 /// Pure check: caption frames against each platform's `safeZone` and right action column (`Platform.safeZoneFinding`).
 public enum SafeZoneCheck {
-    public static func evaluate(captions: [CaptionFrame], platforms: [Platform], tolerance: Double = 0.0005) -> SafeZoneReport {
+    public static func evaluate(captions: [CaptionFrame], graphics: [CaptionFrame] = [], platforms: [Platform], tolerance: Double = 0.0005) -> SafeZoneReport {
         let results = platforms.map { platform -> PlatformSafeZoneResult in
             var r = PlatformSafeZoneResult(platform: platform.id, violations: 0, top: 0, bottom: 0, left: 0, right: 0, actionColumn: 0,
                                            worstText: nil, worstStart: nil, worstOverflow: 0)
-            for c in captions {
+            for c in captions + graphics {
                 let f = platform.safeZoneFinding(for: c.rect, tolerance: tolerance)
                 let worst = f.worst
                 guard f.isViolation else { continue }
@@ -70,6 +72,6 @@ public enum SafeZoneCheck {
             }
             return r
         }
-        return SafeZoneReport(captions: captions.count, platforms: results)
+        return SafeZoneReport(captions: captions.count, graphics: graphics.count, platforms: results)
     }
 }

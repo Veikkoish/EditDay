@@ -156,7 +156,7 @@ public struct Eval: Sendable {
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         let rects = CaptionBounds.normalized(timeline: timeline, style: style, placement: inputs.captionPlacement)
         let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
-        return SafeZoneCheck.evaluate(captions: frames, platforms: platforms)
+        return SafeZoneCheck.evaluate(captions: frames, graphics: GraphicFrames.frames(timeline: timeline), platforms: platforms)
     }
 
     /// Final-render loudness vs the raw talent source. Uses `derived/render.json` only when it records a final

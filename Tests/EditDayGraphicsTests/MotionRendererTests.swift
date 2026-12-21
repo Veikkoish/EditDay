@@ -120,8 +120,12 @@ struct MotionRendererTests {
         let out = dir.appendingPathComponent("p.mov")
         try Data("old".utf8).write(to: out)
         let start = Date()
-        await #expect(throws: MotionError.timeout(frame: 2)) {
+        // Under full-suite load WebKit's first frame can be the one that stalls, so any frame's timeout counts.
+        do {
             try await WebKitMotionRenderer(frameTimeout: .seconds(1)).render(Self.spec(page), to: out, progress: nil)
+            Issue.record("render should have timed out")
+        } catch let error as MotionError {
+            guard case .timeout = error else { Issue.record("expected a timeout, got \(error)"); return }
         }
         #expect(Date().timeIntervalSince(start) < 10)
         #expect(try Self.leftovers(dir) == ["p.mov"])

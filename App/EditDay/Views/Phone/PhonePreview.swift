@@ -9,6 +9,7 @@ struct PhonePreviewContent: View {
     let platforms: [Platform]
     let video: PhoneVideoSource
     let captionRect: NormalizedRect?
+    var graphicRects: [NormalizedRect] = []
     let title: String
     var onEditCaption: () -> Void = {}
     var overlay: ((CGSize) -> AnyView)? = nil
@@ -41,7 +42,7 @@ struct PhonePreviewContent: View {
                 }
             }
             PhoneFrame(mode: mode, platform: platforms.first { $0.id == mode.platformID }, video: video,
-                       showSafeZones: safeZones, captionRect: captionRect, title: title, overlay: overlay)
+                       showSafeZones: safeZones, captionRect: captionRect, graphicRects: graphicRects, title: title, overlay: overlay)
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: onEditCaption)
                 .help("Double-click to edit the text card or caption on screen")
@@ -63,7 +64,7 @@ struct PhonePreview: View {
         PhonePreviewContent(
             mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
             video: model.playback.hasItem ? .player(model.playback.player) : .empty,
-            captionRect: model.currentCaptionRect, title: model.title,
+            captionRect: model.currentCaptionRect, graphicRects: model.currentGraphicRects, title: model.title,
             onEditCaption: { editOnScreen() }, overlay: overlayHandles, navigation: zoneControls)
         .popover(item: $editingText) { edit in TextCardEditor(model: model, edit: edit) }
         .overlay(alignment: .bottomTrailing) {
@@ -130,7 +131,7 @@ struct EnlargedPreview: View {
             PhonePreviewContent(
                 mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
                 video: model.playback.hasItem ? .player(model.playback.player) : .empty,
-                captionRect: model.currentCaptionRect, title: model.title, navigation: CaptionZoneControls(model: model))
+                captionRect: model.currentCaptionRect, graphicRects: model.currentGraphicRects, title: model.title, navigation: CaptionZoneControls(model: model))
             TransportBar(playback: model.playback)
             HStack {
                 Spacer()

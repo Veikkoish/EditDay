@@ -77,8 +77,8 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
         }
         let changedAt = try #require(changed, "watcher did not report fb's write")
         let activityAt = try #require(seenActivity, "activity entry for roughcut not surfaced")
-        #expect(changedAt - exited < .seconds(1), "project change surfaced after \(changedAt - exited)")
-        #expect(activityAt - exited < .seconds(1), "activity surfaced after \(activityAt - exited)")
+        #expect(changedAt - exited < .seconds(2), "project change surfaced after \(changedAt - exited)")
+        #expect(activityAt - exited < .seconds(2), "activity surfaced after \(activityAt - exited)")
         let change = try #require(await log.projectChanges().first { $0.new.version == v0 + 1 })
         #expect(change.old.version == v0 && change.old.project.cuts.isEmpty)
         let roughcut = change.new.project

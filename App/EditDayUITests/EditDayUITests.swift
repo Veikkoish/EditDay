@@ -314,6 +314,36 @@ final class EditDayUITests: XCTestCase {
         XCTAssertTrue(waitFor(timeout: 10) { overlays.count == before }, "undo did not remove the text card")
     }
 
+    func testDeleteOverlayAndUndo() {
+        let overlays = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'overlay-'"))
+        let overlay = overlays.firstMatch
+        XCTAssertTrue(overlay.waitForExistence(timeout: 20), "fixture overlay missing")
+        let before = overlays.count
+        overlay.click()
+        XCTAssertTrue(waitFor { overlay.value as? String == "selected" }, "overlay was not selected")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(waitFor(timeout: 10) { overlays.count == before - 1 }, "delete did not remove the overlay")
+        shot("overlay-deleted")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitFor(timeout: 10) { overlays.count == before }, "undo did not restore the overlay")
+    }
+
+    func testMarqueeDragSelectsClipAndOverlay() {
+        let overlay = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'overlay-'")).firstMatch
+        let clip = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'clip-'")).firstMatch
+        XCTAssertTrue(overlay.waitForExistence(timeout: 20), "overlay block missing")
+        XCTAssertTrue(clip.waitForExistence(timeout: 20), "video clip missing")
+        XCTAssertEqual(overlay.value as? String, "not selected")
+        XCTAssertNotEqual(clip.value as? String, "selected")
+        // Start in empty lane space left of the overlay (it begins after 0 s), drag down-right across both rows.
+        let start = overlay.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 4, dy: overlay.frame.height / 2))
+        let end = clip.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        start.click(forDuration: 0.2, thenDragTo: end)
+        shot("marquee-selected")
+        XCTAssertTrue(waitFor(timeout: 8) { overlay.value as? String == "selected" }, "marquee did not select the overlay")
+        XCTAssertTrue(waitFor(timeout: 8) { clip.value as? String == "selected" }, "marquee did not select the clip")
+    }
+
     private func waitFor(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
