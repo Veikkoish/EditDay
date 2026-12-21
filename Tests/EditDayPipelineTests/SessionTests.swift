@@ -212,11 +212,34 @@ import Testing
         }
     }
 
+    @Test func m4aImportsIntoInboxUnchanged() async throws {
+        let fx = try SessionFixture()
+        let memo = fx.sb.root.appendingPathComponent("Memo.M4A")
+        let bytes = Data([0x00, 0x01, 0x02, 0x03])
+        try bytes.write(to: memo)
+        #expect(ImportFiles.kind(of: memo) == .audio)
+        let before = try fx.store.load()
+        let s = try await ImportFiles(paths: fx.sb.paths).run(files: [memo], projectDir: fx.dir)
+        #expect(s.audio == ["assets/inbox/Memo.M4A"] && s.skipped.isEmpty && s.ingest == nil)
+        #expect(try Data(contentsOf: fx.dir.appendingPathComponent("assets/inbox/Memo.M4A")) == bytes)
+        #expect(try fx.store.load().sources == before.sources)
+        await #expect(throws: PipelineError.noActiveProject) {
+            try await ImportFiles(paths: fx.sb.paths).run(files: [memo], projectDir: nil, projectsDir: fx.sb.projects)
+        }
+    }
+
     @Test(.enabled(if: hasFFmpeg)) func movieWithoutProjectCreatesOne() async throws {
         let sb = try Sandbox()
         let clip = try sb.makeClip(name: "My Clip.mp4")
         let s = try await ImportFiles(paths: sb.paths).run(files: [clip], projectDir: nil, projectsDir: sb.projects)
         #expect(s.createdProject == "my-clip" && s.ingest?.added.count == 1)
+        let imported = try ProjectStore(directory: URL(fileURLWithPath: s.projectDir)).load()
+        #expect(imported.sources.count == 1 && TimelineBuilder.effectiveCuts(imported).isEmpty)
+        #expect(imported.canStartAutomaticEdit)
+        // Dragging it to V1 places it once, not on top of an implicit copy.
+        let session = try await ProjectSession.open(URL(fileURLWithPath: s.projectDir), watch: false)
+        let placed = try await session.insertPicture(file: clip, at: 0, expected: EditBase(await session.snapshot))
+        #expect(placed.project.sources.count == 1 && TimelineBuilder.effectiveCuts(placed.project).count == 1)
         let again = try await ImportFiles(paths: sb.paths).run(files: [clip], projectDir: nil, projectsDir: sb.projects)
         #expect(again.createdProject == "my-clip-2" && again.projectDir.hasSuffix(" 2"))
         let list = try ProjectLibrary.list(paths: sb.paths, projectsDir: sb.projects)

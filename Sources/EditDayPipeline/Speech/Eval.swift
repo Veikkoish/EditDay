@@ -87,7 +87,7 @@ public struct Eval: Sendable {
                     termAccuracyPercent: TermAccuracy.percent(termScores), terms: termScores,
                     topSubstitutions: (correctedWER ?? rawWER).topSubstitutions))
             }
-            if rows.isEmpty { notes.append("no derived/words.<engine>.json to evaluate; run fb transcribe") }
+            if rows.isEmpty { notes.append("no derived/words.<engine>.json to evaluate; run eday transcribe") }
         }
 
         var captionReport: CaptionReport?
@@ -138,7 +138,7 @@ public struct Eval: Sendable {
     }
 
     /// Every caption the renderer would draw, rasterized and checked against each platform's safe zone.
-    /// Captions come from `RenderInputs`, the same loader `fb render` and the app preview use.
+    /// Captions come from `RenderInputs`, the same loader `eday render` and the app preview use.
     func safeZoneReport(project: Project, projectDir: URL, notes: inout [String]) throws(PipelineError) -> SafeZoneReport? {
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         guard FileManager.default.fileExists(atPath: wordsURL.path) else {
@@ -177,7 +177,7 @@ public struct Eval: Sendable {
             renderFile = latest
         }
         guard let out, let renderFile else {
-            notes.append("no final render for v\(project.version); loudness skipped (run fb render)")
+            notes.append("no final render for v\(project.version); loudness skipped (run eday render)")
             return nil
         }
         guard let src = project.sources.first(where: { $0.role == .talent }) ?? project.sources.first else {

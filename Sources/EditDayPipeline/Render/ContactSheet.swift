@@ -47,7 +47,7 @@ public struct ContactSheet: Sendable {
             do {
                 preview = try await RenderProject(paths: paths).run(preview: true, projectDir: projectDir)
             } catch {
-                throw .user("no render found and the preview render failed (\(error.message)); run fb render first")
+                throw .user("no render found and the preview render failed (\(error.message)); run eday render first")
             }
             file = projectDir.appendingPathComponent(preview.file)
         }

@@ -13,6 +13,8 @@ public struct ImportSummary: Codable, Sendable, Equatable {
     public var script: String?
     /// Images copied to `assets/inbox/` (relative paths).
     public var images: [String]
+    /// Audio files copied to `assets/inbox/` (relative paths).
+    public var audio: [String]
     /// Files with an unsupported type.
     public var skipped: [String]
 
@@ -22,15 +24,17 @@ public struct ImportSummary: Codable, Sendable, Equatable {
         lines += ingest?.humanLines ?? []
         if let script { lines.append("script set: \(script)") }
         if !images.isEmpty { lines.append("images → assets/inbox: \(images.count)") }
+        if !audio.isEmpty { lines.append("audio → assets/inbox: \(audio.count)") }
         for s in skipped { lines.append("skipped (unsupported): \(s)") }
         return lines
     }
 }
 
 /// Drop / ⌘V import: movies → (NewProject if none open) + Ingest; `.md`/`.txt` → `script set`;
-/// images → copied to `assets/inbox/` (unique names). Other files are skipped.
+/// images and audio (e.g. `.m4a`) → copied as they are to `assets/inbox/` (unique names). Other files are skipped.
+/// Audio is not a source: it has no picture, so it goes on an audio track when dragged to the timeline.
 public struct ImportFiles: Sendable {
-    public enum Kind: String, Sendable, Equatable { case movie, script, image, unsupported }
+    public enum Kind: String, Sendable, Equatable { case movie, script, image, audio, unsupported }
 
     public var paths: EditDayPaths
     public init(paths: EditDayPaths) { self.paths = paths }
@@ -39,6 +43,8 @@ public struct ImportFiles: Sendable {
         let ext = url.pathExtension.lowercased()
         if ["md", "markdown", "txt"].contains(ext) { return .script }
         guard let type = UTType(filenameExtension: ext) else { return .unsupported }
+        // Before the movie check: audio types also conform to `audiovisualContent`.
+        if type.conforms(to: .audio) { return .audio }
         if type.conforms(to: .movie) || type.conforms(to: .audiovisualContent) { return .movie }
         if type.conforms(to: .image) { return .image }
         return .unsupported
@@ -66,7 +72,8 @@ public struct ImportFiles: Sendable {
         }
         var ingest: IngestSummary?
         if !movies.isEmpty {
-            ingest = try await Ingest(paths: paths).run(files: movies, copy: copy, projectDir: dir)
+            ingest = try await Ingest(paths: paths).run(
+                files: movies, copy: copy, projectDir: dir, placeOnTimeline: false)
         }
         var script: String?
         if let file = kinds.last(where: { $0.1 == .script })?.0 {
@@ -75,10 +82,14 @@ public struct ImportFiles: Sendable {
         }
         var images: [String] = []
         for (url, kind) in kinds where kind == .image {
-            images.append(try Self.copyImage(url, projectDir: dir))
+            images.append(try Self.copyToInbox(url, projectDir: dir))
+        }
+        var audio: [String] = []
+        for (url, kind) in kinds where kind == .audio {
+            audio.append(try Self.copyToInbox(url, projectDir: dir))
         }
         return ImportSummary(createdProject: created, projectDir: dir.standardizedFileURL.path, ingest: ingest,
-                             script: script, images: images,
+                             script: script, images: images, audio: audio,
                              skipped: kinds.filter { $0.1 == .unsupported }.map(\.0.lastPathComponent))
     }
 
@@ -88,7 +99,7 @@ public struct ImportFiles: Sendable {
         return try wrapStore { () throws(StoreError) in try Config.load(paths: paths).projectsURL(paths: paths) }
     }
 
-    static func copyImage(_ url: URL, projectDir: URL) throws(PipelineError) -> String {
+    static func copyToInbox(_ url: URL, projectDir: URL) throws(PipelineError) -> String {
         let inbox = projectDir.appendingPathComponent("assets/inbox", isDirectory: true)
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { throw .mediaStore(.sourceMissing(path: url.path)) }

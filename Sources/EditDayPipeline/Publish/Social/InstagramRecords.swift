@@ -88,9 +88,9 @@ public struct InstagramStatus: Codable, Sendable, Equatable {
     public var humanLines: [String] {
         var lines = ["keys: \(setupMessage ?? "configured")"]
         if !connected {
-            lines.append("not connected (fb publish instagram connect)")
+            lines.append("not connected (eday publish instagram connect)")
         } else if expired {
-            lines.append("sign-in expired; reconnect (fb publish instagram connect)")
+            lines.append("sign-in expired; reconnect (eday publish instagram connect)")
         } else {
             let days = daysLeft.map { " (\($0) days left\($0 < 7 ? ", reconnect soon" : ""))" } ?? ""
             if let account {
@@ -98,7 +98,7 @@ public struct InstagramStatus: Codable, Sendable, Equatable {
             } else if accounts.isEmpty {
                 lines.append("connected\(days), but no Instagram professional account is linked to your Pages")
             } else {
-                lines.append("connected\(days), no account selected: fb publish instagram connect --account <\(accounts.joined(separator: "|"))>")
+                lines.append("connected\(days), no account selected: eday publish instagram connect --account <\(accounts.joined(separator: "|"))>")
             }
         }
         if let currentRender { lines.append("render: \(currentRender)") }

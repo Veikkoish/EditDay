@@ -37,7 +37,7 @@ public enum SpikeProbe: String, Sendable, Codable, CaseIterable {
     case none, barcode, alpha
 }
 
-/// Options for one spike run (`fb motion spike`).
+/// Options for one spike run (`eday motion spike`).
 public struct MotionSpikeOptions: Sendable {
     public var page: URL
     public var output: URL
@@ -104,7 +104,7 @@ public struct ClipReadback: Codable, Sendable {
     public var maxDiffVsOther: Int?
 }
 
-/// One spike run: the JSON line `fb motion spike --json` prints.
+/// One spike run: the JSON line `eday motion spike --json` prints.
 public struct MotionSpikeReport: Codable, Sendable {
     public var backend: String
     public var method: String

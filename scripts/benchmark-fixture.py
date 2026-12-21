@@ -16,16 +16,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fb", type=Path, default=ROOT / ".build/debug/fb")
+    parser.add_argument("--eday", type=Path, default=ROOT / ".build/debug/eday")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.runs <= 20:
         parser.error("--runs must be between 1 and 20")
-    binary = args.fb.resolve()
+    binary = args.eday.resolve()
     fixture = ROOT / "Tests/EditDayMediaTests/Fixtures/rotated.mp4"
     if not binary.is_file() or not fixture.is_file():
-        parser.error("Build fb with swift build and check the committed fixture")
+        parser.error("Build eday with swift build and check the committed fixture")
     timings = {"create": [], "ingest": [], "preview_render": []}
     for _ in range(args.runs):
         with tempfile.TemporaryDirectory(prefix="editday-benchmark-") as directory:

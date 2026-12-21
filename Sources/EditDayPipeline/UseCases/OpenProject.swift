@@ -16,7 +16,7 @@ public struct OpenProject: Sendable {
     public var paths: EditDayPaths
     public init(paths: EditDayPaths) { self.paths = paths }
 
-    /// Sets the active project; never launches anything (fb does, when the app is found).
+    /// Sets the active project; never launches anything (eday does, when the app is found).
     public func run(nameOrPath: String?) throws(PipelineError) -> OpenSummary {
         let dir: URL
         if let nameOrPath, !nameOrPath.isEmpty {

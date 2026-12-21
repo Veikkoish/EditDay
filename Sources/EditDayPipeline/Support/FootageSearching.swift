@@ -12,7 +12,7 @@ public struct BrollHit: Codable, Sendable, Equatable {
     }
 }
 
-/// Searches local footage. Implemented by the footage index; `fb cutaways suggest` depends only on this.
+/// Searches local footage. Implemented by the footage index; `eday cutaways suggest` depends only on this.
 public protocol FootageSearching: Sendable {
     func search(_ query: String, limit: Int) async throws(PipelineError) -> [BrollHit]
 }

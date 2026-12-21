@@ -7,7 +7,7 @@ import WebKit
 ///
 /// - Window: borderless, never ordered front; activation policy `.prohibited` (no Dock icon, no focus change)
 ///   unless the host is a regular app (EditDay.app keeps `.regular`).
-/// - Run loop: none of our own. `fb`'s async main runs the main CFRunLoop, and so does the test host.
+/// - Run loop: none of our own. `eday`'s async main runs the main CFRunLoop, and so does the test host.
 /// - Size: the view is `width / scale` points with `pageZoom = 1 / scale`, so the CSS viewport is `width × height`
 ///   CSS px at 1 device px per CSS px, and the snapshot is exactly `width × height` pixels.
 /// - Transparency: KVC `drawsBackground = false` (non-public, guarded; the public API alone renders opaque white).
@@ -25,7 +25,7 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
     /// The selectors KVC uses for `drawsBackground` (there is no public setter).
     static let drawsBackgroundSelectors = ["setDrawsBackground:", "_setDrawsBackground:"]
 
-    /// Only a host that is not a regular app (`fb`, tests) gives up its Dock icon; inside EditDay.app (`.regular`)
+    /// Only a host that is not a regular app (`eday`, tests) gives up its Dock icon; inside EditDay.app (`.regular`)
     /// the policy stays, or the app would lose its Dock icon and menu bar (D6).
     nonisolated static func shouldProhibit(current: NSApplication.ActivationPolicy) -> Bool { current != .regular }
 

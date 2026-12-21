@@ -18,9 +18,9 @@ struct MotionAddCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "add", abstract: "Render a motion graphic and show it over a range of words.")
     @OptionGroup var global: GlobalOptions
-    @Option(help: "Template name (see fb motion templates).") var template: String?
+    @Option(help: "Template name (see eday motion templates).") var template: String?
     @Option(help: "Bespoke HTML page, copied into assets/motion/src/. Use only when no template fits.") var html: String?
-    @Option(help: "First word index (see fb transcript).") var startWord: Int
+    @Option(help: "First word index (see eday transcript).") var startWord: Int
     @Option(help: "Last word index, inclusive.") var endWord: Int
     @Option(help: "Template params as a JSON object.") var values: String?
     @Option(help: "File with the template params (JSON object).") var valuesFile: String?
@@ -52,7 +52,7 @@ struct MotionAddCommand: AsyncParsableCommand {
 
 struct MotionRenderCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "render", abstract: "Render motion pieces that are missing or stale (fb render also does this).")
+        commandName: "render", abstract: "Render motion pieces that are missing or stale (eday render also does this).")
     @OptionGroup var global: GlobalOptions
     @Argument(help: "Cutaway id (default: all motion cutaways).") var id: String?
     @Flag(help: "All motion cutaways (the default).") var all = false

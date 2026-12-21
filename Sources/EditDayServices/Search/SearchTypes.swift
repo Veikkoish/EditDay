@@ -3,7 +3,7 @@ import Foundation
 
 public enum AssetMediaType: String, Codable, Sendable { case photo, video }
 
-/// One search result that `fb assets fetch <n>` can download. Never contains API keys.
+/// One search result that `eday assets fetch <n>` can download. Never contains API keys.
 public struct AssetCandidate: Codable, Sendable, Equatable {
     public var id: String
     public var service: String
@@ -43,7 +43,7 @@ public enum SearchError: Error, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .missingKey(let name): "\(name) is not set (see fb doctor); or try --source openverse"
+        case .missingKey(let name): "\(name) is not set (see eday doctor); or try --source openverse"
         case .ledger(let e): "usage ledger: \(e)"
         case .rateLimited(let s, let minutes): "\(s) rate limit, try again in \(minutes) min"
         case .http(let s, let status): "\(s) returned HTTP \(status)"

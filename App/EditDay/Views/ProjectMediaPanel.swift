@@ -99,7 +99,7 @@ private struct MediaThumbnail: View {
     @State private var scrub: HoverScrubStrip?
 
     private var isVideo: Bool {
-        UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true
+        ImportFiles.kind(of: url) == .movie
     }
     private var shown: CGImage? {
         if let hover, let frame = scrub?.frame(at: hover) { return frame }
@@ -120,7 +120,7 @@ private struct MediaThumbnail: View {
                         Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fill)
                             .frame(width: geo.size.width, height: geo.size.height).clipped()
                     } else {
-                        Image(systemName: "film").foregroundStyle(.secondary)
+                        Image(systemName: ImportFiles.kind(of: url) == .audio ? "waveform" : "film").foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     if isVideo, let hover {

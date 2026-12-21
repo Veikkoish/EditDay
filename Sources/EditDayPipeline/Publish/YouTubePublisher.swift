@@ -36,7 +36,7 @@ public struct YouTubeStatus: Codable, Sendable, Equatable {
     public var humanLines: [String] {
         var lines: [String] = []
         lines.append("client: \(setupMessage ?? "configured")")
-        lines.append(connected ? "connected as \(channelTitle ?? "unknown channel")" : "not connected (fb publish youtube connect)")
+        lines.append(connected ? "connected as \(channelTitle ?? "unknown channel")" : "not connected (eday publish youtube connect)")
         if let currentRender { lines.append("render: \(currentRender)") }
         if let renderMessage { lines.append("render: \(renderMessage)") }
         if let lastUpload {
@@ -80,7 +80,7 @@ public struct YouTubeUploadPlan: Codable, Sendable, Equatable {
     }
 }
 
-/// The publishing facade shared by `fb` and the app.
+/// The publishing facade shared by `eday` and the app.
 public struct YouTubePublisher: Sendable {
     let paths: EditDayPaths
     let secrets: Secrets
@@ -262,7 +262,7 @@ public struct YouTubePublisher: Sendable {
         let config: GoogleClientConfig
         do { config = try GoogleClientConfig.load(paths: paths, secrets: secrets) } catch { throw .from(error) }
         guard let token = tokens.load() else {
-            throw .invalid("YouTube is not connected. Connect first (fb publish youtube connect).")
+            throw .invalid("YouTube is not connected. Connect first (eday publish youtube connect).")
         }
         let oauth = GoogleOAuth(config: config, transport: transport)
         let store = tokens

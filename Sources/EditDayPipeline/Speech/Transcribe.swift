@@ -114,7 +114,7 @@ public struct Transcribe: Sendable {
             src = found
         } else {
             guard let found = project.sources.first(where: { $0.role == .talent }) else {
-                throw .user("no talent source; run fb ingest <files>")
+                throw .user("no talent source; run eday ingest <files>")
             }
             src = found
         }

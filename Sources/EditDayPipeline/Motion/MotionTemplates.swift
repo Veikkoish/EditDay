@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayGraphics
 import Foundation
 
-/// One built-in template, as `fb motion templates` shows it.
+/// One built-in template, as `eday motion templates` shows it.
 public struct MotionTemplateInfo: Codable, Sendable, Equatable {
     public var name: String
     /// `<name>.params.schema.json`; nil when the template has none.

@@ -54,7 +54,7 @@ public struct PlanRoughcut: Sendable {
         if let expected, EditBase(snapshot) != expected { throw ProjectSession.staleEdit }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         guard FileManager.default.fileExists(atPath: wordsURL.path) else {
-            throw .user("no transcript (derived/words.json); run fb transcribe first")
+            throw .user("no transcript (derived/words.json); run eday transcribe first")
         }
         if let initialProject {
             guard initialProject == project, project.canStartAutomaticEdit, let wordsDigest,
@@ -69,7 +69,7 @@ public struct PlanRoughcut: Sendable {
         } else if let found = project.sources.first(where: { $0.role == .talent }) {
             src = found
         } else {
-            throw .user("no talent source; run fb ingest <files>")
+            throw .user("no talent source; run eday ingest <files>")
         }
 
         let wav = projectDir.appendingPathComponent("derived/audio/\(src.id).wav")

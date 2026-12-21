@@ -105,7 +105,7 @@ public struct RenderProject: Sendable {
         var motionNotes = ensured.notes
         // Layout C: background (may render a motion piece and record it), then the person mattes. Any other layout
         // gets nil here and renders exactly as before.
-        // A preview render (also `fb sheet`'s fallback) only uses what exists, like motion pieces: no matte
+        // A preview render (also `eday sheet`'s fallback) only uses what exists, like motion pieces: no matte
         // generation, no background render, no history version.
         let stored = try wrapStore { () throws(StoreError) in try ProjectStore(directory: projectDir).load() }
         let resolved = preview ? BackgroundResolver.existing(stored, projectDir: projectDir)
@@ -118,7 +118,7 @@ public struct RenderProject: Sendable {
             let mattes: (mattes: [String: URL], notes: [String])
             if preview {
                 let found = MatteCache.existing(inputs, projectDir: projectDir)
-                mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final fb render makes it)"] : [])
+                mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final eday render makes it)"] : [])
             } else {
                 mattes = try await MatteCache.ensure(inputs, projectDir: projectDir, progress: status.map(StageLines.throttled))
             }

@@ -6,11 +6,11 @@ import Testing
 import UniformTypeIdentifiers
 @testable import EditDayPipeline
 
-/// End-to-end: every timeline / inspector / word edit through `ProjectSession`, verified with the built `fb`.
+/// End-to-end: every timeline / inspector / word edit through `ProjectSession`, verified with the built `eday`.
 /// Runs on a temp fixture, or directly on `$EDITDAY_E2E_PROJECT` (point it at a copy: the test edits it).
 @Suite(.serialized) struct TimelineE2ETests {
-    @Test func everyEditIsOneVersionVisibleToFBAndUndoable() async throws {
-        let fb = try #require(builtFB(), "run swift build first")
+    @Test func everyEditIsOneVersionVisibleToEdayAndUndoable() async throws {
+        let eday = try #require(builtEday(), "run swift build first")
         let env = try TimelineE2EProject.make()
         let dir = env.dir
         let session = try await ProjectSession.open(dir, watch: false)
@@ -22,13 +22,13 @@ import UniformTypeIdentifiers
             try await body(EditBase(snapshot), await session.content)
             let after = await session.snapshot
             #expect(after.version == snapshot.version + 1, "\(command)")
-            let report = try await env.fbJSON(fb, ["history", "--json"], as: HistoryReport.self)
+            let report = try await env.edayJSON(eday, ["history", "--json"], as: HistoryReport.self)
             #expect(report.entries.first?.command == command)
             #expect(report.entries.first?.version == after.version)
             before.append((snapshot.project, command))
         }
         func listed(_ id: String) async throws -> CutawayListSummary.Item? {
-            try await env.fbJSON(fb, ["cutaway", "list", "--json"], as: CutawayListSummary.self).cutaways.first { $0.id == id }
+            try await env.edayJSON(eday, ["cutaway", "list", "--json"], as: CutawayListSummary.self).cutaways.first { $0.id == id }
         }
         func proposal(_ id: String, _ handle: CutawayDrag.Handle, _ content: SessionContent) throws -> CutawayDrag.Proposal {
             let c = try #require(content.inputs.project.cutaways.first { $0.id == id })
@@ -147,27 +147,27 @@ import UniformTypeIdentifiers
 
         // Word text.
         let n = env.word
-        let original = try await env.wordText(fb, n)
+        let original = try await env.wordText(eday, n)
         try await step("word-text") { base, content in
             try await session.setWordText(n, text: "Zanzibar", wordsDigest: content.wordsDigest, expected: base)
         }
-        #expect(try await env.wordText(fb, n) == "Zanzibar")
+        #expect(try await env.wordText(eday, n) == "Zanzibar")
 
         // Undo walks back through every edit, newest first.
         for (project, command) in before.reversed() {
             try await session.undo()
             #expect(await session.snapshot.project.sameContent(as: project), "undo of \(command)")
-            if command == "word-text" { #expect(try await env.wordText(fb, n) == original) }
+            if command == "word-text" { #expect(try await env.wordText(eday, n) == original) }
         }
         await session.close()
     }
 
-    @Test func externalFBEditBetweenDragStartAndCommitIsStale() async throws {
-        let fb = try #require(builtFB(), "run swift build first")
+    @Test func externalEdayEditBetweenDragStartAndCommitIsStale() async throws {
+        let eday = try #require(builtEday(), "run swift build first")
         let env = try TimelineE2EProject.make(ignoreEnvironment: true)
         let session = try await ProjectSession.open(env.dir, watch: false)
         let base = EditBase(await session.snapshot)
-        _ = try await env.fb(fb, ["cutaway", "remove", env.spare])
+        _ = try await env.eday(eday, ["cutaway", "remove", env.spare])
         let external = try Data(contentsOf: env.store.projectFile)
         let p = CutawayDrag.Proposal(startWord: 3, endWord: 9, output: 0...1)
         await #expect(throws: ProjectSession.staleEdit) {
@@ -298,9 +298,9 @@ struct TimelineE2EProject {
         #expect(CGImageDestinationFinalize(dest))
     }
 
-    /// Runs `fb … --project <dir>` and returns its stdout. Output goes to a temp file, so large JSON cannot fill a pipe.
-    func fb(_ exe: URL, _ args: [String]) async throws -> Data {
-        let outURL = sandbox.paths.home.appendingPathComponent("fb-out-\(UUID().uuidString)")
+    /// Runs `eday … --project <dir>` and returns its stdout. Output goes to a temp file, so large JSON cannot fill a pipe.
+    func eday(_ exe: URL, _ args: [String]) async throws -> Data {
+        let outURL = sandbox.paths.home.appendingPathComponent("eday-out-\(UUID().uuidString)")
         try Data().write(to: outURL)
         let out = try FileHandle(forWritingTo: outURL)
         defer {
@@ -322,16 +322,16 @@ struct TimelineE2EProject {
                 c.resume(throwing: error)
             }
         }
-        try #require(status == 0, "fb \(args.joined(separator: " ")) failed")
+        try #require(status == 0, "eday \(args.joined(separator: " ")) failed")
         return try Data(contentsOf: outURL)
     }
 
-    func fbJSON<T: Decodable>(_ exe: URL, _ args: [String], as type: T.Type) async throws -> T {
-        try JSONDecoder().decode(T.self, from: try await fb(exe, args))
+    func edayJSON<T: Decodable>(_ exe: URL, _ args: [String], as type: T.Type) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await eday(exe, args))
     }
 
     func wordText(_ exe: URL, _ index: Int) async throws -> String? {
-        let summary = try await fbJSON(exe, ["transcript", "--from", "\(index)", "--to", "\(index)", "--json"],
+        let summary = try await edayJSON(exe, ["transcript", "--from", "\(index)", "--to", "\(index)", "--json"],
                                        as: TranscriptViewSummary.self)
         return summary.words.first { $0.index == index }?.text
     }

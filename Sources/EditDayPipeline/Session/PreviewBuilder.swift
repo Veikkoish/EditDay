@@ -59,7 +59,9 @@ public enum PreviewBuilder {
         -> PreviewItem
     {
         let timeline = content.timeline
-        guard !timeline.segments.isEmpty else { throw .user("nothing to preview: the timeline is empty") }
+        guard !timeline.segments.isEmpty || content.inputs.project.audioMix?.tracks.isEmpty == false else {
+            throw .user("nothing to preview: the timeline is empty")
+        }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         let built: BuiltComposition
@@ -80,7 +82,8 @@ public enum PreviewBuilder {
             throw .render(error)
         }
         let item = AVPlayerItem(asset: built.composition)
-        item.videoComposition = built.videoComposition
+        // AVPlayer rejects a video composition on an item without video tracks (audio-only timeline).
+        if !built.videoTracks.isEmpty { item.videoComposition = built.videoComposition }
         let volume = volume(forGainDB: content.renderGainDB)
         item.audioMix = built.audioMix(master: volume)
         return PreviewItem(playerItem: item, layers: layers, projectVersion: projectVersion,
@@ -148,7 +151,7 @@ struct CutoutPreview {
             notes = resolved.notes + ["Cutout pending. Showing the backdrop until the person is ready."]
         } else {
             notes = resolved.notes + (resolved.background != nil && mattes.isEmpty
-                ? ["cutout: no matte yet (fb render makes it); showing plain A"] : [])
+                ? ["cutout: no matte yet (eday render makes it); showing plain A"] : [])
         }
     }
 }

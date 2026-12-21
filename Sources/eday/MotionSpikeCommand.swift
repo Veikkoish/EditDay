@@ -3,7 +3,7 @@ import EditDayCore
 import EditDayPipeline
 import Foundation
 
-/// `fb motion` group. The subcommands live in `MotionCommands.swift`; `spike` is the hidden Phase 6 harness.
+/// `eday motion` group. The subcommands live in `MotionCommands.swift`; `spike` is the hidden Phase 6 harness.
 struct MotionCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "motion", abstract: "Add and render motion graphics cutaways.",

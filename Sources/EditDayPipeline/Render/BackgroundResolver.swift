@@ -19,7 +19,7 @@ public struct ResolvedBackground: Sendable {
 public enum BackgroundResolver {
     public typealias Result = (background: ResolvedBackground?, notes: [String])
 
-    /// For `fb render`: materializes a motion background if needed (recording its filename in `background.asset`);
+    /// For `eday render`: materializes a motion background if needed (recording its filename in `background.asset`);
     /// returns nil (+ a note through `progress`) for a missing/escaping asset. Only cancellation is thrown for
     /// render failures.
     public static func resolve(_ project: Project, projectDir: URL, motion: MotionPipeline,
@@ -66,7 +66,7 @@ public enum BackgroundResolver {
     public static func existing(_ project: Project, projectDir: URL) -> Result {
         guard project.layout == .cutout else { return (nil, []) }
         guard let spec = project.typedBackground else {
-            return (nil, ["layout is cutout but no background is set (fb background set)"])
+            return (nil, ["layout is cutout but no background is set (eday background set)"])
         }
         guard let kind = spec.knownKind else { return (nil, ["background: unknown kind '\(spec.kind)'"]) }
         var asset = spec.asset
@@ -78,7 +78,7 @@ public enum BackgroundResolver {
             asset = piece.asset
         }
         guard let asset, !asset.isEmpty else {
-            return (nil, [kind == .motion ? "background: motion is not rendered yet (fb render)" : "background: no asset set"])
+            return (nil, [kind == .motion ? "background: motion is not rendered yet (eday render)" : "background: no asset set"])
         }
         let file = check(asset, projectDir: projectDir)
         if let note = file.note { return (nil, [note]) }
@@ -112,7 +112,7 @@ public enum BackgroundResolver {
             try store.mutate(command: "background render") { p in
                 notes = []
                 guard var current = p.typedBackground, current.knownKind == .motion, current.motion == rendered else {
-                    notes.append("background changed while rendering; run fb render again")
+                    notes.append("background changed while rendering; run eday render again")
                     return "background render: nothing to record"
                 }
                 current.asset = asset

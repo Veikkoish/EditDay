@@ -11,10 +11,10 @@ import Foundation
 /// - Operations (refresh, edits, undo/redo/revert) run one at a time in FIFO order.
 /// - Manual edits carry the `wordsDigest` (and, for captions, the card's times) the UI saw and are refused if the
 ///   transcript or cards changed since. They are computed against the snapshot the user saw and saved with
-///   `save(expectedVersion:expectedDigest:)`. On a conflict (fb wrote meanwhile) the session reloads, publishes
+///   `save(expectedVersion:expectedDigest:)`. On a conflict (eday wrote meanwhile) the session reloads, publishes
 ///   the change, re-applies the edit once on the new state (rebase) and saves again; if the transcript changed
 ///   meanwhile, or the second save conflicts too, it throws (`.user` / `.store(.conflict)`).
-/// - Undo/redo/revert use `HistoryService` (shared `.history`, works across fb and the app). If the file changed
+/// - Undo/redo/revert use `HistoryService` (shared `.history`, works across eday and the app). If the file changed
 ///   since the session's snapshot, they reload and throw `.store(.conflict)` instead of undoing an edit the user
 ///   hasn't seen yet.
 public actor ProjectSession {
@@ -162,7 +162,7 @@ public actor ProjectSession {
     }
 
     /// Reads disk state and publishes differences. Caller holds the exclusive slot.
-    /// When the corrections changed (any writer: this session, undo/redo/revert, fb, a hand edit), first makes
+    /// When the corrections changed (any writer: this session, undo/redo/revert, eday, a hand edit), first makes
     /// `words.json` match them (`ManualTextSync`), so `content` never shows stale word text.
     @discardableResult
     func refreshLocked() async -> Bool {

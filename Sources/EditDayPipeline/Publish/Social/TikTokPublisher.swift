@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayServices
 import Foundation
 
-/// The TikTok inbox facade shared by `fb` and the app.
+/// The TikTok inbox facade shared by `eday` and the app.
 public struct TikTokPublisher: Sendable {
     let paths: EditDayPaths
     let secrets: Secrets
@@ -31,7 +31,7 @@ public struct TikTokPublisher: Sendable {
     var keys: PublishKeys { PublishKeys(paths: paths, secrets: secrets) }
     var tokens: SecretFileStore<TikTokToken> { TikTokToken.store(paths: paths) }
 
-    static let notConnected = "TikTok is not connected. Connect first (fb publish tiktok connect)."
+    static let notConnected = "TikTok is not connected. Connect first (eday publish tiktok connect)."
 
     /// Offline: reads files only.
     public func status(projectDir: URL?) -> TikTokStatus {

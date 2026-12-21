@@ -14,7 +14,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check (captions and transformed cutaway graphics via `GraphicFrames`), `EvalReport` |
 | `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/rename/ingest/status/doctor, one-time project folder migration; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching, local MCP tools, `VoiceRecording` (3-2-1 countdown + record to an audio track); `UseCases/EditorSuggestions` deterministic previews/accept |
 | `App/EditDayUITests` | XCUITest E2E | `scripts/ui-test.sh`; fixture from `scripts/make-ui-fixture.sh` |
-| `fb` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |
+| `eday` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |
 | `App/EditDay` | SwiftUI app | `ViewModels/` (ProjectModel, TimelineModel, PlaybackController, publish models); `Views/` (`RecordBar` voice-over record control, `ContentView` layout, `AppChrome` header/rail/library, `Timeline/TimelineToolbar`, `StyleInspector`); `Snapshot/` for `--snapshot` UI tests (`SnapshotScratch` holds scratch-copy helpers; `window-min`, `window-full`, `timeline-tall` drawn from Core `EditorLayout`); `ProjectModel+Edits` holds transcript/caption/history edits |
 
 ## Which module does a change touch?
@@ -26,9 +26,9 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Cuts, roughcut, timeline math | Core `Timeline/` | Pipeline `Render/PlanRoughcut` |
 | Cutaways | Pipeline `Cutaways/` | Core `Model/Cutaway`, Media `CompositionBuilder+Cutaways` |
 | Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
-| Publishing | Services `Publish/` | Pipeline `Publish/`, `fb` publish commands, app publish models |
+| Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
-| New CLI command | `fb` | Pipeline `UseCases/` |
+| New CLI command | `eday` | Pipeline `UseCases/` |
 
-Rules of thumb: logic goes in Core or Pipeline, never in `fb` or the app. Anything touching the network goes in Services.
+Rules of thumb: logic goes in Core or Pipeline, never in `eday` or the app. Anything touching the network goes in Services.
 Keep this file current: when a folder is added, moved or removed, update its row in the same commit.

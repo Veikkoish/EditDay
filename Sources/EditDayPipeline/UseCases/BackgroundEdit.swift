@@ -9,7 +9,7 @@ public struct BackgroundSummary: Codable, Sendable, Equatable {
     public var lines: [String]
 }
 
-/// `fb layout set` and `fb background set | clear | show`. Each change is one history version.
+/// `eday layout set` and `eday background set | clear | show`. Each change is one history version.
 public struct BackgroundEdit: Sendable {
     public enum Request: Sendable {
         case image(path: String, crop: String?)
@@ -47,7 +47,7 @@ public struct BackgroundEdit: Sendable {
             }
         }
         var lines = ["layout set to \(layout) (v\(project.version))"]
-        if layout == .cutout, project.typedBackground == nil { lines.append("note: no background yet; run fb background set") }
+        if layout == .cutout, project.typedBackground == nil { lines.append("note: no background yet; run eday background set") }
         return summary(project, lines)
     }
 
@@ -67,7 +67,7 @@ public struct BackgroundEdit: Sendable {
             next = ProjectBackground(kind: .video, asset: asset, crop: rect)
         case .motion(let template, let params, let loop):
             let motion = ProjectBackground.Motion(template: template, params: try Self.parseParams(params), loopSeconds: loop)
-            // Validates template, params and loop now; the render itself happens in `fb render`.
+            // Validates template, params and loop now; the render itself happens in `eday render`.
             _ = try MotionPieces.resolveBackground(motion, project: current, templates: templatesDirectory, backend: "validate")
             next = ProjectBackground(kind: .motion, motion: motion)
         }
@@ -85,8 +85,8 @@ public struct BackgroundEdit: Sendable {
             throw .store(error)
         }
         var lines = ["background set to \(describe(project)) (v\(project.version))"]
-        if project.layout != .cutout { lines.append("note: layout is \(project.layout); run fb layout set cutout to see it") }
-        if next.knownKind == .motion { lines.append("note: the motion background renders on the next fb render") }
+        if project.layout != .cutout { lines.append("note: layout is \(project.layout); run eday layout set cutout to see it") }
+        if next.knownKind == .motion { lines.append("note: the motion background renders on the next eday render") }
         return summary(project, lines)
     }
 

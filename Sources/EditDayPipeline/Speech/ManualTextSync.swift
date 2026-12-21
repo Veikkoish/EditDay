@@ -16,7 +16,7 @@ public enum ManualTextSync {
     public static let markerFile = "derived/words.manual.json"
 
     /// Reconciles under the project lock against `project.json` as read **inside** the lock, so a writer that
-    /// landed after the caller's own read (an app edit racing `fb undo`) is never reverted in `words.json`.
+    /// landed after the caller's own read (an app edit racing `eday undo`) is never reverted in `words.json`.
     /// Returns true when files were written. Blocks: call off the pool.
     @discardableResult
     public static func reconcile(projectDir: URL) throws(PipelineError) -> Bool {

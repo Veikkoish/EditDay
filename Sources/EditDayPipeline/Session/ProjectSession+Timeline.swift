@@ -55,7 +55,7 @@ extension ProjectSession {
         }
     }
 
-    /// Removes a cutaway (its asset file stays; undo needs it). Command `cutaway remove`, as `fb`.
+    /// Removes a cutaway (its asset file stays; undo needs it). Command `cutaway remove`, as `eday`.
     @discardableResult
     public func removeCutaway(id: String, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "cutaway remove", expected: expected) { project, _ throws(PipelineError) in

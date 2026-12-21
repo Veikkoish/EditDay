@@ -28,7 +28,7 @@ public struct HistoryState: Codable, Sendable, Equatable {
     }
 }
 
-/// History, undo/redo and revert over a project's `.history` snapshots (shared by `fb` and the app).
+/// History, undo/redo and revert over a project's `.history` snapshots (shared by `eday` and the app).
 ///
 /// Undo/redo replay the history in version order: every ordinary command (including `revert`) pushes its
 /// version on the undo stack and clears the redo stack; `undo` moves the top of the undo stack to the redo

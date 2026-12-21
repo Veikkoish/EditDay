@@ -6,7 +6,7 @@ import Foundation
 /// Everything a render, preview or still frame needs, loaded from a project folder. Sendable.
 ///
 /// Caption cards: `derived/captions.json` when it is newer than `derived/words.json`, else the style's grouping
-/// of the words (same rule as `fb render`).
+/// of the words (same rule as `eday render`).
 public struct RenderInputs: Sendable, Equatable {
     public var project: Project
     public var words: WordTranscript?

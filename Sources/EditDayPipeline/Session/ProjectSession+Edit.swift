@@ -13,7 +13,7 @@ public struct EditBase: Sendable, Equatable {
 
 extension ProjectSession {
     public static let staleEdit = PipelineError.user(
-        "the project changed while editing (another edit or fb); nothing was changed")
+        "the project changed while editing (another edit or eday); nothing was changed")
     static let transcriptChanged = PipelineError.user("the transcript changed; nothing was changed, try again")
     static let captionsChanged = PipelineError.user("the captions changed; nothing was changed, try again")
 
@@ -84,7 +84,7 @@ extension ProjectSession {
         }
         return try await edit(command: "word-text", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            guard let t = content.inputs.words else { throw .user("no transcript; run fb transcribe") }
+            guard let t = content.inputs.words else { throw .user("no transcript; run eday transcribe") }
             guard t.words.indices.contains(index) else {
                 throw .user("word \(index) is outside 0–\(t.words.count - 1)")
             }
@@ -114,7 +114,7 @@ extension ProjectSession {
     }
 
     static func words(_ content: SessionContent, _ range: ClosedRange<Int>) throws(PipelineError) -> [Word] {
-        guard let words = content.inputs.words?.words else { throw .user("no transcript; run fb transcribe") }
+        guard let words = content.inputs.words?.words else { throw .user("no transcript; run eday transcribe") }
         guard range.lowerBound >= 0, range.upperBound < words.count else {
             throw .user("word range \(range.lowerBound)–\(range.upperBound) is outside 0–\(words.count - 1)")
         }
@@ -129,7 +129,7 @@ extension ProjectSession {
     // MARK: - The edit primitive
 
     /// Applies `body` to the current snapshot and saves it as one version (`command`).
-    /// - `expected` nil: saved with a digest check; on a conflict (fb wrote meanwhile) the session reloads and
+    /// - `expected` nil: saved with a digest check; on a conflict (eday wrote meanwhile) the session reloads and
     ///   re-applies `body` once on the new state (rebase). `body` checks what the UI saw against `content`.
     /// - `expected` set (strict, D3): after a refresh, the snapshot's version **and** digest must equal it, else
     ///   `staleEdit`; a conflicting save also throws `staleEdit`. Never rebased.

@@ -5,7 +5,7 @@ import Foundation
 import Synchronization
 
 /// Person mattes of a cutout (layout C) project: one per source, `assets/matte/<content hash>-<level>.mov`,
-/// generated once over the whole source (independent of cuts) by `PersonMatte`. `fb render` ensures them; preview
+/// generated once over the whole source (independent of cuts) by `PersonMatte`. `eday render` ensures them; preview
 /// and stills only use files that already exist (and otherwise draw plain A).
 public enum MatteCache {
     public static let folder = "assets/matte"

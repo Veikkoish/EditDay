@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "EditDayCore", targets: ["EditDayCore"]),
         .library(name: "EditDayPipeline", targets: ["EditDayPipeline"]),
         .library(name: "EditDayServices", targets: ["EditDayServices"]),
-        .executable(name: "fb", targets: ["fb"]),
+        .executable(name: "eday", targets: ["eday"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
@@ -28,7 +28,7 @@ let package = Package(
         ),
         .target(name: "EditDayEval", dependencies: ["EditDayCore"]),
         .executableTarget(
-            name: "fb",
+            name: "eday",
             dependencies: ["EditDayCore", "EditDayPipeline", .product(name: "ArgumentParser", package: "swift-argument-parser")]
         ),
         .testTarget(name: "EditDayCoreTests", dependencies: ["EditDayCore"], resources: [.copy("Fixtures")]),

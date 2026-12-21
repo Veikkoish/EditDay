@@ -8,8 +8,8 @@ struct SuggestCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "Accept one filler/pause suggestion id after previewing it.") var accept: String?
     @Option(help: "Project version shown when previewing.") var version: Int?
-    @Option(help: "Project digest from fb mcp status.") var digest: String?
-    @Option(help: "Transcript digest from fb mcp status.") var wordsDigest: String?
+    @Option(help: "Project digest from eday mcp status.") var digest: String?
+    @Option(help: "Transcript digest from eday mcp status.") var wordsDigest: String?
 
     func run() async throws {
         let paths = EditDayPaths()
@@ -21,7 +21,7 @@ struct SuggestCommand: AsyncParsableCommand {
             let session = try await ProjectSession.open(dir, watch: false)
             let result = try await session.acceptSuggestion(id: accept, expected: EditBase(version: version, digest: digest), wordsDigest: wordsDigest)
             let output: JSONValue = ["id": .string(accept), "version": .int(Int64(result.version)), "digest": .string(result.digest)]
-            try Output.emit(output, lines: ["Accepted \(accept); project v\(result.version). Use fb history to undo."], json: global.json)
+            try Output.emit(output, lines: ["Accepted \(accept); project v\(result.version). Use eday history to undo."], json: global.json)
             return
         }
         let preview = try await guarded { () throws(PipelineError) in

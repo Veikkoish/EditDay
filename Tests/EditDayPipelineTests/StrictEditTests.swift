@@ -37,7 +37,7 @@ import Testing
     @Test func staleAfterAnExternalSave() async throws {
         let s = try await ProjectSession.open(f.dir, watch: false)
         let base = EditBase(await s.snapshot)
-        try f.store.mutate(command: "fb") { p in p.title = "by fb"; return "fb" }
+        try f.store.mutate(command: "eday") { p in p.title = "by eday"; return "eday" }
         let before = try f.store.loadSnapshot()
         await expectStale(s, base: base)
         let after = try f.store.loadSnapshot()
@@ -59,7 +59,7 @@ import Testing
 
     @Test func staleAfterARevert() async throws {
         let s = try await ProjectSession.open(f.dir, watch: false)
-        try f.store.mutate(command: "fb") { p in p.title = "one"; return "fb" }
+        try f.store.mutate(command: "eday") { p in p.title = "one"; return "eday" }
         await s.reload()
         let base = EditBase(await s.snapshot)
         _ = try HistoryService(projectDir: f.dir).revert(to: base.version - 1)
@@ -70,9 +70,9 @@ import Testing
 
     @Test func nonStrictEditsStillRebaseOnce() async throws {
         let s = try await ProjectSession.open(f.dir, watch: false)
-        try f.store.mutate(command: "fb") { p in p.title = "by fb"; return "fb" }
+        try f.store.mutate(command: "eday") { p in p.title = "by eday"; return "eday" }
         _ = try await s.removeWords(0...0)
         let p = try f.store.load()
-        #expect(p.title == "by fb" && !p.cuts.isEmpty)
+        #expect(p.title == "by eday" && !p.cuts.isEmpty)
     }
 }

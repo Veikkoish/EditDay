@@ -125,7 +125,7 @@ public struct Platform: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// How one caption frame sits against a platform's safe zone and right action column. Shared by `fb eval` and the app.
+/// How one caption frame sits against a platform's safe zone and right action column. Shared by `eday eval` and the app.
 public struct SafeZoneFinding: Sendable, Equatable {
     /// How far the frame sticks out past each safe-zone edge (fraction of canvas width or height; <= 0 = inside).
     public var top, bottom, left, right: Double

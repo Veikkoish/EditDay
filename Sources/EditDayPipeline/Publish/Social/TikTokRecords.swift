@@ -72,9 +72,9 @@ public struct TikTokStatus: Codable, Sendable, Equatable {
     public var humanLines: [String] {
         var lines = ["keys: \(setupMessage ?? "configured")"]
         if !connected {
-            lines.append("not connected (fb publish tiktok connect)")
+            lines.append("not connected (eday publish tiktok connect)")
         } else if expired {
-            lines.append("sign-in expired; reconnect (fb publish tiktok connect)")
+            lines.append("sign-in expired; reconnect (eday publish tiktok connect)")
         } else {
             lines.append("connected as \(displayName.flatMap { $0.isEmpty ? nil : $0 } ?? "unknown account")")
         }

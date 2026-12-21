@@ -52,7 +52,7 @@ public struct FootageIndex: FootageSearching {
     public func load() throws(FootageIndexError) -> FootageIndexFile {
         guard FileManager.default.fileExists(atPath: file.path) else { return FootageIndexFile() }
         do { return try JSONDecoder().decode(FootageIndexFile.self, from: Data(contentsOf: file)) } catch {
-            throw .io(path: file.path, message: "unreadable (delete it and run fb broll index): \(error.localizedDescription)")
+            throw .io(path: file.path, message: "unreadable (delete it and run eday broll index): \(error.localizedDescription)")
         }
     }
 

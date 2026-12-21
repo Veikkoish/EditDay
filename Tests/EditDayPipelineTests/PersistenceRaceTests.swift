@@ -17,10 +17,10 @@ import Testing
                                projectDir: f.dir, paths: f.sb.paths, command: "script-set")
     }
 
-    // MARK: (a) fb script vs an app word edit
+    // MARK: (a) eday script vs an app word edit
 
     @Test func scriptRelinkWithAStaleBaseRefusesAndKeepsTheAppEdit() async throws {
-        let base = try f.store.loadSnapshot()  // fb script starts: reads the project, then runs the long job
+        let base = try f.store.loadSnapshot()  // eday script starts: reads the project, then runs the long job
         let s = try await ProjectSession.open(f.dir, watch: false)
         _ = try await s.setWordText(1, text: "their", wordsDigest: await s.content.wordsDigest,
                                     expected: EditBase(await s.snapshot))  // the app edit lands meanwhile
@@ -104,7 +104,7 @@ import Testing
         try ManualTextSync.writeMarker([], projectDir: f.dir)
         let inside = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
         let store = f.store
-        // An app edit holds the lock while it writes a correction; `fb undo`'s reconcile arrives meanwhile.
+        // An app edit holds the lock while it writes a correction; `eday undo`'s reconcile arrives meanwhile.
         Thread.detachNewThread {
             _ = try? store.mutate(command: "word-text") { p in
                 inside.signal()

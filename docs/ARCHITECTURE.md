@@ -31,7 +31,7 @@ editday/                          ← its own git repo (ignored by the parent Co
 │   ├── EditDayPipeline/          use-case orchestration: Ingest, Transcribe, ScriptMatch, Analyze, Roughcut, Cutaways, Render, Publish (jobs)
 │   │   └── Resources/            project-CLAUDE.md template
 │   ├── EditDayEval/              metrics + report writer
-│   └── fb/                       CLI (swift-argument-parser): parse args → call Pipeline → print summary
+│   └── eday/                     CLI (swift-argument-parser): parse args → call Pipeline → print summary
 ├── App/
 │   └── EditDay/                  SwiftUI app: Views/, ViewModels/, Resources/ (thin; logic lives in the kit)
 ├── Schemas/
@@ -52,7 +52,7 @@ editday/                          ← its own git repo (ignored by the parent Co
 EditDayCore  ←  EditDayMedia, EditDaySpeech, EditDayVision, EditDayGraphics, EditDayServices
              ←  EditDayEval (Core)
              ←  EditDayPipeline (depends on all of the above, incl. Eval)
-fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb or the app.
+eday, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in eday or the app.
 ```
 - `EditDayCore` imports Foundation only, so it is fast to test.
 - SwiftPM bundles resources only from inside a target's own directory, so resources live in `Sources/<Target>/Resources/` and are accessed via `Bundle.module` in that target.
@@ -62,7 +62,7 @@ fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb o
 ## 2. Tooling
 - Swift 6 (strict concurrency), macOS 26 deployment target, Apple Silicon.
 - SwiftPM deps (keep minimal): `swift-argument-parser`. Prefer Apple frameworks over packages; any new dependency needs an ADR.
-- External binaries (installed by `scripts/bootstrap.sh`, checked by `fb doctor`): `ffmpeg`, `whisper-cpp` (+ model in `~/.editday/models/`), `xcodegen`.
+- External binaries (installed by `scripts/bootstrap.sh`, checked by `eday doctor`): `ffmpeg`, `whisper-cpp` (+ model in `~/.editday/models/`), `xcodegen`.
 - Formatting: `swift-format` (Xcode toolchain) via `scripts/lint.sh`.
 - Build/test: `swift build`, `swift test`, `xcodegen && xcodebuild -scheme EditDay build`.
 
@@ -70,7 +70,7 @@ fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb o
 ```
 ~/.editday/
 ├── config.json                 projectsDir (default ~/Movies/EditDay-Projects), scriptsDir (default ~/Documents/EditDay/Scripts), footageDirs, budgets
-├── active.json                 the project open in the app (fb defaults to it)
+├── active.json                 the project open in the app (eday defaults to it)
 ├── usage.jsonl                 metered API calls ledger (service, units, est. cost, project)
 ├── vocab.txt                   global vocabulary, grows from corrections
 ├── models/                     whisper models
@@ -86,7 +86,7 @@ fb, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in fb o
 ├── assets/                     fetched/rendered assets + source.json licenses; motion/*.mov
 ├── renders/                    outputs
 ├── eval/                       reports
-└── CLAUDE.md                   short per-project hint: which fb commands to use
+└── CLAUDE.md                   short per-project hint: which eday commands to use
 ```
 Rule: everything in `derived/` and `assets/` can be regenerated from `project.json` + sources. `project.json` holds only **decisions**.
 
@@ -122,7 +122,7 @@ Key properties:
 - **Times anchored to words** (`{ "word": n }`) where possible, so recutting doesn't break cutaways or captions. Raw seconds are allowed as `{ "t": 12.3 }`.
 - Cut `in`/`out` are in **source time**; output time is derived.
 - Unknown fields are preserved on load/save (forward compatibility); migrations are keyed by `schemaVersion`.
-- Writes are atomic (temp + rename). Every mutating `fb` command takes `.lock`, bumps `version`, writes a `.history` snapshot and an `activity.jsonl` entry. The app does the same for manual edits, reloads on external change, and refuses to save over a newer `version` (it rebases or asks).
+- Writes are atomic (temp + rename). Every mutating `eday` command takes `.lock`, bumps `version`, writes a `.history` snapshot and an `activity.jsonl` entry. The app does the same for manual edits, reloads on external change, and refuses to save over a newer `version` (it rebases or asks).
 
 ## 5. Rendering pipeline
 `CompositionBuilder` (project → `AVMutableComposition` + `AVMutableVideoComposition` with custom instructions) → `EditDayCompositor: AVVideoCompositing` (Core Image graph per frame: source transform/crop/zoom → layout placement → segmentation mask (C) → cutaways (footage, stills, motion alpha video), captions) → `AVPlayer` (app preview) or `AVAssetWriter` / export session (hardware HEVC/H.264, AAC). Preview and export share 100 % of this path. Rasterized overlays are cached by content hash.
@@ -134,4 +134,4 @@ Key properties:
 Long operations are `Job`s (id, kind, status, progress, log path) persisted in `derived/jobs.json`. The CLI runs them inline; the app shows progress. This is also the seam for running jobs on the future home server (VidConvert).
 
 ## 8. Errors and logging
-Typed errors per module; `fb` maps them to one-line messages + exit codes. `os.Logger` with subsystem `com.fridaybuilds.editday`; verbose logs go to `derived/logs/`, never to stdout by default (protects the token budget).
+Typed errors per module; `eday` maps them to one-line messages + exit codes. `os.Logger` with subsystem `com.fridaybuilds.editday`; verbose logs go to `derived/logs/`, never to stdout by default (protects the token budget).

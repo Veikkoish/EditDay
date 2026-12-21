@@ -457,7 +457,7 @@ private func failure(_ sb: SocialSandbox, _ t: ScriptedSocialTransport, caption:
     @Test func offlineStatus() async throws {
         let sb = try SocialSandbox()
         let t = ScriptedSocialTransport()
-        #expect(publisher(sb, t).status(projectDir: nil).humanLines == ["keys: configured", "not connected (fb publish instagram connect)"])
+        #expect(publisher(sb, t).status(projectDir: nil).humanLines == ["keys: configured", "not connected (eday publish instagram connect)"])
         try connect(sb)
         let status = publisher(sb, t).status(projectDir: sb.dir)
         #expect(status.account == "friday" && (status.daysLeft ?? 0) >= 49 && t.requests.isEmpty)

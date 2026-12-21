@@ -23,12 +23,12 @@ enum Output {
     }
 }
 
-/// Runs a use case; prints `fb: <message>` to stderr and exits with the mapped code on failure.
+/// Runs a use case; prints `eday: <message>` to stderr and exits with the mapped code on failure.
 func guarded<T>(_ body: () async throws(PipelineError) -> T) async throws -> T {
     do {
         return try await body()
     } catch {
-        FileHandle.standardError.write(Data("fb: \(error.message)\n".utf8))
+        FileHandle.standardError.write(Data("eday: \(error.message)\n".utf8))
         throw ExitCode(error.exitCode)
     }
 }

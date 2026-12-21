@@ -57,7 +57,7 @@ final class AppModel {
         if let path = UserDefaults.standard.string(forKey: "mediaBrowseFolder") {
             panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
         }
-        panel.allowedContentTypes = [.movie, .image, .plainText]
+        panel.allowedContentTypes = [.movie, .mpeg4Audio, .image, .plainText]
         panel.allowsMultipleSelection = true
         panel.prompt = "Import Footage"
         if panel.runModal() == .OK { importFiles(panel.urls) }

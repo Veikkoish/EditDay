@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayServices
 import Foundation
 
-/// The Instagram Reels facade shared by `fb` and the app.
+/// The Instagram Reels facade shared by `eday` and the app.
 public struct InstagramPublisher: Sendable {
     let paths: EditDayPaths
     let secrets: Secrets
@@ -102,7 +102,7 @@ public struct InstagramPublisher: Sendable {
             }
             if let account { return try select(account, in: token) }
             guard let selected = token.selected else {
-                throw .invalid("Several Instagram accounts are available: \(Self.list(token)). Choose one with `fb publish instagram connect --account <username>`.")
+                throw .invalid("Several Instagram accounts are available: \(Self.list(token)). Choose one with `eday publish instagram connect --account <username>`.")
             }
             return selected.username
         } catch { throw .publish(error) }
@@ -136,7 +136,7 @@ public struct InstagramPublisher: Sendable {
         SocialSupport.deleteSessions(paths: paths, folder: InstagramSession.folder)
     }
 
-    static let notConnected = "Instagram is not connected. Connect first (fb publish instagram connect)."
+    static let notConnected = "Instagram is not connected. Connect first (eday publish instagram connect)."
 
     static func normalized(_ username: String) -> String {
         let trimmed = username.trimmingCharacters(in: .whitespaces).lowercased()
@@ -176,10 +176,10 @@ public struct InstagramPublisher: Sendable {
         try Self.validate(caption: source.credited(caption))
         guard let token = tokens.load() else { throw .invalid(Self.notConnected) }
         guard token.expiresAt > Date() else {
-            throw .socialReconnect("The Instagram sign-in has expired. Connect again (fb publish instagram connect).")
+            throw .socialReconnect("The Instagram sign-in has expired. Connect again (eday publish instagram connect).")
         }
         guard let account = token.selected else {
-            throw .invalid("No Instagram account is selected. Choose one: fb publish instagram connect --account <username> (\(Self.list(token)))")
+            throw .invalid("No Instagram account is selected. Choose one: eday publish instagram connect --account <username> (\(Self.list(token)))")
         }
         guard let confirmAccount, Self.normalized(confirmAccount) == account.username.lowercased() else {
             throw .invalid("Reels are public immediately. To post to @\(account.username), pass --confirm-account \(account.username)")

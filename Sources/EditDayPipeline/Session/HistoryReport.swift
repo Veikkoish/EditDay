@@ -1,7 +1,7 @@
 import EditDayCore
 import Foundation
 
-/// `fb history [--revert N] [--limit 20]` result.
+/// `eday history [--revert N] [--limit 20]` result.
 public struct HistoryReport: Codable, Sendable, Equatable {
     /// Newest first.
     public var entries: [HistoryEntry]

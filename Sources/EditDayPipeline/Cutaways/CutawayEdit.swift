@@ -10,7 +10,7 @@ public struct CutawayEditSummary: Codable, Sendable, Equatable {
     public var lines: [String]
 }
 
-/// `fb cutaway add | remove`: validated edits of `project.cutaways`, each one history version.
+/// `eday cutaway add | remove`: validated edits of `project.cutaways`, each one history version.
 public struct CutawayEdit: Sendable {
     public struct AddRequest: Sendable {
         public var startWord: Int
@@ -145,7 +145,7 @@ public struct CutawayEdit: Sendable {
 
     static func words(projectDir: URL) throws(PipelineError) -> WordTranscript {
         let url = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw .user("no transcript; run fb transcribe") }
+        guard FileManager.default.fileExists(atPath: url.path) else { throw .user("no transcript; run eday transcribe") }
         return try TranscriptFiles.read(WordTranscript.self, url)
     }
 
@@ -170,7 +170,7 @@ public struct CutawayEdit: Sendable {
     }
 
     static func kind(of file: URL, explicit: String?) throws(PipelineError) -> String {
-        guard explicit != "motion" else { throw .user("motion graphics are added with fb motion add") }
+        guard explicit != "motion" else { throw .user("motion graphics are added with eday motion add") }
         let type = UTType(filenameExtension: file.pathExtension)
         let inferred: String? = type.flatMap {
             if $0.conforms(to: .image), !$0.conforms(to: .svg) { return "photo" }

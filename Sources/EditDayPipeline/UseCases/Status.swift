@@ -51,7 +51,7 @@ public struct Status: Sendable {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         var warnings: [String] = []
-        if project.sources.isEmpty { warnings.append("no sources; run fb ingest <files>") }
+        if project.sources.isEmpty { warnings.append("no sources; run eday ingest <files>") }
         let lines = project.sources.map { s -> StatusSummary.SourceLine in
             let present = FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(s.path).path)
             if !present { warnings.append("source \(s.id) missing on disk: \(s.path)") }

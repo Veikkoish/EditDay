@@ -10,7 +10,7 @@ struct LayoutCommand: AsyncParsableCommand {
 
 struct LayoutSetCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "set", abstract: "ab = full-frame talking head; cutout = the person over fb background.")
+        commandName: "set", abstract: "ab = full-frame talking head; cutout = the person over eday background.")
     @OptionGroup var global: GlobalOptions
     @Argument(help: "ab or cutout.") var layout: String
 
@@ -35,7 +35,7 @@ struct BackgroundSetCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "Image file; files outside the project are copied in.") var image: String?
     @Option(help: "Video file, looped and muted; files outside the project are copied in.") var video: String?
-    @Option(help: "Motion template name (see fb motion templates).") var motion: String?
+    @Option(help: "Motion template name (see eday motion templates).") var motion: String?
     @Option(help: "Template value as key=value (repeatable; JSON values are parsed).") var param: [String] = []
     @Option(help: "Motion loop length in seconds (default 8).") var loop: Double?
     @Option(help: "Part of the image or video to show: x,y,width,height in 0–1, top-left origin.") var crop: String?

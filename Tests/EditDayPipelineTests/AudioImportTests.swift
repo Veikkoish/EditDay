@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import EditDayCore
 import Testing
@@ -35,6 +36,30 @@ import Testing
         let track = try #require(saved.project.audioMix?.tracks.first)
         #expect(track.offset == 4.5)
         #expect(track.name == "Voice-over")
+    }
+
+    @MainActor
+    @Test func audioOnlyTimelinePlaysWithoutPicture() async throws {
+        let fixture = try SessionFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let file = fixture.dir.appendingPathComponent("derived/audio/memo.wav")
+        try SessionFixture.writeWAV(to: file, seconds: 3, tones: [])
+        _ = try fixture.store.mutate(command: "clear") { project in
+            project.cuts = []
+            project.cutaways = []
+            project.timelineCleared = true
+            return "cleared"
+        }
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        _ = try await session.importAudio(file: file, referenceSource: nil, expected: EditBase(await session.snapshot),
+                                          startOffset: 1)
+        let item = try await PreviewBuilder.makePlayerItem(session)
+        #expect(abs(item.duration - 4) < 0.05)
+        #expect(item.playerItem.videoComposition == nil)
+        let player = AVPlayer(playerItem: item.playerItem)
+        for _ in 0..<200 where item.playerItem.status == .unknown { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(item.playerItem.status == .readyToPlay)
+        withExtendedLifetime(player) {}
     }
 
     @Test func staleImportDoesNotCopyAudio() async throws {

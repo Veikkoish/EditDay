@@ -26,7 +26,7 @@ import Testing
     @Test func staleBaseIsRefusedAndWritesNothing() async throws {
         let s = try await ProjectSession.open(f.dir, watch: false)
         let base = EditBase(await s.snapshot)
-        try f.store.mutate(command: "fb") { p in p.title = "by fb"; return "fb" }
+        try f.store.mutate(command: "eday") { p in p.title = "by eday"; return "eday" }
         let before = try f.store.loadSnapshot()
         do {
             _ = try await s.setCaptionStyle(CaptionStyleEdit(size: 0.06), base: base)

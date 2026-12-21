@@ -19,7 +19,7 @@ public struct CutawayListSummary: Codable, Sendable, Equatable {
 
     /// Problems first, so the 30-line output cap never hides them.
     public var humanLines: [String] {
-        if cutaways.isEmpty { return ["no cutaways; add one with fb cutaway add, or see fb cutaways suggest"] }
+        if cutaways.isEmpty { return ["no cutaways; add one with eday cutaway add, or see eday cutaways suggest"] }
         var lines = dropped.map { "not rendered: \($0.note) [\($0.reason.rawValue)]" }
         lines += warnings.map { "warning: \($0)" }
         lines += cutaways.map { c in
@@ -32,7 +32,7 @@ public struct CutawayListSummary: Codable, Sendable, Equatable {
     }
 }
 
-/// `fb cutaway list`: project cutaways joined with what the timeline builder will actually render.
+/// `eday cutaway list`: project cutaways joined with what the timeline builder will actually render.
 public struct CutawayList: Sendable {
     public init() {}
 
@@ -61,7 +61,7 @@ public struct CutawayList: Sendable {
             let piece = try MotionPieces.resolve(c, inputs: inputs, projectDir: projectDir,
                                                  templates: pipeline.templatesDirectory, backend: pipeline.renderer.backend)
             guard piece.hash != c.params?["hash"]?.stringValue else { return nil }
-            return "cutaway \(c.id): motion render is stale; run fb motion render \(c.id)"
+            return "cutaway \(c.id): motion render is stale; run eday motion render \(c.id)"
         } catch {
             return "cutaway \(c.id): motion piece cannot render: \(error.message)"
         }

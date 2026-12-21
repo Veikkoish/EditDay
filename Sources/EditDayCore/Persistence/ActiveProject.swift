@@ -1,6 +1,6 @@
 import Foundation
 
-/// `$EDITDAY_HOME/active.json`: the project open in the app (fb defaults to it).
+/// `$EDITDAY_HOME/active.json`: the project open in the app (eday defaults to it).
 public struct ActiveProject: Codable, Sendable, Equatable {
     /// Absolute path of the project directory.
     public var path: String

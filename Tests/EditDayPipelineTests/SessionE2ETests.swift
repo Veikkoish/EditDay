@@ -4,32 +4,32 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-/// The built `fb` executable in the products dir of the test image that is running (e.g. `.build-t1/debug/fb`),
-/// found via `dladdr` on this image, or `$EDITDAY_FB`. Nil if absent (the tests then fail, not skip).
-func builtFB() -> URL? {
+/// The built `eday` executable in the products dir of the test image that is running (e.g. `.build-t1/debug/eday`),
+/// found via `dladdr` on this image, or `$EDITDAY_CLI`. Nil if absent (the tests then fail, not skip).
+func builtEday() -> URL? {
     var info = Dl_info()
     if dladdr(#dsohandle, &info) != 0, let name = info.dli_fname {
         var dir = URL(fileURLWithPath: String(cString: name))
         while dir.path != "/" && dir.pathExtension != "xctest" { dir.deleteLastPathComponent() }
-        let fb = dir.deletingLastPathComponent().appendingPathComponent("fb")
-        if dir.pathExtension == "xctest", FileManager.default.isExecutableFile(atPath: fb.path) { return fb }
+        let eday = dir.deletingLastPathComponent().appendingPathComponent("eday")
+        if dir.pathExtension == "xctest", FileManager.default.isExecutableFile(atPath: eday.path) { return eday }
     }
-    let explicit = ProcessInfo.processInfo.environment["EDITDAY_FB"].map { URL(fileURLWithPath: $0) }
+    let explicit = ProcessInfo.processInfo.environment["EDITDAY_CLI"].map { URL(fileURLWithPath: $0) }
     if let explicit, FileManager.default.isExecutableFile(atPath: explicit.path) { return explicit }
     return nil
 }
 
-/// Runs `fb` in another process; returns (exit status, stderr, the instant it exited).
-func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, String, ContinuousClock.Instant) {
+/// Runs `eday` in another process; returns (exit status, stderr, the instant it exited).
+func runEday(_ eday: URL, _ args: [String], home: URL) async throws -> (Int32, String, ContinuousClock.Instant) {
     let p = Process()
-    p.executableURL = fb
+    p.executableURL = eday
     p.arguments = args
     var env = ProcessInfo.processInfo.environment
     env["EDITDAY_HOME"] = home.path
     p.environment = env
     // Never use an undrained Pipe here: a child that writes more than the 64 KB pipe buffer blocks forever and the
     // termination handler never fires (the `swift test` hang). stderr goes to a file; stdout is discarded.
-    let errURL = FileManager.default.temporaryDirectory.appendingPathComponent("runfb-\(UUID().uuidString).err")
+    let errURL = FileManager.default.temporaryDirectory.appendingPathComponent("runeday-\(UUID().uuidString).err")
     FileManager.default.createFile(atPath: errURL.path, contents: nil)
     defer { try? FileManager.default.removeItem(at: errURL) }
     let err = try FileHandle(forWritingTo: errURL)
@@ -46,12 +46,12 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
     return (p.terminationStatus, stderr, exited)
 }
 
-/// End-to-end: the session the app uses, driven against a real project folder while the built `fb` mutates it
+/// End-to-end: the session the app uses, driven against a real project folder while the built `eday` mutates it
 /// from another process.
 @Suite(.serialized) struct SessionE2ETests {
-    @Test func externalFBMutationThenManualCutUndoRedo() async throws {
-        guard let fb = builtFB() else {
-            Issue.record("built fb executable not found next to the test bundle; run swift build first")
+    @Test func externalEdayMutationThenManualCutUndoRedo() async throws {
+        guard let eday = builtEday() else {
+            Issue.record("built eday executable not found next to the test bundle; run swift build first")
             return
         }
         let fx = try SessionFixture()
@@ -61,9 +61,9 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
         let v0 = await session.snapshot.version
         #expect(await session.content.transcript.allSatisfy(\.kept))  // uncut: the whole source
 
-        // 1. External mutation: `fb roughcut` in another process (ProjectStore.mutate + activity line).
-        let (status, stderr, exited) = try await runFB(fb, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
-        #expect(status == 0, "fb roughcut failed: \(stderr)")
+        // 1. External mutation: `eday roughcut` in another process (ProjectStore.mutate + activity line).
+        let (status, stderr, exited) = try await runEday(eday, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
+        #expect(status == 0, "eday roughcut failed: \(stderr)")
         let changed = await log.waitFor(timeout: .seconds(2)) {
             if case .projectChanged(_, let new, _) = $0 { return new.version == v0 + 1 }
             return false
@@ -75,7 +75,7 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
             default: return false
             }
         }
-        let changedAt = try #require(changed, "watcher did not report fb's write")
+        let changedAt = try #require(changed, "watcher did not report eday's write")
         let activityAt = try #require(seenActivity, "activity entry for roughcut not surfaced")
         #expect(changedAt - exited < .seconds(2), "project change surfaced after \(changedAt - exited)")
         #expect(activityAt - exited < .seconds(2), "activity surfaced after \(activityAt - exited)")
@@ -85,7 +85,7 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
         #expect(roughcut.cuts.count >= 2)
         #expect(await session.activity.last?.command == "roughcut")
         #expect(await session.content.transcript.allSatisfy(\.kept))  // roughcut keeps every word
-        print("SessionE2E: \(fb.path) roughcut surfaced \(changedAt - exited) after exit, activity after \(activityAt - exited)")
+        print("SessionE2E: \(eday.path) roughcut surfaced \(changedAt - exited) after exit, activity after \(activityAt - exited)")
 
         // 2. Manual cut through the session → a new version with command "cut".
         let cut = try await session.removeWords(1...2)
@@ -115,8 +115,8 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
     }
 
     @Test func undoAfterExternalEditUndoesTheExternalEdit() async throws {
-        guard let fb = builtFB() else {
-            Issue.record("built fb executable not found next to the test bundle")
+        guard let eday = builtEday() else {
+            Issue.record("built eday executable not found next to the test bundle")
             return
         }
         let fx = try SessionFixture()
@@ -124,7 +124,7 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
         defer { Task { await session.close() } }
         let log = await EventLog(session)
         let manual = try await session.removeWords(6...6)
-        let (status, stderr, _) = try await runFB(fb, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
+        let (status, stderr, _) = try await runEday(eday, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
         #expect(status == 0, "\(stderr)")
         _ = await log.waitFor(timeout: .seconds(2)) {
             if case .projectChanged(_, let new, _) = $0 { return new.version == manual.version + 1 }
@@ -132,7 +132,7 @@ func runFB(_ fb: URL, _ args: [String], home: URL) async throws -> (Int32, Strin
         }
         #expect(await session.snapshot.version == manual.version + 1)
         let undone = try await session.undo()
-        #expect(undone.project.sameContent(as: manual.project))  // undid fb's roughcut, back to the manual cut
+        #expect(undone.project.sameContent(as: manual.project))  // undid eday's roughcut, back to the manual cut
         await log.stop()
     }
 }

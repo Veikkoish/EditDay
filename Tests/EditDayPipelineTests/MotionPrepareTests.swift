@@ -47,7 +47,7 @@ import Testing
         #expect(added == [movName, sidecar])
         #expect(try RenderInputs.load(projectDir: f.dir).cutawayAssets[c.id] == f.dir.appendingPathComponent(result.asset))
 
-        // Again: cached, nothing rendered. fb render then records the same file.
+        // Again: cached, nothing rendered. eday render then records the same file.
         #expect(try await pipeline.prepare(projectDir: f.dir, id: c.id).status == "cached" && renderer.count == 2)
         _ = try await pipeline.ensureRendered(projectDir: f.dir)
         #expect(try f.store.load().cutaways.first?.asset == result.asset && renderer.count == 2)
@@ -62,7 +62,7 @@ import Testing
         let result = try await pipeline.prepare(projectDir: f.dir, id: c.id)
         let name = URL(fileURLWithPath: result.asset).lastPathComponent
         #expect(try !MotionGC.gc(projectDir: f.dir, dryRun: true).removed.contains { $0.hasSuffix(name) })
-        // Unrecorded past the grace period: gc may delete it; the next fb render renders it again (no data loss).
+        // Unrecorded past the grace period: gc may delete it; the next eday render renders it again (no data loss).
         let later = Date().addingTimeInterval(MotionGC.grace + 1)
         #expect(try MotionGC.gc(projectDir: f.dir, dryRun: true, now: later).removed.contains { $0.hasSuffix(name) })
     }
@@ -123,7 +123,7 @@ struct RealProjectSafetyTests {
             let piece = try MotionPieces.resolve(c, inputs: content.inputs, projectDir: dir,
                                                  templates: MotionRenderers.templatesDirectory,
                                                  backend: MotionRenderers.defaultBackend)
-            guard piece.hash == hash else { continue }  // stale: fb render would re-render it
+            guard piece.hash == hash else { continue }  // stale: eday render would re-render it
             #expect(content.inputs.cutawayAssets[c.id]?.resolvingSymlinksInPath()
                 == dir.appendingPathComponent(asset).resolvingSymlinksInPath())
         }

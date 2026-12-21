@@ -1,7 +1,7 @@
 import EditDayServices
 import Foundation
 
-/// Failures of `fb publish` and the Publish tab. Messages never contain tokens, codes or session URIs.
+/// Failures of `eday publish` and the Publish tab. Messages never contain tokens, codes or session URIs.
 public enum PublishError: Error, Equatable, Sendable {
     /// Setup, sign-in or validation problem (exit 1).
     case invalid(String)

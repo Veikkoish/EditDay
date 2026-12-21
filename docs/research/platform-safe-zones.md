@@ -1,6 +1,6 @@
 # Platform UI and safe zones (checked 2026-12-16)
 
-Data: `Sources/EditDayCore/Resources/platforms/*.json`. Check: `SafeZoneCheck`, printed by `fb eval`.
+Data: `Sources/EditDayCore/Resources/platforms/*.json`. Check: `SafeZoneCheck`, printed by `eday eval`.
 
 No platform publishes a safe zone for **organic** posts that we could find. The official or official-derived numbers are for ads, which reserve extra room for CTAs. We check against organic working zones.
 

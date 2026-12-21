@@ -11,7 +11,7 @@ struct AssetsCommand: AsyncParsableCommand {
 
 struct AssetsSearchCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "search", abstract: "Search for images or clips; results are saved for fb assets fetch.")
+        commandName: "search", abstract: "Search for images or clips; results are saved for eday assets fetch.")
     @OptionGroup var global: GlobalOptions
     @Argument(help: "Search query.") var query: String
     @Option(help: "brave (paid per query), openverse, wikipedia or giphy.") var source = "openverse"
@@ -31,7 +31,7 @@ struct AssetsFetchCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "fetch", abstract: "Download result n of the last search into assets/, with its source sidecar.")
     @OptionGroup var global: GlobalOptions
-    @Argument(help: "Result number from fb assets search.") var n: Int
+    @Argument(help: "Result number from eday assets search.") var n: Int
 
     func run() async throws {
         let paths = EditDayPaths()

@@ -4,7 +4,7 @@ import EditDayMedia
 import EditDayServices
 import Foundation
 
-/// Errors surfaced by use cases. `fb` maps `exitCode` and prints `message`.
+/// Errors surfaced by use cases. `eday` maps `exitCode` and prints `message`.
 public enum PipelineError: Error, Equatable, Sendable {
     case store(StoreError)
     case media(MediaError)
@@ -44,7 +44,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .mediaStore(.io(let path, let m)): "cannot import \(path): \(m)"
         case .user(let m): m
         case .unknownFont(let f): "font \"\(f)\" is not installed"
-        case .noActiveProject: "no active project; run fb new or fb open"
+        case .noActiveProject: "no active project; run eday new or eday open"
         case .toolMissing(let t): "required tool missing: \(t)"
         case .speech(let e): Self.describe(e)
         case .usage(let e): Self.describe(e)

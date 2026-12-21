@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 /// The Phase 6 Task A harness: page → virtual-clock frames → premultiplied BGRA → HEVC with alpha, with the
-/// stage probes (a1–a5 pre-encode, b1–b4 after decode). `fb motion spike` and the Graphics tests call it.
+/// stage probes (a1–a5 pre-encode, b1–b4 after decode). `eday motion spike` and the Graphics tests call it.
 public enum MotionSpikeRunner {
     public static let backend = MotionRenderers.defaultBackend
 

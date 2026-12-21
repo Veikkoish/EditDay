@@ -19,7 +19,7 @@ struct BrollCommand: AsyncParsableCommand {
             let hits = try await guarded { () throws(PipelineError) in
                 try await FootageIndex(paths: EditDayPaths()).search(query, limit: limit)
             }
-            let lines = hits.isEmpty ? ["no matches (index footage with fb broll index --dir <folder>)"] : hits.map {
+            let lines = hits.isEmpty ? ["no matches (index footage with eday broll index --dir <folder>)"] : hits.map {
                 String(format: "%.2f  %6.1f-%.1f  %@", $0.score, $0.start, $0.end, $0.path)
             }
             try Output.emit(hits, lines: lines, json: json)

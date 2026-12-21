@@ -79,6 +79,6 @@ private let index = FootageIndexFile(entries: [
     let paths = EditDayPaths(home: root.appendingPathComponent("home"), userHome: root)
     var notes: [String] = []
     let report = try await Eval(paths: paths).brollReport(edit: root.appendingPathComponent("none.mov"), footage: root, notes: &notes)
-    #expect(report == nil && notes == ["run fb broll index --dir \(root.path)"])
+    #expect(report == nil && notes == ["run eday broll index --dir \(root.path)"])
     #expect(!fm.fileExists(atPath: FootageIndex(paths: paths).file.path))
 }

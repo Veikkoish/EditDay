@@ -24,11 +24,11 @@ public struct CutawaySuggestSummary: Codable, Sendable, Equatable {
         for s in suggestions {
             var line = "words \(s.startWord)–\(s.endWord) \"\(s.text.prefix(48))\"  \(s.reason.prefix(60))"
             if let asset = s.asset {
-                line += "\n  fb cutaway add --start-word \(s.startWord) --end-word \(s.endWord) --asset \(Self.quoted(asset))"
+                line += "\n  eday cutaway add --start-word \(s.startWord) --end-word \(s.endWord) --asset \(Self.quoted(asset))"
                 if let kind = s.kind { line += " --kind \(kind)" }
                 if let t = s.assetIn { line += " --in \(Format.number(t, 1))" }
             } else {
-                line += "\n  no local asset; try fb assets search"
+                line += "\n  no local asset; try eday assets search"
             }
             lines += line.components(separatedBy: "\n")
         }
@@ -40,7 +40,7 @@ public struct CutawaySuggestSummary: Codable, Sendable, Equatable {
     }
 }
 
-/// `fb cutaways suggest`: word ranges from the script's `[broll: …]` markers (with local footage hits) and from
+/// `eday cutaways suggest`: word ranges from the script's `[broll: …]` markers (with local footage hits) and from
 /// inbox file names spoken in the transcript. Read-only.
 public struct CutawaySuggest: Sendable {
     static let targetSeconds = 2.5
@@ -96,7 +96,7 @@ public struct CutawaySuggest: Sendable {
                                        asset: relative, kind: kind, assetIn: nil))
         }
         if !unmatched.isEmpty {
-            notes.append("inbox files without a match: \(unmatched.prefix(8).joined(separator: ", ")) (pick a range with fb transcript)")
+            notes.append("inbox files without a match: \(unmatched.prefix(8).joined(separator: ", ")) (pick a range with eday transcript)")
         }
         return CutawaySuggestSummary(suggestions: out.sorted { $0.startWord < $1.startWord }, notes: notes)
     }

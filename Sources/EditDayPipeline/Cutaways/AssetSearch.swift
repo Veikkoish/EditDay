@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayServices
 import Foundation
 
-/// `derived/candidates.json`: the last `fb assets search`, which `fb assets fetch <n>` picks from.
+/// `derived/candidates.json`: the last `eday assets search`, which `eday assets fetch <n>` picks from.
 public struct AssetCandidatesFile: Codable, Sendable, Equatable {
     public var query: String
     public var source: String
@@ -20,7 +20,7 @@ public struct AssetSearchSummary: Codable, Sendable, Equatable {
             let size = if let w = c.width, let h = c.height { "  \(w)×\(h)" } else { "" }
             return "\(i + 1). \(c.title.prefix(60))\(size)  \((c.license ?? "license unknown").prefix(40))"
         }
-        lines.append("download one with: fb assets fetch <n>")
+        lines.append("download one with: eday assets fetch <n>")
         return lines
     }
 }
@@ -39,7 +39,7 @@ public struct AssetFetchSummary: Codable, Sendable, Equatable {
     }
 }
 
-/// `fb assets search | fetch`.
+/// `eday assets search | fetch`.
 public struct AssetSearch: Sendable {
     static let file = "derived/candidates.json"
     static let pendingSources = ["pixabay", "pexels"]
@@ -80,7 +80,7 @@ public struct AssetSearch: Sendable {
     /// `n` is 1-based, as printed by `search`.
     public func fetch(_ n: Int, projectDir: URL) async throws(PipelineError) -> AssetFetchSummary {
         let url = projectDir.appendingPathComponent(Self.file)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw .user("no search results; run fb assets search first") }
+        guard FileManager.default.fileExists(atPath: url.path) else { throw .user("no search results; run eday assets search first") }
         let saved = try TranscriptFiles.read(AssetCandidatesFile.self, url)
         guard n >= 1, n <= saved.candidates.count else {
             throw .user(saved.candidates.isEmpty ? "the last search found nothing" : "pick a result from 1 to \(saved.candidates.count)")

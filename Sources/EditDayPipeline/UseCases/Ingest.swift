@@ -51,7 +51,9 @@ public struct Ingest: Sendable {
         var info: MediaInfo
     }
 
-    public func run(files: [URL], copy: Bool, projectDir: URL) async throws(PipelineError) -> IngestSummary {
+    /// `placeOnTimeline` false leaves the timeline of a project's first footage empty instead of the implicit
+    /// whole talent clip. A project that already has sources keeps its timeline as it is.
+    public func run(files: [URL], copy: Bool, projectDir: URL, placeOnTimeline: Bool = true) async throws(PipelineError) -> IngestSummary {
         let store = ProjectStore(directory: projectDir)
         let existing = try wrapStore { () throws(StoreError) in try store.load() }
         var knownIds = Set(existing.sources.map(\.mediaId))
@@ -102,6 +104,7 @@ public struct Ingest: Sendable {
         let updated = try wrapStore { () throws(StoreError) in
             try store.mutate(command: "ingest") { project in
                 items = []
+                if !placeOnTimeline, project.sources.isEmpty, project.cuts.isEmpty { project.timelineCleared = true }
                 for p in prepared {
                     // Another process may have added the same media since we loaded.
                     if project.sources.contains(where: { $0.mediaId == p.mediaId }) { continue }

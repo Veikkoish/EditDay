@@ -196,7 +196,7 @@ final class Sandbox: @unchecked Sendable {
     @Test func noActiveProjectError() throws {
         let sb = try Sandbox()
         #expect(throws: PipelineError.noActiveProject) { try ProjectResolver.resolve(explicit: nil, paths: sb.paths) }
-        #expect(PipelineError.noActiveProject.message == "no active project; run fb new or fb open")
+        #expect(PipelineError.noActiveProject.message == "no active project; run eday new or eday open")
     }
 }
 

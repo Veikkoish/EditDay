@@ -9,7 +9,7 @@ import VideoToolbox
 
 /// Phase 6 Task A, gates c1–c3: an HEVC-with-alpha clip fed through the existing video-cutaway path
 /// (`kind: "video"`; `kind: motion` lands in A2/B) over a solid #3366CC talent clip.
-/// The overlay is `EDITDAY_SPIKE_CLIP` (the `gradient.html` clip from `fb motion spike`, ≥ 2 s, 1080×1920) when set,
+/// The overlay is `EDITDAY_SPIKE_CLIP` (the `gradient.html` clip from `eday motion spike`, ≥ 2 s, 1080×1920) when set,
 /// else a CG-drawn clip with the same layout: white ramp (y 300–400, alpha 0→1), white text with a dark outline
 /// (y 560–720), 55 % black scrim (y 1000–1500). Expected = premultiplied source-over of the *decoded* overlay onto
 /// the *decoded* base, so the 709 round trip does not eat the tolerance.

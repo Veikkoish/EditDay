@@ -10,7 +10,7 @@ public enum CaptionBounds {
         normalized(timeline: content.timeline, style: content.inputs.style, placement: content.inputs.captionPlacement)
     }
 
-    /// The one rasterize-and-normalize path, shared by the app and `fb eval`.
+    /// The one rasterize-and-normalize path, shared by the app and `eday eval`.
     static func normalized(timeline: RenderTimeline, style: CaptionStyle, placement: LayerPlacement) -> [NormalizedRect] {
         guard timeline.width > 0, timeline.height > 0 else { return [] }
         let canvas = CGSize(width: timeline.width, height: timeline.height)

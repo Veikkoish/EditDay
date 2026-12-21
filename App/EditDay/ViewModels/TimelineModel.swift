@@ -210,6 +210,7 @@ final class TimelineModel {
     /// A video dropped on a graphics lane (or anywhere off the lanes) goes to the first video track instead,
     /// which is created if needed. Photos keep the lane they were dropped on.
     func addDropped(_ file: URL, at time: Double, lane: Int) {
+        if ImportFiles.kind(of: file) == .audio { return addAudio(file, at: time) }
         let isVideo = UTType(filenameExtension: file.pathExtension)?.conforms(to: .movie) == true
         var target = lane
         if isVideo, lane >= 0 { target = -1 }
@@ -217,7 +218,16 @@ final class TimelineModel {
         addCutaway(file: file, at: time, lane: target)
     }
 
+    /// Audio dropped on any lane becomes an audio track starting at the drop time.
+    private func addAudio(_ file: URL, at time: Double) {
+        guard let base = project?.base else { return }
+        commit { s throws(PipelineError) in
+            try await s.importAudio(file: file, referenceSource: nil, expected: base, startOffset: time)
+        }
+    }
+
     func insertPicture(_ file: URL, at time: Double) {
+        if ImportFiles.kind(of: file) == .audio { return addAudio(file, at: time) }
         guard let base = project?.base else { return }
         commit { s throws(PipelineError) in try await s.insertPicture(file: file, at: time, expected: base) }
     }

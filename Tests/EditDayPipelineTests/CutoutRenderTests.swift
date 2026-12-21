@@ -148,7 +148,7 @@ private struct SolidBackground: LayerProvider {
     }
 
     /// A cutout project with an image background, through the real project path: the cached matte (left half of the
-    /// upright frame = person) is picked up by stills and by `fb render`, and the background is composited.
+    /// upright frame = person) is picked up by stills and by `eday render`, and the background is composited.
     @Test(.enabled(if: hasFFmpeg)) func imageBackgroundProjectComposites() async throws {
         let fx = try SessionFixture(video: true)
         try ffmpeg(["-f", "lavfi", "-i", "color=c=red:s=90x160", "-frames:v", "1",
@@ -182,7 +182,7 @@ private struct SolidBackground: LayerProvider {
         }
         #expect(leftSame, "left half is the A frame")
 
-        // fb render (preview preset) uses the same cached matte and background.
+        // eday render (preview preset) uses the same cached matte and background.
         var render = RenderProject(paths: fx.sb.paths)
         render.status = nil
         let summary = try await render.run(preview: true, projectDir: fx.dir)

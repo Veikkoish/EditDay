@@ -3,7 +3,7 @@ import EditDayEval
 import EditDayVision
 import Foundation
 
-/// Cutaway-timing and B-roll scoring for `fb eval`.
+/// Cutaway-timing and B-roll scoring for `eday eval`.
 extension Eval {
     static let cutawaysRefFile = "cutaways.ref.json"
 
@@ -87,7 +87,7 @@ extension Eval {
             throw .user(error.message)
         }
         guard !file.entries.isEmpty else {
-            notes.append("run fb broll index --dir \(footage.path)")
+            notes.append("run eday broll index --dir \(footage.path)")
             return nil
         }
         struct Frame: Sendable { var hash: UInt64; var face: Bool; var words: [String] }

@@ -123,7 +123,8 @@ public enum CompositionBuilder {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
             throw .invalidTimeline("bad canvas \(timeline.width)x\(timeline.height) @ \(timeline.fps)")
         }
-        guard !timeline.segments.isEmpty else { throw .invalidTimeline("no segments") }
+        // No picture is fine while there is imported audio to play (a voice-over being cleaned up first).
+        guard !timeline.segments.isEmpty || audio?.tracks.isEmpty == false else { throw .invalidTimeline("no segments") }
         for seg in timeline.segments where !(seg.duration > 0) || seg.sourceIn < 0 || seg.outputStart < 0 {
             throw .invalidTimeline("bad segment \(seg.sourceId) \(seg.sourceIn)-\(seg.sourceOut) @ \(seg.outputStart)")
         }

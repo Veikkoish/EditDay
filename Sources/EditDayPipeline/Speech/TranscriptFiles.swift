@@ -53,7 +53,7 @@ enum TranscriptFiles {
         if let newest = rawFiles(projectDir: projectDir).first { return try read(WordTranscript.self, newest) }
         let current = projectDir.appendingPathComponent(wordsFile)
         if FileManager.default.fileExists(atPath: current.path) { return try read(WordTranscript.self, current) }
-        throw .user("no transcript; run fb transcribe")
+        throw .user("no transcript; run eday transcribe")
     }
 
     /// `derived/words.json` if present, else the newest raw file.
@@ -61,7 +61,7 @@ enum TranscriptFiles {
         let current = projectDir.appendingPathComponent(wordsFile)
         if FileManager.default.fileExists(atPath: current.path) { return try read(WordTranscript.self, current) }
         if let newest = rawFiles(projectDir: projectDir).first { return try read(WordTranscript.self, newest) }
-        throw .user("no transcript; run fb transcribe")
+        throw .user("no transcript; run eday transcribe")
     }
 
     static func tokens(_ t: WordTranscript) -> [String] {
@@ -119,7 +119,7 @@ enum TranscriptFiles {
 
     /// Writes `derived/words.json` + its manual-text marker (`applied`: the corrections baked in, see
     /// `ManualTextSync`) under the project lock, and removes `derived/captions.json`, whose word indices/texts
-    /// are now stale (`fb captions` regenerates it).
+    /// are now stale (`eday captions` regenerates it).
     static func writeWords(_ transcript: WordTranscript, applied: [AppliedCorrection],
                            projectDir: URL) throws(PipelineError) {
         let store = ProjectStore(directory: projectDir)

@@ -38,7 +38,7 @@ import Testing
         let sources = ["a": rotated], assets = ["c": rotated]
         let plain = try await CompositionBuilder.build(timeline: Self.timeline(), sources: sources, cutawayAssets: assets,
                                                        renderID: UUID())
-        // nil and a cutout input without any matte (preview before the first fb render) add nothing.
+        // nil and a cutout input without any matte (preview before the first eday render) add nothing.
         for cutout in [nil, CutoutInput(mattes: [:], background: .still),
                        CutoutInput(mattes: [:], background: .video(url: rotated, loops: true, crop: nil))] {
             let built = try await CompositionBuilder.build(timeline: Self.timeline(), sources: sources,

@@ -111,6 +111,6 @@ public struct BrollReport: Codable, Sendable, Equatable {
         func pct(_ x: Double?) -> String { x.map { String(format: "%.0f%%", $0 * 100) } ?? "-" }
         return ["", "B-roll match (\(indexedFiles) footage files):",
                 "- matched \(matchedSeconds) of \(nonFaceSeconds) non-face seconds (\(pct(matchedShare))), dHash Hamming ≤ 10",
-                "- fb broll recall@3 \(pct(recallAt3)) (\(hitsAt3) of \(queries) queries; \(skippedNoText) matched frames had no OCR text)"]
+                "- eday broll recall@3 \(pct(recallAt3)) (\(hitsAt3) of \(queries) queries; \(skippedNoText) matched frames had no OCR text)"]
     }
 }

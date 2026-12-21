@@ -4,15 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:?usage: make-ui-fixture.sh <out-dir>}"
-FB=".build/debug/fb"
-[ -x "$FB" ] || swift build --product fb >/dev/null
+EDAY=".build/debug/eday"
+[ -x "$EDAY" ] || swift build --product eday >/dev/null
 rm -rf "$OUT"; mkdir -p "$OUT/home"
 export EDITDAY_HOME="$OUT/home"
 ffmpeg -v error -y -f lavfi -i testsrc2=s=270x480:r=30:d=8 -f lavfi -i sine=f=300:d=8 \
   -c:v libx264 -preset ultrafast -crf 38 -pix_fmt yuv420p -c:a aac -b:a 32k -shortest "$OUT/talk.mp4"
 P="$OUT/projects/uitest"
-"$FB" new uitest --projects-dir "$OUT/projects" >/dev/null
-"$FB" ingest "$OUT/talk.mp4" --copy --project "$P" >/dev/null
+"$EDAY" new uitest --projects-dir "$OUT/projects" >/dev/null
+"$EDAY" ingest "$OUT/talk.mp4" --copy --project "$P" >/dev/null
 python3 - "$P" <<'PY'
 import json, sys
 words = "this is a short test clip for the editor and it has fourteen words".split()
@@ -38,8 +38,8 @@ d["audioMix"] = {"camera": level, "tracks": [{"id": tid, "name": "tone.m4a", "as
                                               "sourceDuration": 6.0, "level": level}]}
 json.dump(d, open(path, "w"), indent=2, sort_keys=True)
 PY
-"$FB" captions --project "$P" >/dev/null
+"$EDAY" captions --project "$P" >/dev/null
 ffmpeg -v error -y -f lavfi -i color=c=0x3366cc:s=270x270 -frames:v 1 "$OUT/photo.png"
-"$FB" cutaway add --project "$P" --start-word 6 --end-word 9 --asset "$OUT/photo.png" >/dev/null
+"$EDAY" cutaway add --project "$P" --start-word 6 --end-word 9 --asset "$OUT/photo.png" >/dev/null
 # A real cut (head/tail trimmed) so per-clip controls (speed, zoom keyframes, colour) are available.
-"$FB" roughcut --project "$P" >/dev/null
+"$EDAY" roughcut --project "$P" >/dev/null

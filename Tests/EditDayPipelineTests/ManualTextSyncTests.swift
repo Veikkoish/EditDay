@@ -89,7 +89,7 @@ import Testing
         #expect(try words() == original && shown == "friend")
         _ = try await s.redo()
         #expect(try texts()[2] == "pal")
-        // fb history --revert without the app.
+        // eday history --revert without the app.
         _ = try HistoryService(projectDir: f.dir).revert(to: edited.version - 1)
         #expect(try words() == original)
         #expect(try ManualTextSync.reconcile(projectDir: f.dir) == false)  // idempotent
@@ -176,7 +176,7 @@ import Testing
             return "c"
         }
         try ManualTextSync.writeMarker([], projectDir: f.dir)
-        // A writer (fb transcribe's writeWords) holds the lock: reconcile waits for it, then runs.
+        // A writer (eday transcribe's writeWords) holds the lock: reconcile waits for it, then runs.
         let held = try f.store.acquireExclusive()
         let released = Date().addingTimeInterval(0.3)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { held.release() }

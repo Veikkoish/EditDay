@@ -13,7 +13,7 @@ struct CutawayAddCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "add", abstract: "Show a photo or a muted clip over a range of words. Files outside the project are copied in.")
     @OptionGroup var global: GlobalOptions
-    @Option(help: "First word index (see fb transcript).") var startWord: Int
+    @Option(help: "First word index (see eday transcript).") var startWord: Int
     @Option(help: "Last word index, inclusive.") var endWord: Int
     @Option(help: "Image or video file (project-relative or any path).") var asset: String
     @Option(help: "photo or video (default: from the file extension).") var kind: String?

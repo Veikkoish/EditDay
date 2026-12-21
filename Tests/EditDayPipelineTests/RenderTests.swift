@@ -64,7 +64,7 @@ private struct RenderFixture {
             _ = try await PlanRoughcut(paths: sb.paths).run(projectDir: dir)
             Issue.record("expected throw")
         } catch {
-            #expect(error.exitCode == 1 && error.message.contains("fb transcribe"))
+            #expect(error.exitCode == 1 && error.message.contains("eday transcribe"))
         }
     }
 
@@ -120,7 +120,7 @@ private struct RenderFixture {
         let version = try fx.store.load().version
         let s = try await Eval(paths: fx.sb.paths).run(reference: ref, projectDir: fx.dir)
         #expect(s.report.loudness == nil)
-        #expect(s.notes.contains("no final render for v\(version); loudness skipped (run fb render)"))
+        #expect(s.notes.contains("no final render for v\(version); loudness skipped (run eday render)"))
     }
 
     @Test func levelNoteOnlyWhenKeptAboveTarget() {
@@ -139,7 +139,7 @@ private struct RenderFixture {
             Issue.record("expected throw")
         } catch {
             // No sources: the fallback preview render cannot run either.
-            #expect(error.message.contains("preview render failed") && error.message.contains("fb render first"))
+            #expect(error.message.contains("preview render failed") && error.message.contains("eday render first"))
         }
     }
 

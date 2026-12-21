@@ -4,7 +4,7 @@ import EditDayPipeline
 import Foundation
 import Synchronization
 
-/// Helpers shared by `fb publish instagram` and `fb publish tiktok`.
+/// Helpers shared by `eday publish instagram` and `eday publish tiktok`.
 enum SocialCLI {
     static func openBrowser(_ url: URL) {
         FileHandle.standardError.write(Data("Opening the browser to sign in. If it does not open, visit:\n\(url.absoluteString)\n".utf8))

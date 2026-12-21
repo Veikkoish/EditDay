@@ -84,7 +84,7 @@ struct DoctorCommand: AsyncParsableCommand {
         let summary = Doctor.live(paths: paths).run()
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
         if summary.level == .fail {
-            FileHandle.standardError.write(Data("fb: required tool missing (ffmpeg/ffprobe)\n".utf8))
+            FileHandle.standardError.write(Data("eday: required tool missing (ffmpeg/ffprobe)\n".utf8))
             throw ExitCode(3)
         }
     }

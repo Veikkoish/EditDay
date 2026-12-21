@@ -1,7 +1,7 @@
 import EditDayCore
 import Foundation
 
-/// `fb motion add`: validate, render, then one `mutate`. A failure leaves project.json untouched.
+/// `eday motion add`: validate, render, then one `mutate`. A failure leaves project.json untouched.
 extension MotionPipeline {
     public struct AddRequest: Sendable {
         public var template: String?

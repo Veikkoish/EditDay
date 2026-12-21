@@ -2,9 +2,9 @@ import ArgumentParser
 import Foundation
 
 @main
-struct FB: AsyncParsableCommand {
+struct Eday: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "fb",
+        commandName: "eday",
         abstract: "EditDay command-line tool.",
         subcommands: [NewCommand.self, IngestCommand.self, StatusCommand.self, OpenCommand.self, DoctorCommand.self,
             TranscribeCommand.self, ScriptCommand.self, CaptionsCommand.self, TranscriptCommand.self, EvalCommand.self,

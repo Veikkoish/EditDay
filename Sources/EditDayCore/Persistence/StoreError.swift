@@ -1,6 +1,6 @@
 import Foundation
 
-/// Errors from `ProjectStore`, `Config` and `ActiveProject`. fb maps them to exit codes.
+/// Errors from `ProjectStore`, `Config` and `ActiveProject`. eday maps them to exit codes.
 public enum StoreError: Error, Equatable, Sendable {
     case notFound(path: String)
     case alreadyExists(path: String)
