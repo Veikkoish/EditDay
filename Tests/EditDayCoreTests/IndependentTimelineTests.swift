@@ -89,3 +89,17 @@ import Testing
         #expect(TimelineMap(cuts: p.cuts).entries.last?.outputStart == 8)
     }
 }
+
+@Suite struct ShortCutawayTests {
+    /// Feedback 2026-12-18 #11: intentionally short cutaways are legitimate; only an empty range is dropped.
+    @Test func quarterSecondCutawayIsKeptWithoutNote() {
+        var p = Project(id: "p", title: "p", sources: [
+            Source(id: "a", mediaId: "a", path: "a.mov", duration: 12, hasAudio: true)
+        ])
+        p.cuts = [Cut(id: "a1", source: "a", in: 0, out: 8)]
+        p.cutaways = [Cutaway(id: "c3", start: .t(2), end: .t(2.25), kind: .video, asset: "b.mov")]
+        let timeline = TimelineBuilder.build(project: p, words: nil, captions: [], style: .default)
+        #expect(timeline.cutaways.map(\.id) == ["c3"])
+        #expect(abs((timeline.cutaways.first.map { $0.outputEnd - $0.outputStart } ?? 0) - 0.25) < 1e-6)
+    }
+}

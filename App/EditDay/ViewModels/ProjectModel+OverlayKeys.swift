@@ -62,3 +62,23 @@ extension ProjectModel {
         if keys != context.keys { saveOverlayKeys(keys, id: id, base: base) }
     }
 }
+
+extension ProjectModel {
+    func removeOverlayKeyframe(id: String, at time: Double) {
+        guard let context = overlayContext(id: id),
+              let key = context.editing.visible(context.keys).first(where: { abs(context.editing.outputTime($0) - time) < 1e-6 }) else { return }
+        saveOverlayKeys(context.keys.filter { $0 != key }, id: id, base: base)
+    }
+
+    /// ⌫ on a selected keyframe diamond. Returns false when none is selected.
+    @discardableResult
+    func deleteSelectedKeyframe() -> Bool {
+        guard let ref = timeline.selectedKeyframe else { return false }
+        timeline.selectedKeyframe = nil
+        switch ref.kind {
+        case .zoom: removeZoomKeyframe(cutID: ref.clipID, at: ref.time)
+        case .overlay: removeOverlayKeyframe(id: ref.clipID, at: ref.time)
+        }
+        return true
+    }
+}

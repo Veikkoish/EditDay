@@ -52,7 +52,10 @@ struct CutLane: View {
                                 now: model.playback.time, grid: grid, dimmed: !selected, seek: {
                                     model.playback.pause()
                                     model.timeline.seekFrame(grid.frame(at: $0))
-                                }, move: { model.moveZoomKeyframe(cutID: entry.cutID, at: $0, to: $1) })
+                                },
+                                selectedTime: model.timeline.selectedKeyframe.flatMap { $0.kind == .zoom && $0.clipID == entry.cutID ? $0.time : nil },
+                                select: { model.timeline.selectedKeyframe = KeyframeRef(kind: .zoom, clipID: entry.cutID, time: $0) },
+                                move: { model.moveZoomKeyframe(cutID: entry.cutID, at: $0, to: $1) })
                         }
                     }
                     .offset(x: x)

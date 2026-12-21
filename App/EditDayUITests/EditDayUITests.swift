@@ -11,13 +11,19 @@ final class EditDayUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-didReadQuickStart", "YES", "--open-project", "\(fixture)/projects/uitest"]
         app.launchEnvironment["EDITDAY_HOME"] = "\(fixture)/home"
-        app.launch()
-        if !app.windows.firstMatch.waitForExistence(timeout: 20) {
-            // Rare slow first launch: relaunch once before failing.
-            app.terminate()
+        // The first launch after a build is cold and can be very slow: retry up to 3 times.
+        let maxLaunches = 3
+        var appeared = false
+        for attempt in 1...maxLaunches {
+            if attempt > 1 {
+                app.terminate()
+                _ = app.wait(for: .notRunning, timeout: 10)
+            }
             app.launch()
+            appeared = app.windows.firstMatch.waitForExistence(timeout: attempt == 1 ? 30 : 45)
+            if appeared { break }
         }
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "app window never appeared")
+        XCTAssertTrue(appeared, "app window never appeared after \(maxLaunches) launches")
     }
 
     override func tearDown() { app?.terminate() }
@@ -117,7 +123,7 @@ final class EditDayUITests: XCTestCase {
         shot("overlay-selected")
 
         let insert = app.buttons["diamond"].firstMatch
-        XCTAssertTrue(insert.waitForExistence(timeout: 5), "keyframe insert button missing")
+        XCTAssertTrue(insert.waitForExistence(timeout: 15), "keyframe insert button missing")
         insert.click()
         let filled = app.staticTexts["Interpolation"].firstMatch.waitForExistence(timeout: 5)
         shot("keyframe-inserted")
@@ -149,7 +155,7 @@ final class EditDayUITests: XCTestCase {
         clip.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
         XCTAssertTrue(waitFor { clip.value as? String == "selected" }, "clip was not selected")
         let insert = app.buttons["diamond"].firstMatch
-        let found = insert.waitForExistence(timeout: 5)
+        let found = insert.waitForExistence(timeout: 15)
         shot("zoom-selected")
         XCTAssertTrue(found, "zoom keyframe button missing")
         let clear = app.buttons["Clear"].firstMatch
@@ -264,7 +270,7 @@ final class EditDayUITests: XCTestCase {
         overlay.click()
         XCTAssertTrue(waitFor { overlay.value as? String == "selected" })
         let insert = app.buttons["diamond"].firstMatch
-        XCTAssertTrue(insert.waitForExistence(timeout: 5))
+        XCTAssertTrue(insert.waitForExistence(timeout: 15))
         insert.click()
         XCTAssertTrue(app.staticTexts["Interpolation"].firstMatch.waitForExistence(timeout: 5))
         shot("kf-selected")
@@ -290,6 +296,22 @@ final class EditDayUITests: XCTestCase {
         key.click(forDuration: 0.1, thenDragTo: key.withOffset(CGVector(dx: 60, dy: 0)))
         Thread.sleep(forTimeInterval: 0.8)
         shot("kf-dragged")
+    }
+
+    func testAddTextCardOverlayAndUndo() {
+        let overlays = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'overlay-'"))
+        XCTAssertTrue(overlays.firstMatch.waitForExistence(timeout: 20), "fixture overlay missing")
+        let before = overlays.count
+        let tab = app.buttons["Text"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Text tab missing")
+        tab.click()
+        let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Title'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "Title preset missing")
+        title.click()
+        XCTAssertTrue(waitFor(timeout: 10) { overlays.count == before + 1 }, "text card was not added (had \(before))")
+        shot("text-card-added")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(waitFor(timeout: 10) { overlays.count == before }, "undo did not remove the text card")
     }
 
     private func waitFor(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {

@@ -54,3 +54,11 @@ extension ProjectModel {
         if keys != context.keys { saveZoomKeys(keys, cutID: cutID, base: base) }
     }
 }
+
+extension ProjectModel {
+    func removeZoomKeyframe(cutID: String, at time: Double) {
+        guard let context = zoomContext(cutID: cutID),
+              let key = context.visible.first(where: { abs(context.outputTime($0) - time) < 1e-6 }) else { return }
+        saveZoomKeys(context.keys.filter { $0 != key }, cutID: cutID, base: base)
+    }
+}

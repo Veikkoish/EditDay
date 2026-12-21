@@ -69,13 +69,18 @@ struct KeyframeTimelineMarkers: View {
     /// Dimmed when the clip is not selected.
     var dimmed = false
     let seek: (Double) -> Void
+    /// Output time of the selected key, if it is on this clip.
+    var selectedTime: Double?
+    var select: ((Double) -> Void)?
     /// Called with a key's output time and where it was dropped.
     var move: ((Double, Double) -> Void)?
 
     var body: some View {
         ForEach(times, id: \.self) { time in
             KeyframeMarker(time: time, start: start, pixelsPerSecond: pixelsPerSecond, dimmed: dimmed,
-                           current: abs(now - time) <= grid.seconds(1) / 2, seek: seek, move: move)
+                           current: abs(now - time) <= grid.seconds(1) / 2,
+                           selected: selectedTime.map { abs($0 - time) < 1e-6 } ?? false,
+                           seek: { select?(time); seek($0) }, move: move)
         }
     }
 }
@@ -87,6 +92,7 @@ private struct KeyframeMarker: View {
     let pixelsPerSecond: Double
     let dimmed: Bool
     let current: Bool
+    let selected: Bool
     let seek: (Double) -> Void
     let move: ((Double, Double) -> Void)?
     @State private var dragX: CGFloat?
@@ -95,6 +101,7 @@ private struct KeyframeMarker: View {
         Image(systemName: "diamond.fill")
             .font(.system(size: 9))
             .foregroundStyle(current ? Color.yellow : Color.white)
+            .overlay { if selected { Image(systemName: "diamond").font(.system(size: 14)).foregroundStyle(Color.accentColor) } }
             .opacity(dimmed && dragX == nil ? 0.55 : 1)
             .shadow(color: .black, radius: 2)
             .frame(width: 14, height: 14)
@@ -107,7 +114,7 @@ private struct KeyframeMarker: View {
                     else { move?(time, time + value.translation.width / pixelsPerSecond) }
                 })
             .position(x: max(7, (time - start) * pixelsPerSecond) + (dragX ?? 0), y: 8)
-            .help("Keyframe: click to go to it, drag to move it")
+            .help("Keyframe: click to select it (⌫ removes it), drag to move it")
             .accessibilityLabel("Keyframe")
     }
 }

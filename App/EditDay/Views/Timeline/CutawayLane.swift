@@ -126,7 +126,10 @@ struct CutawayBlockView: View {
                         pixelsPerSecond: viewport.pixelsPerSecond, now: model.playback.time, grid: grid, dimmed: !selected, seek: {
                             model.playback.pause()
                             model.timeline.seekFrame(grid.frame(at: $0))
-                        }, move: { model.moveOverlayKeyframe(id: c.id, at: $0, to: $1) })
+                        },
+                        selectedTime: model.timeline.selectedKeyframe.flatMap { $0.kind == .overlay && $0.clipID == c.id ? $0.time : nil },
+                        select: { model.timeline.selectedKeyframe = KeyframeRef(kind: .overlay, clipID: c.id, time: $0) },
+                        move: { model.moveOverlayKeyframe(id: c.id, at: $0, to: $1) })
                 }
             }
             .offset(x: x)

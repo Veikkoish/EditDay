@@ -67,13 +67,7 @@ struct SelectionInspector: View {
         }
     }
 
-    private var hint: some View {
-        Text("Select a timeline clip to adjust its edges one frame at a time.")
-            .font(.system(size: 12)).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(20)
-            .frame(maxWidth: .infinity)
-    }
+    private var hint: some View { Color.clear }
 }
 
 struct CutawayInspector: View {

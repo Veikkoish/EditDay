@@ -34,8 +34,10 @@ final class TimelineModel {
     /// The primary selection, which the inspector and single-item verbs act on. Setting it replaces the selection.
     var selected: PrecisionTarget? {
         get { selection.primary }
-        set { selection.select(newValue) }
+        set { selection.select(newValue); selectedKeyframe = nil }
     }
+    /// The keyframe diamond last clicked on the timeline; ⌫ removes it. Cleared when the clip selection changes.
+    var selectedKeyframe: KeyframeRef?
     var pictureIDs: Set<String> { selection.pictureIDs }
     var audioDurations: [UUID: Double] = [:]
     var snap = true
@@ -145,6 +147,7 @@ final class TimelineModel {
 
     /// A click on a clip: ⌘ toggles it, ⇧ extends within the lane, otherwise it becomes the only selection.
     func click(_ target: PrecisionTarget) {
+        selectedKeyframe = nil
         let flags = NSEvent.modifierFlags
         if flags.contains(.command) { toggle(target) } else if flags.contains(.shift) { extend(to: target) } else { select(target) }
     }
@@ -353,3 +356,11 @@ final class TimelineModel {
 }
 
 private extension Double { var nonZero: Double? { self == 0 ? nil : self } }
+
+/// A keyframe on the timeline: its clip, which curve it belongs to, and its output time.
+struct KeyframeRef: Equatable {
+    enum Kind { case zoom, overlay }
+    let kind: Kind
+    let clipID: String
+    let time: Double
+}

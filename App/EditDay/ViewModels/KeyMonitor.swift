@@ -84,6 +84,10 @@ final class KeyMonitor {
             timeline.step(event.keyCode == 123 ? -1 : 1)
             return true
         case 51, 117: // delete, forward delete
+            if timeline.selectedKeyframe != nil {
+                if !event.isARepeat { project.deleteSelectedKeyframe() }
+                return true
+            }
             if timeline.selected != nil {
                 if !event.isARepeat { timeline.deleteSelection() }
                 return true
@@ -92,6 +96,10 @@ final class KeyMonitor {
             if !event.isARepeat { project.cutSelection() }
             return true
         case 53: // escape
+            if timeline.selectedKeyframe != nil {
+                timeline.selectedKeyframe = nil
+                return true
+            }
             if project.timeline.cancelDrag() { return true }
             if project.timeline.selected != nil {
                 project.timeline.selected = nil
