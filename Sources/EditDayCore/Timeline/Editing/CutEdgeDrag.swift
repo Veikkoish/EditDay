@@ -10,7 +10,7 @@ public enum CutEdgeDrag {
     /// its midpoint. Nil when no word is affected.
     public static func propose(entry: Int, edge: Edge, delta: Double, map: TimelineMap, words: [Word],
                                kept: [Bool], sourceId: String) -> Change? {
-        guard map.entries.indices.contains(entry), kept.count == words.count, delta.isFinite, delta != 0 else { return nil }
+        guard !words.contains(where: { $0.source != nil }), map.entries.indices.contains(entry), kept.count == words.count, delta.isFinite, delta != 0 else { return nil }
         let e = map.entries[entry]
         guard e.sourceId == sourceId else { return nil }
         func mid(_ i: Int) -> Double { (words[i].start + words[i].end) / 2 }

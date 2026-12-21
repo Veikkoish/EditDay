@@ -12,6 +12,8 @@ final class AppModel {
     private(set) var projects: [ProjectListing] = []
     private(set) var project: ProjectModel?
     private(set) var importing = false
+    /// Heavy work that belongs to no open project yet (importing).
+    let work = WorkTracker()
     var errorMessage: String?
     var showNewProject = false
     var showShortcuts = false
@@ -186,17 +188,22 @@ final class AppModel {
         guard readyForImport() else { return }
         openGeneration += 1
         importing = true
+        let job = work.begin("Reading footage", fraction: 0)
+        let report = work.stepReporter(job)
         let paths = paths, dir = project?.directory
         Task {
             _ = await activation?.value
             let result: Result<ImportSummary, PipelineError> = await Task.detached {
                 do throws(PipelineError) {
-                    return .success(try await ImportFiles(paths: paths).run(files: files, projectDir: dir, copy: true))
+                    return .success(try await ImportFiles(paths: paths).run(files: files, projectDir: dir, copy: true) { step, done in
+                        report(step == .reading ? "Reading footage" : "Copying footage", done)
+                    })
                 } catch {
                     return .failure(error)
                 }
             }.value
             importing = false
+            work.end(job)
             switch result {
             case .success(let summary):
                 project?.bottomTab = .transcript

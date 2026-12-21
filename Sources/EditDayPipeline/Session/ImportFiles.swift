@@ -52,7 +52,8 @@ public struct ImportFiles: Sendable {
 
     /// `projectDir` nil: a project named after the first movie is created in `projectsDir` (default: config
     /// projectsDir) and becomes active; without movies that is `.noActiveProject`.
-    public func run(files: [URL], projectDir: URL?, projectsDir: URL? = nil, copy: Bool = false)
+    public func run(files: [URL], projectDir: URL?, projectsDir: URL? = nil, copy: Bool = false,
+                    progress: (@Sendable (IngestStep, Double) -> Void)? = nil)
         async throws(PipelineError) -> ImportSummary
     {
         let kinds = files.map { ($0, Self.kind(of: $0)) }
@@ -73,7 +74,7 @@ public struct ImportFiles: Sendable {
         var ingest: IngestSummary?
         if !movies.isEmpty {
             ingest = try await Ingest(paths: paths).run(
-                files: movies, copy: copy, projectDir: dir, placeOnTimeline: false)
+                files: movies, copy: copy, projectDir: dir, placeOnTimeline: false, progress: progress)
         }
         var script: String?
         if let file = kinds.last(where: { $0.1 == .script })?.0 {

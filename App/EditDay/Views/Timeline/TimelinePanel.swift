@@ -24,7 +24,7 @@ struct TimelinePanel: View {
             TimelineToolbar(model: model, still: still)
             overview
             GeometryReader { area in
-            let count = timeline.cutawayLanes.count + 3 + audioTracks.count
+            let count = timeline.cutawayLanes.count + 3 + timeline.audioRows.count
             let trackHeight = EditorLayout.equalTrackHeight(available: area.size.height, count: count)
             let contentHeight = max(area.size.height, 20 + Double(count) * trackHeight + Double(count + 1) * 3)
             laneScroll {
@@ -70,9 +70,13 @@ struct TimelinePanel: View {
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
                             timeline.seekFrame(timeline.frames.frame(at: v.time(at: $0.location.x)))
                         })
-                    ForEach(audioTracks) { track in
-                        ImportedAudioLane(model: model, track: track, viewport: v)
-                            .frame(height: trackHeight)
+                    ForEach(Array(timeline.audioRows.enumerated()), id: \.offset) { row, tracks in
+                        ZStack {
+                            Lane.audio.opacity(0.06)
+                            ForEach(tracks) { ImportedAudioLane(model: model, track: $0, viewport: v, row: row) }
+                        }
+                        .frame(height: trackHeight)
+                        .zIndex(timeline.draggedAudio.map { id in tracks.contains { $0.id == id } } == true ? 1 : 0)
                     }
                     Spacer(minLength: 0)
                 }
@@ -157,10 +161,8 @@ struct TimelinePanel: View {
         if still != nil { content() } else { ScrollView(.vertical) { content() } }
     }
 
-    private var audioTracks: [ProjectAudioTrack] { model.content.inputs.project.audioMix?.tracks ?? [] }
-
     private var limits: (min: CGFloat, ideal: CGFloat, max: CGFloat) {
-        let h = heights ?? EditorLayout.timelineHeights(window: 1000, audioRows: audioTracks.count)
+        let h = heights ?? EditorLayout.timelineHeights(window: 1000, audioRows: model.timeline.audioRows.count)
         if still != nil { return (CGFloat(h.ideal), CGFloat(h.ideal), CGFloat(h.ideal)) }
         return (CGFloat(h.min), CGFloat(h.ideal), CGFloat(h.max))
     }
@@ -171,7 +173,7 @@ struct TimelinePanel: View {
                 .buttonStyle(.plain).frame(height: 20).help("Add a video track")
             Text("CC").frame(height: trackHeight).foregroundStyle(Lane.caption)
             ForEach(model.timeline.cutawayLanes, id: \.self) { lane in
-                Text(TimelineModel.laneName(lane)).frame(height: trackHeight)
+                Text(TimelineModel.laneName(lane)).frame(maxWidth: .infinity).frame(height: trackHeight).contentShape(Rectangle())
                     .foregroundStyle(model.timeline.trackState.locked.contains(lane) ? Color.orange : Color.secondary)
                     .contextMenu {
                         Button("Paste Overlays Here") { model.timeline.pasteOverlays(lane: lane) }
@@ -188,25 +190,29 @@ struct TimelinePanel: View {
                                 model.timeline.toggleTrackMuted(lane)
                             }
                         }
-                        if lane < 0 && lane == -model.timeline.addedVideoTracks {
-                            Button("Remove Empty Track") { model.timeline.removeEmptyTrack() }
-                                .disabled(model.content.inputs.project.cutaways.contains { $0.lane == lane })
-                        }
+                        Divider()
+                        Button("Delete Track", role: .destructive) { model.timeline.deleteTrack(lane) }
+                            .disabled(model.timeline.trackState.locked.contains(lane))
                     }
                     .foregroundStyle(lane < 0 ? Lane.video : .secondary)
                     .help(lane == 1 ? "Front graphics" : lane == 0 ? "Back graphics" : "Video track")
             }
             Text("V1").frame(height: trackHeight).foregroundStyle(Lane.picture)
             Image(systemName: "waveform").frame(height: trackHeight).foregroundStyle(Lane.audio).help("Audio linked to picture")
-            ForEach(Array(audioTracks.enumerated()), id: \.element.id) { index, _ in
-                Text("A\(index + 2)").frame(height: trackHeight)
+            ForEach(Array(model.timeline.audioRows.enumerated()), id: \.offset) { row, _ in
+                Text("A\(row + 2)").frame(maxWidth: .infinity).frame(height: trackHeight).contentShape(Rectangle())
+                    .contextMenu {
+                        Button("Delete Track", role: .destructive) { model.timeline.deleteAudioRow(row) }
+                    }
+                    .help("Audio track. Right-click to delete it.")
             }
             Spacer(minLength: 0)
         }
         .contextMenu {
             Button("Add Video Track") { model.timeline.addVideoTrack() }
-            Divider()
-
+            if !model.timeline.trackState.closedGraphics.isEmpty {
+                Button("Show Graphics Tracks") { model.timeline.showGraphicsTracks() }
+            }
         }
         .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
         .frame(width: 19)

@@ -114,6 +114,9 @@ struct ImportedAudioLane: View {
     let model: ProjectModel
     let track: ProjectAudioTrack
     let viewport: TimelineViewport
+    let row: Int
+    /// Rows the running drag has moved it down (negative = up).
+    @State private var rowsMoved = 0
     @State private var duration = 0.0
     @State private var peaks: [UInt8] = []
     /// Running drag on an unlinked track (music, voice-over): body moves it, the ends trim it.
@@ -164,7 +167,6 @@ struct ImportedAudioLane: View {
         let dim = track.level.muted
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Lane.audio.opacity(0.06)
                 ForEach(Array(spans.enumerated()), id: \.offset) { _, span in
                     let left = max(0, viewport.x(at: span.range.lowerBound))
                     let right = min(geo.size.width, viewport.x(at: span.range.upperBound))
@@ -179,13 +181,15 @@ struct ImportedAudioLane: View {
                                     .strokeBorder(model.timeline.selection.contains(.audio(track.id)) ? .white : .clear, lineWidth: 1.5)
                                     .allowsHitTesting(false)
                             }
-                            .overlay(alignment: .leading) { if editable { grips(span, left: left, right: right) } }
+                            .overlay(alignment: .leading) {
+                                if editable { grips(span, left: left, right: right) } else { Color.clear.contentShape(Rectangle()).gesture(rowGesture) }
+                            }
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 model.timeline.click(.audio(track.id))
                             }
                             .contextMenu { ClipMenu(timeline: model.timeline, target: .audio(track.id)) }
-                            .offset(x: left)
+                            .offset(x: left, y: Double(rowsMoved) * model.timeline.rowStride)
                     }
                 }
             }
@@ -237,6 +241,7 @@ struct ImportedAudioLane: View {
                     dragBase = model.base
                     model.timeline.click(.audio(track.id))
                     model.playback.pause()
+                    if kind != .move { model.playback.beginTrim() }
                 }
                 let frames = model.timeline.frames
                 var dt = value.translation.width / viewport.pixelsPerSecond
@@ -256,12 +261,45 @@ struct ImportedAudioLane: View {
                     }
                 }
                 drag = (kind, (dt * frames.fps).rounded() / frames.fps)
+                if kind == .move { followRow(value.translation.height) } else {
+                    let t = shown, cut = kind == .trimIn ? t.trimIn ?? 0 : min(knownDuration, t.trimOut ?? knownDuration)
+                    model.playback.showTrim(at: t.offset + cut - (kind == .trimOut ? frames.seconds(1) : 0))
+                }
             }
             .onEnded { _ in
-                defer { drag = nil; dragBase = nil }
-                guard let drag, let base = dragBase, drag.seconds != 0 else { return }
-                commit(Self.applying(drag.kind, seconds: drag.seconds, to: track, duration: knownDuration), base: base)
+                defer {
+                    drag = nil; dragBase = nil; rowsMoved = 0; model.timeline.draggedAudio = nil
+                    if !model.timeline.committing { model.playback.endTrim() }
+                }
+                guard let drag, let base = dragBase, drag.seconds != 0 || rowsMoved != 0 else { return }
+                let edited = Self.applying(drag.kind, seconds: drag.seconds, to: track, duration: knownDuration)
+                if rowsMoved != 0 {
+                    model.timeline.placeAudio(edited, row: row + rowsMoved, base: base)
+                } else { commit(edited, base: base) }
             }
+    }
+
+    /// Linked sound keeps its place under the picture, so dragging it only changes its track.
+    private var rowGesture: some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .onChanged { value in
+                if dragBase == nil { dragBase = model.base; model.timeline.click(.audio(track.id)) }
+                followRow(value.translation.height)
+            }
+            .onEnded { value in
+                defer { dragBase = nil; rowsMoved = 0; model.timeline.draggedAudio = nil }
+                if rowsMoved != 0, let base = dragBase {
+                    model.timeline.placeAudio(track, row: row + rowsMoved, base: base)
+                } else if abs(value.translation.width) > 20 {
+                    model.statusLine = "This audio follows its V1 clip. Move the clip and the sound moves with it."
+                }
+            }
+    }
+
+    private func followRow(_ height: Double) {
+        model.timeline.draggedAudio = track.id
+        let step = Int((height / model.timeline.rowStride).rounded())
+        rowsMoved = max(0, min(model.timeline.audioRows.count, row + step)) - row
     }
 
     private func commit(_ edited: ProjectAudioTrack, base: EditBase) {

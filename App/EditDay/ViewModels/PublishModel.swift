@@ -21,6 +21,15 @@ final class PublishModel {
     }
 
     private(set) var preparingRender = false
+    /// The render or upload running now, for the top bar.
+    var work: WorkItem? {
+        if preparingRender { return rendering.items.first }
+        switch state {
+        case .uploading(let fraction): return WorkItem(id: "youtube", title: "Uploading to YouTube", fraction: min(1, fraction))
+        default: return nil
+        }
+    }
+    private let rendering = WorkTracker()
     private(set) var state: State
     private(set) var channel: String?
     private(set) var connected = false
@@ -152,8 +161,12 @@ final class PublishModel {
                 try Task.checkCancellation()
                 if needsRender {
                     preparingRender = true
-                    defer { preparingRender = false }
-                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "youtube")
+                    let job = rendering.begin("Rendering for YouTube", fraction: 0)
+                    let report = rendering.stepReporter(job)
+                    defer { preparingRender = false; rendering.end(job) }
+                    _ = try await RenderProject(paths: paths).run(
+                        projectDir: directory, platform: "youtube", progress: { report("Rendering for YouTube", $0) },
+                        preparing: { report($0, $1) })
                     try Task.checkCancellation()
                 }
                 let result = try await YouTubePublisher.live(paths: paths)

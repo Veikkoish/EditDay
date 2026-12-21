@@ -16,13 +16,16 @@ public enum Marquee {
         public var targets: [(target: PrecisionTarget, range: ClosedRange<Double>)]
         /// Locked or hidden rows never get selected by a marquee.
         public var selectable: Bool
+        /// Clips a marquee must not start on and never selects (audio that follows the picture).
+        public var blocked: [ClosedRange<Double>]
 
-        public init(targets: [(target: PrecisionTarget, range: ClosedRange<Double>)], selectable: Bool = true) {
-            self.targets = targets; self.selectable = selectable
+        public init(targets: [(target: PrecisionTarget, range: ClosedRange<Double>)], selectable: Bool = true,
+                    blocked: [ClosedRange<Double>] = []) {
+            self.targets = targets; self.selectable = selectable; self.blocked = blocked
         }
 
         public static func == (l: Row, r: Row) -> Bool {
-            l.selectable == r.selectable && l.targets.count == r.targets.count
+            l.selectable == r.selectable && l.blocked == r.blocked && l.targets.count == r.targets.count
                 && zip(l.targets, r.targets).allSatisfy { $0.target == $1.target && $0.range == $1.range }
         }
     }
@@ -49,7 +52,7 @@ public enum Marquee {
     /// True when a drag starting at (row, time) begins on an existing clip, so the clip's own gesture wins.
     public static func startsOnTarget(rows: [Row], row: Int, time: Double) -> Bool {
         guard rows.indices.contains(row) else { return false }
-        return rows[row].targets.contains { $0.range.contains(time) }
+        return rows[row].targets.contains { $0.range.contains(time) } || rows[row].blocked.contains { $0.contains(time) }
     }
 }
 

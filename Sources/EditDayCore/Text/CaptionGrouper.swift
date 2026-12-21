@@ -48,6 +48,9 @@ public enum CaptionGrouper {
             let text = word.text.trimmingCharacters(in: .whitespaces)
             if text.isEmpty { continue }
             if TextNormalizer.normalize(text).isEmpty {
+                // From another clip: it says nothing about the card before it.
+                if let before = current.last ?? cards.last?.lastWord,
+                   word.source != words[before].source || word.start < words[before].start { flush(); continue }
                 // Punctuation only: attach to the open card, else to the previous one; never start a card.
                 if !current.isEmpty {
                     currentEnd = max(currentEnd, word.end)
@@ -62,7 +65,9 @@ public enum CaptionGrouper {
                 let length = current.reduce(0) { $0 + words[$1].text.trimmingCharacters(in: .whitespaces).count + 1 }
                 // Trailing sentence punctuation is removed from the card, so it doesn't count.
                 let visible = text.count - text.reversed().prefix(while: { sentenceEnders.contains($0) }).count
-                if gap > options.splitGap || current.count >= options.maxWords || length + visible > options.maxChars {
+                // Words from another clip, or from earlier in the same one, are never neighbours on screen.
+                let jumps = word.source != words[prev].source || word.start < words[prev].start
+                if jumps || gap > options.splitGap || current.count >= options.maxWords || length + visible > options.maxChars {
                     flush()
                 }
             }
@@ -75,7 +80,8 @@ public enum CaptionGrouper {
 
         for k in cards.indices.dropLast() {
             let gap = cards[k + 1].start - cards[k].end
-            if gap > 0, gap < options.closeGap { cards[k].end = cards[k + 1].start }
+            let sameClip = cards[k].lastWord.flatMap { a in cards[k + 1].firstWord.map { words[a].source == words[$0].source } } ?? true
+            if sameClip, gap > 0, gap < options.closeGap { cards[k].end = cards[k + 1].start }
         }
         return cards
     }

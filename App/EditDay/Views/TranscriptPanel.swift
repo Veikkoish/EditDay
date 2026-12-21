@@ -198,7 +198,10 @@ struct TranscriptView: View {
                 Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
                     .disabled(app?.importing == true)
             }
-            if !model.content.transcript.isEmpty { transcript }
+            if !model.content.transcript.isEmpty {
+                if model.workflowProgress == nil { TranscribeAgainButton(model: model) }
+                transcript
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -242,6 +245,18 @@ struct TranscriptView: View {
             onEndEdit: { model.endWordEdit($0, text: $1) })
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Replaces the transcript with what the timeline plays now.
+struct TranscribeAgainButton: View {
+    @Environment(AppModel.self) private var app: AppModel?
+    let model: ProjectModel
+
+    var body: some View {
+        Button("Transcribe Timeline Again") { app?.startWorkflow(model, transcribe: true) }
+            .disabled(app?.importing == true)
+            .help("Transcribes the edited timeline as it sounds now and rebuilds the captions. Word fixes and captions you added stay.")
     }
 }
 

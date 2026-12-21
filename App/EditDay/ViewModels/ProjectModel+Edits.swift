@@ -138,6 +138,7 @@ extension ProjectModel {
         guard workflowProgress == nil else { return }
         let dir = directory
         workflowProgress = "Generating captions…"
+        let job = work.begin("Generating captions")
         Task {
             let failure = await Task.detached { () -> String? in
                 do throws(PipelineError) {
@@ -148,19 +149,32 @@ extension ProjectModel {
             _ = await session.reload()
             await sync()
             workflowProgress = nil
+            work.end(job)
             if let failure { errorMessage = failure }
         }
+    }
+
+    /// Untouched footage is transcribed whole, ready for a rough cut; anything else as the timeline sounds now.
+    var transcribesTimeline: Bool {
+        let project = content.inputs.project
+        return !project.canStartAutomaticEdit || project.transcript != nil || !content.transcript.isEmpty
+            || project.audioMix?.tracks.isEmpty == false
     }
 
     func runLocalWorkflow(transcribe: Bool) {
         guard workflowProgress == nil else { return }
         let paths = paths, dir = directory, project = content.inputs.project, digest = content.wordsDigest
-        workflowProgress = transcribe ? "Transcribing locally…" : "Planning rough cut…"
+        let timeline = transcribesTimeline
+        workflowProgress = !transcribe ? "Planning rough cut…" : timeline ? "Transcribing the timeline…" : "Transcribing locally…"
+        let job = work.begin(transcribe ? "Transcribing" : "Planning rough cut", fraction: transcribe ? 0 : nil)
+        let report = work.reporter(job)
         Task {
             let failure = await Task.detached { () -> String? in
                 do throws(PipelineError) {
-                    if transcribe {
-                        _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project)
+                    if transcribe, timeline {
+                        _ = try await Transcribe(paths: paths).runTimeline(engine: "whisper", projectDir: dir, progress: report)
+                    } else if transcribe {
+                        _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project, progress: report)
                     } else {
                         _ = try await PlanRoughcut(paths: paths).run(
                             projectDir: dir, initialProject: project, wordsDigest: digest)
@@ -171,6 +185,7 @@ extension ProjectModel {
             _ = await session.reload()
             await sync()
             workflowProgress = nil
+            work.end(job)
             if let failure { errorMessage = failure }
         }
     }

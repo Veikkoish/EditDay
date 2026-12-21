@@ -35,7 +35,17 @@ struct RecordBar: View {
         case .countdown:
             Button("Cancel") { voice.stop() }
         case .recording:
+            Button("Pause", systemImage: "pause.fill") { voice.pause() }
+                .help("Pause the take; then resume from its end or replace from the playhead")
             Button("Stop", systemImage: "stop.fill") { voice.stop() }.buttonStyle(.borderedProminent)
+                .help("End the take and add it to a new audio track")
+        case .paused:
+            Button("Resume", systemImage: "record.circle") { voice.resume() }
+                .help("Continue recording from the end of the take")
+            Button("Replace", systemImage: "arrow.triangle.2.circlepath") { voice.replace() }
+                .help("Record from the playhead, replacing what the take has there")
+            Button("Done", systemImage: "checkmark") { voice.stop() }.buttonStyle(.borderedProminent)
+                .help("Add the take to a new audio track")
         case .saving:
             ProgressView().controlSize(.small)
         }
@@ -46,6 +56,9 @@ struct RecordBar: View {
         case .countdown(let n): Text("\(n)").font(.headline.monospacedDigit()).foregroundStyle(.orange)
         case .recording:
             Text(Duration.seconds(voice.elapsed), format: .time(pattern: .minuteSecond)).font(.caption.monospacedDigit()).foregroundStyle(.red)
+        case .paused:
+            Text("Paused · " + Duration.seconds(voice.takeLength).formatted(.time(pattern: .minuteSecond)))
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         default: EmptyView()
         }
     }
@@ -54,14 +67,15 @@ struct RecordBar: View {
         voice.refreshDevices()
         model.playback.pause()
         let playback = model.playback
-        let at = playback.time
-        voice.begin(go: {
+        voice.begin(go: { from in
             // Playback runs while recording so the voice lines up with the picture.
+            let at = from ?? playback.time
             playback.seek(to: at)
-            playback.togglePlay()
+            if !playback.isPlaying { playback.togglePlay() }
             return at
-        }, save: { [model] file, time in
+        }, halt: {
             playback.pause()
+        }, save: { [model] file, time in
             let base = model.base
             _ = await model.commit { session throws(PipelineError) in
                 try await session.importAudio(file: file, referenceSource: nil, expected: base,

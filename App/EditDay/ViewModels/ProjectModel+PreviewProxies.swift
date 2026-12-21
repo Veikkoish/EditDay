@@ -11,13 +11,16 @@ extension ProjectModel {
         guard !previewProxyBusy, let original = content.inputs.sources[source.id] else { return }
         let proxies = PreviewProxies(projectDir: directory)
         previewProxyBusy = true
+        let job = work.begin("Creating preview proxy", fraction: 0)
+        let report = work.reporter(job)
         previewProxyTask = Task { [weak self] in
             defer {
                 self?.previewProxyBusy = false
+                self?.work.end(job)
                 self?.previewProxyTask = nil
             }
             do throws(PipelineError) {
-                _ = try await proxies.generate(source, original: original)
+                _ = try await proxies.generate(source, original: original, progress: report)
                 guard let self, !Task.isCancelled else { return }
                 self.statusLine = "Preview proxy ready."
                 self.setPreviewProxies(true)

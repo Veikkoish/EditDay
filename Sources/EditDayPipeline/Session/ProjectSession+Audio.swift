@@ -15,6 +15,16 @@ extension ProjectSession {
         }
     }
 
+    /// Deletes an overlay track with its clips; see `OverlayTracks.delete`. Command `delete-track`.
+    @discardableResult
+    public func deleteTrack(lane: Int, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "delete-track", expected: expected) { project, _ throws(PipelineError) in
+            let count = project.cutaways.filter { $0.lane == lane }.count
+            OverlayTracks.delete(lane: lane, project: &project)
+            return "deleted track \(lane >= 0 ? "G\(lane + 1)" : "V\(1 - lane)") with \(count) clip\(count == 1 ? "" : "s")"
+        }
+    }
+
     @discardableResult
     public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in

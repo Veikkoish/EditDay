@@ -125,7 +125,7 @@ struct PublishYouTubeView: View {
             note("Publishing will render this version first.")
         case .uploading(let progress):
             HStack {
-                ProgressView(value: model.preparingRender ? nil : progress) {
+                ProgressView(value: model.preparingRender ? model.work?.fraction : progress) {
                     Text(model.preparingRender ? "Rendering current version…" : "Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .font(.caption).monospacedDigit()
                 }

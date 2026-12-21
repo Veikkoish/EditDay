@@ -88,6 +88,10 @@ final class ProjectModel {
     var captionStyleBusy = false
 
     var workflowProgress: String?
+    /// Heavy work in this project, shown in the top bar.
+    let work = WorkTracker()
+    /// The part of an export before its first frame (graphics, cutouts).
+    private(set) var renderWork: String?
     var statusLine: String?
     var errorMessage: String?
 
@@ -320,11 +324,16 @@ final class ProjectModel {
             Task { @MainActor in
                 guard let self, self.renderRunID == runID, !self.renderCancelling, let current = self.renderProgress else { return }
                 self.renderProgress = max(current, value)
+                if value > 0, let job = self.renderWork { self.work.end(job); self.renderWork = nil }
             }
         }
+        let job = work.begin("Preparing export")
+        renderWork = job
+        let step = work.stepReporter(job)
         let worker = Task.detached { () -> Result<RenderSummary, PipelineError> in
                 do throws(PipelineError) {
-                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, progress: progress))
+                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, progress: progress,
+                                                                                preparing: { step($0, $1) }))
                 } catch {
                     return .failure(error)
                 }
@@ -333,6 +342,8 @@ final class ProjectModel {
         Task {
             let result = await worker.value
             renderTask = nil
+            work.end(job)
+            renderWork = nil
             var failure: String?
             switch result {
             case .success(let summary):

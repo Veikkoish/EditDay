@@ -22,5 +22,7 @@
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>EditDay records voice-overs from your microphone onto the project's audio track.</string>
 </dict>
 </plist>

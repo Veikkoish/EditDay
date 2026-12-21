@@ -4,7 +4,8 @@ import Foundation
 public struct LocalMediaStore: MediaStore {
     public init() {}
 
-    public func importMedia(_ file: URL, intoProject projectDir: URL, copy: Bool) throws(MediaStoreError) -> String {
+    public func importMedia(_ file: URL, intoProject projectDir: URL, copy: Bool,
+                            progress: ((Double) -> Void)?) throws(MediaStoreError) -> String {
         let fm = FileManager.default
         let source = file.standardizedFileURL
         guard fm.fileExists(atPath: source.path) else { throw .sourceMissing(path: source.path) }
@@ -23,7 +24,7 @@ public struct LocalMediaStore: MediaStore {
                     continue
                 }
                 if copy {
-                    try fm.copyItem(at: source, to: dest)
+                    try FileCopy.copy(source, to: dest, progress: progress)
                 } else {
                     try fm.createSymbolicLink(atPath: dest.path, withDestinationPath: source.path)
                 }

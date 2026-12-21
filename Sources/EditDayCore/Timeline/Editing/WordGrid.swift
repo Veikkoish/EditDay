@@ -20,8 +20,8 @@ public struct WordGrid: Sendable, Equatable {
         var list: [KeptWord] = []
         for (i, w) in words.enumerated() {
             guard !TimelineBuilder.isPunctuationOnly(w.text),
-                  map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) != nil,
-                  let r = TimelineBuilder.outputRange(source: sourceId, from: w.start, to: w.end, map: map)
+                  map.entryIndex(forSource: w.source ?? sourceId, time: (w.start + w.end) / 2) != nil,
+                  let r = TimelineBuilder.outputRange(source: w.source ?? sourceId, from: w.start, to: w.end, map: map)
             else { continue }
             list.append(KeptWord(index: i, outputStart: r.lowerBound, outputEnd: r.upperBound))
         }
@@ -39,6 +39,9 @@ public struct WordGrid: Sendable, Equatable {
     /// Output range that `.word(startWord)`...`.word(endWord)` anchors map to (as `soloOutputRange` computes it).
     func outputRange(startWord: Int, endWord: Int) -> ClosedRange<Double>? {
         guard words.indices.contains(startWord), words.indices.contains(endWord), startWord <= endWord else { return nil }
+        if words[startWord].source != nil || words[endWord].source != nil {
+            return TimelineBuilder.anchoredRange(words[startWord], words[endWord], sourceId: sourceId, map: map)
+        }
         return TimelineBuilder.outputRange(source: sourceId, from: words[startWord].start, to: words[endWord].end, map: map)
     }
 }

@@ -23,13 +23,18 @@ final class PlaybackController {
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var seekQueue = PlaybackSeekQueue()
+    /// While an edge is trimmed the player shows the frame at that edge; `time` (the playhead) stays put.
+    private(set) var isTrimming = false
+    @ObservationIgnored private var trimItem: PreviewItem?
+    @ObservationIgnored private var trimTask: Task<Void, Never>?
+    @ObservationIgnored private var trimFrame: Double?
 
     init() {
         observer = player.addPeriodicTimeObserver(
             forInterval: CMTime(value: 1, timescale: 30), queue: .main
         ) { [weak self] t in
             MainActor.assumeIsolated {
-                guard let self, self.hasItem, !self.seekQueue.isSeeking else { return }
+                guard let self, self.hasItem, !self.isTrimming, !self.seekQueue.isSeeking else { return }
                 self.time = t.seconds.isFinite ? t.seconds : 0
                 self.isAtEnd = self.duration > 0 && self.time >= self.duration && self.player.rate == 0
                 self.isPlaying = self.player.rate != 0
@@ -39,6 +44,7 @@ final class PlaybackController {
 
     func shutdown() {
         task?.cancel()
+        dropTrim()
         generation += 1
         player.pause()
         resetSeeks()
@@ -80,6 +86,7 @@ final class PlaybackController {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         isAtEnd = false
+        dropTrim()
         resetSeeks()
         player.replaceCurrentItem(with: nil)
         item = nil
@@ -93,10 +100,11 @@ final class PlaybackController {
     private func install(_ new: PreviewItem) {
         let rate = player.rate
         defer { holdingPlayhead = false }
-        var target = seekQueue.isSeeking || rate == 0 ? time : player.currentTime().seconds
+        var target = isTrimming || seekQueue.isSeeking || rate == 0 ? time : player.currentTime().seconds
         if !target.isFinite { target = 0 }
         if let old = item, !holdingPlayhead { target = new.map.outputTime(mapping: target, from: old.map) }
         target = min(max(target, 0), new.duration)
+        dropTrim()
         resetSeeks()
         player.replaceCurrentItem(with: new.playerItem)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -121,6 +129,7 @@ final class PlaybackController {
     /// One decode in flight; newer scrub targets replace the queued target rather than cancel it.
     func seek(to t: Double, precise: Bool = true) {
         guard hasItem, t.isFinite, duration.isFinite else { return }
+        endTrim(restoringFrame: false)
         let clamped = min(max(t, 0), duration)
         time = clamped
         isAtEnd = duration > 0 && clamped >= duration
@@ -137,6 +146,57 @@ final class PlaybackController {
         }
     }
 
+    // MARK: - Trimming
+
+    /// Starts showing a trimmed edge. `make` builds footage the edit does not show yet (the clip's whole take);
+    /// without it the edge is shown from the current edit.
+    func beginTrim(_ make: (@MainActor () async throws(PipelineError) -> PreviewItem)? = nil) {
+        guard hasItem else { return }
+        dropTrim()
+        pause()
+        isTrimming = true
+        guard let make else { return }
+        trimTask = Task { [weak self] in
+            guard let new = try? await make() else {
+                self?.trimTask = nil
+                return
+            }
+            guard let self, !Task.isCancelled, self.isTrimming else { return }
+            self.trimTask = nil
+            self.resetSeeks()
+            self.trimItem = new
+            self.player.replaceCurrentItem(with: new.playerItem)
+            if let frame = self.trimFrame { self.showTrim(at: frame) }
+        }
+    }
+
+    /// Shows the frame at `t` of the trim footage (or of the edit, when there is none).
+    func showTrim(at t: Double) {
+        guard isTrimming, t.isFinite else { return }
+        trimFrame = t
+        guard trimTask == nil else { return }
+        let frame = min(max(t, 0), trimItem?.duration ?? duration)
+        if let request = seekQueue.submit(time: frame, precise: true) { performSeek(request) }
+    }
+
+    /// Back to the edit at the playhead. A saved trim ends by itself when the new edit is installed.
+    func endTrim(restoringFrame: Bool = true) {
+        guard isTrimming else { return }
+        let swapped = trimItem != nil
+        dropTrim()
+        resetSeeks()
+        if swapped { player.replaceCurrentItem(with: item?.playerItem) }
+        if restoringFrame { seek(to: time) }
+    }
+
+    private func dropTrim() {
+        trimTask?.cancel()
+        trimTask = nil
+        trimItem = nil
+        trimFrame = nil
+        isTrimming = false
+    }
+
     private func resetSeeks() {
         seekQueue.reset()
         player.currentItem?.cancelPendingSeeks()
@@ -144,6 +204,7 @@ final class PlaybackController {
 
     func togglePlay() {
         guard hasItem else { return }
+        endTrim()
         if player.rate != 0 {
             pause()
         } else {
@@ -161,6 +222,7 @@ final class PlaybackController {
     /// L: play forward, doubling the rate on repeated presses (max 4×).
     func forward() {
         guard hasItem else { return }
+        endTrim()
         let rate = player.rate
         player.rate = rate > 0 ? min(rate * 2, 4) : 1
         isPlaying = true
@@ -168,6 +230,7 @@ final class PlaybackController {
 
     /// J: play backwards when the item supports it, otherwise step back one second.
     func backward() {
+        endTrim()
         guard hasItem, let current = player.currentItem else { return }
         if current.canPlayReverse {
             let rate = player.rate

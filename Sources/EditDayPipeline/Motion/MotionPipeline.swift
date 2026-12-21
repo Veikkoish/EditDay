@@ -61,9 +61,9 @@ public struct MotionPipeline: Sendable {
     /// Like `ensureRendered`, for `eday render`: a piece whose render fails becomes a note and its id is returned in
     /// `failed` (the caller excludes it rather than drawing a stale file). The pieces that did render are still
     /// recorded. `MotionError.cancelled` still aborts.
-    public func ensure(projectDir: URL) async throws(PipelineError) -> MotionEnsureOutcome {
+    public func ensure(projectDir: URL, progress: (@Sendable (String, Double) -> Void)? = nil) async throws(PipelineError) -> MotionEnsureOutcome {
         Self.sweepPartials(projectDir: projectDir)
-        let out = try await render(projectDir: projectDir, id: nil, force: false, tolerateFailures: true, progress: nil)
+        let out = try await render(projectDir: projectDir, id: nil, force: false, tolerateFailures: true, progress: progress)
         return MotionEnsureOutcome(notes: out.notes, failed: out.failed)
     }
 
@@ -122,7 +122,7 @@ public struct MotionPipeline: Sendable {
     /// Renders motion cutaway `id` into the cache (`assets/motion/<hash>.mov` + sidecar) for its current hash, and
     /// does **not** touch `project.json` (D6): the preview picks the file up by hash (`RenderInputs`), and the next
     /// `eday render` records `asset` + `hash`. A cached file is only touched (gc grace period). Cancellable.
-    public func prepare(projectDir: URL, id: String) async throws(PipelineError) -> MotionPieceResult {
+    public func prepare(projectDir: URL, id: String, progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> MotionPieceResult {
         let inputs = try RenderInputs.load(projectDir: projectDir, motionTemplates: templatesDirectory)
         guard let cutaway = inputs.project.cutaways.first(where: { $0.id == id }) else {
             throw .user("no cutaway '\(id)'")
@@ -136,7 +136,7 @@ public struct MotionPipeline: Sendable {
             throw .user("cutaway \(id): \(error.message)")
         }
         if Task.isCancelled { throw .motion(.cancelled) }
-        return try await materialize(piece, id: id, projectDir: projectDir)
+        return try await materialize(piece, id: id, projectDir: projectDir, progress: progress)
     }
 
     /// The cached file for `piece`, rendering it when it is missing (or `force`).

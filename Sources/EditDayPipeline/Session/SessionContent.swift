@@ -64,7 +64,7 @@ public struct SessionContent: Sendable, Equatable {
         let map = inputs.detailed.map
         let transcript = (inputs.words?.words ?? []).enumerated().map { i, w -> TranscriptWord in
             var item = TranscriptWord(index: i, text: w.text, sourceStart: w.start, sourceEnd: w.end, kept: false)
-            if let e = map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) {
+            if let e = map.entryIndex(forSource: w.source ?? sourceId, time: (w.start + w.end) / 2) {
                 let entry = map.entries[e]
                 item.kept = true
                 item.outputStart = entry.output(atSource: w.start)

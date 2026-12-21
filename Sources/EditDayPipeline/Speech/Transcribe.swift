@@ -11,6 +11,8 @@ public struct EngineContext: Sendable {
     public var projectDir: URL
     public var projectId: String
     public var audioDuration: Double
+    /// Receives 0…1 from engines that can tell (whisper).
+    public var progress: (@Sendable (Double) -> Void)? = nil
 }
 
 public typealias EngineFactory = @Sendable (_ engine: String, _ context: EngineContext) throws(PipelineError) -> any SpeechEngine
@@ -63,7 +65,8 @@ public enum EngineFactories {
         case "whisper":
             return WhisperCppEngine(
                 modelPath: ctx.paths.modelsDir.appendingPathComponent("ggml-large-v3-turbo.bin"),
-                logURL: ctx.projectDir.appendingPathComponent("derived/logs/whisper.log"))
+                logURL: ctx.projectDir.appendingPathComponent("derived/logs/whisper.log"),
+                progress: ctx.progress)
         case "apple":
             return AppleSpeechEngine()
         case "openai":
@@ -82,12 +85,15 @@ public struct Transcribe: Sendable {
     public var paths: EditDayPaths
     public var engineFactory: EngineFactory
     public var extractAudio: AudioExtraction
+    public var timelineAudio: TimelineAudioRender
 
     public init(
         paths: EditDayPaths, engineFactory: @escaping EngineFactory = EngineFactories.live,
-        extractAudio: @escaping AudioExtraction = Transcribe.liveExtract
+        extractAudio: @escaping AudioExtraction = Transcribe.liveExtract,
+        timelineAudio: @escaping TimelineAudioRender = Transcribe.liveTimelineAudio
     ) {
         self.paths = paths; self.engineFactory = engineFactory; self.extractAudio = extractAudio
+        self.timelineAudio = timelineAudio
     }
 
     public static let liveExtract: AudioExtraction = { source, destination throws(MediaError) in
@@ -95,7 +101,7 @@ public struct Transcribe: Sendable {
     }
 
     public func run(engine: String? = nil, source: String? = nil, projectDir: URL,
-                    initialProject: Project? = nil) async throws(PipelineError) -> TranscribeSummary {
+                    initialProject: Project? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> TranscribeSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
@@ -132,7 +138,8 @@ public struct Transcribe: Sendable {
         let vocabulary = TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: ownScript)
 
         // 3. Engine.
-        let context = EngineContext(paths: paths, config: config, projectDir: projectDir, projectId: project.id, audioDuration: duration)
+        let context = EngineContext(paths: paths, config: config, projectDir: projectDir, projectId: project.id, audioDuration: duration,
+                                    progress: progress)
         let speech = try engineFactory(engineId, context)
         var raw: WordTranscript
         do { raw = try await speech.transcribe(audio: audioURL, hints: vocabulary) } catch { throw .speech(error) }

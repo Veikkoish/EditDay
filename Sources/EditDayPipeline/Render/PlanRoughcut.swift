@@ -63,6 +63,9 @@ public struct PlanRoughcut: Sendable {
             }
         }
         let transcript = try TranscriptFiles.read(WordTranscript.self, wordsURL)
+        guard !transcript.words.contains(where: { $0.source != nil }) else {
+            throw .user("This transcript is of the edited timeline, so there is nothing left to rough cut. Cut by words instead, or transcribe the original clip first.")
+        }
         let src: Source
         if let id = transcript.source, let found = project.sources.first(where: { $0.id == id }) {
             src = found

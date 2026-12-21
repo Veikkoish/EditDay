@@ -90,13 +90,20 @@ public struct TimelineMap: Sendable, Equatable {
     public func outputStart(ofWord index: Int, in words: [Word], sourceId: String) -> Double? {
         guard words.indices.contains(index) else { return nil }
         let w = words[index]
-        guard let i = entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) else { return nil }
+        guard let i = entryIndex(forSource: w.source ?? sourceId, time: (w.start + w.end) / 2) else { return nil }
         let e = entries[i]
         return e.output(atSource: w.start)
     }
 
     /// Index of the word being spoken (or last started) at output time `t`, if any.
     public func wordIndex(atOutput t: Double, in words: [Word], sourceId: String) -> Int? {
+        if words.contains(where: { $0.source != nil }) {
+            guard let entry = entries.firstIndex(where: { t + 1e-9 >= $0.outputStart && t < $0.outputEnd }) else { return nil }
+            let now = entries[entry].source(atOutput: t)
+            return words.lastIndex {
+                $0.start <= now + 1e-9 && entryIndex(forSource: $0.source ?? sourceId, time: ($0.start + $0.end) / 2) == entry
+            }
+        }
         guard let s = sourceTime(forOutput: t), s.sourceId == sourceId else { return nil }
         return words.lastIndex { $0.start <= s.time }
     }

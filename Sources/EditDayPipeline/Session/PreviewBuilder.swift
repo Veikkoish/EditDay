@@ -92,6 +92,53 @@ public enum PreviewBuilder {
     }
 }
 
+extension PreviewBuilder {
+    /// Footage for trimming one clip, reaching past its current edges. A V1 clip plays alone, its whole take from
+    /// the first frame at the clip's speed and look; an overlay plays in the edit, stretched as far as it can go.
+    @MainActor
+    public static func makeTrimItem(content: SessionContent, target: PrecisionTarget, useProxies: Bool = false) async throws(PipelineError)
+        -> PreviewItem
+    {
+        guard let dir = content.inputs.projectDir else { throw .user("no project folder") }
+        let project = try trimProject(content: content, target: target)
+        let solo = if case .picture = target { true } else { false }
+        let loaded = await Task.detached { () -> Result<SessionContent, PipelineError> in
+            do throws(PipelineError) {
+                var shown = try SessionContent.load(project: project, projectDir: dir)
+                if solo { shown.inputs.detailed.timeline.captions = [] }
+                return .success(shown)
+            } catch { return .failure(error) }
+        }.value
+        return try await makePlayerItem(content: try loaded.get(), projectVersion: project.version, useProxies: useProxies)
+    }
+
+    static func trimProject(content: SessionContent, target: PrecisionTarget) throws(PipelineError) -> Project {
+        var project = content.inputs.project
+        switch target {
+        case .picture(let id):
+            guard var cut = TimelineBuilder.effectiveCuts(project).first(where: { $0.id == id }),
+                  let source = project.sources.first(where: { $0.id == cut.source }) else { throw .user("Clip no longer available.") }
+            cut.in = 0
+            cut.out = max(source.duration, cut.out)
+            cut.outputStart = nil
+            project.cuts = [cut]
+            project.cutaways = []
+            project.audioMix = nil
+            project.compositionSections = nil
+            project.timelineEnd = nil
+        case .graphic(let id):
+            guard let i = project.cutaways.firstIndex(where: { $0.id == id }),
+                  let item = content.timeline.cutaways.first(where: { $0.id == id }) else { throw .user("Clip no longer available.") }
+            let moving = item.kind == "video" || item.kind == "motion"
+            let start = moving ? item.outputStart - item.mediaOffset : 0
+            project.cutaways[i].manualRange = max(0, start)...max(content.duration, item.outputEnd + 10)
+            if moving { project.cutaways[i].mediaOffset = max(0, -start) }
+        case .caption, .audio: break
+        }
+        return project
+    }
+}
+
 /// Still frames of the edited output (for `--snapshot` and thumbnails), with cutaways and captions.
 public enum StillFrame {
     public static func image(_ session: ProjectSession, atOutput time: Double,

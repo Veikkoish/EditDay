@@ -141,7 +141,7 @@ struct PublishInstagramView: View {
             note("Publishing will render this version first.")
         case .uploading(let progress):
             HStack {
-                ProgressView(value: model.preparingRender ? nil : min(1, progress)) {
+                ProgressView(value: model.preparingRender ? model.work?.fraction : min(1, progress)) {
                     Text(model.preparingRender ? "Rendering current version…" : "Uploading… \(progress.formatted(.percent.precision(.fractionLength(0))))")
                         .font(.caption).monospacedDigit()
                 }

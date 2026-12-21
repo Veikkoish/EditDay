@@ -24,6 +24,8 @@ public enum ManualCorrections {
     public static let anchorTolerance = 0.25
     /// Extras key pinning an orphaned legacy correction to the engine whose word indices it uses.
     public static let engineKey = "engine"
+    /// Extras key naming the source the corrected word belongs to: with several clips, times alone are ambiguous.
+    public static let sourceKey = "source"
 
     public static func apply(
         _ corrections: [Transcript.Correction], to transcript: WordTranscript, previousEngine: String?
@@ -36,7 +38,8 @@ public enum ManualCorrections {
             if let index = locate(&c, in: transcript, previousEngine: previousEngine) {
                 c.word = index
                 list.append(AppliedCorrection(word: index, start: transcript.words[index].start,
-                                              original: transcript.words[index].text, text: c.text))
+                                              original: transcript.words[index].text, text: c.text,
+                                              source: transcript.words[index].source))
                 out.words[index].text = c.text
                 applied += 1
             } else {
@@ -49,7 +52,7 @@ public enum ManualCorrections {
 
     /// The word index `c` applies to, or nil (orphan). May upgrade/pin `c`.
     static func locate(_ c: inout Transcript.Correction, in t: WordTranscript, previousEngine: String?) -> Int? {
-        if let start = c.start { return anchor(start: start, original: c.original, in: t.words) }
+        if let start = c.start { return anchor(start: start, original: c.original, source: c.extras[sourceKey]?.stringValue, in: t) }
         let engine = c.extras[engineKey]?.stringValue ?? previousEngine
         let originalMatches = c.original.map { o in
             t.words.indices.contains(c.word) && TextNormalizer.normalize(o) == TextNormalizer.normalize(t.words[c.word].text)
@@ -65,13 +68,19 @@ public enum ManualCorrections {
     }
 
     /// Nearest word within the tolerance, preferring words whose normalized text equals `original`.
-    static func anchor(start: Double, original: String?, in words: [Word]) -> Int? {
-        let window = words.indices.filter { abs(words[$0].start - start) <= anchorTolerance + 1e-9 }
+    /// `source` limits the search to that clip's words. Without one, words that name their own clip need the same text.
+    static func anchor(start: Double, original: String?, source: String?, in t: WordTranscript) -> Int? {
+        let words = t.words
+        let window = words.indices.filter {
+            abs(words[$0].start - start) <= anchorTolerance + 1e-9
+                && (source == nil || (words[$0].source ?? t.source) == nil || (words[$0].source ?? t.source) == source)
+        }
         func nearest(_ ids: [Int]) -> Int? { ids.min { abs(words[$0].start - start) < abs(words[$1].start - start) } }
         if let original {
             let key = TextNormalizer.normalize(original)
             if let hit = nearest(window.filter { TextNormalizer.normalize(words[$0].text) == key }) { return hit }
         }
+        if source == nil, window.contains(where: { words[$0].source != nil }) { return nil }
         return nearest(window)
     }
 }
@@ -83,9 +92,10 @@ public struct AppliedCorrection: Codable, Sendable, Equatable {
     public var start: Double
     public var original: String
     public var text: String
+    public var source: String?
 
-    public init(word: Int, start: Double, original: String, text: String) {
-        self.word = word; self.start = start; self.original = original; self.text = text
+    public init(word: Int, start: Double, original: String, text: String, source: String? = nil) {
+        self.word = word; self.start = start; self.original = original; self.text = text; self.source = source
     }
 }
 
@@ -104,6 +114,7 @@ extension ManualCorrections {
         let showing = out.indices.filter { i in
             guard out[i].text == w.text else { return false }
             guard let start = out[i].start else { return out[i].word == word }
+            if let source = out[i].extras[sourceKey]?.stringValue, let mine = w.source ?? t.source, source != mine { return false }
             return abs(start - w.start) <= anchorTolerance + 1e-9
         }
         if let i = showing.min(by: { a, b in
@@ -119,7 +130,8 @@ extension ManualCorrections {
             return out
         }
         guard w.text != text else { return c }
-        out.append(Transcript.Correction(word: word, text: text, original: w.text, start: w.start))
+        out.append(Transcript.Correction(word: word, text: text, original: w.text, start: w.start,
+                                         extras: w.source.map { [sourceKey: .string($0)] } ?? [:]))
         return out
     }
 
@@ -135,7 +147,7 @@ extension ManualCorrections {
     {
         var base = t
         for a in applied.reversed() {
-            guard let i = appliedIndex(a, in: base.words), base.words[i].text == a.text else { continue }
+            guard let i = appliedIndex(a, in: base), base.words[i].text == a.text else { continue }
             base.words[i].text = a.original
         }
         var out = base
@@ -143,7 +155,8 @@ extension ManualCorrections {
         for correction in corrections {
             var c = correction
             guard let i = locate(&c, in: base, previousEngine: t.engine) else { continue }
-            list.append(AppliedCorrection(word: i, start: base.words[i].start, original: base.words[i].text, text: c.text))
+            list.append(AppliedCorrection(word: i, start: base.words[i].start, original: base.words[i].text, text: c.text,
+                                          source: base.words[i].source))
             out.words[i].text = c.text
         }
         return (out, list, out != t || list != applied)
@@ -156,19 +169,20 @@ extension ManualCorrections {
             var c = correction
             let index: Int?
             if let start = c.start {
-                index = anchor(start: start, original: c.text, in: t.words)
+                index = anchor(start: start, original: c.text, source: c.extras[sourceKey]?.stringValue, in: t)
             } else {
                 index = locate(&c, in: t, previousEngine: t.engine)
             }
             guard let i = index, t.words[i].text == correction.text else { return nil }
             return AppliedCorrection(word: i, start: t.words[i].start, original: correction.original ?? t.words[i].text,
-                                     text: correction.text)
+                                     text: correction.text, source: t.words[i].source)
         }
     }
 
     /// Where an applied entry sits: its recorded index when that word still starts at `start`, else by time.
-    static func appliedIndex(_ a: AppliedCorrection, in words: [Word]) -> Int? {
-        if words.indices.contains(a.word), abs(words[a.word].start - a.start) < 1e-6 { return a.word }
-        return anchor(start: a.start, original: a.text, in: words)
+    static func appliedIndex(_ a: AppliedCorrection, in t: WordTranscript) -> Int? {
+        if t.words.indices.contains(a.word), abs(t.words[a.word].start - a.start) < 1e-6,
+           t.words[a.word].source == a.source { return a.word }
+        return anchor(start: a.start, original: a.text, source: a.source, in: t)
     }
 }

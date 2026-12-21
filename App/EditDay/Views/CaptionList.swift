@@ -16,6 +16,7 @@ struct CaptionListView: View {
                     Text(progress).font(.caption)
                 } else if !model.content.transcript.isEmpty {
                     Button("Generate Captions") { model.generateCaptions() }
+                    TranscribeAgainButton(model: model)
                 } else if !model.content.inputs.project.sources.contains(where: { $0.role == .talent }) {
                     ImportFootageButton()
                 } else {

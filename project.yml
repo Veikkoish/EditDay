@@ -33,6 +33,7 @@ targets:
       properties:
         CFBundleDisplayName: EditDay
         LSApplicationCategoryType: public.app-category.video
+        NSMicrophoneUsageDescription: EditDay records voice-overs from your microphone onto the project's audio track.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDay

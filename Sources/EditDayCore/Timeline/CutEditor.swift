@@ -23,7 +23,7 @@ public enum CutEditor {
     /// Kept flag per word (midpoint rule).
     public static func keptMask(words: [Word], cuts: [Cut], sourceId: String) -> [Bool] {
         let map = TimelineMap(cuts: cuts)
-        return words.map { map.entryIndex(forSource: sourceId, time: ($0.start + $0.end) / 2) != nil }
+        return words.map { map.entryIndex(forSource: $0.source ?? sourceId, time: ($0.start + $0.end) / 2) != nil }
     }
 
     /// Out-of-range indices return `cuts` unchanged.
@@ -35,6 +35,9 @@ public enum CutEditor {
         let padSum = options.padAfter + options.padBefore
         let keepAfter = padSum > 0 ? options.keepGap * options.padAfter / padSum : options.keepGap / 2
         let keepBefore = options.keepGap - keepAfter
+        if words.contains(where: { $0.source != nil }) {
+            return removeAnchoredWords(r, words: words, cuts: cuts, sourceId: sourceId, keepAfter: keepAfter, keepBefore: keepBefore)
+        }
         let first = words[r.lowerBound], last = words[r.upperBound]
         let prev = (0..<r.lowerBound).last { kept[$0] && !TimelineBuilder.isPunctuationOnly(words[$0].text) }
         let next = (r.upperBound + 1..<words.count).first { kept[$0] && !TimelineBuilder.isPunctuationOnly(words[$0].text) }
@@ -44,8 +47,12 @@ public enum CutEditor {
     }
 
     public static func restoreWords(_ range: ClosedRange<Int>, words: [Word], cuts: [Cut], sourceId: String,
-                                    sourceDuration: Double? = nil, options: RoughcutOptions = .default) -> [Cut] {
+                                    sourceDuration: Double? = nil, durations: [String: Double] = [:],
+                                    options: RoughcutOptions = .default) -> [Cut] {
         guard range.lowerBound >= 0, range.upperBound < words.count else { return cuts }
+        if words.contains(where: { $0.source != nil }) {
+            return restoreAnchoredWords(range, words: words, cuts: cuts, sourceId: sourceId, durations: durations, options: options)
+        }
         let r = range
         let kept = keptMask(words: words, cuts: cuts, sourceId: sourceId)
         var start = max(0, words[r.lowerBound].start - options.padBefore)

@@ -40,6 +40,8 @@ final class TimelineModel {
     var selectedKeyframe: KeyframeRef?
     var pictureIDs: Set<String> { selection.pictureIDs }
     var audioDurations: [UUID: Double] = [:]
+    /// The audio clip being dragged, so its row draws above the others.
+    var draggedAudio: UUID?
     var snap = true
     /// Show keyframe diamonds on every clip, not only the selected one. Remembered between launches.
     var showAllKeyframes = UserDefaults.standard.object(forKey: "showAllKeyframes") as? Bool ?? true {
@@ -51,11 +53,15 @@ final class TimelineModel {
     /// Extra video tracks (V2, V3, …) the user added with "+" before any clip is on them.
     var trackState = EditorTrackState()
     private var loadedTrackState = false
+    /// Track deletions of this session, so undo also brings back the track and its lock/hide/mute settings.
+    @ObservationIgnored var trackDeletions: [TrackDeletion] = []
     var addedVideoTracks: Int {
         get { trackState.addedVideoTracks }
         set { trackState.addedVideoTracks = newValue; saveTrackState() }
     }
     private(set) var committing = false
+    /// Clips whose reversed footage is being made.
+    var reversing = false
     private(set) var rendering: Set<String> = []
     private(set) var motionStatus: [String: MotionStatus] = [:]
 
@@ -84,6 +90,7 @@ final class TimelineModel {
             trackState = EditorTrackState.load(directory: directory)
             loadedTrackState = true
         }
+        followTrackHistory(inputs.project.cutaways)
         let words = inputs.words?.words ?? []
         grid = WordGrid(words: words, map: content.map, sourceId: inputs.words?.source ?? content.sourceId)
         let shown = Dictionary(content.timeline.cutaways.map { ($0.id, $0.outputStart...max($0.outputStart, $0.outputEnd)) },
@@ -109,6 +116,7 @@ final class TimelineModel {
         guard let drag, drag.base != base || drag.wordsDigest != wordsDigest else { return }
         self.drag = nil
         deadGesture = true
+        project?.playback.endTrim()
         project?.statusLine = "Project changed outside the app; drag cancelled"
     }
 
@@ -165,6 +173,7 @@ final class TimelineModel {
         guard drag != nil else { return false }
         drag = nil
         deadGesture = true
+        project?.playback.endTrim()
         return true
     }
 
@@ -179,7 +188,7 @@ final class TimelineModel {
         Task {
             let ok = await project.commit(operation)
             committing = false
-            if ok { after?() }
+            if ok { after?() } else { project.playback.endTrim() }
             if ok, let prepare { render(id: prepare) }
         }
     }
@@ -200,12 +209,12 @@ final class TimelineModel {
 
     /// Video tracks above V1: those holding clips, or added with "+".
     var extraVideoTracks: Int {
-        let used = (project?.content.timeline.cutaways.map { -$0.lane }.max() ?? 0)
+        let used = (project?.content.inputs.project.cutaways.map { -$0.lane }.max() ?? 0)
         return min(Cutaway.maxVideoTracks, max(addedVideoTracks, used, 0))
     }
 
     /// Cutaway lanes top to bottom: G2, G1, then V(n)…V2 (V1 is the picture lane below them).
-    var cutawayLanes: [Int] { [1, 0] + (extraVideoTracks > 0 ? Array((-extraVideoTracks)...(-1)) : []) }
+    var cutawayLanes: [Int] { [1, 0].filter(showsGraphics) + (extraVideoTracks > 0 ? Array((-extraVideoTracks)...(-1)) : []) }
 
     /// A video dropped on a graphics lane (or anywhere off the lanes) goes to the first video track instead,
     /// which is created if needed. Photos keep the lane they were dropped on.
@@ -254,11 +263,6 @@ final class TimelineModel {
         if !trackState.muted.insert(lane).inserted { trackState.muted.remove(lane) }
         saveTrackState()
         Task { await project?.session.reloadContent() }
-    }
-
-    func removeEmptyTrack() {
-        let occupied = Set(project?.content.inputs.project.cutaways.map(\.lane) ?? [])
-        if trackState.removeLastEmptyTrack(occupied: occupied) { saveTrackState() }
     }
 
     func isLocked(_ target: PrecisionTarget) -> Bool {
@@ -316,10 +320,13 @@ final class TimelineModel {
         let token = UUID()
         let dir = project.directory
         rendering.insert(id)
-        let task = Task { [weak self] in
+        let job = project.work.begin("Rendering graphic", fraction: 0)
+        let report = project.work.reporter(job)
+        let task = Task { [weak self, work = project.work] in
+            defer { work.end(job) }
             var failure: PipelineError?
             do throws(PipelineError) {
-                _ = try await MotionPipeline().prepare(projectDir: dir, id: id)
+                _ = try await MotionPipeline().prepare(projectDir: dir, id: id, progress: report)
             } catch {
                 failure = error
             }

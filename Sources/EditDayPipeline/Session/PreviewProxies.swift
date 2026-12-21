@@ -20,8 +20,9 @@ public struct PreviewProxies: Sendable {
         return sources
     }
 
-    public func generate(_ source: Source, original: URL) async throws(PipelineError) -> URL {
-        do { return try await store.generate(source, original: original) }
+    public func generate(_ source: Source, original: URL,
+                         progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> URL {
+        do { return try await store.generate(source, original: original, progress: progress) }
         catch {
             if Task.isCancelled { throw .user("Preview proxy creation cancelled.") }
             if case PreviewProxyError.incompatible(let reason) = error {

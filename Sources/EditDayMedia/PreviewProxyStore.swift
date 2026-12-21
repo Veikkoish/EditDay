@@ -61,7 +61,7 @@ public struct PreviewProxyStore: Sendable {
         return moviePath(saved.movie)
     }
 
-    public func generate(_ source: Source, original: URL) async throws -> URL {
+    public func generate(_ source: Source, original: URL, progress: (@Sendable (Double) -> Void)? = nil) async throws -> URL {
         guard let manifest = manifestPath(source), let before = stamp(source, url: original) else {
             throw PreviewProxyError.invalidSource
         }
@@ -77,6 +77,12 @@ public struct PreviewProxyStore: Sendable {
             guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset960x540) else {
                 throw PreviewProxyError.unavailable
             }
+            let watcher = progress.map { report in
+                Task { [states = exporter.states(updateInterval: 0.2)] in
+                    for await case .exporting(let done) in states { report(done.fractionCompleted) }
+                }
+            }
+            defer { watcher?.cancel() }
             try await exporter.export(to: temporary, as: .mov)
             try Task.checkCancellation()
             let a = try await MediaProbe.probe(original)

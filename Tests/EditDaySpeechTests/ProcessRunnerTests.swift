@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import EditDaySpeech
 
@@ -22,4 +23,21 @@ import Testing
     ps.standardOutput = FileHandle.nullDevice
     try ps.run(); ps.waitUntilExit()
     #expect(ps.terminationStatus != 0)
+}
+
+@Test func outputReachesBothTheLogAndTheReader() async throws {
+    let log = FileManager.default.temporaryDirectory.appendingPathComponent("runner-\(UUID().uuidString).log")
+    defer { try? FileManager.default.removeItem(at: log) }
+    let seen = Mutex(Data())
+    let status = try await ProcessRunner.run(
+        URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "echo first >&2; sleep 0.1; echo last"], logURL: log
+    ) { data in seen.withLock { $0.append(data) } }
+    #expect(status == 0)
+    #expect(String(decoding: seen.withLock { $0 }, as: UTF8.self) == "first\nlast\n")
+    #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("first\nlast\n"))
+}
+
+@Test func readsWhisperProgress() {
+    #expect(WhisperCppEngine.progress(in: "whisper_print_progress_callback: progress =  45%\nwhisper_print_progress_callback: progress =  90%\n") == 0.9)
+    #expect(WhisperCppEngine.progress(in: "loading model") == nil)
 }

@@ -46,22 +46,24 @@ public enum MatteCache {
     /// Generates missing mattes (with progress per source), then returns what exists. A source whose matte cannot be
     /// made is a note (its frames render as plain A). Cancellation throws `.render(.cancelled)`.
     public static func ensure(_ inputs: RenderInputs, projectDir: URL,
-                              progress: (@Sendable (String) -> Void)? = nil) async throws(PipelineError)
+                              progress: (@Sendable (String) -> Void)? = nil,
+                              fraction: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError)
         -> (mattes: [String: URL], notes: [String])
     {
         try MotionPipeline.prepareFolder(projectDir: projectDir, subfolder: folder)
         var notes: [String] = []
-        for w in wanted(inputs, projectDir: projectDir) where !FileManager.default.fileExists(atPath: w.matte.path) {
+        let missing = wanted(inputs, projectDir: projectDir).filter { !FileManager.default.fileExists(atPath: $0.matte.path) }
+        for (n, w) in missing.enumerated() {
             progress?("matte \(w.id): segmenting \(w.source.lastPathComponent)")
             let id = w.id
             let lastStep = Mutex(-1)
             do throws(VisionError) {
-                let report = try await MatteJobs.shared.generate(source: w.source, to: w.matte, progress: progress.map { p in
-                    { @Sendable fraction in
-                        let step = Int(fraction * 10)
-                        if lastStep.withLock({ old in defer { old = max(old, step) }; return step > old }) {
-                            p("matte \(id): \(step * 10)%")
-                        }
+                let report = try await MatteJobs.shared.generate(source: w.source, to: w.matte, progress: { done in
+                    fraction?((Double(n) + done) / Double(missing.count))
+                    guard let progress else { return }
+                    let step = Int(done * 10)
+                    if lastStep.withLock({ old in defer { old = max(old, step) }; return step > old }) {
+                        progress("matte \(id): \(step * 10)%")
                     }
                 })
                 progress?("matte \(id): \(report.frames) frames in \(Int(report.wallSeconds)) s")

@@ -6,8 +6,10 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
     public var locked: Set<Int> = []
     public var hidden: Set<Int> = []
     public var muted: Set<Int> = []
+    /// Graphics rows the user deleted. A row comes back when something is placed on it.
+    public var closedGraphics: Set<Int> = []
 
-    enum CodingKeys: String, CodingKey { case addedVideoTracks, locked, hidden, muted }
+    enum CodingKeys: String, CodingKey { case addedVideoTracks, locked, hidden, muted, closedGraphics }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -15,6 +17,7 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
         locked = try c.decodeIfPresent(Set<Int>.self, forKey: .locked) ?? []
         hidden = try c.decodeIfPresent(Set<Int>.self, forKey: .hidden) ?? []
         muted = try c.decodeIfPresent(Set<Int>.self, forKey: .muted) ?? []
+        closedGraphics = try c.decodeIfPresent(Set<Int>.self, forKey: .closedGraphics) ?? []
     }
     /// Only preferences that change picture/sound participate in render freshness.
     public var renderSignature: String {
@@ -38,6 +41,15 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(self).write(to: url, options: .atomic)
         } catch { throw .write(error.localizedDescription) }
+    }
+
+    /// Forgets a deleted lane. Video tracks above it move down one, keeping their own settings.
+    public mutating func removeTrack(_ lane: Int) {
+        func without(_ lanes: Set<Int>) -> Set<Int> {
+            Set(lanes.compactMap { $0 == lane ? nil : lane < 0 && $0 < lane ? $0 + 1 : $0 })
+        }
+        locked = without(locked); hidden = without(hidden); muted = without(muted)
+        if lane >= 0 { closedGraphics.insert(lane) } else if -lane <= addedVideoTracks { addedVideoTracks -= 1 }
     }
 
     public mutating func removeLastEmptyTrack(occupied: Set<Int>) -> Bool {

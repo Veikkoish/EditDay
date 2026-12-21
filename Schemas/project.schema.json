@@ -56,6 +56,7 @@
             "referenceSource": { "type": "string" }, "offset": { "type": "number" },
             "trimIn": { "type": "number", "minimum": 0 }, "trimOut": { "type": "number", "minimum": 0 },
             "sourceDuration": { "type": "number", "exclusiveMinimum": 0 },
+            "lane": { "type": "integer", "minimum": 0, "description": "Timeline row, 0 = A2. Absent = placed automatically." },
             "level": { "$ref": "#/$defs/trackLevel" }, "fades": { "$ref": "#/$defs/clipFades" }
           }
         } }

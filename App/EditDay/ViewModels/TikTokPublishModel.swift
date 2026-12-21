@@ -21,6 +21,16 @@ final class TikTokPublishModel {
     }
 
     private(set) var preparingRender = false
+    /// The render or upload running now, for the top bar.
+    var work: WorkItem? {
+        if preparingRender { return rendering.items.first }
+        switch state {
+        case .uploading(let fraction): return WorkItem(id: "tiktok", title: "Uploading to TikTok", fraction: min(1, fraction))
+        case .processing: return WorkItem(id: "tiktok", title: "TikTok is processing", fraction: nil)
+        default: return nil
+        }
+    }
+    private let rendering = WorkTracker()
     private(set) var state: State
     private(set) var connected = false
     private(set) var displayName: String?
@@ -155,8 +165,12 @@ final class TikTokPublishModel {
                 try Task.checkCancellation()
                 if needsRender {
                     preparingRender = true
-                    defer { preparingRender = false }
-                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "tiktok")
+                    let job = rendering.begin("Rendering for TikTok", fraction: 0)
+                    let report = rendering.stepReporter(job)
+                    defer { preparingRender = false; rendering.end(job) }
+                    _ = try await RenderProject(paths: paths).run(
+                        projectDir: directory, platform: "tiktok", progress: { report("Rendering for TikTok", $0) },
+                        preparing: { report($0, $1) })
                     try Task.checkCancellation()
                 }
                 _ = try await TikTokPublisher.live(paths: paths).upload(projectDir: directory, caption: caption, again: again) { event in

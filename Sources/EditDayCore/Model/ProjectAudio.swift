@@ -24,6 +24,8 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     /// (default: the end). `offset` stays the output time of recording time 0, so trimming never moves the audio.
     public var trimIn: Double?
     public var trimOut: Double?
+    /// Timeline row (0 = A2). Nil = placed automatically, see `AudioLanes`.
+    public var lane: Int?
     public var level = TrackLevel()
 
     /// End in output time for an independent recording, after trimming.

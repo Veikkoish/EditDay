@@ -23,6 +23,16 @@ final class InstagramPublishModel {
     }
 
     private(set) var preparingRender = false
+    /// The render or upload running now, for the top bar.
+    var work: WorkItem? {
+        if preparingRender { return rendering.items.first }
+        switch state {
+        case .uploading(let fraction): return WorkItem(id: "instagram", title: "Uploading to Instagram", fraction: min(1, fraction))
+        case .processing: return WorkItem(id: "instagram", title: "Instagram is processing", fraction: nil)
+        default: return nil
+        }
+    }
+    private let rendering = WorkTracker()
     private(set) var state: State
     private(set) var connected = false
     private(set) var accounts: [String] = []
@@ -193,8 +203,12 @@ final class InstagramPublishModel {
                 try Task.checkCancellation()
                 if needsRender {
                     preparingRender = true
-                    defer { preparingRender = false }
-                    _ = try await RenderProject(paths: paths).run(projectDir: directory, platform: "instagram")
+                    let job = rendering.begin("Rendering for Instagram", fraction: 0)
+                    let report = rendering.stepReporter(job)
+                    defer { preparingRender = false; rendering.end(job) }
+                    _ = try await RenderProject(paths: paths).run(
+                        projectDir: directory, platform: "instagram", progress: { report("Rendering for Instagram", $0) },
+                        preparing: { report($0, $1) })
                     try Task.checkCancellation()
                 }
                 let result = try await InstagramPublisher.live(paths: paths).upload(

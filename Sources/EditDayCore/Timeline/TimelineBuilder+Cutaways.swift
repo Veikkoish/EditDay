@@ -31,6 +31,9 @@ extension TimelineBuilder {
     public static func soloOutputRange(of c: Cutaway, project: Project, words: WordTranscript?) -> ClosedRange<Double>? {
         if let range = c.manualRange { return range }
         let talent = talentSource(project)?.id ?? words?.source ?? ""
+        if let pair = anchoredWords(c, words: words) {
+            return anchoredRange(pair.0, pair.1, sourceId: words?.source ?? talent, map: TimelineMap(cuts: effectiveCuts(project)))
+        }
         guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talent),
               let end = sourcePoint(c.end, isEnd: true, words: words, talent: talent),
               start.source == end.source else { return nil }
@@ -76,6 +79,11 @@ extension TimelineBuilder {
                     drop(c.id, .fullyCut, "outside output"); continue
                 }
                 range = manual.lowerBound...min(map.duration, manual.upperBound)
+            } else if let pair = anchoredWords(c, words: words) {
+                guard let resolved = anchoredRange(pair.0, pair.1, sourceId: words?.source ?? talentSourceId, map: map) else {
+                    drop(c.id, .fullyCut, "its range is cut from the output"); continue
+                }
+                range = resolved
             } else {
                 guard let start = sourcePoint(c.start, isEnd: false, words: words, talent: talentSourceId),
                       let end = sourcePoint(c.end, isEnd: true, words: words, talent: talentSourceId),
@@ -134,8 +142,24 @@ extension TimelineBuilder {
         case .word(let i):
             guard let words, words.words.indices.contains(i) else { return nil }
             let w = words.words[i]
-            return (words.source ?? talent, isEnd ? w.end : w.start)
+            return (w.source ?? words.source ?? talent, isEnd ? w.end : w.start)
         }
+    }
+
+    /// The words a cutaway runs between, when they name their own sources (an edited-timeline transcript).
+    static func anchoredWords(_ c: Cutaway, words: WordTranscript?) -> (Word, Word)? {
+        guard case .word(let a) = c.start, case .word(let b) = c.end, let list = words?.words,
+              list.indices.contains(a), list.indices.contains(b),
+              list[a].source != nil || list[b].source != nil else { return nil }
+        return (list[a], list[b])
+    }
+
+    /// Output range from one word to another that may sit in a different clip. Nil when either is cut.
+    static func anchoredRange(_ first: Word, _ last: Word, sourceId: String, map: TimelineMap) -> ClosedRange<Double>? {
+        guard let a = map.entryIndex(forSource: first.source ?? sourceId, time: (first.start + first.end) / 2),
+              let b = map.entryIndex(forSource: last.source ?? sourceId, time: (last.start + last.end) / 2) else { return nil }
+        let start = map.entries[a].output(atSource: first.start), end = map.entries[b].output(atSource: last.end)
+        return start < end ? start...end : nil
     }
 
     /// Output range of the kept part of source range [from, to]: from the first kept instant to the end of the

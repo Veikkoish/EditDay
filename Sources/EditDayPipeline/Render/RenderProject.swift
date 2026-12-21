@@ -88,9 +88,11 @@ public struct RenderProject: Sendable {
         projectDir.appendingPathComponent("renders/\(project.id)-v\(project.version)\(preview ? "-preview" : "").mp4")
     }
 
-    /// `progress` receives 0…1 from the exporter (called on an arbitrary thread).
+    /// `progress` receives 0…1 from the exporter (called on an arbitrary thread). `preparing` receives what is being
+    /// made before that (graphics, cutouts) and how far along it is.
     public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil,
-                    progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
+                    progress: (@Sendable (Double) -> Void)? = nil,
+                    preparing: (@Sendable (String, Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
         if let platform, !ProjectAudio.publishingPlatforms.contains(platform) {
             throw .user("Unknown audio platform " + platform)
         }
@@ -101,7 +103,8 @@ public struct RenderProject: Sendable {
         defer { withExtendedLifetime(publishLock) {} }
         // Motion pieces are rendered before the composition is built; previews and stills use the files as they are.
         // A piece that fails is a note and is left out (never drawn from a stale file); cancellation still aborts.
-        let ensured = preview ? MotionEnsureOutcome(notes: [], failed: []) : try await motion.ensure(projectDir: projectDir)
+        let ensured = preview ? MotionEnsureOutcome(notes: [], failed: []) : try await motion.ensure(
+            projectDir: projectDir, progress: preparing.map { p in { @Sendable _, done in p("Rendering graphics", done) } })
         var motionNotes = ensured.notes
         // Layout C: background (may render a motion piece and record it), then the person mattes. Any other layout
         // gets nil here and renders exactly as before.
@@ -120,7 +123,9 @@ public struct RenderProject: Sendable {
                 let found = MatteCache.existing(inputs, projectDir: projectDir)
                 mattes = (found, found.isEmpty ? ["cutout: no matte yet (a final eday render makes it)"] : [])
             } else {
-                mattes = try await MatteCache.ensure(inputs, projectDir: projectDir, progress: status.map(StageLines.throttled))
+                mattes = try await MatteCache.ensure(
+                    inputs, projectDir: projectDir, progress: status.map(StageLines.throttled),
+                    fraction: preparing.map { p in { @Sendable done in p("Cutting out person", done) } })
             }
             if !preview { try inputs.timeline.requireMattes(mattes.mattes, notes: mattes.notes) }
             motionNotes += mattes.notes

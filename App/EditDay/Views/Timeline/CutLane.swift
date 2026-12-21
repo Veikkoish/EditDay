@@ -28,7 +28,7 @@ struct CutLane: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.picture, lineWidth: 1.5))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
-                            Text("\(sourceName(entry.sourceId)) • \(i + 1)")
+                            Text("\(model.timeline.isReversed(target) ? "◀ " : "")\(sourceName(entry.sourceId)) • \(i + 1)")
                                 .font(.system(size: 10, weight: .medium)).shadow(color: .black, radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
@@ -143,6 +143,18 @@ struct ClipMenu: View {
                 ForEach(timeline.cutawayLanes, id: \.self) { lane in
                     Button(TimelineModel.laneName(lane)) { timeline.select(target); timeline.move(id, toLane: lane) }
                         .disabled(lane == timeline.lane(id))
+                }
+            }
+        }
+        if timeline.canReverse(target) {
+            Button(timeline.isReversed(target) ? "Play Forward" : "Reverse") { timeline.reverse(group ? timeline.selection.targets : [target]) }
+                .disabled(timeline.reversing || timeline.isLocked(target))
+        }
+        if case .audio(let id) = target {
+            Menu("Move to Track") {
+                ForEach(0...timeline.audioRows.count, id: \.self) { row in
+                    Button(row == timeline.audioRows.count ? "New Track" : "A\(row + 2)") { timeline.moveAudio(id, toRow: row) }
+                        .disabled(row == timeline.audioRow(of: id))
                 }
             }
         }

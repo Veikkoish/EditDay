@@ -40,6 +40,7 @@ public enum AudioTrackEditing {
         right.sourceDuration = track.sourceDuration
         right.fades = track.fades
         right.level = track.level
+        right.lane = track.lane
         right.trimIn = time
         right.trimOut = track.trimOut
         return (left, right)

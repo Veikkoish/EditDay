@@ -4,7 +4,15 @@ import Foundation
 public protocol MediaStore: Sendable {
     /// Brings `file` into `<projectDir>/media/` (symlink by default, copy if `copy`).
     /// Returns the project-relative path, e.g. `media/raw.mp4`.
-    func importMedia(_ file: URL, intoProject projectDir: URL, copy: Bool) throws(MediaStoreError) -> String
+    /// `progress` receives 0…1 while bytes are copied (not for a link or an instant clone).
+    func importMedia(_ file: URL, intoProject projectDir: URL, copy: Bool,
+                     progress: ((Double) -> Void)?) throws(MediaStoreError) -> String
+}
+
+extension MediaStore {
+    public func importMedia(_ file: URL, intoProject projectDir: URL, copy: Bool) throws(MediaStoreError) -> String {
+        try importMedia(file, intoProject: projectDir, copy: copy, progress: nil)
+    }
 }
 
 public enum MediaStoreError: Error, Equatable, Sendable {

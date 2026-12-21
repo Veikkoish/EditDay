@@ -23,10 +23,10 @@ extension RenderTimeline {
 }
 
 /// Called by the live editor only. Snapshots and frame reads never start segmentation.
-public func prepareSectionMattes(projectDir: URL) async throws(PipelineError) {
+public func prepareSectionMattes(projectDir: URL, progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) {
     let inputs = try RenderInputs.load(projectDir: projectDir)
     guard !inputs.timeline.sectionMatteSources.isEmpty else { return }
-    let result = try await MatteCache.ensure(inputs, projectDir: projectDir)
+    let result = try await MatteCache.ensure(inputs, projectDir: projectDir, fraction: progress)
     try inputs.timeline.requireMattes(result.mattes, notes: result.notes)
 }
 

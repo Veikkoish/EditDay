@@ -8,7 +8,8 @@ struct AppHeader: View {
     static let height = CGFloat(EditorLayout.headerHeight)
     let title: String
     var project: ProjectModel?
-    var importing = false
+    /// App-wide work (importing); the project's own is added to it.
+    var work: [WorkItem] = []
     @Environment(AppModel.self) private var app: AppModel?
 
     var body: some View {
@@ -20,6 +21,8 @@ struct AppHeader: View {
         .frame(height: Self.height)
         .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
     }
+
+    private var working: [WorkItem] { work + (project?.activeWork ?? []) }
 
     private func row(labels: Bool) -> some View {
         HStack(spacing: 10) {
@@ -34,12 +37,9 @@ struct AppHeader: View {
                     .labelStyle(.iconOnly).help("Open Project… (⌘O)")
                 ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
             }
-            if importing { ProgressView().controlSize(.small).help("Importing…") }
+            WorkIndicator(items: working, compact: !labels)
             if let project {
-                if let progress = project.renderProgress {
-                    ProgressView(value: progress).frame(width: 110)
-                    Text(progress.formatted(.percent.precision(.fractionLength(0)))).font(.caption.monospacedDigit())
-                } else if let status = project.statusLine {
+                if working.isEmpty, let status = project.statusLine {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         .frame(maxWidth: 140).help(status)
                 }

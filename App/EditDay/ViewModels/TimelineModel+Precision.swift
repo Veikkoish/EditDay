@@ -40,7 +40,7 @@ extension TimelineModel {
     }
 
     func lane(_ id: String) -> Int {
-        project?.content.timeline.cutaways.first { $0.id == id }?.lane ?? 0
+        project?.content.inputs.project.cutaways.first { $0.id == id }?.lane ?? 0
     }
 
     func seekFrame(_ frame: Int, precise: Bool = true) {
@@ -236,6 +236,7 @@ extension TimelineModel {
             }
             drag = TimelineDrag(target: target, edge: edge, base: project.base,
                                 wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: initialLane)
+            if edge != nil { beginTrimPreview(target) }
         }
         guard var d = drag, d.target == target, d.edge == edge else { return }
         let pps = currentViewport.pixelsPerSecond
@@ -282,6 +283,7 @@ extension TimelineModel {
             guard t >= low - 1e-8, t <= high + 1e-8 else { return }
             d.proposed = edge == .start ? t...end : start...t
             d.edit = frame == frames.frame(at: original) ? nil : .trim(target, edge, frame)
+            showTrimPreview(target, edge: edge, at: t)
         } else if case .picture(let id) = target {
             frame = max(0, frame)
             let t = frames.seconds(frame)
@@ -323,5 +325,7 @@ extension TimelineModel {
         let d = drag
         drag = nil
         if let d, let edit = d.edit { apply(edit, base: d.base) }
+        // A saved trim keeps its frame on screen until the new edit is ready.
+        if !committing { project?.playback.endTrim() }
     }
 }

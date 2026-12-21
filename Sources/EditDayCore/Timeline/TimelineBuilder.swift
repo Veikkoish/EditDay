@@ -137,7 +137,7 @@ public enum TimelineBuilder {
             for i in idx {
                 let w = words[i]
                 guard !isPunctuationOnly(w.text) || !mapped.isEmpty else { continue }
-                guard let ei = map.entryIndex(forSource: sourceId, time: (w.start + w.end) / 2) else { continue }
+                guard let ei = map.entryIndex(forSource: w.source ?? sourceId, time: (w.start + w.end) / 2) else { continue }
                 let e = map.entries[ei]
                 var lo = ei, hi = ei
                 while lo > 0, map.entries[lo].sourceIn > w.start,

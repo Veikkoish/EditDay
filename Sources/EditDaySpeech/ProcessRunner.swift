@@ -27,7 +27,9 @@ struct ProcessRunner: Sendable {
     struct Failure: Error, Sendable { let message: String }
 
     /// Runs `executable` with `arguments` and returns its exit status.
-    static func run(_ executable: URL, arguments: [String], logURL: URL?) async throws(Failure) -> Int32 {
+    /// `onOutput` also receives everything the tool prints, as it prints it.
+    static func run(_ executable: URL, arguments: [String], logURL: URL?,
+                    onOutput: (@Sendable (Data) -> Void)? = nil) async throws(Failure) -> Int32 {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -50,8 +52,19 @@ struct ProcessRunner: Sendable {
             log = FileHandle.nullDevice
         }
         defer { if logURL != nil { try? log.close() } }
-        process.standardOutput = log
-        process.standardError = log
+        var pipe: Pipe?
+        if let onOutput {
+            let p = Pipe()
+            p.fileHandleForReading.readabilityHandler = { handle in
+                let data = handle.availableData
+                guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+                try? log.write(contentsOf: data)
+                onOutput(data)
+            }
+            pipe = p
+        }
+        process.standardOutput = pipe ?? log
+        process.standardError = pipe ?? log
 
         let box = ProcessBox(process)
         let result: Result<Int32, Failure> = await withTaskCancellationHandler {
@@ -69,6 +82,14 @@ struct ProcessRunner: Sendable {
             }
         } onCancel: {
             box.cancel()
+        }
+        if let reading = pipe?.fileHandleForReading {
+            reading.readabilityHandler = nil
+            // What the tool printed last. Only after it ran: an unlaunched tool leaves the pipe open for ever.
+            if case .success = result, let onOutput, let rest = try? reading.readToEnd(), !rest.isEmpty {
+                try? log.write(contentsOf: rest)
+                onOutput(rest)
+            }
         }
         return try result.get()
     }

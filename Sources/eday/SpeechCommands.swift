@@ -8,11 +8,17 @@ struct TranscribeCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "apple, whisper or openai (default: config speechEngine).") var engine: String?
     @Option(help: "Source id (default: first talent source).") var source: String?
+    @Flag(help: "Transcribe what the edited timeline plays, added audio tracks included.") var timeline = false
+
+    func validate() throws {
+        if timeline, source != nil { throw ValidationError("Use either --timeline or --source.") }
+    }
 
     func run() async throws {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
+            if timeline { return try await Transcribe(paths: paths).runTimeline(engine: engine, projectDir: dir) }
             return try await Transcribe(paths: paths).run(engine: engine, source: source, projectDir: dir)
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)

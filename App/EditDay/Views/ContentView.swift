@@ -15,7 +15,7 @@ struct ContentView: View {
             let windowWidth = Double(geo.size.width), windowHeight = Double(geo.size.height)
             let layout = EditorLayout.widths(window: windowWidth, libraryOpen: app.libraryOpen)
             VStack(spacing: 0) {
-                AppHeader(title: app.project?.title ?? "EditDay", project: app.project, importing: app.importing)
+                AppHeader(title: app.project?.title ?? "EditDay", project: app.project, work: app.work.items)
                 Divider()
                 if let project = app.project {
                     HStack(spacing: 0) {
@@ -86,7 +86,7 @@ struct ContentView: View {
     /// Left panel | preview | inspector above the timeline. The minimums are `EditorLayout`'s, so the window
     /// minimum is provably wide and tall enough for them.
     private func workArea(_ project: ProjectModel, layout: EditorLayout.Widths, windowHeight: Double) -> some View {
-        let heights = EditorLayout.timelineHeights(window: windowHeight, audioRows: project.content.inputs.project.audioMix?.tracks.count ?? 0)
+        let heights = EditorLayout.timelineHeights(window: windowHeight, audioRows: project.timeline.audioRows.count)
         return VSplitView {
             HSplitView {
                 LeftPanelSplit(model: project)

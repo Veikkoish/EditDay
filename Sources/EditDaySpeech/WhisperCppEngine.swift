@@ -8,15 +8,19 @@ public struct WhisperCppEngine: SpeechEngine {
     public let binary: URL?
     public let logURL: URL?
     public let timing: WhisperTiming
+    /// Receives 0…1 while whisper-cli works through the recording.
+    public let progress: (@Sendable (Double) -> Void)?
 
     /// - Parameters:
     ///   - binary: whisper-cli path; nil searches PATH, then /opt/homebrew/bin and /usr/local/bin.
     ///   - logURL: whisper-cli stdout/stderr are appended here (nil discards them).
-    public init(modelPath: URL, binary: URL? = nil, logURL: URL? = nil, timing: WhisperTiming = .defaultTiming) {
+    public init(modelPath: URL, binary: URL? = nil, logURL: URL? = nil, timing: WhisperTiming = .defaultTiming,
+                progress: (@Sendable (Double) -> Void)? = nil) {
         self.modelPath = modelPath
         self.binary = binary
         self.logURL = logURL
         self.timing = timing
+        self.progress = progress
     }
 
     /// `ggml-large-v3-turbo` from `ggml-large-v3-turbo.bin`.
@@ -47,11 +51,18 @@ public struct WhisperCppEngine: SpeechEngine {
         defer { try? FileManager.default.removeItem(at: tmpDir) }
         let outBase = tmpDir.appendingPathComponent("out")
 
-        let args = Self.arguments(model: modelPath, audio: audio, outBase: outBase, hints: hints, timing: timing,
+        var args = Self.arguments(model: modelPath, audio: audio, outBase: outBase, hints: hints, timing: timing,
                                   modelName: modelName)
+        if progress != nil { args.append("-pp") }
+        var onOutput: (@Sendable (Data) -> Void)?
+        if let progress {
+            onOutput = { data in
+                if let done = Self.progress(in: String(decoding: data, as: UTF8.self)) { progress(done) }
+            }
+        }
         let status: Int32
         do {
-            status = try await ProcessRunner.run(exe, arguments: args, logURL: logURL)
+            status = try await ProcessRunner.run(exe, arguments: args, logURL: logURL, onOutput: onOutput)
         } catch {
             throw .failed(engine: id, message: "cannot run whisper-cli: \(error.message)")
         }
@@ -68,6 +79,11 @@ public struct WhisperCppEngine: SpeechEngine {
             throw .failed(engine: id, message: "cannot parse whisper JSON: \(error.localizedDescription)" + logHint)
         }
         return WordTranscript(engine: id, model: modelName, language: "en", words: words)
+    }
+
+    /// The last "progress = 45%" in whisper-cli's output, as 0…1.
+    static func progress(in output: String) -> Double? {
+        output.matches(of: /progress\s*=\s*(\d+)%/).last.flatMap { Double($0.1) }.map { min(1, $0 / 100) }
     }
 
     private var logHint: String { logURL.map { " (see \($0.path))" } ?? "" }

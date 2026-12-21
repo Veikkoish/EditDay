@@ -8,9 +8,11 @@ public struct Word: Codable, Sendable, Equatable {
     public var end: Double
     /// 0…1 when the engine provides it.
     public var confidence: Double?
+    /// Source the times belong to, for a transcript of an edited timeline. Nil = the transcript's `source`.
+    public var source: String?
 
-    public init(text: String, start: Double, end: Double, confidence: Double? = nil) {
-        self.text = text; self.start = start; self.end = end; self.confidence = confidence
+    public init(text: String, start: Double, end: Double, confidence: Double? = nil, source: String? = nil) {
+        self.text = text; self.start = start; self.end = end; self.confidence = confidence; self.source = source
     }
 }
 

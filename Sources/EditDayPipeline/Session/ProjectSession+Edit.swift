@@ -39,7 +39,8 @@ extension ProjectSession {
             let words = try Self.words(content, range)
             let duration = project.sources.first { $0.id == content.sourceId }?.duration
             project.cuts = CutEditor.restoreWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
-                                                  sourceId: content.sourceId, sourceDuration: duration)
+                                                  sourceId: content.sourceId, sourceDuration: duration,
+                                                  durations: Self.durations(project))
             return "restored words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
         }
     }
@@ -111,6 +112,10 @@ extension ProjectSession {
             }
             return "word \(index): \"\(old)\" → \"\(trimmed)\""
         }
+    }
+
+    static func durations(_ project: Project) -> [String: Double] {
+        Dictionary(project.sources.map { ($0.id, $0.duration) }, uniquingKeysWith: { a, _ in a })
     }
 
     static func words(_ content: SessionContent, _ range: ClosedRange<Int>) throws(PipelineError) -> [Word] {

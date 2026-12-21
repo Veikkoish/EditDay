@@ -26,6 +26,8 @@ enum SnapshotKind: String, CaseIterable {
     case timelineTall = "timeline-tall"
     case audio
     case timelineAudio = "timeline-audio"
+    /// The top bar while busy: counting, several at once, not countable, and narrow.
+    case headerWork = "header-work"
     case text
     case textEdit = "text-edit"
     /// A Lower third text card added at `--time` on a scratch copy and rendered, shown on the phone preview.
@@ -66,6 +68,14 @@ enum SnapshotKind: String, CaseIterable {
         case .errorToast:
             return AnyView(ErrorToast(message: "Could not save your edit. The project is busy; try again.", dismiss: {})
                 .padding(24).frame(width: 430, height: 240))
+        case .headerWork:
+            let reverse = WorkItem(id: "a", title: "Reversing clip", fraction: 0.42)
+            let cut = WorkItem(id: "b", title: "Cutting out person", fraction: 0.07)
+            let captions = WorkItem(id: "c", title: "Generating captions", fraction: nil)
+            return AnyView(VStack(spacing: 0) {
+                ForEach([[reverse], [cut, reverse], [captions]], id: \.first?.id) { AppHeader(title: model.title, project: model, work: $0) }
+                AppHeader(title: model.title, project: model, work: [reverse, cut]).frame(width: 560)
+            }.frame(width: 1100))
         case .audio:
             model.bottomTab = .audio
             return AnyView(AudioSnapshot(model: model).frame(width: 420, height: 560))
@@ -155,6 +165,7 @@ enum SnapshotKind: String, CaseIterable {
         await model.timeline.loadMotionStatus()
         let t = stillTime(model, time)
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
+        await ImportedAudioLane.preload(model: model)
         if self == .timelineZoom {
             model.timeline.width = 1035
             let scale = model.content.timeline.fps * 30
@@ -226,9 +237,10 @@ enum SnapshotKind: String, CaseIterable {
         let listed = try await Task.detached { try ProjectLibrary.list(paths: paths) }.value
         let phone = try await phoneContent(model, .reels, time: time)
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
+        await ImportedAudioLane.preload(model: model)
         let t = stillTime(model, time)
         let layout = EditorLayout.widths(window: size.width, libraryOpen: libraryOpen)
-        let limits = EditorLayout.timelineHeights(window: size.height, audioRows: model.content.inputs.project.audioMix?.tracks.count ?? 0)
+        let limits = EditorLayout.timelineHeights(window: size.height, audioRows: model.timeline.audioRows.count)
         let timelineHeight = tall ? limits.max : limits.ideal
         let top = size.height - EditorLayout.headerHeight - 2 * EditorLayout.dividerWidth - timelineHeight
         model.inspectorTab = .style
@@ -286,6 +298,7 @@ enum SnapshotKind: String, CaseIterable {
         let listed = try await Task.detached { try ProjectLibrary.list(paths: paths) }.value
         let phone = try await phoneContent(model, .reels, time: time)
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
+        await ImportedAudioLane.preload(model: model)
         let small = self == .mainSmall
         let t = stillTime(model, time)
         return AnyView(

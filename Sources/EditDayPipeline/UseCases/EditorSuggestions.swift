@@ -39,8 +39,9 @@ public enum EditorSuggestions {
         candidates(words: content.transcript).filter { suggestion in
             guard suggestion.kind == .pause else { return true }
             // Never call inserted footage or a join between source ranges a spoken pause.
+            let spoken = Set((content.inputs.words?.words ?? []).map { $0.source ?? content.sourceId })
             return content.map.entries.contains {
-                $0.sourceId == content.sourceId && $0.outputStart <= suggestion.start && $0.outputEnd >= suggestion.end
+                spoken.contains($0.sourceId) && $0.outputStart <= suggestion.start && $0.outputEnd >= suggestion.end
             }
         }
     }

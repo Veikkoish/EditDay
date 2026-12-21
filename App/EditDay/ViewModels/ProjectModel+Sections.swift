@@ -36,14 +36,17 @@ extension ProjectModel {
         sectionMatteError = nil
         guard content.timeline.compositionSections.contains(where: { $0.mode == .cutout }) else { return }
         preparingSectionMattes = true
+        let job = work.begin("Cutting out person", fraction: 0)
+        let report = work.reporter(job)
         Task { [weak self, directory, base] in
             let failure: String?
             do throws(PipelineError) {
-                try await EditDayPipeline.prepareSectionMattes(projectDir: directory)
+                try await EditDayPipeline.prepareSectionMattes(projectDir: directory, progress: report)
                 failure = nil
             } catch {
                 failure = error.message
             }
+            self?.work.end(job)
             guard let self, sectionPreparationEnabled else { return }
             preparingSectionMattes = false
             guard self.base == base else {

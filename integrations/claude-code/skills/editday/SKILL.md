@@ -31,7 +31,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday new <name> [--title T] [--layout ab-roll\|cutout] [--script F] [--projects-dir D]` | Create a project and make it active. |
 | `eday open [<name or path>] [--no-launch]` | Make a project active and open the app. |
 | `eday ingest <files…> [--copy]` | Add media as sources (symlinked unless `--copy`). |
-| `eday transcribe [--engine apple\|whisper\|openai] [--source ID]` | Words with timestamps. `openai` costs money: ask first. |
+| `eday transcribe [--engine apple\|whisper\|openai] [--source ID\|--timeline]` | Words with timestamps. `--timeline` transcribes the edited timeline as it sounds (added audio tracks, reordered clips); use it once cuts exist. `openai` costs money: ask first. |
 | `eday script match` | Find and link the script that matches the transcript. |
 | `eday script set <file>` | Copy a script into the project and link it. |
 | `eday transcript [--from N] [--to M]` | Sentences with word indices; use a range on long videos. |

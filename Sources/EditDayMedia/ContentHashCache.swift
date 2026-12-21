@@ -45,8 +45,9 @@ public struct ContentHashCache: Sendable {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    public func sha256(_ url: URL) throws(MediaError) -> String {
-        try sha256(url, hashFile: ContentHasher.sha256)
+    /// `progress` receives 0…1 while the file is read; a cached hash reports nothing.
+    public func sha256(_ url: URL, progress: ((Double) -> Void)? = nil) throws(MediaError) -> String {
+        try sha256(url, hashFile: { (file) throws(MediaError) in try ContentHasher.sha256(file, progress: progress) })
     }
 
     // Injectable hashing lets tests observe hits and mutations without timing assumptions.

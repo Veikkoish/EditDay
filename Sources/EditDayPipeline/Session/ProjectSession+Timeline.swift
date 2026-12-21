@@ -111,7 +111,7 @@ extension ProjectSession {
             case .restore:
                 let duration = project.sources.first { $0.id == content.sourceId }?.duration
                 project.cuts = CutEditor.restoreWords(range, words: words, cuts: cuts, sourceId: content.sourceId,
-                                                      sourceDuration: duration)
+                                                      sourceDuration: duration, durations: Self.durations(project))
             }
             let verb = command == "cut" ? "cut" : "restored"
             return "\(verb) words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""

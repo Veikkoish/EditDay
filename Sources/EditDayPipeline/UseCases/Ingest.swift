@@ -2,6 +2,7 @@ import EditDayCore
 import EditDayMedia
 import EditDayServices
 import Foundation
+import Synchronization
 
 public struct IngestSummary: Codable, Sendable, Equatable {
     public struct Item: Codable, Sendable, Equatable {
@@ -53,7 +54,9 @@ public struct Ingest: Sendable {
 
     /// `placeOnTimeline` false leaves the timeline of a project's first footage empty instead of the implicit
     /// whole talent clip. A project that already has sources keeps its timeline as it is.
-    public func run(files: [URL], copy: Bool, projectDir: URL, placeOnTimeline: Bool = true) async throws(PipelineError) -> IngestSummary {
+    /// `progress` receives 0…1 while the files are read, then again from 0 while they are copied.
+    public func run(files: [URL], copy: Bool, projectDir: URL, placeOnTimeline: Bool = true,
+                    progress: (@Sendable (IngestStep, Double) -> Void)? = nil) async throws(PipelineError) -> IngestSummary {
         let store = ProjectStore(directory: projectDir)
         let existing = try wrapStore { () throws(StoreError) in try store.load() }
         var knownIds = Set(existing.sources.map(\.mediaId))
@@ -67,7 +70,15 @@ public struct Ingest: Sendable {
         // 1. Hash (max 2 at a time, off the caller's executor).
         let hashCache = ContentHashCache(directory: paths.cacheDir.appendingPathComponent("content-hashes", isDirectory: true))
         var hashes: [String] = []
-        for r in await Self.boundedMap(urls, { url in Result { () throws(MediaError) in try hashCache.sha256(url) } }) {
+        let sizes = urls.map(Self.size)
+        let reading = ByteProgress(total: sizes.reduce(0, +)) { progress?(.reading, $0) }
+        for r in await Self.boundedMap(Array(zip(urls, sizes)), { url, size in
+            Result { () throws(MediaError) in
+                let hash = try hashCache.sha256(url) { reading.set($0 * size, for: url) }
+                reading.set(size, for: url)
+                return hash
+            }
+        }) {
             switch r {
             case .success(let h): hashes.append(h)
             case .failure(let error): throw .media(error)
@@ -94,9 +105,14 @@ public struct Ingest: Sendable {
             }
         }
         var prepared: [Prepared] = []
+        let copying = ByteProgress(total: fresh.reduce(0) { $0 + Self.size($1.url) }) { progress?(.copying, $0) }
         for (f, info) in zip(fresh, infos) {
             let rel: String
-            do { rel = try mediaStore.importMedia(f.url, intoProject: projectDir, copy: copy) } catch { throw .mediaStore(error) }
+            let size = Self.size(f.url)
+            do {
+                rel = try mediaStore.importMedia(f.url, intoProject: projectDir, copy: copy) { copying.set($0 * size, for: f.url) }
+            } catch { throw .mediaStore(error) }
+            copying.set(size, for: f.url)
             prepared.append(Prepared(name: f.url.lastPathComponent, mediaId: f.mediaId, relPath: rel, info: info))
         }
 
@@ -124,6 +140,11 @@ public struct Ingest: Sendable {
             }
         }
         return IngestSummary(added: items, alreadyIngested: skipped, version: updated.version)
+    }
+
+    private static func size(_ url: URL) -> Double {
+        let path = url.resolvingSymlinksInPath().path
+        return ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.doubleValue ?? 0
     }
 
     static func probeResult(_ url: URL) async -> Result<MediaInfo, MediaError> {
@@ -165,5 +186,27 @@ public struct Ingest: Sendable {
         var n = 27
         while used.contains("s\(n)") { n += 1 }
         return "s\(n)"
+    }
+}
+
+public enum IngestStep: Sendable, Equatable { case reading, copying }
+
+/// Adds up how far several files are, by size.
+private final class ByteProgress: Sendable {
+    private let total: Double
+    private let done = Mutex<[URL: Double]>([:])
+    private let report: @Sendable (Double) -> Void
+
+    init(total: Double, report: @escaping @Sendable (Double) -> Void) {
+        self.total = max(1, total)
+        self.report = report
+    }
+
+    func set(_ bytes: Double, for url: URL) {
+        let sum = done.withLock { done in
+            done[url] = bytes
+            return done.values.reduce(0, +)
+        }
+        report(min(1, sum / total))
     }
 }
