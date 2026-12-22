@@ -28,6 +28,7 @@ struct AppHeader: View {
         HStack(spacing: 10) {
             Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 .frame(minWidth: 80, alignment: .leading)
+                .accessibilityIdentifier("project-title")
             if let project { PanelButtons(panels: project.panels, compact: !labels) }
             Spacer(minLength: 8)
             if labels {
@@ -47,6 +48,7 @@ struct AppHeader: View {
                 StatusChip(model: project, compact: !labels)
                 Button("Export", systemImage: "square.and.arrow.up") { project.showExport = true }
                     .labelStyle(.iconOnly).help("Export the final video (⌘R)")
+                    .accessibilityIdentifier("open-export")
             }
         }
         .controlSize(.large)

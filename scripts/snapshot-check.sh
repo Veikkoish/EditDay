@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
 # Renders the four phone previews (Reels, TikTok, Shorts, Raw) of a disposable fixture and checks each PNG exists,
-# is a real image and differs from the others. Usage: scripts/snapshot-check.sh [out-dir]
-# Builds the app (xcodebuild, .build-xcode). PNGs stay in out-dir for a look (default .build-xcode/snapshots).
+# is a real image and differs from the others. Usage: scripts/snapshot-check.sh [empty-dir]
+# Builds the app (xcodebuild, .build-xcode). PNGs stay there for a look (default .build-xcode/snapshots).
 set -euo pipefail
+OUT="${1:-}"
+if [ -n "$OUT" ]; then
+  # A folder of the caller's is only ever filled, never cleared.
+  [[ "$OUT" == /* ]] || OUT="$PWD/$OUT"
+  if [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then echo "error: $OUT is not empty" >&2; exit 1; fi
+fi
 cd "$(dirname "$0")/.."
-OUT="${1:-.build-xcode/snapshots}"
+OUT="${OUT:-.build-xcode/snapshots}"
 FIX="$(mktemp -d /tmp/editday-snap.XXXXXX)"
 trap 'rm -rf "$FIX"' EXIT
 rm -rf "$OUT"; mkdir -p "$OUT"
 scripts/make-ui-fixture.sh "$FIX"
 scripts/gen-xcodeproj.sh >/dev/null
 xcodebuild build -project EditDay.xcodeproj -scheme EditDay -destination 'platform=macOS' \
-  -derivedDataPath .build-xcode 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+  -derivedDataPath .build-xcode >"$FIX/build.log" 2>&1 \
+  || { grep -E "error:|BUILD FAILED" "$FIX/build.log" >&2; echo "FAIL: the app did not build"; exit 1; }
 APP=".build-xcode/Build/Products/Debug/EditDay.app/Contents/MacOS/EditDay"
 export EDITDAY_HOME="$FIX/home"
 for v in phone-reels phone-tiktok phone-shorts phone-raw; do

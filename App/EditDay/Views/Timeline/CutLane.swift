@@ -44,6 +44,12 @@ struct CutLane: View {
                         .onChanged { model.timeline.dragChanged(target, edge: nil, translation: $0.translation) }
                         .onEnded { _ in model.timeline.dragEnded() })
                     .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("clip-\(entry.cutID)")
+                    .accessibilityLabel("Video clip \(i + 1)")
+                    .accessibilityValue(selected ? "selected" : "not selected")
+                    .accessibilityAddTraits(.isButton)
+                    // After the clip's own element, so its keyframes stay reachable beside it.
                     .overlay(alignment: .topLeading) {
                         if selected || model.timeline.showAllKeyframes, let cut = TimelineBuilder.effectiveCuts(model.content.inputs.project).first(where: { $0.id == entry.cutID }) {
                             let grid = model.timeline.frames
@@ -59,14 +65,12 @@ struct CutLane: View {
                         }
                     }
                     .offset(x: x)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityIdentifier("clip-\(entry.cutID)")
-                    .accessibilityLabel("Video clip \(i + 1)")
-                    .accessibilityValue(selected ? "selected" : "not selected")
-                    .accessibilityAddTraits(.isButton)
             }
             DragPreview(drag: model.timeline.drag, lane: TimelineModel.pictureLane, viewport: viewport)
         }
+        // Keeps a lane with a single block from merging with it, which would report the block as wide as the lane.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Track V1")
     }
 }
 

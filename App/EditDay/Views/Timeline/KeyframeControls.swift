@@ -93,10 +93,12 @@ struct KeyframeMarkerStyle {
     let symbol: String
     let y: CGFloat
     let name: String
+    /// For the UI tests.
+    let identifier: String
 
-    static let key = Self(symbol: "diamond.fill", y: 8, name: "Keyframe")
+    static let key = Self(symbol: "diamond.fill", y: 8, name: "Keyframe", identifier: "keyframe-marker")
     /// Camera stops sit on their own row under the transform keys.
-    static let cameraStop = Self(symbol: "diamond.inset.filled", y: 23, name: "Camera stop")
+    static let cameraStop = Self(symbol: "diamond.inset.filled", y: 23, name: "Camera stop", identifier: "camera-stop-marker")
 }
 
 /// One diamond: click seeks, drag moves the key along the clip.
@@ -130,6 +132,6 @@ private struct KeyframeMarker: View {
                 })
             .position(x: max(7, (time - start) * pixelsPerSecond) + (dragX ?? 0), y: style.y)
             .help("\(style.name): click to select it (⌫ removes it), drag to move it")
-            .accessibilityLabel(style.name)
+            .accessibilityLabel(style.name).accessibilityIdentifier(style.identifier)
     }
 }

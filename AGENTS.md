@@ -6,6 +6,7 @@ Start with `docs/MODULES.md` (which module owns what) and read only the files yo
 - While iterating: `swift test --filter <Module>Tests` (module from `docs/MODULES.md`). Run full `swift test` once, at the end of a medium or big change. A bug fix gets a regression test.
 - **Do not run the E2E UI tests for now** (2026-12-22): macOS Automation Mode is disabled and needs the user's password, so the runner fails to start. Skip them, and say so, until the user says it is fixed and removes this line. The rule below applies again after that.
 - E2E UI tests (`scripts/ui-test.sh`, ~2 min) are slow: never run them after small edits or while iterating. Run them once, just before a commit that touches app UI (use `-only-testing:` for the affected tests when the change is narrow, the full suite for broad ones). Unit tests are cheap: run them as often as useful.
+- New E2E coverage extends the shared launch in `App/EditDayUITests/EditorTestCase.swift` (one untouched fixture project per test, opened from the library); never launch the app from a test. Tests run under their own bundle ID, so they leave the installed app and its settings alone.
 - App UI: `--snapshot <view> <png> --project <dir>` renders a view to a PNG without launching the full app.
 
 ## Engineering rules

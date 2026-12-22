@@ -88,6 +88,7 @@ struct SidebarContent: View {
                 }
                 .disabled(project.unavailable == true)
                 .help(project.path)
+                .accessibilityIdentifier("project-\(project.title)")
             }
             if projects.isEmpty {
                 Text("Drop or paste videos, a script or images to import.")

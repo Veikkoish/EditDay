@@ -22,6 +22,9 @@ struct CutawayLane: View {
             }
             DragPreview(drag: model.timeline.drag, lane: lane, viewport: viewport)
         }
+        // Keeps a lane with a single block from merging with it, which would report the block as wide as the lane.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Track \(TimelineModel.laneName(lane))")
     }
 }
 

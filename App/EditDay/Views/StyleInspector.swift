@@ -110,6 +110,8 @@ private struct PresetSwatch: View {
                 Text(preset.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.secondary).lineLimit(1)
             }
+            // The sample is bigger than the tile: without this the hit area covers the tiles around it.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(preset.name) caption style\(selected ? ", current" : "")")
