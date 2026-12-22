@@ -44,6 +44,8 @@ extension Project {
         guard let sections = previous.compositionSections, cuts != previous.cuts else { return }
         let old = TimelineMap(cuts: TimelineBuilder.effectiveCuts(previous))
         let new = TimelineMap(cuts: TimelineBuilder.effectiveCuts(self))
+        // Sound, color or zoom changes move nothing, so the sections stay exactly as they are.
+        guard old.entries != new.entries else { return }
         var result: [CompositionSection] = []
         for target in new.entries {
             var pieces: [CompositionSection] = []

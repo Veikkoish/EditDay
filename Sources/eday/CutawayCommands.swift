@@ -11,17 +11,40 @@ struct CutawayCommand: AsyncParsableCommand {
 
 struct CutawayAddCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "add", abstract: "Show a photo or a muted clip over a range of words. Files outside the project are copied in.")
+        commandName: "add", abstract: "Show a photo or a muted clip over a range of words or at a time. Files outside the project are copied in.")
     @OptionGroup var global: GlobalOptions
-    @Option(help: "First word index (see eday transcript).") var startWord: Int
-    @Option(help: "Last word index, inclusive.") var endWord: Int
+    @Option(help: "First word index (see eday transcript).") var startWord: Int?
+    @Option(help: "Last word index, inclusive.") var endWord: Int?
+    @Option(help: "Start in timeline seconds, instead of words.") var at: Double?
+    @Option(help: "Seconds shown, with --at.") var duration: Double?
+    @Option(help: "G1, G2 or V2…V9, with --at.") var lane = "G1"
+    @Option(help: "Name on the timeline, with --at.") var name: String?
     @Option(help: "Image or video file (project-relative or any path).") var asset: String
     @Option(help: "photo or video (default: from the file extension).") var kind: String?
     @Option(help: "Photo motion: slow-push.") var motion: String?
     @Option(name: .customLong("in"), help: "Start offset in the video, seconds.") var assetIn: Double?
 
+    func validate() throws {
+        guard (at != nil) != (startWord != nil && endWord != nil) else {
+            throw ValidationError("give --start-word and --end-word, or --at")
+        }
+        guard at != nil || (duration == nil && name == nil && lane == "G1") else {
+            throw ValidationError("--duration, --lane and --name go with --at")
+        }
+        guard at == nil || (motion == nil && kind == nil) else { throw ValidationError("--motion and --kind go with words") }
+    }
+
     func run() async throws {
         let paths = EditDayPaths()
+        if let at {
+            guard let track = Cutaway.lane(named: lane) else { throw ValidationError("--lane must be G1, G2 or V2…V9") }
+            try await AgentCommand.run(global) { edits throws(PipelineError) in
+                let file = try CutawayEdit(paths: paths).locate(asset, projectDir: edits.projectDir)
+                return try await edits.addCutaway(file: file, at: at, lane: track, mediaIn: assetIn ?? 0, duration: duration, name: name)
+            }
+            return
+        }
+        guard let startWord, let endWord else { return }
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
             return try CutawayEdit(paths: paths).add(

@@ -27,6 +27,8 @@ public enum PrecisionEdit: Equatable, Sendable {
     case delete(PrecisionTarget)
     /// Every target in ONE mutation: pictures ripple once, captions and graphics are removed in place.
     case deleteMany(Set<PrecisionTarget>)
+    /// Moves every target by the same number of seconds in ONE mutation; each stays on its track.
+    case moveMany(Set<PrecisionTarget>, by: Double)
     /// Copies a graphic to the first free spot at or after `startFrame` (same lane first, then the other lane).
     case duplicateGraphic(String, startFrame: Int)
 }

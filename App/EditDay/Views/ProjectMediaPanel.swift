@@ -21,13 +21,31 @@ struct ProjectMediaPanel: View {
         }
     }
 
-    private var mediaItems: [URL] {
+    private struct MediaItem: Hashable {
+        let url: URL
+        /// As the project stores it.
+        let path: String
+    }
+
+    private var mediaItems: [MediaItem] {
         // Source paths are stored relative to the project folder (e.g. "media/IMG_4580.MOV").
         let sources = model.content.inputs.project.sources.map { source in
-            source.path.hasPrefix("/") ? URL(fileURLWithPath: source.path)
-                : model.directory.appending(path: source.path).standardizedFileURL
+            MediaItem(url: source.path.hasPrefix("/") ? URL(fileURLWithPath: source.path)
+                : model.directory.appending(path: source.path).standardizedFileURL, path: source.path)
         }
-        return sources + images
+        return sources + images.map { MediaItem(url: $0, path: "assets/inbox/" + $0.lastPathComponent) }
+    }
+
+    @ViewBuilder private func menu(_ item: MediaItem) -> some View {
+        if ImportFiles.kind(of: item.url) == .movie {
+            let timeline = model.timeline
+            Button {
+                if let request = timeline.extractRequest(media: item.path) { timeline.extractAudio(request) }
+            } label: { Label("Extract Audio", systemImage: "waveform") }
+                .disabled(timeline.extractingAudio)
+            Button("Extract Audio…") { timeline.extractRequest = timeline.extractRequest(media: item.path) }
+                .disabled(timeline.extractingAudio)
+        }
     }
 
     private var mediaSection: some View {
@@ -73,7 +91,10 @@ struct ProjectMediaPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 112), spacing: 8)], spacing: 8) {
-                    ForEach(mediaItems, id: \.self) { MediaThumbnail(url: $0, cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters", isDirectory: true)) }
+                    ForEach(mediaItems, id: \.self) { item in
+                        MediaThumbnail(url: item.url, cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters", isDirectory: true))
+                            .contextMenu { menu(item) }
+                    }
                 }
             }
         }

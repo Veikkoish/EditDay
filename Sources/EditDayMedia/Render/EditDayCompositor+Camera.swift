@@ -1,0 +1,128 @@
+import AVFoundation
+import CoreImage
+import EditDayCore
+import Foundation
+
+/// Where a picture lands in its cutaway box: the one mapping used for the picture and for the marks on it.
+struct PicturePlacement: Equatable {
+    /// CI canvas space (bottom-left origin).
+    let box: CGRect
+    /// The upright, cropped picture's size in any unit; only its aspect matters.
+    let pictureSize: CGSize
+    let view: CameraView
+
+    var isDrawable: Bool {
+        box.width > 0 && box.height > 0 && pictureSize.width > 0 && pictureSize.height > 0 && view.zoom > 0
+    }
+
+    /// Canvas pixels per picture unit: cover fit × zoom.
+    var scale: Double {
+        max(box.width / pictureSize.width, box.height / pictureSize.height) * view.zoom
+    }
+
+    /// Picture units with a bottom-left origin → canvas (CI space). The view's point lands on the box center and the
+    /// picture turns clockwise about it.
+    var transform: CGAffineTransform {
+        CGAffineTransform(translationX: -view.x * pictureSize.width, y: -(1 - view.y) * pictureSize.height)
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(rotationAngle: -view.rotation * .pi / 180))
+            .concatenating(CGAffineTransform(translationX: box.midX, y: box.midY))
+    }
+}
+
+extension EditDayCompositor {
+    /// The picture of a cutaway with a camera path or highlights, marks included, not yet cropped to `box`.
+    /// Without a path the picture is drawn by `plainPicture`, so highlights alone never change its pixels.
+    func markedPicture(_ cutaway: CutawayLayer, box: CGRect, request: AVAsynchronousVideoCompositionRequest,
+                       renderID: UUID, canvas: CGSize) -> CIImage? {
+        let time = request.compositionTime
+        var image: CIImage
+        let placement: PicturePlacement
+        if let view = cutaway.cameraView(at: time) {
+            guard let (raw, rect) = rawPicture(cutaway, request: request, renderID: renderID, canvas: canvas),
+                  rect.width > 0, rect.height > 0, box.width > 0, box.height > 0 else { return nil }
+            placement = PicturePlacement(box: box, pictureSize: rect.size,
+                                         view: view.clamped(pictureAspect: rect.width / rect.height,
+                                                            frameAspect: box.width / box.height))
+            image = Self.draw(raw, picture: rect, placement: placement, bleed: cutaway.isCroppedVideo ? 2 : 0)
+        } else {
+            guard let plain = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas),
+                  let size = pictureSize(cutaway, plain: plain) else { return nil }
+            // The slow push is a zoom about the box center, so the marks stay on their subject.
+            placement = PicturePlacement(box: box, pictureSize: size, view: CameraView(zoom: cutaway.scale(at: time)))
+            image = plain
+        }
+        let local = cutaway.localTime(at: time)
+        let shown = cutaway.highlights.compactMap { mark in mark.state(at: local).map { (mark, $0) } }
+        // Spotlights first: they dim the picture, never another mark's stroke.
+        for (mark, state) in shown.filter({ $0.0.shape == .spotlight }) + shown.filter({ $0.0.shape != .spotlight }) {
+            let key = MarkKey(renderID: renderID, cutaway: cutaway.id, mark: mark.id)
+            guard let layer = markLayer(mark, state: state, key: key, placement: placement, canvas: canvas)
+            else { continue }
+            // Atop: a spotlight leaves the see-through parts of an alpha video alone.
+            image = mark.shape == .spotlight
+                ? layer.applyingFilter("CISourceAtopCompositing",
+                                       parameters: [kCIInputBackgroundImageKey: image.cropped(to: box)])
+                : layer.composited(over: image)
+        }
+        return image
+    }
+
+    /// The upright picture at its own pixels and the (possibly fractional) part of it that is the cropped picture.
+    private func rawPicture(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
+                            canvas: CGSize) -> (image: CIImage, rect: CGRect)? {
+        switch cutaway.source {
+        case .still:
+            guard let still = cachedLayer(.picture(cutaway.id), renderID: renderID, canvas: canvas, placed: false, make: {
+                // Camera stills are large: keep only this one while it is loaded, and those shown together with it.
+                dropPictures(renderID: renderID, keeping: request)
+                return $0.still(cutawayID: cutaway.id, canvas: canvas)
+            }) else { return nil }
+            return (still, still.extent)
+        case .video(let trackID, let transform, let naturalSize, let alpha):
+            guard let source = request.sourceReadOnlyPixelBuffer(byTrackID: trackID) else { return nil }
+            var frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+            if alpha == .straight { frame = frame.premultiplyingAlpha() }
+            let image = Self.upright(frame, transform: transform, naturalSize: naturalSize)
+            let size = image.extent.size, crop = cutaway.crop ?? .full
+            return (image, CGRect(x: crop.x * size.width, y: (1 - crop.maxY) * size.height,
+                                  width: crop.width * size.width, height: crop.height * size.height))
+        }
+    }
+
+    private func dropPictures(renderID: UUID, keeping request: AVAsynchronousVideoCompositionRequest) {
+        let shown = Set((request.videoCompositionInstruction as? EditDayInstruction)?.cutaways.map(\.id) ?? [])
+        state.withLock { s in
+            s.layers = s.layers.filter { key, _ in
+                guard key.renderID == renderID, case .picture(let id) = key.layer else { return true }
+                return shown.contains(id)
+            }
+        }
+    }
+
+    /// Size (aspect) of the upright, cropped picture behind `plainPicture`.
+    private func pictureSize(_ cutaway: CutawayLayer, plain: CIImage) -> CGSize? {
+        guard case .video(_, let t, let natural, _) = cutaway.source else { return plain.extent.size }
+        let size = CGRect(origin: .zero, size: natural).applying(t).size
+        let crop = cutaway.crop ?? .full
+        return CGSize(width: size.width * crop.width, height: size.height * crop.height)
+    }
+
+    /// Draws the part `picture` of `image` through the camera. Beyond its edges the outermost pixels continue, so a
+    /// white sheet stays white. The clamp comes before the one transform, so the picture is sampled only once.
+    /// `bleed` pixels just inside the picture are left out too: where a crop cuts through video, chroma subsampling
+    /// has mixed in color from the other side of the cut.
+    static func draw(_ image: CIImage, picture: CGRect, placement: PicturePlacement, bleed: Double = 0) -> CIImage {
+        guard placement.isDrawable else { return image }
+        // Whole pixels inside the crop: a partly covered edge pixel would smear see-through or foreign color.
+        let minX = (picture.minX + bleed - 1e-6).rounded(.up), minY = (picture.minY + bleed - 1e-6).rounded(.up)
+        let solid = CGRect(x: minX, y: minY,
+                           width: max(1, (picture.maxX - bleed + 1e-6).rounded(.down) - minX),
+                           height: max(1, (picture.maxY - bleed + 1e-6).rounded(.down) - minY))
+        let toCanvas = CGAffineTransform(translationX: -picture.minX, y: -picture.minY)
+            .concatenating(placement.transform)
+        return image.cropped(to: solid).clampedToExtent()
+            .transformed(by: toCanvas, highQualityDownsample: true)
+            .cropped(to: placement.box.integral)
+    }
+}

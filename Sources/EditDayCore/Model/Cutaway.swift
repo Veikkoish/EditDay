@@ -3,6 +3,8 @@ import Foundation
 /// An overlay between two anchors (photo, motion graphic, …). Unknown JSON fields are kept in `extras`.
 public struct Cutaway: Codable, Sendable, Equatable {
     public var id: String
+    /// What it is called on the timeline, e.g. "Coil circles". Nil = named after its text, template or file.
+    public var name: String?
     public var start: Anchor
     public var end: Anchor
     public var placement: CutawayPlacement
@@ -24,6 +26,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var motionRange: ClosedRange<Double>?
     public var transform: OverlayTransform?
     public var transformKeyframes: [OverlayKeyframe]?
+    /// Camera moves over a photo or video, inside its frame.
+    public var camera: [CameraKeyframe]?
+    /// Marks drawn on a photo or video.
+    public var highlights: [PictureHighlight]?
     public var fades: ClipFades?
     public var extras: [String: JSONValue]
 
@@ -38,12 +44,13 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
         start = try c.decode(Anchor.self, forKey: .start)
         end = try c.decode(Anchor.self, forKey: .end)
         placement = try c.decode(CutawayPlacement.self, forKey: .placement)
@@ -59,12 +66,15 @@ public struct Cutaway: Codable, Sendable, Equatable {
         fades = try c.decodeIfPresent(ClipFades.self, forKey: .fades)
         transform = try c.decodeIfPresent(OverlayTransform.self, forKey: .transform)
         transformKeyframes = try c.decodeIfPresent([OverlayKeyframe].self, forKey: .transformKeyframes)
+        camera = try c.decodeIfPresent([CameraKeyframe].self, forKey: .camera)
+        highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(name, forKey: .name)
         try c.encode(start, forKey: .start)
         try c.encode(end, forKey: .end)
         try c.encode(placement, forKey: .placement)
@@ -80,6 +90,43 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(transform, forKey: .transform)
         try c.encodeIfPresent(transformKeyframes, forKey: .transformKeyframes)
         try c.encodeIfPresent(fades, forKey: .fades)
+        try c.encodeIfPresent(camera, forKey: .camera)
+        try c.encodeIfPresent(highlights, forKey: .highlights)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+    }
+}
+
+extension Cutaway {
+    public static let maxNameLength = 80
+
+    /// The name to show for it: its own, else its card text, template, page or file.
+    public var title: String {
+        if let name, !name.isEmpty { return name }
+        func file(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }
+        guard kind == .motion else { return asset.map(file) ?? id }
+        if let text = params?["values"]?["text"]?.stringValue, !text.isEmpty,
+           params?["template"]?.stringValue == "text-card" { return text }
+        if let template = params?["template"]?.stringValue { return template }
+        return params?["html"]?.stringValue.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent } ?? id
+    }
+
+    /// `text` as a clip name: trimmed, one line, at most `maxNameLength` characters. Nil when nothing is left.
+    public static func cleanName(_ text: String) -> String? {
+        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? nil : String(line.prefix(maxNameLength))
+    }
+
+    /// "G1"/"G2" for graphics lanes, "V2", "V3"… for video tracks.
+    public static func laneName(_ lane: Int) -> String { lane >= 0 ? "G\(lane + 1)" : "V\(1 - lane)" }
+
+    /// The lane called `name` (`G1`, `V2`, or the raw number); nil when there is none.
+    public static func lane(named name: String) -> Int? {
+        let number = Int(name.dropFirst())
+        let lane: Int? = switch name.first?.uppercased() {
+        case "G": number.map { $0 - 1 }.flatMap { $0 >= 0 ? $0 : nil }
+        case "V": number.map { 1 - $0 }.flatMap { $0 < 0 ? $0 : nil }
+        default: Int(name)
+        }
+        return lane.flatMap { (-maxVideoTracks...1).contains($0) ? $0 : nil }
     }
 }

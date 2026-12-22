@@ -48,7 +48,12 @@ public enum MotionPieces {
         default: throw .user("params need exactly one of template or html")
         }
 
-        let values = params["values"] ?? .object([:])
+        var values = params["values"] ?? .object([:])
+        if html != nil, let schema = try MotionSettings.pageSchema(page) {
+            values = MotionSettings.filled(values, schema: schema)
+            let problems = MotionSettings.problems(values, schema: schema)
+            guard problems.isEmpty else { throw .user(problems.prefix(5).joined(separator: "; ")) }
+        }
         if let template, let templates, let schema = try MotionTemplates.schema(for: template, in: templates) {
             let problems = MotionTemplates.problems(values, schema: schema)
             guard problems.isEmpty else { throw .user(problems.prefix(5).joined(separator: "; ")) }

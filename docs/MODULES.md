@@ -12,7 +12,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | `EditDayGraphics` | Caption and motion rendering | `CaptionRasterizer`, `StyleLoader`, `Motion/` alpha video writing (render guard: frame cap + wall budget), `text-card` template |
 | `EditDayServices` | All network and external APIs | `Search/` Brave, GIPHY, Openverse; `Music/` local music folder scan; `Publish/` YouTube, TikTok, Instagram clients; `OpenAI/`; `Usage/` ledger and pricing; `Storage/`; `Secrets` |
 | `EditDayEval` | Quality metrics | WER, cut/caption/cutaway metrics, safe-zone check (captions and transformed cutaway graphics via `GraphicFrames`), `EvalReport` |
-| `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/rename/ingest/status/doctor, one-time project folder migration; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching, local MCP tools, `VoiceRecording` (3-2-1 countdown + record to an audio track; pause, resume from take end, replace from playhead) + `VoiceTake` (segment overwrite math); `UseCases/EditorSuggestions` deterministic previews/accept |
+| `EditDayPipeline` | Use cases tying everything together | `UseCases/` new/open/rename/ingest/status/doctor, one-time project folder migration; `Speech/` transcribe and captions; `Render/` render project, roughcut planning, layers; `Cutaways/` suggest, search, footage index; `Motion/`; `Publish/` publishers and social uploads; `Session/` ProjectSession, history, file watching, `VoiceRecording` (3-2-1 countdown + record to an audio track; pause, resume from take end, replace from playhead) + `VoiceTake` (segment overwrite math); `Agent/` what `eday` edits and reports for an agent (`AgentEdits`, `AgentField` = `eday set` keys, `HereReport`, `TimelineReport`); `UseCases/EditorSuggestions` deterministic previews/accept |
 | `App/EditDayUITests` | XCUITest E2E | `scripts/ui-test.sh`; fixture from `scripts/make-ui-fixture.sh` |
 | `eday` | CLI | One `*Commands.swift` per command group. Thin: parse args, call a Pipeline use case, print ≤30 lines |
 | `App/EditDay` | SwiftUI app | `ViewModels/` (ProjectModel, TimelineModel, PlaybackController, publish models); `Views/` (`RecordBar` voice-over record control, `ContentView` layout, `AppChrome` header/rail/library, `Timeline/TimelineToolbar`, `StyleInspector`); `Snapshot/` for `--snapshot` UI tests (`SnapshotScratch` holds scratch-copy helpers; `window-min`, `window-full`, `timeline-tall` drawn from Core `EditorLayout`); `ProjectModel+Edits` holds transcript/caption/history edits |
@@ -27,12 +27,17 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Transcribing the edited timeline | Core `Timeline/TimelineTranscript` (each `Word.source` names its clip) | Pipeline `Speech/TranscribeTimeline`, Media `Render/TimelineAudio` |
 | Progress of heavy work (top bar) | App `ViewModels/WorkTracker`, `Views/WorkIndicator` | The use case takes a `progress` closure (0…1); begin/end it on `ProjectModel.work` or `AppModel.work` |
 | Reversing clips | Core `Timeline/ReverseClip`, Media `MediaReverser`, Pipeline `Session/ProjectSession+Reverse` (files in `media/reversed/`, each with a sidecar naming its original) | App `TimelineModel+Clips` |
+| Camera moves and marks on photos/videos | Core `Model/CameraKeyframe`, `Model/PictureHighlight`, `Timeline/CameraPath` (presets, stops) | Media compositor `+Camera`, Pipeline `Session/ProjectSession+Camera`, agent edits in `Agent/AgentEdits+Picture`; app `Views/Timeline/PictureEditor` + `HighlightList`, `ViewModels/ProjectModel+Camera` |
+| Extracting, cleaning or finding sounds | Media `Audio/` (extractor, cleaner, sound finder) | Pipeline `Session/ProjectSession+ExtractAudio` (new files in `assets/audio/`, own track); app `Views/Timeline/ExtractAudioSheet` |
 | Preview while trimming | Pipeline `PreviewBuilder.makeTrimItem`, App `PlaybackController` (Trimming), `TimelineModel+Clips` | |
+| Dragging a multi-selection | Core `Timeline/PrecisionGroupMove` (`PrecisionEdit.moveMany`) | App `TimelineModel+GroupDrag`, `ImportedAudioLane` |
 | Timeline tracks: audio rows, deleting tracks | Core `Timeline/AudioLanes`, `Timeline/OverlayTracks`, `EditorTrackState` | App `TimelineModel+Tracks` |
 | Cutaways | Pipeline `Cutaways/` | Core `Model/Cutaway`, Media `CompositionBuilder+Cutaways` |
 | Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
+| What `eday here` sees (selection, playhead) | Core `Persistence/EditorUIState`, App `ViewModels/UIStatePublisher` | Pipeline `Agent/HereReport` |
+| Settings of a motion graphic (`eday set`, inspector) | Pipeline `Motion/MotionSettings` | App `Views/Timeline/MotionInspector` |
 | New CLI command | `eday` | Pipeline `UseCases/` |
 
 Rules of thumb: logic goes in Core or Pipeline, never in `eday` or the app. Anything touching the network goes in Services.

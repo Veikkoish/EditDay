@@ -17,6 +17,16 @@ window.edHost = {            // frozen
 }
 ```
 
+## Editable settings
+A template describes `values` in its schema file. A bespoke page declares them itself, and `values` then always holds
+every setting (defaults filled in). `eday set <id> values.lineWidth=12` and the app's inspector change them:
+
+```html
+<script type="application/json" id="ed-settings">
+{ "lineWidth": { "type": "number", "title": "Line width", "default": 8, "minimum": 1, "maximum": 40 } }
+</script>
+```
+
 ## What the page must define
 ```js
 window.ed = { duration, fps, width, height, render(t) }   // render may return a Promise

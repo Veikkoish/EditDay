@@ -38,6 +38,8 @@ final class TimelineModel {
     }
     /// The keyframe diamond last clicked on the timeline; ⌫ removes it. Cleared when the clip selection changes.
     var selectedKeyframe: KeyframeRef?
+    /// The mark whose settings are open in the inspector (`PictureEditor` owns it; `eday here` reports it).
+    var openMark: EditorUIState.Mark?
     var pictureIDs: Set<String> { selection.pictureIDs }
     var audioDurations: [UUID: Double] = [:]
     /// The audio clip being dragged, so its row draws above the others.
@@ -62,6 +64,10 @@ final class TimelineModel {
     private(set) var committing = false
     /// Clips whose reversed footage is being made.
     var reversing = false
+    /// Sound is being taken out of a clip or file.
+    var extractingAudio = false
+    /// The open "Extract Audio…" sheet.
+    var extractRequest: AudioExtractRequest?
     private(set) var rendering: Set<String> = []
     private(set) var motionStatus: [String: MotionStatus] = [:]
 
@@ -198,6 +204,11 @@ final class TimelineModel {
         commit { s throws(PipelineError) in try await s.removeCutaway(id: id, expected: base) }
     }
 
+    /// An empty name goes back to the text, template or file name.
+    func rename(_ id: String, to text: String, base: EditBase) {
+        commit { s throws(PipelineError) in try await s.renameOverlay(id: id, name: text, expected: base) }
+    }
+
     func swap(_ id: String, file: URL, base: EditBase) {
         commit { s throws(PipelineError) in try await s.swapCutawayAsset(id: id, file: file, expected: base) }
     }
@@ -272,7 +283,7 @@ final class TimelineModel {
 
     func addVideoTrack() { addedVideoTracks = min(Cutaway.maxVideoTracks, extraVideoTracks + 1) }
 
-    static func laneName(_ lane: Int) -> String { lane >= 0 ? "G\(lane + 1)" : "V\(1 - lane)" }
+    static func laneName(_ lane: Int) -> String { Cutaway.laneName(lane) }
 
     /// Adds a text card at the playhead (one strict edit), selects it so the Inspector opens its motion editor and
     /// renders it into the cache.
@@ -376,7 +387,7 @@ private extension Double { var nonZero: Double? { self == 0 ? nil : self } }
 
 /// A keyframe on the timeline: its clip, which curve it belongs to, and its output time.
 struct KeyframeRef: Equatable {
-    enum Kind { case zoom, overlay }
+    enum Kind { case zoom, overlay, camera }
     let kind: Kind
     let clipID: String
     let time: Double

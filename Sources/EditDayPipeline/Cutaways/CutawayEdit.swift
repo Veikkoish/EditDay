@@ -157,7 +157,7 @@ public struct CutawayEdit: Sendable {
     }
 
     /// A relative path is looked up in the project first, then in the current directory.
-    func locate(_ path: String, projectDir: URL) throws(PipelineError) -> URL {
+    public func locate(_ path: String, projectDir: URL) throws(PipelineError) -> URL {
         var candidates = [paths.expand(path)]
         if !path.hasPrefix("/"), !path.hasPrefix("~") {
             candidates.insert(projectDir.appendingPathComponent(path).standardizedFileURL, at: 0)

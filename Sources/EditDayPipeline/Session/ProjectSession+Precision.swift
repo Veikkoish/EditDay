@@ -71,6 +71,7 @@ private extension PrecisionEdit {
         case .videoToPicture(_, let frame): "Moved video to V1 at frame \(frame)"
         case .delete(let target): "Deleted \(target.name)"
         case .deleteMany(let targets): "Deleted \(targets.count) items"
+        case .moveMany(let targets, _): "Moved \(targets.count) items"
         case .duplicateGraphic(_, let frame): "Duplicated graphic at frame \(frame)"
         }
     }

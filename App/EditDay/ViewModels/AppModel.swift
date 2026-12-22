@@ -25,6 +25,7 @@ final class AppModel {
     func setLibrary(open: Bool) { libraryPreference = open }
 
     @ObservationIgnored private var openGeneration = 0
+    @ObservationIgnored private var uiState: UIStatePublisher?
 
     @ObservationIgnored private var refreshGeneration = 0
     @ObservationIgnored private var activation: Task<PipelineError?, Never>?
@@ -66,6 +67,10 @@ final class AppModel {
     }
 
     func start() async {
+        if uiState == nil {
+            uiState = UIStatePublisher(app: self, paths: paths)
+            uiState?.publish()
+        }
         let generation = openGeneration
         await migrateProjects()
         await refreshLibrary()

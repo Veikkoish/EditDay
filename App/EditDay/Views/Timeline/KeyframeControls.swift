@@ -14,19 +14,21 @@ struct KeyframeControls: View {
     let clear: () -> Void
     var hasKeys: Bool? = nil
     var inline = false
+    var noun = "keyframe"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: inline ? 5 : 8) {
                 Button { navigate(forward: false) } label: { Image(systemName: "backward.end") }
-                    .help("Previous keyframe")
+                    .help("Previous \(noun)").accessibilityLabel("Previous \(noun)")
                 Button(action: insertOrRemove) {
                     Image(systemName: interpolation == nil ? "diamond" : "diamond.fill")
                 }
-                .help(interpolation == nil ? "Insert keyframe" : "Remove keyframe")
+                .help(interpolation == nil ? "Add \(noun) at the playhead" : "Remove \(noun)")
+                .accessibilityLabel(interpolation == nil ? "Add \(noun)" : "Remove \(noun)")
                 .disabled(!canInsert)
                 Button { navigate(forward: true) } label: { Image(systemName: "forward.end") }
-                    .help("Next keyframe")
+                    .help("Next \(noun)").accessibilityLabel("Next \(noun)")
                 if !inline { Spacer() }
                 Button("Clear", action: clear).disabled(!(hasKeys ?? !times.isEmpty))
                 if inline, let interpolation {
@@ -74,15 +76,27 @@ struct KeyframeTimelineMarkers: View {
     var select: ((Double) -> Void)?
     /// Called with a key's output time and where it was dropped.
     var move: ((Double, Double) -> Void)?
+    var style = KeyframeMarkerStyle.key
 
     var body: some View {
         ForEach(times, id: \.self) { time in
             KeyframeMarker(time: time, start: start, pixelsPerSecond: pixelsPerSecond, dimmed: dimmed,
                            current: abs(now - time) <= grid.seconds(1) / 2,
                            selected: selectedTime.map { abs($0 - time) < 1e-6 } ?? false,
-                           seek: { select?(time); seek($0) }, move: move)
+                           seek: { select?(time); seek($0) }, move: move, style: style)
         }
     }
+}
+
+/// How a curve's diamonds look, so two curves on one clip can be told apart.
+struct KeyframeMarkerStyle {
+    let symbol: String
+    let y: CGFloat
+    let name: String
+
+    static let key = Self(symbol: "diamond.fill", y: 8, name: "Keyframe")
+    /// Camera stops sit on their own row under the transform keys.
+    static let cameraStop = Self(symbol: "diamond.inset.filled", y: 23, name: "Camera stop")
 }
 
 /// One diamond: click seeks, drag moves the key along the clip.
@@ -95,10 +109,11 @@ private struct KeyframeMarker: View {
     let selected: Bool
     let seek: (Double) -> Void
     let move: ((Double, Double) -> Void)?
+    let style: KeyframeMarkerStyle
     @State private var dragX: CGFloat?
 
     var body: some View {
-        Image(systemName: "diamond.fill")
+        Image(systemName: style.symbol)
             .font(.system(size: 9))
             .foregroundStyle(current ? Color.yellow : Color.white)
             .overlay { if selected { Image(systemName: "diamond").font(.system(size: 14)).foregroundStyle(Color.accentColor) } }
@@ -113,8 +128,8 @@ private struct KeyframeMarker: View {
                     if abs(value.translation.width) < 3 { seek(time) }
                     else { move?(time, time + value.translation.width / pixelsPerSecond) }
                 })
-            .position(x: max(7, (time - start) * pixelsPerSecond) + (dragX ?? 0), y: 8)
-            .help("Keyframe: click to select it (⌫ removes it), drag to move it")
-            .accessibilityLabel("Keyframe")
+            .position(x: max(7, (time - start) * pixelsPerSecond) + (dragX ?? 0), y: style.y)
+            .help("\(style.name): click to select it (⌫ removes it), drag to move it")
+            .accessibilityLabel(style.name)
     }
 }

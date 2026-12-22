@@ -26,6 +26,14 @@ final class TimelineSelectionTests: XCTestCase {
         XCTAssertNil(s.primary)
     }
 
+    func testDragMovesTheWholeSelectionOnlyFromInsideIt() {
+        var s = TimelineSelection(.picture("a"))
+        s.toggle(.graphic("g"))
+        XCTAssertEqual(s.dragTargets(from: .picture("a")), [.picture("a"), .graphic("g")])
+        XCTAssertEqual(s.dragTargets(from: .graphic("g")), [.picture("a"), .graphic("g")])
+        XCTAssertEqual(s.dragTargets(from: .picture("b")), [.picture("b")])
+    }
+
     func testExtendWithinLane() {
         let lane: [PrecisionTarget] = [.picture("a"), .picture("b"), .picture("c"), .picture("d")]
         var s = TimelineSelection(.picture("b"))

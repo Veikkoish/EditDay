@@ -26,6 +26,8 @@ public struct EditDayPaths: Sendable, Equatable {
 
     public var configFile: URL { home.appendingPathComponent("config.json") }
     public var activeFile: URL { home.appendingPathComponent("active.json") }
+    /// What the running app shows: see `EditorUIState`.
+    public var uiStateFile: URL { home.appendingPathComponent("ui-state.json") }
     public var usageFile: URL { home.appendingPathComponent("usage.jsonl") }
     public var vocabFile: URL { home.appendingPathComponent("vocab.txt") }
     public var modelsDir: URL { home.appendingPathComponent("models", isDirectory: true) }

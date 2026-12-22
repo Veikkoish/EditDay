@@ -12,7 +12,9 @@ struct RoughcutCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try await PlanRoughcut(paths: paths).run(dryRun: dryRun, projectDir: dir)
+            return try await AgentActivity.during("roughcut", directory: dir) { () async throws(PipelineError) in
+                return try await PlanRoughcut(paths: paths).run(dryRun: dryRun, projectDir: dir)
+            }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }
@@ -29,7 +31,9 @@ struct RenderCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform)
+            return try await AgentActivity.during("export", directory: dir) { () async throws(PipelineError) in
+                return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform)
+            }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

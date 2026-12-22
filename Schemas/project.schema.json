@@ -317,6 +317,44 @@
             }
           }
         },
+        "camera": {
+          "type": "array",
+          "description": "Camera moves over a photo or video inside its frame. Times are overlay-local seconds.",
+          "items": {
+            "type": "object",
+            "required": ["time", "view"],
+            "properties": {
+              "time": { "type": "number", "minimum": 0 },
+              "view": { "type": "object",
+                "properties": {
+                  "x": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "y": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "zoom": { "type": "number", "minimum": 0.2, "maximum": 20 },
+                  "rotation": { "type": "number", "minimum": -180, "maximum": 180 }
+                }
+              },
+              "interpolation": { "enum": ["smooth", "linear", "hold"] }
+            }
+          }
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Marks drawn on a photo or video, in fractions of the picture.",
+          "items": {
+            "type": "object",
+            "required": ["rect"],
+            "properties": {
+              "id": { "type": "string" },
+              "shape": { "enum": ["ellipse", "box", "underline", "spotlight"] },
+              "rect": { "type": "object", "required": ["x", "y", "width", "height"] },
+              "start": { "type": "number", "minimum": 0 },
+              "end": { "type": "number", "minimum": 0 },
+              "draw": { "type": "number", "minimum": 0, "maximum": 30 },
+              "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+              "width": { "type": "number", "minimum": 0.001, "maximum": 0.1 }
+            }
+          }
+        },
         "transform": {
           "type": "object",
           "additionalProperties": true,
@@ -328,6 +366,7 @@
             "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
+        "name": { "type": "string", "description": "Shown on the timeline. Absent = named after its text, template or file." },
         "mediaOffset": { "type": "number", "minimum": 0 },
         "fades": { "$ref": "#/$defs/clipFades" },
         "includeAudio": { "type": "boolean", "description": "Opt-in source audio for V2+ video clips; absent is silent." },

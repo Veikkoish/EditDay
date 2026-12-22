@@ -154,6 +154,7 @@ struct TimelinePanel: View {
             }
         }
         .onDisappear { wheel.remove() }
+        .sheet(item: Bindable(timeline).extractRequest) { ExtractAudioSheet(timeline: timeline, request: $0) }
         .onChange(of: model.playback.time) { _, time in timeline.follow(time) }
     }
 

@@ -1,0 +1,208 @@
+import CoreGraphics
+import EditDayCore
+import Foundation
+import ImageIO
+import Testing
+@testable import EditDayPipeline
+
+struct AgentEditsTests {
+    static func picture(in dir: URL) throws -> URL {
+        let url = dir.appendingPathComponent("sheet.png")
+        let context = try #require(CGContext(data: nil, width: 90, height: 160, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let out = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(out, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(out))
+        return url
+    }
+
+    static func fields(_ list: String...) throws -> [AgentField] {
+        var out: [AgentField] = []
+        for text in list { out.append(try AgentField(text)) }
+        return out
+    }
+
+    /// A photo at output 1–2 s, showing its media from 0.5 s.
+    private func photo(_ f: SessionFixture, _ edits: AgentEdits) async throws -> String {
+        let made = try await edits.addCutaway(file: Self.picture(in: f.dir), at: 1, lane: 0, mediaIn: 0.5, duration: 1, name: "Coil\nsheet ")
+        return try #require(made.id)
+    }
+
+    private func clip(_ f: SessionFixture, _ id: String) throws -> Cutaway {
+        try #require(f.store.load().cutaways.first { $0.id == id })
+    }
+
+    @Test func cameraMarksAndPlacementUseTimelineSeconds() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
+        let id = try await photo(f, edits)
+        #expect(try clip(f, id).manualRange == 1...2 && clip(f, id).mediaOffset == 0.5 && clip(f, id).title == "Coil sheet")
+
+        _ = try await edits.camera(id, stops: [["time": 1, "hold": 0.2, "x": 0.2, "y": 0.8, "zoom": 3], ["time": 1.6, "x": 0.7, "y": 0.3, "zoom": 2, "rotation": 1.5]])
+        let keys = try #require(try clip(f, id).camera)
+        #expect(keys.count == 3 && abs(keys[0].time - 0.5) < 1e-9 && abs(keys[2].time - 1.1) < 1e-9 && keys[2].view.rotation == 1.5)
+
+        _ = try await edits.highlights(id, marks: [["x": 0.1, "y": 0.7, "w": 0.2, "h": 0.2, "time": 1.2, "until": 1.8, "color": "#FF0000"]], adding: false)
+        _ = try await edits.highlights(id, marks: [["shape": "box", "x": 0.4, "y": 0.4, "w": 0.2, "h": 0.2, "time": 1.4]], adding: true)
+        let marks = try #require(try clip(f, id).highlights)
+        #expect(marks.map(\.id) == ["h1", "h2"] && abs(marks[0].start - 0.7) < 1e-9 && abs((marks[0].end ?? 0) - 1.3) < 1e-9)
+        _ = try await edits.removeHighlight(id, mark: "h1")
+        #expect(try clip(f, id).highlights?.map(\.id) == ["h2"])
+
+        _ = try await edits.camera(id, preset: "pushIn")
+        #expect(try clip(f, id).camera == CameraPreset.pushIn.keys(over: 0.5...1.5))
+        _ = try await edits.camera(id, stops: [])
+        #expect(try clip(f, id).camera == nil)
+
+        await #expect(throws: PipelineError.self) { try await edits.camera(id, preset: "spin") }
+        await #expect(throws: PipelineError.self) { try await edits.camera(id, stops: [["time": 9]]) }
+        await #expect(throws: PipelineError.self) {
+            try await edits.highlights(id, marks: [["x": 0.1, "y": 0.1, "w": 0.1, "h": 0.1, "time": 1.6, "colour": "#FF0000"]], adding: true)
+        }
+        await #expect(throws: PipelineError.self) { try await edits.extractAudio(from: "nothing", options: .init()) }
+    }
+
+    @Test func setChangesManyThingsInOneUndoStep() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
+        let id = try await photo(f, edits)
+        let two: JSONValue = [["x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "time": 1], ["x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "time": 1]]
+        let before = try await edits.highlights(id, marks: two, adding: false).version
+        let result = try await edits.set(id, Self.fields("h2.width=0.02", "h2.start=1.5", "marks.color=#00FF00", "name=Coils", "scale=0.5", "fadeIn=0.2"))
+        #expect(result.version == before + 1)
+        let c = try clip(f, id), marks = try #require(c.highlights)
+        #expect(marks[0].width == 0.01 && marks[1].width == 0.02 && marks.allSatisfy { $0.color == "#00FF00" })
+        #expect(abs(marks[1].start - 1) < 1e-9 && c.name == "Coils" && c.transform?.scale == 0.5 && c.fades?.fadeIn == 0.2)
+
+        _ = try await edits.set(id, Self.fields("start=0.5", "end=1.3", "lane=G2"))
+        #expect(try clip(f, id).manualRange == 0.5...1.3 && clip(f, id).lane == 1 && clip(f, id).mediaOffset == 0.5)
+
+        let version = try f.store.load().version
+        for bad in ["h9.width=0.02", "h1.width=5", "h1.glow=1", "width=2", "values.a=1", "lane=G7", "sound=on", "scale=40", "h1.color=red"] {
+            await #expect(throws: PipelineError.self, "\(bad)") { try await edits.set(id, Self.fields(bad)) }
+        }
+        await #expect(throws: PipelineError.self) { try await edits.set(id, Self.fields("start=1", "h1.start=1.2")) }
+        #expect(try f.store.load().version == version)
+        // The same values again are not a new version.
+        #expect(try await edits.set(id, Self.fields("name=Coils")).version == version)
+    }
+
+    @Test func editsForAnOlderVersionAreRefused() async throws {
+        let f = try SessionFixture()
+        let seen = try f.store.load().version
+        _ = try await AgentEdits(projectDir: f.dir, atVersion: seen).words(2...2, keep: false)
+        #expect(try !f.store.load().cuts.isEmpty)
+        await #expect(throws: PipelineError.self) { try await AgentEdits(projectDir: f.dir, atVersion: seen).words(2...2, keep: true) }
+        _ = try await AgentEdits(projectDir: f.dir).undo()
+        #expect(try f.store.load().cuts.isEmpty)
+    }
+
+    @Test func keyframesBlockAStaticTransform() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
+        let id = try await photo(f, edits)
+        _ = try await edits.keyframes(id, keys: [["time": 1, "opacity": 0, "interpolation": "linear"], ["time": 1.5, "x": 0.2, "scale": 1.2]])
+        let keys = try #require(try clip(f, id).transformKeyframes)
+        #expect(keys.count == 2 && abs(keys[0].time - 0.5) < 1e-9 && keys[1].transform.scale == 1.2)
+        await #expect(throws: PipelineError.self) { try await edits.set(id, Self.fields("x=0.1")) }
+        _ = try await edits.keyframes(id, keys: [])
+        _ = try await edits.set(id, Self.fields("x=0.1"))
+        #expect(try clip(f, id).transform?.x == 0.1)
+    }
+
+    @Test func v1ClipsAndOverlaysWithTheSameIdAreToldApart() throws {
+        let f = try SessionFixture()
+        var project = try f.store.load()
+        project.cuts = [Cut(id: "c1", source: "a", in: 0, out: 2)]
+        project.cutaways = [Cutaway(id: "c1", start: .t(0), end: .t(1), kind: .video, asset: "media/a.mp4")]
+        let content = try SessionContent.load(project: project, projectDir: f.dir)
+        let state = EditorUIState(project: f.dir.path, time: 0, selected: [.init(.picture("c1"))])
+        let report = HereReport.make(state: state, content: content, version: 1, projectDir: f.dir)
+        #expect(report.items.map(\.id) == ["V1:c1"] && report.items.first?.kind == "clip")
+        #expect(try AgentEdits.audioSource("c1", project: project) == .clip(.graphic("c1")))
+        #expect(try AgentEdits.audioSource("V1:c1", project: project) == .clip(.picture("c1")))
+    }
+
+    // MARK: - Motion graphics
+
+    static let page = """
+        <html><script type="application/json" id="ed-settings">
+        {"lineWidth": {"type": "number", "title": "Line width", "default": 8, "minimum": 1, "maximum": 40},
+         "label": {"type": "string", "default": "Coil"}}
+        </script><script>window.ed = {render(t) {}}</script></html>
+        """
+
+    @Test func graphicSettingsAreEditedAndRenderedTogether() async throws {
+        let f = try SessionFixture()
+        let html = f.sb.root.appendingPathComponent("coils.html")
+        try Self.page.write(to: html, atomically: true, encoding: .utf8)
+        let renderer = FakeMotionRenderer()
+        let pipeline = MotionPipeline(renderer: renderer, templatesDirectory: MotionPipeline().templatesDirectory)
+        let added = try await pipeline.add(.init(html: html.path, at: 1, duration: 2, lane: 1, name: "Coil circles"),
+                                           paths: f.sb.paths, projectDir: f.dir)
+        let first = try clip(f, added.id)
+        #expect(first.title == "Coil circles" && first.lane == 1 && first.manualRange == 1...3)
+        #expect(renderer.specs.withLock { $0.last?.values["lineWidth"]?.doubleValue } == 8)
+
+        var edits = AgentEdits(projectDir: f.dir)
+        edits.motion = pipeline
+        let result = try await edits.set(added.id, Self.fields("values.lineWidth=12", "values.label=42"))
+        #expect(result.version == added.version + 1)
+        let changed = try clip(f, added.id)
+        #expect(changed.asset != first.asset && changed.params?["values"]?["label"] == .string("42"))
+        #expect(FileManager.default.fileExists(atPath: f.dir.appendingPathComponent(try #require(changed.asset)).path))
+        #expect(renderer.specs.withLock { $0.last?.values["lineWidth"]?.doubleValue } == 12)
+
+        for bad in ["values.lineWidth=90", "values.lineWidth=thick", "values.glow=1", "h1.width=0.02"] {
+            await #expect(throws: PipelineError.self, "\(bad)") { try await edits.set(added.id, Self.fields(bad)) }
+        }
+        // Renaming keeps the render; an empty value restores the default.
+        let count = renderer.count
+        _ = try await edits.set(added.id, Self.fields("name=Rings"))
+        #expect(renderer.count == count)
+        _ = try await edits.set(added.id, Self.fields("values.lineWidth=", "values.label="))
+        #expect(try clip(f, added.id).asset == first.asset)
+    }
+
+    @Test func aFailedRenderChangesNothing() async throws {
+        let f = try SessionFixture()
+        let templates = MotionPipeline().templatesDirectory
+        let added = try await MotionPipeline(renderer: FakeMotionRenderer(), templatesDirectory: templates)
+            .add(.init(template: "text-card", at: 1, duration: 1, values: #"{"text":"Hi"}"#), paths: f.sb.paths, projectDir: f.dir)
+        var edits = AgentEdits(projectDir: f.dir)
+        edits.motion = MotionPipeline(renderer: FakeMotionRenderer(failure: .page("broken")), templatesDirectory: templates)
+        await #expect(throws: PipelineError.self) { try await edits.set(added.id, Self.fields("values.text=Bye")) }
+        #expect(try f.store.load().version == added.version)
+    }
+
+    // MARK: - Here
+
+    @Test func hereShowsTheSelectionOrWhatIsUnderThePlayhead() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir), paths = f.sb.paths
+        let id = try await photo(f, edits)
+        let two: JSONValue = [["x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "time": 1.2], ["x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "time": 1.8]]
+        _ = try await edits.highlights(id, marks: two, adding: false)
+        #expect(try await HereReport.load(paths: paths) == nil)
+
+        var state = EditorUIState(project: f.dir.path, time: 1.5, selected: [.init(.graphic(id))], mark: .init(clip: id, id: "h2"))
+        try state.save(paths: paths)
+        let selected = try #require(try await HereReport.load(paths: paths))
+        #expect(selected.isSelection && selected.items.map(\.id) == [id] && selected.mark == "h2")
+        let text = selected.humanLines.joined(separator: "\n")
+        #expect(text.contains("\"Coil sheet\" id=\(id) photo G1 1.0") && text.contains("selected mark h2: ellipse width=0.01"))
+
+        // Nothing selected: the top graphic first, with only the marks on screen now.
+        state.selected = []
+        state.mark = nil
+        try state.save(paths: paths)
+        let pointed = try #require(try await HereReport.load(paths: paths))
+        #expect(!pointed.isSelection && pointed.items.first?.id == id && pointed.items.contains { $0.lane == "V1" })
+        let lines = pointed.humanLines
+        #expect(lines.contains { $0.contains("mark h1:") } && !lines.contains { $0.contains("mark h2:") })
+
+        // A deleted clip, or an app that is gone, is not reported.
+        state.selected = [.init(.graphic("gone"))]
+        try state.save(paths: paths)
+        #expect(try await HereReport.load(paths: paths)?.isSelection == false)
+        state.pid = 0
+        try state.save(paths: paths)
+        #expect(try await HereReport.load(paths: paths) == nil)
+    }
+}

@@ -238,8 +238,11 @@ extension ProjectSession {
     /// Adds a photo/video cutaway at output time `time` (clipped to the program). Used by dragging from the media panel.
     /// Graphics lanes (`lane >= 0`) get 3 s; a video dropped on a video track (`lane < 0`) gets its own length.
     @discardableResult
-    public func addCutaway(file: URL, at time: Double, lane: Int = 0,
-                           expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+    public func addCutaway(file: URL, at time: Double, lane: Int = 0, mediaIn: Double = 0, duration: Double? = nil,
+                           name: String? = nil, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        guard mediaIn.isFinite, mediaIn >= 0, duration.map({ $0.isFinite && $0 > 0 }) ?? true else {
+            throw .user("Invalid in point or duration.")
+        }
         let dir = directory
         let asset = try await io.run { () throws(PipelineError) in
             try CutawayEdit(paths: EditDayPaths()).importAsset(file, kind: nil, projectDir: dir)
@@ -252,7 +255,8 @@ extension ProjectSession {
         return try await edit(command: "cutaway-add", expected: expected) { project, content throws(PipelineError) in
             let total = content.duration
             guard total > 0 else { throw .user("Import footage before adding cutaways.") }
-            let length = min(natural.flatMap { $0 > 0.1 ? $0 : nil } ?? 3, total)
+            let rest = natural.map { $0 - mediaIn }.flatMap { $0 > 0.1 ? $0 : nil }
+            let length = min(duration ?? rest ?? 3, total)
             let start = max(0, min(time, total - length)), end = start + length
             guard let first = content.map.sourceTime(forOutput: start + 0.001),
                   let last = content.map.sourceTime(forOutput: end - 0.001) else {
@@ -262,6 +266,8 @@ extension ProjectSession {
             var c = Cutaway(id: id, start: .t(first.time), end: .t(last.time), kind: CutawayKind(rawValue: asset.kind), asset: asset.relative)
             c.manualRange = start...end
             c.lane = lane
+            c.mediaOffset = mediaIn
+            c.name = name.flatMap(Cutaway.cleanName)
             project.cutaways.append(c)
             return "cutaway \(id): \(asset.kind) \(asset.relative) at \(String(format: "%.2f", start)) s"
         }

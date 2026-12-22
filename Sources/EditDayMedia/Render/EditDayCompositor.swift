@@ -20,6 +20,8 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     enum Layer: Hashable {
         case caption(Int)
         case still(String)
+        /// A camera cutaway's still at its own pixels, not placed (`+Camera`).
+        case picture(String)
         case background
     }
 
@@ -37,6 +39,8 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         /// Layer images per (render, provider generation, layer, canvas), already placed on the canvas (CI space)
         /// but without motion. `nil` remembers "provider returned nothing"; "no provider registered" is never cached.
         var layers: [CacheKey: CIImage?] = [:]
+        /// The last drawn raster of each highlight, reused while neither the mark nor the camera changes.
+        var marks: [MarkKey: MarkRaster] = [:]
     }
 
     /// Shared Metal-backed context. Color management is off (pass-through): sources are Rec.709 BGRA (the
@@ -162,6 +166,18 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect,
                      crop: NormalizedRect? = nil) -> CIImage
     {
+        var image = upright(frame, transform: t, naturalSize: naturalSize)
+        if let crop { image = Self.crop(image, to: crop) }
+        let w = image.extent.width, h = image.extent.height
+        guard w > 0, h > 0 else { return image }
+        let scale = max(rect.width / w, rect.height / h)
+        let tx = rect.minX + (rect.width - w * scale) / 2, ty = rect.minY + (rect.height - h * scale) / 2
+        image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty))
+        return image.cropped(to: rect)
+    }
+
+    /// Source frame without decoder padding, `preferredTransform` applied, extent at the origin.
+    static func upright(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize) -> CIImage {
         var image = frame
         // Decoders may hand out padded buffers (e.g. 1920×1088 for 1080p HEVC). The padding is at the bottom of the
         // buffer, which is CI y ∈ [0, pad), so keep the top `naturalSize` rows.
@@ -176,14 +192,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         // y-flip negates b and c; the translation is dropped and replaced by moving the result's origin to (0, 0).
         let upright = CGAffineTransform(a: t.a, b: -t.b, c: -t.c, d: t.d, tx: 0, ty: 0)
         image = image.transformed(by: upright)
-        image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
-        if let crop { image = Self.crop(image, to: crop) }
-        let w = image.extent.width, h = image.extent.height
-        guard w > 0, h > 0 else { return image }
-        let scale = max(rect.width / w, rect.height / h)
-        let tx = rect.minX + (rect.width - w * scale) / 2, ty = rect.minY + (rect.height - h * scale) / 2
-        image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty))
-        return image.cropped(to: rect)
+        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 
     /// The part `crop` (normalized, top-left origin) of `image` (extent at the origin), moved back to the origin.

@@ -17,6 +17,18 @@ extension EditDayCompositor {
     func cutawayImage(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
                       canvas: CGSize) -> CIImage? {
         let box = Self.ciRect(cutaway.box, canvas: canvas)
+        let picture = cutaway.camera.isEmpty && cutaway.highlights.isEmpty
+            ? plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas)
+            : markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas)
+        guard let image = picture else { return nil }
+        let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
+                                      duration: (cutaway.end - cutaway.start).seconds) ?? 1
+        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade)
+    }
+
+    /// The cover-fit picture with its slow push, not yet cropped to `box`.
+    func plainPicture(_ cutaway: CutawayLayer, box: CGRect, request: AVAsynchronousVideoCompositionRequest,
+                      renderID: UUID, canvas: CGSize) -> CIImage? {
         var image: CIImage
         switch cutaway.source {
         case .still:
@@ -36,9 +48,7 @@ extension EditDayCompositor {
             image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                                             tx: cx - scale * cx, ty: cy - scale * cy))
         }
-        let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
-                                      duration: (cutaway.end - cutaway.start).seconds) ?? 1
-        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade)
+        return image
     }
 
     /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space.
@@ -60,17 +70,21 @@ extension EditDayCompositor {
     }
 
     /// Provider image for `layer`, placed on the canvas; cached per (render, registration, layer, canvas).
-    func cachedLayer(_ layer: Layer, renderID: UUID, canvas: CGSize,
+    /// `placed: false` keeps the image at its own pixels, for the camera to draw.
+    func cachedLayer(_ layer: Layer, renderID: UUID, canvas: CGSize, placed inFrame: Bool = true,
                              make: (any LayerProvider) -> OverlayImage?) -> CIImage? {
         guard let entry = OverlayRegistry.entry(for: renderID) else {
             // Unregistered (or not yet registered): drop anything cached for this render, cache nothing.
-            state.withLock { $0.layers = $0.layers.filter { $0.key.renderID != renderID } }
+            state.withLock {
+                $0.layers = $0.layers.filter { $0.key.renderID != renderID }
+                $0.marks = $0.marks.filter { $0.key.renderID != renderID }
+            }
             return nil
         }
         let key = CacheKey(renderID: renderID, generation: entry.generation, layer: layer,
                            width: Int(canvas.width.rounded()), height: Int(canvas.height.rounded()))
         if let cached = state.withLock({ $0.layers[key] }) { return cached }
-        let placed = make(entry.provider).map { Self.place($0, canvas: canvas) }
+        let placed = make(entry.provider).map { inFrame ? Self.place($0, canvas: canvas) : CIImage(cgImage: $0.image) }
         state.withLock { s in
             // Entries from an older registration of this render id are stale.
             s.layers = s.layers.filter { $0.key.renderID != renderID || $0.key.generation == entry.generation }

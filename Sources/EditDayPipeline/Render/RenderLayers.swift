@@ -27,7 +27,8 @@ public enum RenderLayers {
         var stills: [String: RenderLayerProvider.Still] = [:]
         for c in inputs.timeline.cutaways where c.kind == "photo" {
             guard let url = inputs.cutawayAssets[c.id] else { continue }
-            stills[c.id] = .init(url: url, placement: c.placement, crop: c.validCrop)
+            stills[c.id] = .init(url: url, placement: c.placement, crop: c.validCrop,
+                                zoom: c.camera.map(CameraPath.maxZoom))
         }
         let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement,
                                            stills: stills,
@@ -48,12 +49,16 @@ final class RenderLayerProvider: LayerProvider {
         let placement: LayerPlacement
         /// Validated `params.crop` of the upright image (applied before cover-fit), nil = whole image.
         var crop: NormalizedRect? = nil
+        /// Closest zoom of its camera path, nil without one. The still is decoded that much sharper.
+        var zoom: Double? = nil
     }
 
     /// Stills are decoded this much larger than their frame so the slow push (up to 1.04×) never upsamples.
     static let pushHeadroom = 1.04
     /// Upper bound of a still's decoded long side, whatever the image's aspect.
     static let maxDecodeSide = 4096.0
+    /// The same bound for a still a camera moves over.
+    static let maxCameraDecodeSide = 8192.0
 
     static func decodeSide(frame: CGSize) -> Double {
         min(maxDecodeSide, max(1, (max(frame.width, frame.height) * pushHeadroom).rounded(.up)))
@@ -100,7 +105,14 @@ final class RenderLayerProvider: LayerProvider {
         let rect = SafeArea.coverRect(imageAspect: aspect, box: still.placement.box, canvasAspect: W / H)
         let frame = CGRect(x: rect.x * W, y: rect.y * H, width: rect.width * W, height: rect.height * H)
         // Decoded so that the cropped part (not the whole image) reaches the frame's size.
-        let maxSide = min(Self.maxDecodeSide, Self.decodeSide(frame: frame.size) / min(crop.width, crop.height))
+        let shown = min(crop.width, crop.height)
+        let maxSide: Double
+        if let zoom = still.zoom {
+            let wanted = Double(max(frame.width, frame.height)) * Self.pushHeadroom * max(1, zoom) / shown
+            maxSide = max(1, min(Self.maxCameraDecodeSide, max(pw, ph), wanted.rounded(.up)))
+        } else {
+            maxSide = min(Self.maxDecodeSide, Self.decodeSide(frame: frame.size) / shown)
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

@@ -7,27 +7,42 @@ extension MotionPipeline {
         public var template: String?
         /// A bespoke page (any path); copied into `assets/motion/src/` when it is not already there.
         public var html: String?
-        public var startWord: Int
-        public var endWord: Int
+        /// Word range; or nil, with `at` + `duration` in timeline seconds.
+        public var startWord: Int?
+        public var endWord: Int?
+        public var at: Double?
+        public var duration: Double?
+        /// 0 = G1, 1 = G2.
+        public var lane: Int = 0
+        /// Name on the timeline; nil = the page's or template's.
+        public var name: String?
         /// JSON object text for the template params.
         public var values: String?
         /// `name=WORD` items.
         public var cues: [String]
         public var backdrop: String?
 
-        public init(template: String? = nil, html: String? = nil, startWord: Int, endWord: Int,
+        public init(template: String? = nil, html: String? = nil, startWord: Int? = nil, endWord: Int? = nil,
+                    at: Double? = nil, duration: Double? = nil, lane: Int = 0, name: String? = nil,
                     values: String? = nil, cues: [String] = [], backdrop: String? = nil) {
             self.template = template; self.html = html; self.startWord = startWord; self.endWord = endWord
             self.values = values; self.cues = cues; self.backdrop = backdrop
+            self.at = at; self.duration = duration; self.lane = lane; self.name = name
         }
     }
 
     public func add(_ request: AddRequest, paths: EditDayPaths, projectDir: URL,
                     progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> CutawayEditSummary {
-        let words = try CutawayEdit.words(projectDir: projectDir).words
-        guard words.indices.contains(request.startWord), words.indices.contains(request.endWord),
-              request.startWord <= request.endWord else {
-            throw .user("word range \(request.startWord)–\(request.endWord) is invalid (words 0–\(words.count - 1), start ≤ end)")
+        guard (0...1).contains(request.lane) else { throw .user("motion graphics go on G1 or G2") }
+        let timed = request.at != nil
+        guard timed != (request.startWord != nil), timed == (request.duration != nil), timed == (request.endWord == nil) else {
+            throw .user("give a word range (--start-word, --end-word) or a time (--at, --duration)")
+        }
+        let words = timed && request.cues.isEmpty ? [] : try CutawayEdit.words(projectDir: projectDir).words
+        if let start = request.startWord, let end = request.endWord {
+            guard words.indices.contains(start), words.indices.contains(end), start <= end else {
+                throw .user("word range \(start)–\(end) is invalid (words 0–\(words.count - 1), start ≤ end)")
+            }
         }
         guard (request.template == nil) != (request.html == nil) else { throw .user("give exactly one of --template or --html") }
         var params: [String: JSONValue] = [:]
@@ -61,8 +76,9 @@ extension MotionPipeline {
 
         do throws(PipelineError) {
             let inputs = try RenderInputs.load(projectDir: projectDir)
-            var cutaway = Cutaway(id: "new", start: .word(request.startWord), end: .word(request.endWord),
-                                  kind: .motion, params: .object(params))
+            var cutaway = try Self.placed(request, params: .object(params), inputs: inputs)
+            let span = cutaway.manualRange.map { "\(Format.number($0.lowerBound, 2))–\(Format.number($0.upperBound, 2)) s" }
+                ?? "words \(request.startWord ?? 0)–\(request.endWord ?? 0)"
             let piece = try MotionPieces.resolve(cutaway, inputs: inputs, projectDir: projectDir,
                                                  templates: templatesDirectory, backend: renderer.backend)
             let result = try await materialize(piece, id: "new", projectDir: projectDir, progress: progress)
@@ -77,11 +93,11 @@ extension MotionPipeline {
                     var c = ready
                     c.id = newID
                     p.cutaways.append(c)
-                    return "added motion \(newID) (words \(request.startWord)–\(request.endWord))"
+                    return "added motion \(newID) (\(span))"
                 }
             }
             let what = piece.spec.template ?? piece.spec.htmlPath ?? "motion"
-            var lines = ["added \(newID): motion \(what) over words \(request.startWord)–\(request.endWord), \(Format.number(piece.spec.duration, 1)) s (v\(project.version))",
+            var lines = ["added \(newID): motion \(what) \"\(ready.title)\" on \(Cutaway.laneName(ready.lane)) over \(span), \(Format.number(piece.spec.duration, 1)) s (v\(project.version))",
                          "\(result.status) \(result.frames) frames in \(Format.number(result.wallSeconds, 1)) s, \(Format.number(Double(result.bytes) / 1e6, 1)) MB, \(piece.asset)"]
             lines += piece.notes.map { "note: \($0.replacingOccurrences(of: "cutaway new:", with: "cutaway \(newID):"))" }
             lines += CutawayEdit.timelineNotes(added: newID, before: before, projectDir: projectDir)
@@ -90,6 +106,27 @@ extension MotionPipeline {
             if let copied { try? FileManager.default.removeItem(at: copied) }
             throw error
         }
+    }
+
+    private static func placed(_ request: AddRequest, params: JSONValue, inputs: RenderInputs) throws(PipelineError) -> Cutaway {
+        var cutaway: Cutaway
+        if let at = request.at, let duration = request.duration {
+            let total = inputs.timeline.duration
+            guard at.isFinite, duration.isFinite, at >= 0, duration > 0, at < total else {
+                throw .user("--at must be on the timeline (0–\(Format.number(total, 2)) s) and --duration above 0")
+            }
+            let range = at...min(total, at + duration), map = inputs.detailed.map
+            // Placed by its output range; the source anchors are only a fallback (see `addTextCard`).
+            let first = map.sourceTime(forOutput: range.lowerBound + 0.001)?.time ?? 0
+            let last = map.sourceTime(forOutput: range.upperBound - 0.001)?.time ?? first
+            cutaway = Cutaway(id: "new", start: .t(first), end: .t(max(first, last)), kind: .motion, params: params)
+            cutaway.manualRange = range
+        } else {
+            cutaway = Cutaway(id: "new", start: .word(request.startWord ?? 0), end: .word(request.endWord ?? 0), kind: .motion, params: params)
+        }
+        cutaway.lane = request.lane
+        cutaway.name = request.name.flatMap(Cutaway.cleanName)
+        return cutaway
     }
 
     /// Project-relative path of the page under `assets/motion/src/`, copying it there if needed. Only the HTML file

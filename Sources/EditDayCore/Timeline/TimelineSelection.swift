@@ -25,6 +25,11 @@ public struct TimelineSelection: Equatable, Sendable {
         Set(targets.compactMap { if case .picture(let id) = $0 { id } else { nil } })
     }
 
+    /// What a drag that starts on `target` moves: the whole selection when it is part of it, else only that item.
+    public func dragTargets(from target: PrecisionTarget) -> Set<PrecisionTarget> {
+        targets.contains(target) ? targets : [target]
+    }
+
     /// Plain click: exactly this target, or nothing.
     public mutating func select(_ target: PrecisionTarget?) {
         self = TimelineSelection(target)

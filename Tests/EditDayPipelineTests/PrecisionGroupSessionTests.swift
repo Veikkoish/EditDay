@@ -41,6 +41,19 @@ import Testing
         #expect(await session.content.timeline.captions.contains { $0.id == caption })
     }
 
+    @Test func groupMoveIsOneVersionAndUndoRestoresAll() async throws {
+        let (session, fixture) = try await opened()
+        defer { withExtendedLifetime(fixture) {} }
+        let before = await session.snapshot
+        let after = try await session.applyPrecision(.moveMany([.picture("c"), .graphic("h")], by: 1), base: EditBase(before))
+        #expect(after.version == before.version + 1)
+        #expect(after.project.cuts.map(\.outputStart) == [0, 2, 5])
+        #expect(after.project.cutaways.map(\.manualRange) == [2.5...3.5, 5.5...6.5])
+        let undone = try await session.undo()
+        #expect(undone.project.cuts == before.project.cuts)
+        #expect(undone.project.cutaways == before.project.cutaways)
+    }
+
     @Test func staleBaseAndInvalidSelectionAreRejected() async throws {
         let (session, fixture) = try await opened()
         defer { withExtendedLifetime(fixture) {} }

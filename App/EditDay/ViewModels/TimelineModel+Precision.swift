@@ -12,6 +12,8 @@ struct TimelineDrag: Equatable {
     var lane: Int
     var edit: PrecisionEdit?
     var snapped = false
+    /// Everything that moves together (the dragged item included); empty when it moves alone.
+    var group: [DragItem] = []
 }
 
 extension TimelineModel {
@@ -203,19 +205,19 @@ extension TimelineModel {
         }
     }
 
-    func snapTargets(excluding target: PrecisionTarget) -> [Double] {
+    func snapTargets(excluding moving: Set<PrecisionTarget>) -> [Double] {
         guard let project else { return [] }
         var targets = [project.playback.time] + project.content.map.entries.filter {
-            target != .picture($0.cutID)
+            !moving.contains(.picture($0.cutID))
         }.flatMap { [$0.outputStart, $0.outputEnd] }
         targets += project.content.timeline.cutaways.filter {
-            target != .graphic($0.id)
+            !moving.contains(.graphic($0.id))
         }.flatMap { [$0.outputStart, $0.outputEnd] }
         targets += project.content.timeline.captions.filter {
-            target != .caption($0.id)
+            !moving.contains(.caption($0.id))
         }.flatMap { [$0.start, $0.end] }
         targets += (project.content.inputs.project.audioMix?.tracks ?? []).filter {
-            target != .audio($0.id)
+            !moving.contains(.audio($0.id))
         }.compactMap { range(of: .audio($0.id)) }.flatMap { [$0.lowerBound, $0.upperBound] }
         return targets
     }
@@ -226,16 +228,14 @@ extension TimelineModel {
             guard !committing, let range = range(of: target) else { deadGesture = true; return }
             project.playback.pause()
             if viewport == nil { viewport = currentViewport }
-            select(target)
-            let initialLane: Int
-            switch target {
-            case .picture: initialLane = Self.pictureLane
-            case .graphic(let id): initialLane = lane(id)
-            case .caption: initialLane = 0
-            case .audio: return
+            let group = edge == nil ? dragGroup(for: target) : []
+            if group.isEmpty {
+                select(target)
+                // A single audio clip is dragged by its own lane.
+                if case .audio = target { return }
             }
             drag = TimelineDrag(target: target, edge: edge, base: project.base,
-                                wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: initialLane)
+                                wordsDigest: project.content.wordsDigest, original: range, proposed: range, lane: dragLane(of: target), group: group)
             if edge != nil { beginTrimPreview(target) }
         }
         guard var d = drag, d.target == target, d.edge == edge else { return }
@@ -245,7 +245,7 @@ extension TimelineModel {
         let raw = original + translation.width / pps
         var position = raw
         if snap && !NSEvent.modifierFlags.contains(.option) {
-            let targets = snapTargets(excluding: target)
+            let targets = snapTargets(excluding: d.group.isEmpty ? [target] : Set(d.group.map(\.target)))
             let tolerance = min(0.25, 7 / pps)
             position = edge == nil
                 ? TimelineSnap.moveStart(raw, duration: end - start, to: targets, tolerance: tolerance)
@@ -254,6 +254,11 @@ extension TimelineModel {
         let minimum = frames.seconds(1)
         var frame = frames.frame(at: position)
         d.snapped = raw != position
+        if !d.group.isEmpty {
+            d.moveGroup(toStart: frames.seconds(frame), frames: frames)
+            drag = d
+            return
+        }
         if case .graphic(let id) = target { d.lane = lane(id) }
         if let edge {
             var low = 0.0, high = Double.infinity

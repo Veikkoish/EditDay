@@ -1,4 +1,3 @@
-import AVFoundation
 import EditDayCore
 import EditDayPipeline
 import SwiftUI
@@ -51,7 +50,7 @@ struct CropEditor: View {
             }
         }
         .disabled(model.timeline.committing)
-        .task(id: cutaway.asset) { image = await load() }
+        .task(id: cutaway.asset) { image = await OverlayPicture.load(cutaway, in: model.directory) }
         .onChange(of: model.base) { draft = nil }
     }
 
@@ -112,16 +111,5 @@ struct CropEditor: View {
         params["crop"] = rect.map { .object(["x": round4($0.x), "y": round4($0.y), "w": round4($0.width), "h": round4($0.height)]) }
         draft = nil
         model.timeline.setParams(cutaway.id, .object(params), base: base)
-    }
-
-    private func load() async -> CGImage? {
-        guard let asset = cutaway.asset else { return nil }
-        let url = model.directory.appendingPathComponent(asset)
-        if cutaway.kind.rawValue == "photo" { return Thumbnails.image(url, maxSize: 480) }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 480)
-        let t = CMTime(seconds: cutaway.params?["in"]?.doubleValue ?? 0, preferredTimescale: 600)
-        return try? await generator.image(at: t).image
     }
 }

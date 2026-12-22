@@ -47,14 +47,28 @@ struct CutawayLayer: Sendable, Equatable {
     var transform: OverlayTransform? = nil
     var transformKeyframes: [OverlayKeyframe] = []
     var fades: ClipFades? = nil
+    /// Camera path over the picture inside `box`; empty = the plain cover fit.
+    var camera: [CameraKeyframe] = []
+    /// Marks drawn on the picture, in picture fractions.
+    var highlights: [PictureHighlight] = []
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }
         return nil
     }
 
+    /// Seconds since the original overlay began (the time base of its keyframes and highlights).
+    func localTime(at time: CMTime) -> Double { (time - start).seconds + mediaOffset }
+
+    var isCroppedVideo: Bool { trackID != nil && crop != nil }
+
+    /// What the camera sees; nil without a camera path.
+    func cameraView(at time: CMTime) -> CameraView? {
+        camera.isEmpty ? nil : CameraKeyframe.value(at: localTime(at: time), keys: camera)
+    }
+
     func transform(at time: CMTime) -> OverlayTransform {
-        OverlayKeyframe.value(at: (time - start).seconds + mediaOffset, keys: transformKeyframes,
+        OverlayKeyframe.value(at: localTime(at: time), keys: transformKeyframes,
                               fallback: transform ?? OverlayTransform())
     }
 
@@ -63,7 +77,7 @@ struct CutawayLayer: Sendable, Equatable {
         guard slowPush else { return 1 }
         let length = pushDuration ?? (end - start).seconds
         guard length > 0 else { return 1 }
-        let p = min(max(((time - start).seconds + mediaOffset) / length, 0), 1)
+        let p = min(max(localTime(at: time) / length, 0), 1)
         return 1 + 0.04 * p
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Edits that touch several timeline items at once (group delete, duplicate). One call = one project mutation.
+/// Edits that touch several timeline items at once (group delete, group move, duplicate). One call = one project mutation.
 public enum PrecisionGroup {
     private typealias Failure = PrecisionPicture.Failure
     private static let epsilon = 1e-9
@@ -13,6 +13,9 @@ public enum PrecisionGroup {
             return true
         case .deleteMany(let targets):
             try deleteMany(targets, project: &project, timeline: timeline)
+            return true
+        case .moveMany(let targets, let delta):
+            try moveMany(targets, by: delta, project: &project, timeline: timeline)
             return true
         case .duplicateGraphic(let id, let frame):
             try duplicate(id, startFrame: frame, project: &project, timeline: timeline)

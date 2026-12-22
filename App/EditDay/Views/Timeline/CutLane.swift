@@ -65,9 +65,7 @@ struct CutLane: View {
                     .accessibilityValue(selected ? "selected" : "not selected")
                     .accessibilityAddTraits(.isButton)
             }
-            if let d = model.timeline.drag, d.lane == TimelineModel.pictureLane {
-                DragPreview(drag: d, viewport: viewport)
-            }
+            DragPreview(drag: model.timeline.drag, lane: TimelineModel.pictureLane, viewport: viewport)
         }
     }
 }
@@ -105,16 +103,24 @@ struct TrimHandles: ViewModifier {
 }
 
 struct DragPreview: View {
-    let drag: TimelineDrag
+    let drag: TimelineDrag?
+    let lane: Int
     let viewport: TimelineViewport
 
     var body: some View {
-        let x = viewport.x(at: drag.proposed.lowerBound)
-        let end = viewport.x(at: drag.proposed.upperBound)
-        RoundedRectangle(cornerRadius: 4)
+        if let drag {
+            let ghosts = drag.ghosts(lane: lane)
+            ForEach(ghosts.indices, id: \.self) { outline(ghosts[$0], snapped: drag.snapped) }
+        }
+    }
+
+    private func outline(_ range: ClosedRange<Double>, snapped: Bool) -> some View {
+        let x = viewport.x(at: range.lowerBound)
+        let end = viewport.x(at: range.upperBound)
+        return RoundedRectangle(cornerRadius: 4)
             .fill(Color.white.opacity(0.22))
             .overlay(RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(drag.snapped ? Color.mint : Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                .strokeBorder(snapped ? Color.mint : Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
             .frame(width: max(1, end - x)).offset(x: x).allowsHitTesting(false)
     }
 }
@@ -149,6 +155,12 @@ struct ClipMenu: View {
         if timeline.canReverse(target) {
             Button(timeline.isReversed(target) ? "Play Forward" : "Reverse") { timeline.reverse(group ? timeline.selection.targets : [target]) }
                 .disabled(timeline.reversing || timeline.isLocked(target))
+        }
+        if !group, let request = timeline.extractRequest(for: target) {
+            Button { timeline.extractAudio(request) } label: { Label("Extract Audio", systemImage: "waveform") }
+                .disabled(timeline.extractingAudio || timeline.isLocked(target))
+            Button("Extract Audio…") { timeline.extractRequest = request }
+                .disabled(timeline.extractingAudio || timeline.isLocked(target))
         }
         if case .audio(let id) = target {
             Menu("Move to Track") {

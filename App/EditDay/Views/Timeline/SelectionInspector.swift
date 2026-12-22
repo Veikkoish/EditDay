@@ -7,6 +7,8 @@ struct SelectionInspector: View {
     let model: ProjectModel
     /// Snapshot mode: no ScrollView and no AppKit-backed controls (ImageRenderer draws neither).
     var still = false
+    /// Fixed playhead, for snapshots.
+    var now: Double?
 
     var body: some View {
         if still {
@@ -30,7 +32,7 @@ struct SelectionInspector: View {
         switch model.timeline.selected {
         case .graphic(let id):
             if let block = model.timeline.blocks.first(where: { $0.id == id }) {
-                CutawayInspector(model: model, block: block, still: still).id(id)
+                CutawayInspector(model: model, block: block, still: still, now: now).id(id)
             } else {
                 hint
             }
@@ -44,6 +46,12 @@ struct SelectionInspector: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(track.name, systemImage: "waveform").font(.headline)
                     TrackLevelControl(model: model, track: track)
+                    Button {
+                        model.timeline.extractAudio(from: .clip(.audio(id)), options: AudioExtractionOptions(clean: true, normalize: true),
+                                                    title: "Cleaning up audio", done: "Audio cleaned up.")
+                    } label: { Label("Clean Up & Boost", systemImage: "wand.and.sparkles") }
+                    .disabled(model.timeline.extractingAudio || track.referenceSource != nil)
+                    .help("Remove room noise and set a healthy volume")
                     if let credit = track.attribution, !credit.isEmpty { Text(credit).font(.caption).textSelection(.enabled) }
                     if track.referenceSource != nil {
                         Text("Timing follows the linked camera clip.").foregroundStyle(.secondary)
@@ -74,13 +82,14 @@ struct CutawayInspector: View {
     let model: ProjectModel
     let block: CutawayBlock
     var still: Bool
+    /// Fixed playhead, for snapshots.
+    var now: Double?
 
     var body: some View {
         let c = block.cutaway
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(CutawayBlockView.title(c), systemImage: CutawayBlockView.icon(c.kind.rawValue))
-                    .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                OverlayNameField(model: model, cutaway: c, still: still).id("name-" + c.id)
                 Spacer()
                 Text(c.id).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
             }
@@ -119,6 +128,8 @@ struct CutawayInspector: View {
             if c.kind == .motion {
                 MotionInspector(model: model, cutaway: c, still: still)
             } else {
+                PictureEditor(model: model, cutaway: c, still: still, now: now).id("picture-" + c.id)
+                Divider()
                 CropEditor(model: model, cutaway: c, still: still)
                 Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
             }
@@ -159,6 +170,47 @@ struct CutawayInspector: View {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(AssetSource.self, from: data)
+    }
+}
+
+/// The overlay's name, edited in place. Return or leaving the field saves it.
+private struct OverlayNameField: View {
+    let model: ProjectModel
+    let cutaway: Cutaway
+    var still: Bool
+    @State private var draft = ""
+    /// State the edit started on (focus gained).
+    @State private var base: EditBase?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: CutawayBlockView.icon(cutaway.kind.rawValue))
+            if still {
+                Text(cutaway.title).lineLimit(1)
+            } else {
+                TextField("Name", text: $draft)
+                    .textFieldStyle(.plain).focused($focused)
+                    .onSubmit { focused = false }
+                    .onExitCommand { draft = cutaway.title; focused = false }
+                    .onChange(of: focused) { _, now in
+                        if now { base = model.base } else { save() }
+                    }
+                    .help("Rename on the timeline")
+                    .accessibilityLabel("Overlay name")
+            }
+        }
+        .font(.headline)
+        .onAppear { draft = cutaway.title }
+        .onChange(of: cutaway.title) { _, title in if !focused { draft = title } }
+    }
+
+    private func save() {
+        guard let started = base else { return }
+        base = nil
+        guard draft != cutaway.title else { return }
+        model.timeline.rename(cutaway.id, to: draft, base: started)
+        if Cutaway.cleanName(draft) == nil { draft = cutaway.title }
     }
 }
 

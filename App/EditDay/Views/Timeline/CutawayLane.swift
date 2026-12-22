@@ -20,9 +20,7 @@ struct CutawayLane: View {
             ForEach(model.timeline.blocks.filter { model.timeline.lane($0.id) == lane }) { block in
                 CutawayBlockView(model: model, block: block, viewport: viewport, acceptsDrops: acceptsDrops)
             }
-            if let d = model.timeline.drag, d.lane == lane {
-                DragPreview(drag: d, viewport: viewport)
-            }
+            DragPreview(drag: model.timeline.drag, lane: lane, viewport: viewport)
         }
     }
 }
@@ -100,7 +98,7 @@ struct CutawayBlockView: View {
             .gesture(move)
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("overlay-\(c.id)")
-            .accessibilityLabel("Overlay")
+            .accessibilityLabel("Overlay \(c.title)")
             .accessibilityValue(selected ? "selected" : "not selected")
             .accessibilityAddTraits(.isButton)
             .contextMenu {
@@ -118,7 +116,7 @@ struct CutawayBlockView: View {
                     model.timeline.swap(c.id, file: url, base: model.base)
                 }
             })
-            .help(c.asset ?? c.id)
+            .help(c.title)
             .overlay(alignment: .topLeading) {
                 if selected || model.timeline.showAllKeyframes, let context = model.overlayContext(id: c.id) {
                     let grid = context.editing.grid
@@ -130,6 +128,11 @@ struct CutawayBlockView: View {
                         selectedTime: model.timeline.selectedKeyframe.flatMap { $0.kind == .overlay && $0.clipID == c.id ? $0.time : nil },
                         select: { model.timeline.selectedKeyframe = KeyframeRef(kind: .overlay, clipID: c.id, time: $0) },
                         move: { model.moveOverlayKeyframe(id: c.id, at: $0, to: $1) })
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if selected || model.timeline.showAllKeyframes, c.camera?.isEmpty == false {
+                    CameraStopMarkers(model: model, block: block, viewport: viewport, selected: selected)
                 }
             }
             .offset(x: x)
@@ -172,7 +175,7 @@ struct CutawayBlockView: View {
             }
             if width > 70 {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(Self.title(c)).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                    Text(c.title).font(.system(size: 10, weight: .medium)).lineLimit(1)
                     if let badge = badge(status) {
                         Text(badge).font(.system(size: 8, weight: .semibold))
                             .padding(.horizontal, 4).padding(.vertical, 1)
@@ -194,15 +197,6 @@ struct CutawayBlockView: View {
         if model.timeline.rendering.contains(block.id) { return "rendering…" }
         if status?.stale == true { return "stale" }
         return block.shown == nil ? "not shown" : nil
-    }
-
-    static func title(_ c: Cutaway) -> String {
-        if c.kind == .motion {
-            if c.params?["template"]?.stringValue == "text-card",
-               let text = c.params?["values"]?["text"]?.stringValue, !text.isEmpty { return text }
-            return c.params?["template"]?.stringValue ?? c.params?["html"]?.stringValue ?? c.id
-        }
-        return c.asset.map { URL(fileURLWithPath: $0).lastPathComponent } ?? c.id
     }
 
     static func color(_ kind: String) -> Color {

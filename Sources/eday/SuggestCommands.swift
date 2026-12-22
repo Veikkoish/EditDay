@@ -8,8 +8,8 @@ struct SuggestCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "Accept one filler/pause suggestion id after previewing it.") var accept: String?
     @Option(help: "Project version shown when previewing.") var version: Int?
-    @Option(help: "Project digest from eday mcp status.") var digest: String?
-    @Option(help: "Transcript digest from eday mcp status.") var wordsDigest: String?
+    @Option(help: "Project digest from eday suggest --json.") var digest: String?
+    @Option(help: "Transcript digest from eday suggest --json.") var wordsDigest: String?
 
     func run() async throws {
         let paths = EditDayPaths()

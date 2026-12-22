@@ -16,12 +16,16 @@ struct MotionTemplatesCommand: AsyncParsableCommand {
 
 struct MotionAddCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "add", abstract: "Render a motion graphic and show it over a range of words.")
+        commandName: "add", abstract: "Render a motion graphic and show it over a range of words or at a time.")
     @OptionGroup var global: GlobalOptions
     @Option(help: "Template name (see eday motion templates).") var template: String?
     @Option(help: "Bespoke HTML page, copied into assets/motion/src/. Use only when no template fits.") var html: String?
-    @Option(help: "First word index (see eday transcript).") var startWord: Int
-    @Option(help: "Last word index, inclusive.") var endWord: Int
+    @Option(help: "What it is called on the timeline, e.g. \"Coil circles\".") var name: String?
+    @Option(help: "First word index (see eday transcript).") var startWord: Int?
+    @Option(help: "Last word index, inclusive.") var endWord: Int?
+    @Option(help: "Start in timeline seconds, instead of words.") var at: Double?
+    @Option(help: "Seconds shown, with --at.") var duration: Double?
+    @Option(help: "G1 or G2 (drawn above G1).") var lane = "G1"
     @Option(help: "Template params as a JSON object.") var values: String?
     @Option(help: "File with the template params (JSON object).") var valuesFile: String?
     @Option(help: "Beat on a word: name=WORD. Repeatable.") var cue: [String] = []
@@ -33,6 +37,7 @@ struct MotionAddCommand: AsyncParsableCommand {
 
     func run() async throws {
         let paths = EditDayPaths()
+        guard let track = Cutaway.lane(named: lane) else { throw ValidationError("--lane must be G1 or G2") }
         var text = values
         if let valuesFile {
             guard let read = try? String(contentsOf: fileURL(valuesFile), encoding: .utf8) else {
@@ -41,7 +46,7 @@ struct MotionAddCommand: AsyncParsableCommand {
             text = read
         }
         let request = MotionPipeline.AddRequest(template: template, html: html, startWord: startWord, endWord: endWord,
-                                                values: text, cues: cue, backdrop: backdrop)
+                                                at: at, duration: duration, lane: track, name: name, values: text, cues: cue, backdrop: backdrop)
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
             return try await MotionPipeline().add(request, paths: paths, projectDir: dir)

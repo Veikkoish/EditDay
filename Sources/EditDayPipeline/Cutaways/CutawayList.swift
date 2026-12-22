@@ -4,6 +4,7 @@ import Foundation
 public struct CutawayListSummary: Codable, Sendable, Equatable {
     public struct Item: Codable, Sendable, Equatable {
         public var id: String
+        public var name: String
         public var kind: String
         public var range: String
         public var asset: String?
@@ -26,7 +27,7 @@ public struct CutawayListSummary: Codable, Sendable, Equatable {
             let out = if let a = c.outputStart, let b = c.outputEnd {
                 "\(Format.number(a, 2))–\(Format.number(b, 2)) s"
             } else { "not rendered" }
-            return "\(c.id)  \(c.kind)  \(c.range)  \(out)  \(c.asset ?? "-")"
+            return "\(c.id)  \"\(TimelineItem.short(c.name))\"  \(c.kind)  \(c.range)  \(out)  \(c.asset ?? "-")"
         }
         return lines
     }
@@ -49,7 +50,7 @@ public struct CutawayList: Sendable {
             }
             let r = rendered[c.id]
             return CutawayListSummary.Item(
-                id: c.id, kind: c.kind.rawValue, range: "\(Self.describe(c.start))–\(Self.describe(c.end))", asset: c.asset,
+                id: c.id, name: c.title, kind: c.kind.rawValue, range: "\(Self.describe(c.start))–\(Self.describe(c.end))", asset: c.asset,
                 outputStart: r?.outputStart, outputEnd: r?.outputEnd)
         }
         return CutawayListSummary(cutaways: items, dropped: inputs.detailed.droppedCutaways, warnings: warnings)

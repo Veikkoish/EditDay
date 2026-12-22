@@ -344,6 +344,28 @@ final class EditDayUITests: XCTestCase {
         XCTAssertTrue(waitFor(timeout: 8) { clip.value as? String == "selected" }, "marquee did not select the clip")
     }
 
+    func testDraggingOneSelectedItemMovesTheWholeSelection() {
+        let overlay = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'overlay-'")).firstMatch
+        let clips = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'clip-'"))
+        XCTAssertTrue(overlay.waitForExistence(timeout: 20), "overlay block missing")
+        // The last clip has free room to its right.
+        let clip = clips.element(boundBy: clips.count - 1)
+        overlay.click()
+        XCUIElement.perform(withKeyModifiers: .command) {
+            clip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        }
+        XCTAssertTrue(waitFor { overlay.value as? String == "selected" && clip.value as? String == "selected" })
+        let overlayX = overlay.frame.minX, clipX = clip.frame.minX
+        let grab = clip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grab.click(forDuration: 0.2, thenDragTo: grab.withOffset(CGVector(dx: 40, dy: 0)))
+        XCTAssertTrue(waitFor(timeout: 10) { clip.frame.minX > clipX + 15 }, "dragged clip did not move")
+        XCTAssertTrue(waitFor(timeout: 10) { overlay.frame.minX > overlayX + 15 }, "the other selected item stayed behind")
+        XCTAssertEqual(clip.frame.minX - clipX, overlay.frame.minX - overlayX, accuracy: 3)
+        XCTAssertEqual(overlay.value as? String, "selected")
+        XCTAssertEqual(clip.value as? String, "selected")
+        shot("group-moved")
+    }
+
     private func waitFor(timeout: TimeInterval = 6, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

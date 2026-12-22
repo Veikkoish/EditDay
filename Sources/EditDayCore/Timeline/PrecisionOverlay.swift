@@ -11,7 +11,7 @@ public enum PrecisionOverlay {
         case .joinPictures, .movePicture, .pictureToVideo, .videoToPicture: throw Failure("Select a graphic or caption.")
         case .delete(let t), .trim(let t, _, _), .split(let t, _): target = t
         case .moveGraphic(let id, _, _): target = .graphic(id)
-        case .deleteMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
+        case .deleteMany, .moveMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
         }
         switch target {
         case .graphic(let id):
@@ -114,7 +114,7 @@ public enum PrecisionOverlay {
         var a = start, b = end
         switch edit {
         case .joinPictures, .movePicture, .pictureToVideo, .videoToPicture: throw Failure("Select a graphic or caption.")
-        case .deleteMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
+        case .deleteMany, .moveMany, .duplicateGraphic: throw Failure("Group edits are applied by PrecisionGroup.")
         case .delete: return []
         case .split(_, let frame):
             let time = grid.seconds(frame)

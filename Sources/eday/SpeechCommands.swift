@@ -18,8 +18,10 @@ struct TranscribeCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            if timeline { return try await Transcribe(paths: paths).runTimeline(engine: engine, projectDir: dir) }
-            return try await Transcribe(paths: paths).run(engine: engine, source: source, projectDir: dir)
+            return try await AgentActivity.during("transcribe", directory: dir) { () async throws(PipelineError) in
+                if timeline { return try await Transcribe(paths: paths).runTimeline(engine: engine, projectDir: dir) }
+                return try await Transcribe(paths: paths).run(engine: engine, source: source, projectDir: dir)
+            }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

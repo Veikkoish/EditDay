@@ -122,6 +122,8 @@ struct ImportedAudioLane: View {
     /// Running drag on an unlinked track (music, voice-over): body moves it, the ends trim it.
     @State private var drag: (kind: DragKind, seconds: Double)?
     @State private var dragBase: EditBase?
+    /// This gesture moves the whole selection, so the timeline model runs it.
+    @State private var draggingGroup = false
     enum DragKind { case move, trimIn, trimOut }
     private let handleWidth = 7.0
     /// Durations and peaks loaded ahead of time for `--snapshot` (ImageRenderer does not run `.task`).
@@ -140,6 +142,9 @@ struct ImportedAudioLane: View {
 
     /// The track as it would be after the running drag.
     private var shown: ProjectAudioTrack {
+        if let delta = model.timeline.groupDelta(of: .audio(track.id)) {
+            return Self.applying(.move, seconds: delta, to: track, duration: knownDuration)
+        }
         guard let drag else { return track }
         return Self.applying(drag.kind, seconds: drag.seconds, to: track, duration: knownDuration)
     }
@@ -237,6 +242,13 @@ struct ImportedAudioLane: View {
     private func dragGesture(_ kind: DragKind) -> some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .global)
             .onChanged { value in
+                if kind == .move, drag == nil, !draggingGroup {
+                    draggingGroup = !model.timeline.dragGroup(for: .audio(track.id)).isEmpty
+                }
+                if draggingGroup {
+                    model.timeline.dragChanged(.audio(track.id), edge: nil, translation: value.translation)
+                    return
+                }
                 if drag == nil {
                     dragBase = model.base
                     model.timeline.click(.audio(track.id))
@@ -246,7 +258,7 @@ struct ImportedAudioLane: View {
                 let frames = model.timeline.frames
                 var dt = value.translation.width / viewport.pixelsPerSecond
                 if model.timeline.snap && !NSEvent.modifierFlags.contains(.option) {
-                    let targets = model.timeline.snapTargets(excluding: .audio(track.id))
+                    let targets = model.timeline.snapTargets(excluding: [.audio(track.id)])
                     let tolerance = min(0.25, 7 / viewport.pixelsPerSecond)
                     let start = track.offset + (track.trimIn ?? 0)
                     let end = track.offset + min(knownDuration, track.trimOut ?? knownDuration)
@@ -267,6 +279,11 @@ struct ImportedAudioLane: View {
                 }
             }
             .onEnded { _ in
+                if draggingGroup {
+                    draggingGroup = false
+                    model.timeline.dragEnded()
+                    return
+                }
                 defer {
                     drag = nil; dragBase = nil; rowsMoved = 0; model.timeline.draggedAudio = nil
                     if !model.timeline.committing { model.playback.endTrim() }

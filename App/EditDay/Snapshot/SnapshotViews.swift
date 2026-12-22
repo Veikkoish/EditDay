@@ -28,6 +28,8 @@ enum SnapshotKind: String, CaseIterable {
     case timelineAudio = "timeline-audio"
     /// The top bar while busy: counting, several at once, not countable, and narrow.
     case headerWork = "header-work"
+    /// A photo or video overlay (`--select <id>`) with a camera move and highlights, and the Extract Audio sheet.
+    case pictureEditor = "picture-editor"
     case text
     case textEdit = "text-edit"
     /// A Lower third text card added at `--time` on a scratch copy and rendered, shown on the phone preview.
@@ -38,9 +40,10 @@ enum SnapshotKind: String, CaseIterable {
                   preset: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
         let sampleAudio = self == .audio || self == .timelineAudio
-        let dir = preset == nil && !sampleAudio && self != .phoneText ? projectDir : try Self.scratchCopy(of: projectDir)
+        let dir = preset == nil && !sampleAudio && self != .phoneText && self != .pictureEditor ? projectDir : try Self.scratchCopy(of: projectDir)
         if sampleAudio { try Self.addSampleAudio(to: dir) }
         if self == .phoneText { try Self.detachAssets(of: dir) }
+        if self == .pictureEditor { try Self.copyAssets(of: dir) }
         let model = try await ProjectModel.open(dir, paths: paths, live: false)
         if sampleAudio { try await Self.commitSampleMix(model); await ImportedAudioLane.preload(model: model) }
         if let preset {
@@ -99,6 +102,8 @@ enum SnapshotKind: String, CaseIterable {
             _ = try await MotionPipeline().prepare(projectDir: dir, id: id)
             let fresh = try await ProjectModel.open(dir, paths: paths, live: false)
             return try await phone(fresh, .reels, time: at + 1)
+        case .pictureEditor:
+            return try await Self.pictureEditor(model, select: select)
         case .timelineAudio:
             return try await timeline(model, time: time, select: select)
         case .style:

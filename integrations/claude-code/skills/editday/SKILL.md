@@ -28,6 +28,9 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | Command | What it does |
 |---|---|
 | `eday status` | Compact project overview. Read this first. |
+| `eday here` | What the user points at in the app: selection, open mark, playhead. |
+| `eday timeline` | Everything on the timeline: ids, names, lanes, times, marks and editable settings. |
+| `eday set <id> key=value …` | Change one overlay or graphic, as one undo step. See "This, here". |
 | `eday new <name> [--title T] [--layout ab-roll\|cutout] [--script F] [--projects-dir D]` | Create a project and make it active. |
 | `eday open [<name or path>] [--no-launch]` | Make a project active and open the app. |
 | `eday ingest <files…> [--copy]` | Add media as sources (symlinked unless `--copy`). |
@@ -36,11 +39,13 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday script set <file>` | Copy a script into the project and link it. |
 | `eday transcript [--from N] [--to M]` | Sentences with word indices; use a range on long videos. |
 | `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. |
+| `eday words cut\|restore <first> <last>` | Remove or bring back transcript words (inclusive). |
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
 | `eday render [--preview] [--out F]` | Export to `renders/`; `--preview` is 540×960 and fast. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
 | `eday cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |
+| `eday cutaway add --at S --asset <file> [--duration S] [--lane G1\|G2\|V2…] [--in S] [--name N]` | The same at a timeline time, on any lane. |
 | `eday cutaway list` | Cutaways with output times, plus any the render will skip and why. |
 | `eday cutaway remove <id>` | Remove a cutaway; the asset file stays. |
 | `eday cutaways suggest` | Word ranges from the script's `[broll: …]` markers, inbox file names and indexed footage, with ready-to-run commands. |
@@ -49,9 +54,16 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday assets search "<q>" [--source openverse\|wikipedia\|giphy\|brave]` | Find images or clips on the web. `brave` costs money per query: ask first. `giphy` and `brave` need keys. |
 | `eday assets fetch <n>` | Download result n of the last search into `assets/` with its license/source sidecar. |
 | `eday motion templates` | Built-in motion graphic templates and their params (`*` = required). |
-| `eday motion add --template T --start-word N --end-word M [--values JSON\|--values-file F] [--cue name=WORD …]` | Render a motion graphic and show it over words N–M. `--backdrop scrim` (default), `solid` or `none`. `--html F` instead of `--template` for a bespoke page. |
+| `eday motion add --name "Coil circles" --template T --start-word N --end-word M [--lane G1\|G2] [--values JSON\|--values-file F] [--cue name=WORD …]` | Render a motion graphic and show it over words N–M. `--backdrop scrim` (default), `solid` or `none`. `--html F` instead of `--template` for a bespoke page; `--at S --duration S` instead of words. |
 | `eday motion render [<id>] [--force]` | Re-render pieces that are missing or stale (after a recut). `eday render` does this itself. |
 | `eday motion gc [--dry-run]` | Delete cached motion renders that the project and its last 20 versions don't use. |
+| `eday text "<text>" --at S [--preset P]` | Editable text card: Title, Lower third, Big word, Subtitle, Quote, Stat or Name tag. |
+| `eday camera <id> --preset P \| --stops JSON \| --clear` | Camera move over a photo or video. |
+| `eday marks <id> --add JSON \| --replace JSON \| --remove h2 \| --clear` | Ellipse, box, underline or spotlight drawn on a photo or video. |
+| `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
+| `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
+| `eday frame <seconds>` | PNG of the edited frame at a time. |
+| `eday undo` | Undo the last edit. |
 | `eday layout set <ab\|cutout>` | `ab` = full-frame talking head (default); `cutout` = the person cut out over the background. |
 | `eday background set --image F \| --video F \| --motion T` | One background for the whole video. Video and motion loop. `--crop x,y,w,h` (image/video, 0–1); `--param k=v` and `--loop 8` (motion). |
 | `eday background show` / `eday background clear` | Show or remove the background; asset files stay. |
@@ -60,7 +72,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday usage [--month YYYY-MM]` | Metered API usage and cost. |
 | `eday doctor` | Check tools, keys, disk and this skill's install state. |
 
-Summary commands take `--json`; project commands also take `--project <dir>`. `eday mcp` reserves stdout for newline-delimited protocol messages. `eday <command> --help` is the source of truth.
+Summary commands take `--json`; project commands also take `--project <dir>`. `eday <command> --help` is the source of truth.
 
 Not available yet: publishing (later). If asked for it, say so; don't improvise with ffmpeg or hand-edited JSON.
 
@@ -74,6 +86,12 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
 - Only when a diagram, number or sequence explains the idea better than the face. One idea per piece.
 - Templates first (`eday motion templates`). Bespoke `--html` only when no template fits: one self-contained page, no network.
 - Put each beat on the word that says it: `--cue name=WORD`, with indices from `eday transcript`. Cues follow recuts.
+- Always give it a `--name` that says what it shows ("Coil circles", not "graphic 1"): it is the clip's label on the timeline.
+- Bespoke pages declare what can be changed later (line width, colors, text, sizes) in one block, and read every value from
+  `edHost.values`, which is filled with the defaults. Never hard-code those in the drawing:
+  `<script type="application/json" id="ed-settings">{"lineWidth":{"type":"number","title":"Line width","default":8,"minimum":1,"maximum":40}}</script>`
+  Types: string, number, integer, boolean. Colors: a string whose name ends in `Color`. The app shows the same settings in its inspector.
+  Draw in SVG or canvas inside the page and define `window.ed = {duration, fps, width, height, render(t)}`.
 - Keep it calm: default scrim, white strokes, at most one muted accent, fades and draw-ons. No bounce, flash, shake or sound.
 - Remove with `eday cutaway remove <id>`. `eday cutaway list` warns when a piece is stale; previews show the old render until `eday motion render` or `eday render`.
 
@@ -105,39 +123,34 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
   re-plan from the new state; don't force the old edit over theirs.
 - Never delete source media or renders unless the user asks.
 
-## Local agent tools
-Run `eday mcp --project /absolute/project` as a stdio subprocess. Protocol version: 2024-11-05.
-Initialize, send `notifications/initialized`, then use `tools/list` and `tools/call`.
-No network model is called: `transcribe` uses local whisper. There are no publish tools.
-`roughcut` previews by default. Applying it requires the version and digest returned with that preview.
-`status` returns version, digest, wordsDigest, paged words, cutaways and audio mix.
-Every session edit requires the exact version and digest from that state. Word edits also require wordsDigest.
-Refresh status after an edit or a stale-state error. Never retry a stale edit with guessed values.
-The Activity tab shows current agent work and the shared history provides revert/undo.
+## "This", "here": what the user points at
+A prompt hook may add an `<editday-ui>` block to the user's message: what was selected, or under the playhead, when they
+sent it. Without the block, run `eday here`. Then change that item directly, e.g. "make this line thicker":
+`eday set c4 h2.width=0.02 --at-version 79`, with the version from the block. Refused = the project moved on: run
+`eday here` again, never guess. If several items or marks could be meant, ask which one.
 
-Video lanes use -1 for V2, -2 for V3 (up to -8). Graphics use 0/1 for G1/G2.
-`add_cutaway` copies a local clip to a chosen lane. Video sound stays off until `video_audio` opts in.
-Track Hide removes picture and sound; Mute silences source sound while preserving picture.
-`text_card` adds an editable Title, Lower third, Big word, Subtitle, Quote, Stat or Name tag.
-Text cards support rounded/sans/serif/mono fonts and color. Double-click one in the phone preview for a draft editor; Save is one undo step.
-`frame` returns a PNG path for the edited output; `export` produces a verified local movie.
+`eday set` keys (times are timeline seconds, several per command, one undo step):
+- Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
+  fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10. V2+ videos: `sound=on`. Graphics: `backdrop`.
+- Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.
+- Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `color` (#RRGGBB), `shape`, `x`, `y`, `w`, `h`,
+  `draw`, `start`, `until`.
 
-Worked example: inspect `status`, then call `add_cutaway` with file `/tmp/demo.mp4`, time 3, lane -1,
-and that status's version/digest. Read status again. Call `video_audio` with the returned clip id,
-enabled true, and the refreshed version/digest. Export a preview, inspect a frame, then export final.
-If the clip does not help the story, use `undo` with the current version/digest.
+## Overlays, camera, sound
+Lanes: G2 is drawn over G1; V2, V3… sit between the talking head and the graphics. Overlays are silent until `sound=on`.
+`eday camera --stops '[{"time":6,"hold":0.5,"x":0.3,"y":0.3,"zoom":2}]'`: `time` = arrival, `x`/`y` = picture point, a little
+`rotation` is fine. For documents and drawings, prefer stops: rest on a part while the voice names it, then glide on.
+`eday marks --add '[{"shape":"ellipse","x":0.1,"y":0.2,"w":0.2,"h":0.1,"time":6.2}]'`: picture fractions from the top left; marks
+follow the camera. Start a mark so it is finished on its word. Marks belong to their picture and are not clips of their own.
+`eday audio sounds <id>` lists sounds in media seconds; `eday audio extract <id> --from S --to S [--clean] [--boost]` puts one on
+its own track. Add sounds only when the user asks. Keep fades off unless they serve the edit.
+Look at the result with `eday frame <seconds>`; if it does not help the story, `eday undo`.
 
-`eday suggest --json` (or MCP `suggestions`) previews deterministic filler, pause, emphasis, B-roll and opening ideas.
+## Suggestions
+`eday suggest --json` previews deterministic filler, pause, emphasis, B-roll and opening ideas.
 Nothing is applied automatically. Only filler and pause removals support `accept_suggestion`, which requires
 id, version, digest and wordsDigest from the preview; other suggestions need a creative/manual edit.
 CLI equivalent: `eday suggest --accept <id> --version <n> --digest <d> --words-digest <w>`.
 Always listen to the result: hesitation and pauses can carry meaning. Never accept all suggestions blindly.
 
-Overlay `overlay_transform` sets x/y in canvas fractions, scale 0.1–4 and opacity 0–1.
-`overlay_keyframes` replaces the same transform keys shown in the app. Each key has `time` in original overlay-local seconds,
-`transform` with x/y/scale/opacity, and `interpolation` of smooth, linear or hold. Empty keys restore the static transform.
-Clear keys before using `overlay_transform` on an animated overlay.
-`overlay_fades` sets optional picture fadeIn/fadeOut in seconds (0–10; zero disables).
-Imported audio tracks support independent optional `fades` through `audio_mix`; linked mic fades follow
-original recording boundaries. Keep fades off unless they serve the edit. Source video sound is independent.
 In the app, select overlays and use ⌘C/⌘V to paste within the same project; lane menus choose a destination.

@@ -49,7 +49,8 @@ extension CompositionBuilder {
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
                                                   box: c.placement.box, mediaOffset: c.mediaOffset,
-                                                  pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades))
+                                                  pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
+                                                  camera: c.camera ?? [], highlights: c.highlights ?? []))
                 continue
             }
             do {
@@ -57,7 +58,9 @@ extension CompositionBuilder {
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
                                                   slowPush: push, box: c.placement.box,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
-                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades))
+                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
+                                                  camera: c.kind == "motion" ? [] : c.camera ?? [],
+                                                  highlights: c.kind == "motion" ? [] : c.highlights ?? []))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
                 if c.kind == "video", c.lane < 0, c.includeAudio == true {

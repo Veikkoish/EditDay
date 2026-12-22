@@ -82,12 +82,18 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var crop: NormalizedRect?
         public var transform: OverlayTransform?
         public var transformKeyframes: [OverlayKeyframe]?
+        /// Valid, ordered camera keys and valid highlights (photo/video only); nil when there are none.
+        public var camera: [CameraKeyframe]?
+        public var highlights: [PictureHighlight]?
         public var fades: ClipFades?
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
                     isManual: Bool = false, pushDuration: Double? = nil, includeAudio: Bool? = nil,
-                    transform: OverlayTransform? = nil, fades: ClipFades? = nil, transformKeyframes: [OverlayKeyframe]? = nil) {
+                    transform: OverlayTransform? = nil, fades: ClipFades? = nil, transformKeyframes: [OverlayKeyframe]? = nil,
+                    camera: [CameraKeyframe]? = nil, highlights: [PictureHighlight]? = nil) {
+            self.camera = camera
+            self.highlights = highlights
             self.includeAudio = includeAudio
             self.pushDuration = pushDuration
             track = lane == 0 ? nil : lane

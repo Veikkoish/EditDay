@@ -78,6 +78,7 @@ extension ProjectModel {
         switch ref.kind {
         case .zoom: removeZoomKeyframe(cutID: ref.clipID, at: ref.time)
         case .overlay: removeOverlayKeyframe(id: ref.clipID, at: ref.time)
+        case .camera: removeCameraStop(id: ref.clipID, at: ref.time)
         }
         return true
     }

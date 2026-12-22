@@ -1,0 +1,124 @@
+import EditDayCore
+import Foundation
+
+/// One thing on the timeline, with the keys `eday set` takes for it.
+public struct TimelineItem: Codable, Sendable, Equatable {
+    public struct Mark: Codable, Sendable, Equatable {
+        public var id: String
+        public var shape: String
+        public var width: Double
+        public var color: String
+        /// Timeline seconds; `until` nil = to the end of the clip.
+        public var start: Double
+        public var until: Double?
+
+        var line: String {
+            let look = shape == "spotlight" ? "" : " width=\(TimelineItem.number(width)) color=\(color)"
+            return "mark \(id): \(shape)\(look) start=\(Format.number(start, 2)) until=\(until.map { Format.number($0, 2) } ?? "clip end")"
+        }
+    }
+
+    public var kind: String
+    /// Overlays and V1 clips are numbered separately and can both have a c1, so a V1 clip is `V1:c1`.
+    public var id: String
+    public var name: String
+    public var lane: String
+    /// Timeline seconds; nil when it is not shown.
+    public var start: Double?
+    public var end: Double?
+    /// Editable values, by their `eday set` key.
+    public var settings: [String: JSONValue]
+    public var marks: [Mark]
+
+    var line: String {
+        let time = if let start, let end { "\(Format.number(start, 2))–\(Format.number(end, 2)) s" } else if kind == "audio" { "follows its V1 clip" } else { "not shown" }
+        return "\"\(Self.short(name))\" id=\(id) \(kind) \(lane) \(time)"
+    }
+
+    var settingsLine: String? {
+        guard !settings.isEmpty else { return nil }
+        return "settings: " + settings.sorted { $0.key < $1.key }.map { "\($0.key)=\(Self.text($0.value))" }.joined(separator: " ")
+    }
+
+    func contains(_ time: Double) -> Bool { start.map { $0 <= time } ?? false && end.map { time < $0 } ?? false }
+
+    static func short(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return line.count > 60 ? line.prefix(57) + "..." : line
+    }
+
+    static func number(_ value: Double) -> String { String(format: "%g", value) }
+
+    private static func text(_ value: JSONValue) -> String {
+        if let text = value.stringValue { return "\"\(short(text))\"" }
+        if case .bool(let flag) = value { return flag ? "on" : "off" }
+        if let number = value.doubleValue { return Self.number(number) }
+        let data = (try? JSONEncoder().encode(value)) ?? Data()
+        return short(String(decoding: data, as: UTF8.self))
+    }
+}
+
+/// Everything on the timeline, top lane first: graphics, video tracks, V1 clips, audio. `eday timeline`.
+public struct TimelineReport: Codable, Sendable, Equatable {
+    public var title: String
+    public var version: Int
+    public var duration: Double
+    public var items: [TimelineItem]
+
+    public var humanLines: [String] {
+        var lines = ["\(title) v\(version), \(Format.number(duration, 2)) s"]
+        for item in items {
+            lines.append(item.line)
+            if let settings = item.settingsLine { lines.append("  " + settings) }
+            if !item.marks.isEmpty { lines.append("  marks: " + item.marks.map(\.id).joined(separator: ", ")) }
+        }
+        return lines
+    }
+
+    public static func load(projectDir: URL) async throws(PipelineError) -> TimelineReport {
+        let opened = try await AgentEdits(projectDir: projectDir).open()
+        return make(content: opened.content, version: opened.base.version, projectDir: projectDir)
+    }
+
+    static func make(content: SessionContent, version: Int, projectDir: URL) -> TimelineReport {
+        let project = content.inputs.project
+        let shown = Dictionary(content.timeline.cutaways.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var items = project.cutaways.sorted { $0.lane > $1.lane }.map { overlay($0, clip: shown[$0.id], projectDir: projectDir) }
+        items += content.map.entries.map { e in
+            let file = project.sources.first { $0.id == e.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
+            return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
+                                settings: [:], marks: [])
+        }
+        items += (project.audioMix?.tracks ?? []).map { track in
+            TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
+                         start: track.outputEnd.map { _ in max(0, track.offset + (track.trimIn ?? 0)) }, end: track.outputEnd,
+                         settings: [:], marks: [])
+        }
+        return TimelineReport(title: project.title, version: version, duration: content.duration, items: items)
+    }
+
+    private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, projectDir: URL) -> TimelineItem {
+        var settings: [String: JSONValue] = [:]
+        if let t = c.transform {
+            settings["x"] = .number(t.x); settings["y"] = .number(t.y)
+            settings["scale"] = .number(t.scale); settings["opacity"] = .number(t.opacity)
+        }
+        if let fades = c.fades { settings["fadeIn"] = .number(fades.fadeIn); settings["fadeOut"] = .number(fades.fadeOut) }
+        if c.includeAudio == true { settings["sound"] = .bool(true) }
+        if c.kind == .motion {
+            var values = c.params?["values"] ?? .object([:])
+            if let schema = try? MotionSettings.schema(params: c.params, projectDir: projectDir) {
+                values = MotionSettings.filled(values, schema: schema)
+            }
+            for (name, value) in values.objectValue ?? [:] { settings["values." + name] = value }
+        }
+        let marks = clip.map { clip in
+            (c.highlights ?? []).map {
+                TimelineItem.Mark(id: $0.id, shape: $0.shape.rawValue, width: $0.width, color: $0.color,
+                                  start: AgentTime.output($0.start, in: clip), until: $0.end.map { AgentTime.output($0, in: clip) })
+            }
+        } ?? []
+        return TimelineItem(kind: c.kind.rawValue, id: c.id, name: c.title, lane: Cutaway.laneName(c.lane),
+                            start: clip?.outputStart, end: clip?.outputEnd, settings: settings, marks: marks)
+    }
+}

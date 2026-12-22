@@ -7,6 +7,7 @@ import SwiftUI
 /// `--time` is the output time of the phone still or the timeline playhead (default: the middle of the first caption).
 /// `timeline` also takes `--select <cutaway-id|card:N>` (N = grouped-card index) for the inspector.
 /// `--preset <id>` restyles the captions first, on a scratch copy of the project (the real one is never written).
+/// `--light` draws in light mode (default: dark).
 /// The project is opened without watching and is never marked active or modified.
 enum SnapshotMode {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
@@ -47,7 +48,8 @@ enum SnapshotMode {
         }
         let presetArg = preset
         _ = NSApplication.shared
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let light = args.contains("--light")
+        NSApp.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
         let projectArg = project
         Task { @MainActor in
@@ -59,7 +61,7 @@ enum SnapshotMode {
                         cacheDirectory: EditDayPaths().cacheDir.appendingPathComponent("posters"))
                     view = AnyView(view.environment(\.filmstripFrames, frames))
                 }
-                try write(view, to: out)
+                try write(view, to: out, light: light)
                 exit(0)
             } catch let error as PipelineError {
                 fail(error.message, code: 1)
@@ -79,10 +81,10 @@ enum SnapshotMode {
     }
 
     @MainActor
-    private static func write(_ view: AnyView, to path: String) throws {
+    private static func write(_ view: AnyView, to path: String, light: Bool) throws {
         let renderer = ImageRenderer(content: view
-            .background(Color(white: 0.12))
-            .environment(\.colorScheme, .dark))
+            .background(light ? Color(white: 0.95) : Color(white: 0.12))
+            .environment(\.colorScheme, light ? .light : .dark))
         renderer.scale = 2
         guard let cg = renderer.cgImage,
               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {

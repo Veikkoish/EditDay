@@ -8,6 +8,8 @@ struct MotionInspector: View {
     let cutaway: Cutaway
     var still: Bool
     @State private var loaded: [MotionTemplateInfo] = []
+    /// Settings a bespoke page declares (`MotionSettings`).
+    @State private var pageSettings: JSONValue?
     @Environment(\.snapshotTemplates) private var preloaded
     private var templates: [MotionTemplateInfo] { preloaded.isEmpty ? loaded : preloaded }
 
@@ -51,6 +53,11 @@ struct MotionInspector: View {
         }
         .disabled(model.timeline.committing)
         .task { loaded = MotionPipeline().templates() }
+        .task(id: cutaway.asset) {
+            guard template == nil else { return }
+            let directory = model.directory, params = cutaway.params
+            pageSettings = await Task.detached { try? MotionSettings.schema(params: params, projectDir: directory) }.value
+        }
     }
 
     private func badge(_ text: String) -> some View {
@@ -77,14 +84,15 @@ struct MotionInspector: View {
 
     /// String, number and boolean properties of the template's schema, in name order.
     private func fields(_ template: String?, params: [String: JSONValue]) -> [MotionField] {
-        guard let template else { return [] }
-        let info = templates.first { $0.name == template }
-        let properties = info?.schema?["properties"]?.objectValue ?? [:]
+        let still = still ? try? MotionSettings.schema(params: cutaway.params, projectDir: model.directory) : nil
+        let schema = template.map { name in templates.first { $0.name == name }?.schema } ?? pageSettings ?? still
+        let properties = schema?["properties"]?.objectValue ?? [:]
         let values = params["values"]?.objectValue ?? [:]
         return properties.keys.sorted().compactMap { name in
             guard let type = properties[name]?["type"]?.stringValue, let kind = MotionField.Kind(rawValue: type) else { return nil }
             let property = properties[name]
-            return MotionField(name: name, kind: kind, value: values[name],
+            return MotionField(name: name, title: property?["title"]?.stringValue, kind: kind,
+                               value: values[name] ?? property?["default"],
                                options: (property?["enum"]?.arrayValue ?? []).compactMap(\.stringValue),
                                minimum: property?["minimum"]?.doubleValue, maximum: property?["maximum"]?.doubleValue)
         }
@@ -94,6 +102,8 @@ struct MotionInspector: View {
 struct MotionField: Equatable {
     enum Kind: String { case string, number, integer, boolean }
     var name: String
+    /// Label from the schema; nil = the name.
+    var title: String?
     var kind: Kind
     var value: JSONValue?
     /// Allowed values of a string property (schema `enum`); empty = free text.
@@ -136,7 +146,7 @@ struct MotionValueField: View {
 
     var body: some View {
         HStack {
-            Text(field.name).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
+            Text(field.title ?? field.name).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
                 .lineLimit(1)
             if still {
                 StillField(text: field.kind == .boolean ? (field.value == .bool(true) ? "on" : "off") : field.text)

@@ -16,9 +16,7 @@ struct CaptionStrip: View {
                     block(caption, target: .caption(model.content.timeline.captions[caption.id].id))
                 }
             }
-            if let d = model.timeline.drag, case .caption = d.target {
-                DragPreview(drag: d, viewport: viewport)
-            }
+            DragPreview(drag: model.timeline.drag, lane: TimelineModel.captionLane, viewport: viewport)
         }
     }
 
