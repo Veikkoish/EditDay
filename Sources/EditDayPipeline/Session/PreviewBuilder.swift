@@ -33,6 +33,25 @@ public final class PreviewItem {
         self.playerItem = playerItem; self.layers = layers; self.projectVersion = projectVersion
         self.duration = duration; self.map = map; self.renderGainDB = renderGainDB; self.volume = volume
     }
+
+    deinit {
+        LiveGrades.remove(layers.renderID)
+        FrameTap.remove(layers.renderID)
+    }
+
+    /// Draws with `grades` from the next frame on. Nothing is rebuilt; a paused player also needs `redraw`.
+    @MainActor public func regrade(_ grades: GradeSet) { LiveGrades.set(grades, for: layers.renderID) }
+
+    /// A paused player only draws again for a video composition it has not seen.
+    @MainActor public func redraw() {
+        playerItem.videoComposition = playerItem.videoComposition.map(CompositionBuilder.renewed)
+    }
+
+    /// Sends small copies of the frames drawn, or stops.
+    @MainActor public func tapFrames(_ send: (@Sendable (FrameTap.Frame) -> Void)?) {
+        guard let send else { return FrameTap.remove(layers.renderID) }
+        FrameTap.set(for: layers.renderID, send)
+    }
 }
 
 /// Builds preview player items and still frames with the same TimelineBuilder → CompositionBuilder → compositor

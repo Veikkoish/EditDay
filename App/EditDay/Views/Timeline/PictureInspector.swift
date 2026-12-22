@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Speed and basic colour adjustments for the selected main-track clip(s). Sliders are drafted locally and
+/// Speed, zoom and cutout for the selected main-track clip(s). The speed slider is drafted locally and
 /// committed once on release, so one drag is one undo step.
 struct PictureInspector: View {
     let model: ProjectModel
@@ -24,17 +24,20 @@ struct PictureInspector: View {
                 Divider()
                 ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID)
                 Divider()
-                AdjustControls(model: model, ids: ids, cutID: cutID, value: cut.adjust ?? ColorAdjust())
-                    .id("adjust-" + cutID)
+                ClipColorRow(model: model, grade: cut.adjust)
                 Divider()
                 CutoutWholeVideoButton(model: model)
             }
             .padding(12)
         } else if model.content.map.entries.contains(where: { $0.cutID == cutID }) {
-            Text("Split the clip (or run a rough cut) to set speed, zoom and colour for a part of it.")
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(12)
-                .accessibilityIdentifier("picture-inspector-needs-cut")
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Split the clip (or run a rough cut) to set speed and zoom for a part of it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("picture-inspector-needs-cut")
+                Divider()
+                ClipColorRow(model: model, grade: nil)
+            }
+            .padding(12)
         }
     }
 }
@@ -92,72 +95,23 @@ struct SpeedControl: View {
     }
 }
 
-struct AdjustControls: View {
+/// What is set on the clip, and the way to the Colors panel where it is changed.
+struct ClipColorRow: View {
     let model: ProjectModel
-    let ids: [String]
-    let cutID: String
-    let value: ColorAdjust
-    @State private var draft = ColorAdjust()
-    @State private var started: EditBase?
-    @State private var working = false
+    let grade: ColorAdjust?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Adjust").font(.caption.weight(.semibold))
+                Text("Color").font(.caption.weight(.semibold))
                 Spacer()
-                Button { auto() } label: { Label(working ? "Analyzing…" : "Auto", systemImage: "wand.and.stars") }
-                    .disabled(working)
-                    .help("Ballpark exposure, contrast, saturation and white balance from the clip's frames")
-                Button("Reset") { draft = ColorAdjust(); commit() }.buttonStyle(.link).font(.caption)
-                    .disabled(value.isIdentity && draft.isIdentity)
+                Button("Open Colors") {
+                    model.color.scope = .clip
+                    model.panels.show(.colors)
+                }
+                .help("Grade this clip (⌘6)")
             }
-            slider("Exposure", \.exposure, -2...2)
-            slider("Contrast", \.contrast, -1...1)
-            slider("Saturation", \.saturation, -1...1)
-            slider("Temperature", \.temperature, -1...1)
-            slider("Tint", \.tint, -1...1)
-            slider("Highlights", \.highlights, -1...0)
-            slider("Shadows", \.shadows, -1...1)
-        }
-        .onAppear { draft = value }
-        .onChange(of: value) { if started == nil { draft = value } }
-    }
-
-    private func slider(_ title: String, _ key: WritableKeyPath<ColorAdjust, Double>, _ range: ClosedRange<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(title).font(.caption)
-                Spacer()
-                Text(String(format: "%+.2f", draft[keyPath: key])).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            Slider(value: Binding(get: { draft[keyPath: key] }, set: {
-                if started == nil { started = model.base }
-                draft[keyPath: key] = $0
-            }), in: range) { editing in if !editing { commit() } }
-            .accessibilityLabel(title)
-        }
-        .onTapGesture(count: 2) { draft[keyPath: key] = 0; commit() }
-    }
-
-    private func commit() {
-        let base = started ?? model.base
-        started = nil
-        let next = draft
-        guard next.clamped != value.clamped else { return }
-        Task {
-            _ = await model.commit { session throws(PipelineError) in
-                try await session.setCutAdjust(ids: ids, adjust: next, expected: base)
-            }
-        }
-    }
-
-    private func auto() {
-        working = true
-        Task {
-            if let result = await model.session.autoAdjustment(cutID: cutID) { draft = result; commit() }
-            else { model.errorMessage = "Couldn't read a frame from this clip." }
-            working = false
+            Text(grade.map(GradeField.description).flatMap { $0.isEmpty ? nil : $0 } ?? "No grade").font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
     }
 }

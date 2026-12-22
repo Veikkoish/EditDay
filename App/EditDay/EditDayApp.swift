@@ -103,6 +103,8 @@ struct AppCommands: Commands {
             item(.showMedia)
             item(.showAudio)
             item(.showText)
+            item(.showColors)
+            item(.bypassGrades)
         }
         CommandGroup(replacing: .help) {
             item(.shortcutSheet)

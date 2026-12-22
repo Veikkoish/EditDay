@@ -124,6 +124,7 @@ extension CutEditor {
                     && out[before + 1].in >= words[run.lowerBound].start
                     && out[before + 1].effectiveSpeed == out[before].effectiveSpeed
                     && out[before + 1].crop == out[before].crop && out[before + 1].adjust == out[before].adjust
+                    && out[before + 1].videoGrade ?? true == out[before].videoGrade ?? true
                 if joins { end = out[before + 1].in }
                 shift(from: before + 1, by: (end - out[before].out) / out[before].effectiveSpeed)
                 out[before].out = end
@@ -138,8 +139,10 @@ extension CutEditor {
                 let index = before.map { $0 + 1 } ?? after ?? out.count
                 let at = index < out.count ? starts[index] : map.entries.last?.outputEnd ?? 0
                 shift(from: index, by: high - low)
-                out.insert(Cut(id: freshId(&ids), source: id, in: low, out: high,
-                               crop: out.first { $0.source == id }?.crop, outputStart: positioned ? at : nil), at: index)
+                let sibling = out.first { $0.source == id }
+                var cut = Cut(id: freshId(&ids), source: id, in: low, out: high, crop: sibling?.crop, outputStart: positioned ? at : nil)
+                cut.videoGrade = sibling?.videoGrade
+                out.insert(cut, at: index)
             }
         }
         return out

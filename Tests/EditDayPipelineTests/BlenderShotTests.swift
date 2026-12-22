@@ -248,4 +248,16 @@ struct BlenderIntegrationTests {
         #expect(try await hidden([]))
         #expect(try await !hidden(["Table"]))
     }
+
+    /// A copy of unsaved work may be the only record of what a clip shows.
+    @Test func copiesOfUnsavedFilesAreNeverSwept() throws {
+        let b = try BlenderFixture(), fm = FileManager.default, workspace = b.shots.workspace
+        let copy = workspace.open.appendingPathComponent("lamp.blend"), scene = workspace.scenes.appendingPathComponent("old/scene.blend")
+        for file in [copy, scene] {
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: file)
+        }
+        workspace.sweep(now: Date().addingTimeInterval(400 * 86_400))
+        #expect(fm.fileExists(atPath: copy.path) && !fm.fileExists(atPath: scene.path))
+    }
 }

@@ -34,6 +34,7 @@ Default, hover (0.08 fill), pressed, selected (accent 0.15 fill + accent text/ic
 - Prefer system controls (`Button`, `Toggle`, `Picker`, `Slider`, `Form`, `Table`) over custom drawn ones. Custom only where the timeline demands it.
 - Reuse components from `Views/Controls.swift` and `AppChrome.swift` before writing a new one; put new shared pieces there.
 - No gradients, glows, drop shadows heavier than the system's, or colored backgrounds for decoration.
+- Exception, functional color: in the Colors panel the hue ring, the temperature and tint tracks and the scopes show the color a control changes. Nothing else there is colored.
 - Empty and error states: one short sentence, `.secondary`, optional single action. No illustrations.
 - Support light and dark. Verify both in snapshots; test with long names and empty data.
 

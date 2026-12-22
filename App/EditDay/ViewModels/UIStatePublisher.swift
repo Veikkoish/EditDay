@@ -40,6 +40,7 @@ final class UIStatePublisher {
         let primary = selection.primary.map { EditorUIState.Item($0) }
         let others = selection.targets.map { EditorUIState.Item($0) }.filter { $0 != primary }.sorted { $0.id < $1.id }
         return EditorUIState(project: project.directory.path, time: project.playback.time, playing: project.playback.isPlaying,
-                             selected: [primary].compactMap { $0 } + others, mark: project.timeline.openMark, words: project.selection)
+                             selected: [primary].compactMap { $0 } + others, mark: project.timeline.openMark, words: project.selection,
+                             grading: project.panels.isOpen(.colors) ? project.color.targets.map(\.id) : nil)
     }
 }

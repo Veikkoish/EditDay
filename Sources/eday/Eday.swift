@@ -9,6 +9,7 @@ struct Eday: AsyncParsableCommand {
         subcommands: [NewCommand.self, IngestCommand.self, StatusCommand.self, OpenCommand.self, DoctorCommand.self,
             TranscribeCommand.self, ScriptCommand.self, CaptionsCommand.self, TranscriptCommand.self, EvalCommand.self,
             UsageCommand.self, RoughcutCommand.self, CutListCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
+            GradeCommand.self,
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
             LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self,
             HereCommand.self, TimelineCommand.self, SetCommand.self, TextCommand.self, WordsCommand.self, UndoCommand.self,

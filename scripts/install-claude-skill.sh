@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Installs the global `editday` Claude Code skill (content written in Phase 4).
+# Installs the global EditDay Claude Code skills (`editday`, `editday-color`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-src=integrations/claude-code/skills/editday
-dst="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}/editday"
-[ -f "$src/SKILL.md" ] || { echo "skill source missing: $src/SKILL.md" >&2; exit 1; }
-mkdir -p "$dst"
-cp "$src/SKILL.md" "$dst/SKILL.md"
-echo "Installed editday skill to $dst"
+root=integrations/claude-code/skills
+for src in "$root"/*/; do
+  name="$(basename "$src")"
+  dst="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}/$name"
+  [ -f "$src/SKILL.md" ] || { echo "skill source missing: $src/SKILL.md" >&2; exit 1; }
+  mkdir -p "$dst"
+  cp "$src/SKILL.md" "$dst/SKILL.md"
+  echo "Installed $name skill to $dst"
+done

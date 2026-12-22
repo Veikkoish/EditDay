@@ -42,12 +42,16 @@ public struct EditorUIState: Codable, Equatable, Sendable {
     /// The selection, the primary item first.
     public var selected: [Item]
     public var mark: Mark?
+    /// With the Colors panel open: what it grades, as `eday grade` names it.
+    public var grading: [String]?
     /// Selected transcript words, inclusive.
     public var firstWord: Int?
     public var lastWord: Int?
 
     public init(pid: Int32 = ProcessInfo.processInfo.processIdentifier, project: String, time: Double, playing: Bool = false,
-                selected: [Item] = [], mark: Mark? = nil, words: ClosedRange<Int>? = nil) {
+                selected: [Item] = [], mark: Mark? = nil, words: ClosedRange<Int>? = nil,
+                grading: [String]? = nil) {
+        self.grading = grading
         self.pid = pid; self.project = project; self.time = time; self.playing = playing
         self.selected = selected; self.mark = mark
         firstWord = words?.lowerBound; lastWord = words?.upperBound

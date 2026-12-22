@@ -170,6 +170,7 @@ extension CompositionBuilder {
             let s = time(c.start), e = time(c.end)
             return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
         }
+        let grades = GradeSet(timeline)
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
         var result: [EditDayInstruction] = []
         func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil,
@@ -187,7 +188,7 @@ extension CompositionBuilder {
                     cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
                     sections: timeline.compositionSections.filter {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
-                    }, adjust: segment?.adjust?.isIdentity == false ? segment?.adjust : nil,
+                    }, cutID: segment?.cutID, grades: grades,
                     zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
                     zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1))
             }

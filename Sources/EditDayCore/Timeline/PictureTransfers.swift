@@ -42,6 +42,8 @@ extension PrecisionPicture {
         video.lane = lane
         video.manualRange = start...end
         video.includeAudio = cut.includeAudio ?? true
+        video.adjust = cut.adjust
+        video.videoGrade = cut.videoGrade
         for n in cuts.indices { cuts[n].outputStart = map.entries[n].outputStart }
         cuts.remove(at: i)
         pinOverlays(&project, to: timeline)
@@ -86,8 +88,11 @@ extension PrecisionPicture {
             }
         }
         if !project.sources.contains(where: { $0.id == source.id }) { project.sources.append(source) }
-        result.append(Cut(id: CutEditor.freshId(&ids), source: source.id, in: sourceIn,
-                          out: sourceIn + item.duration, outputStart: start, includeAudio: item.includeAudio ?? false))
+        var cut = Cut(id: CutEditor.freshId(&ids), source: source.id, in: sourceIn,
+                      out: sourceIn + item.duration, outputStart: start, includeAudio: item.includeAudio ?? false)
+        cut.adjust = item.adjust
+        cut.videoGrade = item.videoGrade
+        result.append(cut)
         pinOverlays(&project, to: timeline)
         project.cutaways.removeAll { $0.id == id }
         cuts = result.sorted { ($0.outputStart ?? 0) < ($1.outputStart ?? 0) }

@@ -28,6 +28,7 @@ struct AppHeader: View {
         HStack(spacing: 10) {
             Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 .frame(minWidth: 80, alignment: .leading)
+            if let project { PanelButtons(panels: project.panels, compact: !labels) }
             Spacer(minLength: 8)
             if labels {
                 Button("Open Project…", systemImage: "folder") { app?.openProjectPicker() }.labelStyle(.titleAndIcon)

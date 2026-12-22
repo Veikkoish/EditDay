@@ -159,7 +159,7 @@ public enum CutEditor {
         if let left {
             out[left].out = range.upperBound
             if let right, right == left + 1, cuts[left].crop == cuts[right].crop,
-               cuts[left].extras == cuts[right].extras {
+               cuts[left].extras == cuts[right].extras, cuts[left].videoGrade ?? true == cuts[right].videoGrade ?? true {
                 out[left].out = cuts[right].out
                 out.remove(at: right)
             }
@@ -171,7 +171,8 @@ public enum CutEditor {
         }
         var ids = Set(cuts.map(\.id))
         let template = cuts.first { $0.source == sourceId }
-        let cut = Cut(id: freshId(&ids), source: sourceId, in: range.lowerBound, out: range.upperBound, crop: template?.crop)
+        var cut = Cut(id: freshId(&ids), source: sourceId, in: range.lowerBound, out: range.upperBound, crop: template?.crop)
+        cut.videoGrade = template?.videoGrade
         let after = cuts.indices.last { cuts[$0].source == sourceId && cuts[$0].out <= range.lowerBound }
         let before = cuts.indices.first { cuts[$0].source == sourceId }
         let position = after.map { $0 + 1 } ?? before ?? cuts.count

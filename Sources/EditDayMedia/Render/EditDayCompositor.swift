@@ -96,8 +96,9 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         // Match the rounded millisecond shown by the inspector, including 33.333 ms frame edges.
         let ms = Int((request.compositionTime.seconds * 1000).rounded())
         let section = instruction.sections.first { $0.startMs <= ms && ms < $0.endMs }
+        let grades = LiveGrades.current(instruction.renderID) ?? instruction.grades
         let graphics = instruction.cutaways.compactMap {
-            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas)
+            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas, grades: grades)
         }
         let behind = section?.mode == .cutout && section?.graphicsBehind == true
         if let section {
@@ -109,7 +110,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
             var person = Self.fill(frame, transform: instruction.preferredTransform,
                                    naturalSize: instruction.naturalSize, canvas: canvas)
-            if let adjust = instruction.adjust { person = Self.apply(adjust, to: person) }
+            if let id = instruction.cutID { person = Self.graded(person, by: grades, of: GradeSet.key(cut: id), canvas: canvas) }
             let zoom = instruction.zoom(at: request.compositionTime)
             if let section {
                 if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
@@ -130,6 +131,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             }
         }
         if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
+        FrameTap.take(image, renderID: instruction.renderID, canvas: canvas)
         if let caption = captionLayer(instruction, time: request.compositionTime, canvas: canvas) {
             image = caption.composited(over: image)
         }
@@ -142,6 +144,18 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         } catch {
             request.finish(with: error)
         }
+    }
+
+    /// The clip's own grade, then the whole video's. `scale` is how much the image is still to be enlarged, so that
+    /// sharpening is as wide on the canvas however large the file is.
+    static func graded(_ image: CIImage, by grades: GradeSet, of clip: String, canvas: CGSize, scale: Double = 1) -> CIImage {
+        let unit = canvas.width / 1080 / scale
+        let own = grades.clips[clip]?.draw(image, unit: unit) ?? image
+        return grades.withoutVideo.contains(clip) ? own : grades.video?.draw(own, unit: unit) ?? own
+    }
+
+    static func graded(_ image: CIImage, _ cutaway: CutawayLayer, _ grades: GradeSet, canvas: CGSize, scale: Double = 1) -> CIImage {
+        graded(image, by: grades, of: cutaway.id, canvas: canvas, scale: scale)
     }
 
     /// Zoom about the center of the canvas, keeping picture and matte registered.

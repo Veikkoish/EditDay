@@ -16,6 +16,8 @@ public struct HereReport: Codable, Sendable, Equatable {
     /// The mark whose settings are open.
     public var mark: String?
     public var words: String?
+    /// What the open Colors panel grades.
+    public var grading: [String]?
 
     static let maxItems = 5, maxMarks = 8
 
@@ -23,6 +25,11 @@ public struct HereReport: Codable, Sendable, Equatable {
         var lines = ["EditDay is open: \"\(TimelineItem.short(title))\" v\(version), playhead \(Format.number(time, 2)) s\(playing ? ", playing" : "")",
                      "project: \(project)"]
         if let words { lines.append("selected words: \(words)") }
+        if let grading {
+            let more = grading.count - Self.maxItems
+            lines.append("Colors panel open, grading: " + (grading.isEmpty ? "nothing" : grading.prefix(Self.maxItems).joined(separator: " ")) + (more > 0 ? " +\(more)" : "")
+                + " (colors: eday grade --help)")
+        }
         if items.isEmpty {
             if words == nil { lines.append("nothing selected, nothing under the playhead") }
             return lines
@@ -71,6 +78,6 @@ public struct HereReport: Codable, Sendable, Equatable {
             selected.first.flatMap { $0.id == mark.clip && $0.marks.contains { $0.id == mark.id } ? mark.id : nil }
         }
         return HereReport(project: projectDir.path, title: all.title, version: version, time: state.time, playing: state.playing,
-                          items: pointed, isSelection: !selected.isEmpty, mark: mark, words: words)
+                          items: pointed, isSelection: !selected.isEmpty, mark: mark, words: words, grading: state.grading)
     }
 }

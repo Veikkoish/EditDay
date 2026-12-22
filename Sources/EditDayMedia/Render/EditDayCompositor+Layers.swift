@@ -15,11 +15,11 @@ extension EditDayCompositor {
     /// The cutaway frame: (video) cropped to `cutaway.crop` in the upright frame, cover-fit into its box, slow push applied per frame (never cached), cropped to the box.
     /// Nil when the video frame or the still is unavailable, so the A roll shows through.
     func cutawayImage(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
-                      canvas: CGSize) -> CIImage? {
+                      canvas: CGSize, grades: GradeSet) -> CIImage? {
         let box = Self.ciRect(cutaway.box, canvas: canvas)
         let picture = cutaway.camera.isEmpty && cutaway.highlights.isEmpty
-            ? plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas)
-            : markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas)
+            ? plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades)
+            : markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades)
         guard let image = picture else { return nil }
         let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
                                       duration: (cutaway.end - cutaway.start).seconds) ?? 1
@@ -28,7 +28,7 @@ extension EditDayCompositor {
 
     /// The cover-fit picture with its slow push, not yet cropped to `box`.
     func plainPicture(_ cutaway: CutawayLayer, box: CGRect, request: AVAsynchronousVideoCompositionRequest,
-                      renderID: UUID, canvas: CGSize) -> CIImage? {
+                      renderID: UUID, canvas: CGSize, grades: GradeSet) -> CIImage? {
         var image: CIImage
         switch cutaway.source {
         case .still:
@@ -42,6 +42,7 @@ extension EditDayCompositor {
             if alpha == .straight { frame = frame.premultiplyingAlpha() }
             image = Self.fill(frame, transform: transform, naturalSize: naturalSize, into: box, crop: cutaway.crop)
         }
+        image = Self.graded(image, cutaway, grades, canvas: canvas)
         let scale = cutaway.scale(at: request.compositionTime)
         if scale != 1 {
             let cx = box.midX, cy = box.midY

@@ -16,6 +16,11 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
         public var adjust: ColorAdjust?
+        /// As in `Cut.videoGrade`.
+        public var videoGrade: Bool?
+        public var takesVideoGrade: Bool { videoGrade ?? true }
+        /// The cut it shows, so a preview can regrade it while it plays.
+        public var cutID: String?
         public var zoomKeyframes: [ZoomKeyframe]?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
@@ -86,6 +91,11 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var camera: [CameraKeyframe]?
         public var highlights: [PictureHighlight]?
         public var fades: ClipFades?
+        /// Photo and video only.
+        public var adjust: ColorAdjust?
+        /// As in the project's `Cutaway.videoGrade`.
+        public var videoGrade: Bool?
+        public var takesVideoGrade: Bool { kind != "motion" && (videoGrade ?? (kind == "video")) }
         public init(id: String, kind: String, asset: String, outputStart: Double, outputEnd: Double,
                     assetIn: Double = 0, motion: String? = nil, placement: LayerPlacement = .fullFrame,
                     crop: NormalizedRect? = nil, lane: Int = 0, mediaOffset: Double = 0,
@@ -136,6 +146,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var compositionSections: [CompositionSection] = []
     public var background: Background?
     public var sequenceEnd: Double?
+    /// Grade of the whole video: the clips where `takesVideoGrade` holds.
+    public var grade: ColorAdjust?
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
                 cutaways: [Cutaway] = [], background: Background? = nil,
@@ -146,7 +158,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd
+        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade
     }
 
     public init(from decoder: any Decoder) throws {
@@ -160,6 +172,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         compositionSections = try c.decodeIfPresent([CompositionSection].self, forKey: .compositionSections) ?? []
         background = try c.decodeIfPresent(Background.self, forKey: .background)
         sequenceEnd = try c.decodeIfPresent(Double.self, forKey: .sequenceEnd)
+        grade = try c.decodeIfPresent(ColorAdjust.self, forKey: .grade)
     }
 
     public var duration: Double { max(segments.last?.outputEnd ?? 0, sequenceEnd ?? 0) }

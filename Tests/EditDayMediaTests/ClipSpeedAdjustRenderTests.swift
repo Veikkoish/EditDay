@@ -29,9 +29,18 @@ import Testing
             return out
         }
         let plain = pixel(base)
-        #expect(pixel(EditDayCompositor.apply(ColorAdjust(), to: base)) == plain)
-        #expect(pixel(EditDayCompositor.apply(ColorAdjust(exposure: 1), to: base))[0] > plain[0] + 0.1)
-        let warm = pixel(EditDayCompositor.apply(ColorAdjust(temperature: 0.8), to: base))
+        func graded(_ a: ColorAdjust) -> [Float] {
+            var grades = GradeSet()
+            grades.clips["c"] = GradeStage.make(a)
+            return pixel(EditDayCompositor.graded(base, by: grades, of: "c", canvas: CGSize(width: 4, height: 4)))
+        }
+        #expect(graded(ColorAdjust()) == plain)
+        #expect(graded(ColorAdjust(exposure: 1))[0] > plain[0] + 0.1)
+        let warm = graded(ColorAdjust(temperature: 0.8))
         #expect(warm[0] > warm[2])
+        // The cube draws what the maths says.
+        let grade = ColorAdjust(exposure: 0.4, contrast: 0.3, saturation: 0.2, temperature: 0.3, shadows: 0.2)
+        let expected = GradeMath.apply(grade, to: SIMD3(0.3, 0.3, 0.3)), drawn = graded(grade)
+        for c in 0..<3 { #expect(abs(Double(drawn[c]) - expected[c]) < 0.01) }
     }
 }

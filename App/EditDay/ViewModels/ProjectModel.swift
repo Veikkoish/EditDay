@@ -98,9 +98,12 @@ final class ProjectModel {
     let platforms: [Platform]
     var previewMode: PreviewMode = .reels
     var showSafeZones = false
-    var bottomTab: BottomTab = .transcript
+    /// Choosing a tab, from anywhere, also opens its panel.
+    var bottomTab: BottomTab = .transcript { didSet { panels.show(.text) } }
     /// Tab of the second left panel (Media / Audio).
-    var mediaTab: BottomTab = .media
+    var mediaTab: BottomTab = .media { didSet { panels.show(.sources) } }
+    var panels = PanelsModel.shared
+    let color = ColorModel()
     var inspectorTab: InspectorTab = .style
     var selection: ClosedRange<Int>? {
         didSet { if selection != nil { timeline.selected = nil } }
@@ -126,6 +129,7 @@ final class ProjectModel {
         model.content = state.content
         model.previewMode = PreviewMode(rawValue: UserDefaults.standard.string(forKey: "defaultPreviewMode") ?? "reels") ?? .reels
         model.timeline.project = model
+        model.color.attach(to: model)
         model.timeline.contentChanged(state.content)
         model.activity = await session.activity
         model.sectionPreparationEnabled = live
@@ -157,6 +161,7 @@ final class ProjectModel {
         sectionPreparationEnabled = false
         playback.shutdown()
         timeline.close()
+        color.close()
         let session = session
         Task { await session.close() }
     }
@@ -210,6 +215,12 @@ final class ProjectModel {
         guard new != old else { return }
         content = new
         timeline.contentChanged(new)
+        color.contentChanged()
+        // New colours are drawn into the running preview; nothing else about the edit moved.
+        if new.differsOnlyInGrades(from: old) {
+            color.gradesChanged()
+            return playback.releasePlayhead()
+        }
         markChanges(from: old, to: new)
         if old.wordsDigest != new.wordsDigest { selection = nil }
         if let id = editingCaption,

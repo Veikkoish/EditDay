@@ -57,6 +57,7 @@ public enum PrecisionPicture {
                       abs(entries[index - 1].outputEnd - entries[index].outputStart) <= 1e-9,
                       left.crop == right.crop, left.includeAudio == right.includeAudio, left.extras == right.extras,
                       left.effectiveSpeed == right.effectiveSpeed, left.adjust == right.adjust,
+                      left.videoGrade ?? true == right.videoGrade ?? true,
                       left.zoomKeyframes == right.zoomKeyframes else {
                     throw Failure("Join requires continuous footage from one source with matching clip settings.")
                 }

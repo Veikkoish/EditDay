@@ -1,5 +1,6 @@
 import AVFoundation
 import EditDayCore
+import EditDayMedia
 import EditDayPipeline
 import Foundation
 import Observation
@@ -28,6 +29,27 @@ final class PlaybackController {
     @ObservationIgnored private var trimItem: PreviewItem?
     @ObservationIgnored private var trimTask: Task<Void, Never>?
     @ObservationIgnored private var trimFrame: Double?
+
+    /// Called when a rebuilt edit replaced the one playing.
+    @ObservationIgnored var installed: (() -> Void)?
+
+    /// Draws with `grades` from now on, without rebuilding.
+    func regrade(_ grades: GradeSet) {
+        item?.regrade(grades)
+        redrawIfPaused()
+    }
+    /// Copies of the frames shown, for the scopes.
+    func tapFrames(_ send: (@Sendable (FrameTap.Frame) -> Void)?) {
+        item?.tapFrames(send)
+        if send != nil { redrawIfPaused() }
+    }
+    /// While it plays the next frame shows the change; a new video composition would only make it stutter.
+    private func redrawIfPaused() {
+        regradedPlaying = player.rate != 0
+        if !regradedPlaying { item?.redraw() }
+    }
+    /// The frame it stops on may have been drawn before the last change.
+    @ObservationIgnored private var regradedPlaying = false
 
     init() {
         observer = player.addPeriodicTimeObserver(
@@ -60,10 +82,14 @@ final class PlaybackController {
     /// Schedules a rebuild from the session's current content; stale results are discarded.
     /// The next rebuild keeps the playhead at the same output time instead of following its source moment (undo/redo).
     func holdPlayhead() { holdingPlayhead = true }
+    /// An undo that only changed colours rebuilds nothing, so the next real rebuild must not hold the playhead for it.
+    func releasePlayhead() { if !rebuilding { holdingPlayhead = false } }
     @ObservationIgnored private var holdingPlayhead = false
+    @ObservationIgnored private var rebuilding = false
 
     func rebuild(session: ProjectSession, debounce: Bool = true) {
         generation += 1
+        rebuilding = true
         let mine = generation
         let useProxies = useProxies
         task?.cancel()
@@ -83,6 +109,7 @@ final class PlaybackController {
     }
 
     private func clear(message: String) {
+        rebuilding = false
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         isAtEnd = false
@@ -99,6 +126,7 @@ final class PlaybackController {
 
     private func install(_ new: PreviewItem) {
         let rate = player.rate
+        rebuilding = false
         defer { holdingPlayhead = false }
         var target = isTrimming || seekQueue.isSeeking || rate == 0 ? time : player.currentTime().seconds
         if !target.isFinite { target = 0 }
@@ -124,6 +152,7 @@ final class PlaybackController {
         duration = new.duration
         seek(to: target)
         if rate != 0 { player.rate = rate }
+        installed?()
     }
 
     /// One decode in flight; newer scrub targets replace the queued target rather than cancel it.
@@ -217,6 +246,7 @@ final class PlaybackController {
     func pause() {
         player.pause()
         isPlaying = false
+        if regradedPlaying { redrawIfPaused() }
     }
 
     /// L: play forward, doubling the rate on repeated presses (max 4×).

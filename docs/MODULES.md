@@ -34,6 +34,8 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Timeline tracks: audio rows, deleting tracks | Core `Timeline/AudioLanes`, `Timeline/OverlayTracks`, `EditorTrackState` | App `TimelineModel+Tracks` |
 | Blender shots (`eday blender`) | Pipeline `Blender/` (`BlendFinder`; `BlenderShots`: add, render, run, one-offs; `BlenderWorkspace` cache; `BlenderJobBoard` progress and cancel across processes; `BlenderGC`), `Session/ProjectSession+Blender` | Core `Model/BlenderRecipe`, `Timeline/BlenderUse`; Graphics `Blender/` and `Resources/blender/*.py` (camera, look, moves); App `ViewModels/BlenderJobsModel` |
 | Cutaways | Pipeline `Cutaways/` | Core `Model/Cutaway`, Media `CompositionBuilder+Cutaways` |
+| Colour grading (`eday grade`, Colors panel) | Core `Color/` (`GradeMath`, looks, scopes, auto) | Media `Render/GradeStage`, `FrameStats`; Pipeline `Color/`, `Agent/AgentEdits+Grade`; App `ColorModel`, `Views/Color/`; skill `editday-color` |
+| Top bar panels (Text, Sources, Colors, a new one) | Core `Timeline/Editing/PanelArrangement` | App `ViewModels/PanelsModel`, `Views/WorkPanels`, `LeftPanelSplit` |
 | Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |

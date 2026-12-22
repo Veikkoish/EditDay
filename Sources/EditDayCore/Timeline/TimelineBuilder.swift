@@ -47,9 +47,13 @@ public enum TimelineBuilder {
         let captionEnd = project.captions.manual.map(\.end).filter(\.isFinite).max() ?? 0
         let map = TimelineMap(cuts: cuts, minimumDuration: max(0, audioEnd, graphicEnd, captionEnd))
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
-            RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
-                                   outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center", includeAudio: cut.includeAudio,
-                                   speed: e.speed, adjust: cut.adjust, zoomKeyframes: cut.zoomKeyframes)
+            var segment = RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
+                                                 outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center",
+                                                 includeAudio: cut.includeAudio, speed: e.speed, adjust: cut.adjust,
+                                                 zoomKeyframes: cut.zoomKeyframes)
+            segment.cutID = cut.id
+            segment.videoGrade = cut.videoGrade
+            return segment
         }
         let speechSource = words?.source ?? talentSource(project)?.id ?? cuts.first?.source ?? ""
         var cards = captions
@@ -93,6 +97,7 @@ public enum TimelineBuilder {
                                       fps: project.format.fps, segments: segments, captions: out.map(\.caption),
                                       cutaways: cutaways.kept, background: background(of: project))
         timeline.compositionSections = project.compositionSections ?? []
+        timeline.grade = project.grade
         let visibleEnd = max(pictureEnd, audioEnd, cutaways.kept.map(\.outputEnd).max() ?? 0,
                              timeline.captions.map(\.end).max() ?? 0)
         timeline.sequenceEnd = visibleEnd > pictureEnd ? visibleEnd : nil

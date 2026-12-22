@@ -131,6 +131,9 @@ struct CutawayInspector: View {
                 PictureEditor(model: model, cutaway: c, still: still, now: now).id("picture-" + c.id)
                 Divider()
                 CropEditor(model: model, cutaway: c, still: still)
+                Divider()
+                ClipColorRow(model: model, grade: c.adjust)
+                Divider()
                 Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
             }
             if c.kind == .video {

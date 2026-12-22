@@ -2,55 +2,71 @@ import AVFoundation
 import CoreGraphics
 import EditDayCore
 import Foundation
+import ImageIO
 
-/// Cheap colour statistics of one video frame, used for the auto-adjust ballpark.
+/// Ungraded small frames of clips, drawn by the real compositor (so HDR footage looks as it does in the edit), and
+/// what they measure.
 public enum FrameStats {
-    public struct Stats: Sendable, Equatable {
-        public var red: Double, green: Double, blue: Double
-        /// Standard deviation of luma (0...~0.5).
-        public var lumaSpread: Double
+    /// A moment of a video file, or a photo.
+    public struct Shot: Sendable, Hashable {
+        public let url: URL
+        /// Seconds into the file; nil for a photo.
+        public let time: Double?
+        public init(url: URL, time: Double?) { self.url = url; self.time = time }
     }
 
-    /// Samples frames at the given source times (downscaled to 32 px) and averages them. Nil if none decode.
-    public static func sample(url: URL, times: [Double]) async -> Stats? {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 64, height: 64)
-        generator.requestedTimeToleranceBefore = .positiveInfinity
-        generator.requestedTimeToleranceAfter = .positiveInfinity
-        var stats: [Stats] = []
-        for t in times {
-            guard let image = try? await generator.image(at: CMTime(seconds: max(0, t), preferredTimescale: 600)).image,
-                  let s = analyze(image) else { continue }
-            stats.append(s)
+    private static let maxFiles = 4
+
+    /// One image per shot, at most `size`; nil where a file cannot be read.
+    public static func frames(_ shots: [Shot], size: CGSize) async -> [CGImage?] {
+        await withTaskGroup(of: [(Int, CGImage?)].self) { group in
+            let indexed = Array(shots.enumerated())
+            var out = [CGImage?](repeating: nil, count: shots.count), running = 0
+            for (url, list) in Dictionary(grouping: indexed, by: \.element.url) {
+                // Few files at a time: decoders are a limited resource, and one that is refused reads as a broken file.
+                if running >= maxFiles, let part = await group.next() { for (i, image) in part { out[i] = image }; running -= 1 }
+                running += 1
+                group.addTask {
+                    let photos = list.filter { $0.element.time == nil }.map { ($0.offset, photo(url, size: size)) }
+                    let timed = list.compactMap { item in item.element.time.map { (item.offset, $0) } }
+                    return photos + (timed.isEmpty ? [] : await video(url, timed, size: size))
+                }
+            }
+            for await part in group { for (i, image) in part { out[i] = image } }
+            return out
         }
-        guard !stats.isEmpty else { return nil }
-        let n = Double(stats.count)
-        return Stats(red: stats.map(\.red).reduce(0, +) / n, green: stats.map(\.green).reduce(0, +) / n,
-                     blue: stats.map(\.blue).reduce(0, +) / n, lumaSpread: stats.map(\.lumaSpread).reduce(0, +) / n)
     }
 
-    static func analyze(_ image: CGImage) -> Stats? {
-        let w = 32, h = 32
-        var data = [UInt8](repeating: 0, count: w * h * 4)
-        let drew = data.withUnsafeMutableBytes { raw -> Bool in
-            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            ctx.interpolationQuality = .medium
-            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
+    public static func measure(_ image: CGImage) -> FrameMeasure? {
+        GradeRenderer.pixels(of: image, width: 96).flatMap { FrameMeasure(rgba: $0.rgba) }
+    }
+
+    private static func photo(_ url: URL, size: CGSize) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
+        ] as CFDictionary)
+    }
+
+    private static func video(_ url: URL, _ times: [(Int, Double)], size: CGSize) async -> [(Int, CGImage?)] {
+        let asset = AVURLAsset(url: url)
+        let length = ((try? await asset.load(.duration))?.seconds).flatMap { $0.isFinite ? $0 : nil } ?? 0
+        guard length > 0 else { return times.map { ($0.0, nil) } }
+        let timeline = RenderTimeline(width: Int(size.width), height: Int(size.height), fps: 30,
+                                      segments: [.init(sourceId: "s", sourceIn: 0, sourceOut: length, outputStart: 0)], captions: [])
+        guard let built = try? await CompositionBuilder.build(timeline: timeline, sources: ["s": url], renderSize: size, renderID: UUID())
+        else { return times.map { ($0.0, nil) } }
+        let generator = AVAssetImageGenerator(asset: built.composition)
+        generator.videoComposition = built.videoComposition
+        generator.maximumSize = size
+        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 4)
+        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 4)
+        var out: [(Int, CGImage?)] = []
+        for (index, time) in times {
+            let at = CMTime(seconds: min(max(0, time), max(0, length - 0.05)), preferredTimescale: 600)
+            out.append((index, try? await generator.image(at: at).image))
         }
-        guard drew else { return nil }
-        var r = 0.0, g = 0.0, b = 0.0, l = 0.0, l2 = 0.0
-        let n = Double(w * h)
-        for i in 0..<(w * h) {
-            let pr = Double(data[i * 4]) / 255, pg = Double(data[i * 4 + 1]) / 255, pb = Double(data[i * 4 + 2]) / 255
-            r += pr; g += pg; b += pb
-            let luma = 0.2126 * pr + 0.7152 * pg + 0.0722 * pb
-            l += luma; l2 += luma * luma
-        }
-        let mean = l / n
-        return Stats(red: r / n, green: g / n, blue: b / n, lumaSpread: max(0, l2 / n - mean * mean).squareRoot())
+        return out
     }
 }

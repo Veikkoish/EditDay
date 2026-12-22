@@ -31,6 +31,10 @@ public struct Cutaway: Codable, Sendable, Equatable {
     /// Marks drawn on a photo or video.
     public var highlights: [PictureHighlight]?
     public var fades: ClipFades?
+    /// Colour grade of a photo or video (nil = untouched).
+    public var adjust: ColorAdjust?
+    /// Whether the grade of the whole video is drawn on it (nil = on a video yes, on a photo no; never on motion graphics).
+    public var videoGrade: Bool?
     public var extras: [String: JSONValue]
 
     public init(
@@ -44,7 +48,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade
     }
 
     public init(from decoder: any Decoder) throws {
@@ -68,6 +72,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
         transformKeyframes = try c.decodeIfPresent([OverlayKeyframe].self, forKey: .transformKeyframes)
         camera = try c.decodeIfPresent([CameraKeyframe].self, forKey: .camera)
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
+        adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
+        videoGrade = try c.decodeIfPresent(Bool.self, forKey: .videoGrade)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -92,6 +98,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(fades, forKey: .fades)
         try c.encodeIfPresent(camera, forKey: .camera)
         try c.encodeIfPresent(highlights, forKey: .highlights)
+        try c.encodeIfPresent(adjust, forKey: .adjust)
+        try c.encodeIfPresent(videoGrade, forKey: .videoGrade)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

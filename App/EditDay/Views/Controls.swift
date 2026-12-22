@@ -5,6 +5,8 @@ struct SegmentedBar<Option: Identifiable & Equatable>: View {
     let options: [Option]
     @Binding var selection: Option
     let label: (Option) -> String
+    /// A tooltip for each option.
+    var help: ((Option) -> String)?
     var horizontalPadding: CGFloat = 11
 
     var body: some View {
@@ -22,11 +24,19 @@ struct SegmentedBar<Option: Identifiable & Equatable>: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .modifier(OptionalHelp(text: help?(option)))
+                .accessibilityAddTraits(option == selection ? .isSelected : [])
             }
         }
         .padding(2)
         .background(.quaternary.opacity(0.6), in: Capsule())
     }
+}
+
+/// A tooltip only where there is one; an empty one would hide the tooltip of the view around it.
+private struct OptionalHelp: ViewModifier {
+    let text: String?
+    func body(content: Content) -> some View { if let text { content.help(text) } else { content } }
 }
 
 struct PillToggle: View {

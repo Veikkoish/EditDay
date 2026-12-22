@@ -24,6 +24,8 @@ enum SnapshotKind: String, CaseIterable {
     case windowMin = "window-min"
     case windowFull = "window-full"
     case timelineTall = "timeline-tall"
+    /// The Colors panel alone (`--select <width>`, with `video`, `footage` or `ungraded` after a comma), and the window with it open.
+    case colors, windowColors = "window-colors"
     case audio
     case timelineAudio = "timeline-audio"
     /// The top bar while busy: counting, several at once, not countable, and narrow.
@@ -46,6 +48,7 @@ enum SnapshotKind: String, CaseIterable {
         if self == .pictureEditor { try Self.copyAssets(of: dir) }
         let model = try await ProjectModel.open(dir, paths: paths, live: false)
         if sampleAudio { try await Self.commitSampleMix(model); await ImportedAudioLane.preload(model: model) }
+        model.panels = PanelsModel(key: nil)
         if let preset {
             let base = model.base
             guard await model.commit({ s throws(PipelineError) in
@@ -151,6 +154,23 @@ enum SnapshotKind: String, CaseIterable {
         case .windowMin:
             return try await window(model, paths: paths, size: (EditorLayout.minWindowWidth, EditorLayout.minWindowHeight),
                                     libraryOpen: false, tall: false, time: time)
+        case .colors, .windowColors:
+            model.panels.show(.colors)
+            // For example `--select 320,video`.
+            let options = select?.split(separator: ",").map(String.init) ?? []
+            model.color.scope = options.contains("video") ? .video : options.contains("footage") ? .footage : .clip
+            model.color.bypass = options.contains("ungraded")
+            let at = time ?? 1
+            model.timeline.selected = model.content.gradeClip(at: at).flatMap { clip in
+                switch clip.target { case .cut(let id): .picture(id); case .overlay(let id): .graphic(id); case .video: nil }
+            }
+            model.color.retarget()
+            await model.color.prepareStill(try? await StillFrame.image(model.session, atOutput: at))
+            if self == .colors {
+                return AnyView(ColorPanel(project: model, color: model.color, scrollable: false)
+                    .frame(width: options.lazy.compactMap(Double.init).first ?? 320, height: 1440).background(Surface.panel))
+            }
+            return try await window(model, paths: paths, size: (1512, 945), libraryOpen: false, tall: false, time: at)
         case .windowFull:
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: true, tall: false, time: time)
         case .timelineTall:

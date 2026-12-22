@@ -106,8 +106,9 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// (and for gaps or sources without a matte), which renders exactly as before.
     let cutout: CutoutLayer?
     let sections: [CompositionSection]
-    /// Picture tweaks applied to the source frame only (not cutaways or captions).
-    let adjust: ColorAdjust?
+    /// The cut shown, and the grades this render started with (a preview may replace them, see `LiveGrades`).
+    let cutID: String?
+    let grades: GradeSet
     let zoomKeyframes: [ZoomKeyframe]
     let zoomSourceIn: Double
     let zoomOutputStart: Double
@@ -119,7 +120,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
-         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], adjust: ColorAdjust? = nil,
+         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, grades: GradeSet = GradeSet(),
          zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1) {
         self.timeRange = timeRange
         self.trackID = trackID
@@ -130,7 +131,8 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.cutaways = cutaways
         self.cutout = cutout
         self.sections = sections
-        self.adjust = adjust
+        self.cutID = cutID
+        self.grades = grades
         self.zoomKeyframes = ZoomKeyframe.ordered(zoomKeyframes)
         self.zoomSourceIn = zoomSourceIn
         self.zoomOutputStart = zoomOutputStart

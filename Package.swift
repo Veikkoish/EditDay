@@ -32,13 +32,14 @@ let package = Package(
             dependencies: ["EditDayCore", "EditDayPipeline", .product(name: "ArgumentParser", package: "swift-argument-parser")]
         ),
         .testTarget(name: "EditDayCoreTests", dependencies: ["EditDayCore"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayMediaTests", dependencies: ["EditDayMedia"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDaySpeechTests", dependencies: ["EditDaySpeech"]),
-        .testTarget(name: "EditDayVisionTests", dependencies: ["EditDayVision"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayGraphicsTests", dependencies: ["EditDayGraphics"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayServicesTests", dependencies: ["EditDayServices"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayPipelineTests", dependencies: ["EditDayPipeline"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "EditDayEvalTests", dependencies: ["EditDayEval"]),
+        .testTarget(name: "EditDayMediaTests", dependencies: ["EditDayCore", "EditDayMedia"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDaySpeechTests", dependencies: ["EditDayCore", "EditDaySpeech"]),
+        .testTarget(name: "EditDayVisionTests", dependencies: ["EditDayCore", "EditDayVision"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDayGraphicsTests", dependencies: ["EditDayCore", "EditDayGraphics"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDayServicesTests", dependencies: ["EditDayCore", "EditDayServices"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDayPipelineTests",
+                    dependencies: ["EditDayCore", "EditDayEval", "EditDayGraphics", "EditDayMedia", "EditDayPipeline", "EditDayServices", "EditDayVision"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "EditDayEvalTests", dependencies: ["EditDayCore", "EditDayEval"]),
     ],
     swiftLanguageModes: [.v6]
 )

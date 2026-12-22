@@ -1,11 +1,12 @@
 import EditDayCore
 import SwiftUI
 
-/// Transcript/captions/text next to media/audio when the column is wide enough for both, stacked otherwise.
+/// The open work panels (`PanelArrangement`): side by side when the column is wide enough for both, stacked otherwise.
 struct LeftPanelSplit: View {
     let model: ProjectModel
     var scrollable = true
     @AppStorage("leftPanelSplitRatio") private var ratio = 0.55
+    @AppStorage("leftPanelColorRatio") private var colorRatio = 0.7
     @AppStorage("leftPanelColumnRatio") private var columnRatio = 0.5
     @State private var dragStart: Double?
 
@@ -14,14 +15,21 @@ struct LeftPanelSplit: View {
 
     var body: some View {
         GeometryReader { geo in
-            if geo.size.width >= 2 * Self.sideMin + Self.handle { sideBySide(geo.size) } else { stacked(geo.size) }
+            if let one = panels.open.first, panels.open.count == 1 {
+                WorkPanel(panel: one, model: model, scrollable: scrollable)
+            } else if geo.size.width >= 2 * Self.sideMin + Self.handle { sideBySide(geo.size) } else { stacked(geo.size) }
         }
     }
 
-    private var upper: some View { BottomPanel(model: model, scrollable: scrollable, tabs: [.transcript, .captions, .text]) }
-    private var lower: some View {
-        BottomPanel(model: model, scrollable: scrollable, tabs: [.media, .audio], usesMediaTab: true)
+    private var panels: PanelArrangement { model.panels.arrangement }
+    /// Grading needs height; it keeps its own share when stacked.
+    private var stackedRatio: Binding<Double> { panels.isOpen(.colors) ? $colorRatio : $ratio }
+
+    @ViewBuilder private func slot(_ slot: PanelArrangement.Slot) -> some View {
+        if let panel = panels.panel(in: slot) { WorkPanel(panel: panel, model: model, scrollable: scrollable).id(panel) }
     }
+    private var upper: some View { slot(.leading) }
+    private var lower: some View { slot(.trailing) }
 
     private func sideBySide(_ size: CGSize) -> some View {
         let room = max(0, size.width - Self.handle)
@@ -41,14 +49,14 @@ struct LeftPanelSplit: View {
                     .onEnded { _ in dragStart = nil })
                 .onTapGesture(count: 2) { columnRatio = 0.5 }
                 .help("Drag to resize panels; double-click to reset")
-                .accessibilityLabel("Resize transcript and media panels")
+                .accessibilityLabel("Resize panels")
             lower.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private func stacked(_ size: CGSize) -> some View {
         let room = max(0, size.height - 6)
-        let top = EditorLayout.leftPanelHeight(available: room, ratio: ratio)
+        let top = EditorLayout.leftPanelHeight(available: room, ratio: stackedRatio.wrappedValue)
         return VStack(spacing: 0) {
             upper.frame(height: top)
             Rectangle().fill(Surface.line).frame(height: 6)
@@ -60,12 +68,12 @@ struct LeftPanelSplit: View {
                         dragStart = start
                         let height = EditorLayout.leftPanelHeight(available: room,
                                                                  ratio: (start + value.translation.height) / max(1, room))
-                        ratio = height / max(1, room)
+                        stackedRatio.wrappedValue = height / max(1, room)
                     }
                     .onEnded { _ in dragStart = nil })
-                .onTapGesture(count: 2) { ratio = 0.55 }
+                .onTapGesture(count: 2) { stackedRatio.wrappedValue = panels.isOpen(.colors) ? 0.7 : 0.55 }
                 .help("Drag to resize panels; double-click to reset")
-                .accessibilityLabel("Resize transcript and media panels")
+                .accessibilityLabel("Resize panels")
             lower.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

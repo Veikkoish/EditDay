@@ -56,7 +56,7 @@ enum SnapshotMode {
             do {
                 let directory = try resolve(projectArg)
                 var view = try await kind.makeView(projectDir: directory, time: timeArg, select: selectArg, preset: presetArg)
-                if [SnapshotKind.windowMin, .windowFull, .timeline, .timelineZoom, .timelineTall].contains(kind) {
+                if [SnapshotKind.windowMin, .windowFull, .windowColors, .timeline, .timelineZoom, .timelineTall].contains(kind) {
                     let frames = try await TimelineFilmstrip.preload(projectDir: directory,
                         cacheDirectory: EditDayPaths().cacheDir.appendingPathComponent("posters"))
                     view = AnyView(view.environment(\.filmstripFrames, frames))

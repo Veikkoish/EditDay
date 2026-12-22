@@ -22,6 +22,15 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 
 In **Selection → Composition**, set the range using the playhead or milliseconds. **Video** moves the whole picture. **Cutout** isolates the speaker and enables **Graphics behind speaker**. **Hidden** keeps the audio and shows the chosen color under the graphics. Adjust X, Y and scale, then **Apply**. The first cutout may take time to prepare. **Reset range** restores inherited layout for that interval. Export with **⌘R**.
 
+## Panels and color
+- **Text, Sources and Colors** in the top bar show or hide the panels left of the preview, two at a time. Colors opens in place of Text; closing it brings Text back.
+- **⌘6** shows Colors. **Clip** grades the selected clips (or the one at the playhead), **Footage** every clip of the same file, **Video** one look over the footage. **Applies To** in Video lists your files: untick one to keep the look off it, tick a photo to include it. For a single clip, use **Use the Video grade** in Clip. Each release of the mouse is one undo step.
+- With several clips graded together, only the control you move is set on all of them; **Reset** clears it on all of them.
+- Sliders: double-click resets, click the number to type, hold Option for fine steps. Wheels: drag for the tint, the bar below for the level. Curves: click to add a point, drag to bend.
+- The wand corrects exposure and white balance. In **Video** it corrects every clip on its own; the values are in **Clip**. The eye, or **⇧⌘D**, compares with the ungraded picture; exports always include the grade.
+- **Apply to Timeline**, under a chosen look, moves it from the clip to the whole video; each clip keeps its corrections.
+- **⋯** copies, pastes, resets or saves the grade, or puts it on every clip. Looks you save appear in every project; right-click one to delete it. In Claude Code, ask for the look in words ("make it cinematic"); it uses `eday grade`.
+
 ## Text tab
 - **⌘5** shows the Text tab. Type the text (or leave it empty for the preset's sample), then click **Title**, **Lower third** or **Big word**: a 3 s card is added at the playhead (one undo step) and selected, and the Inspector shows its template, backdrop and values (text, size, position, color, box). Needs footage; the buttons are disabled otherwise.
 

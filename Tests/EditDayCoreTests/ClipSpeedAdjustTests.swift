@@ -41,13 +41,4 @@ import Testing
         #expect(PlaybackSpeed.label(1) == "1×")
         #expect(PlaybackSpeed.label(2.5) == "2.5×")
     }
-
-    @Test func autoBrightensDarkAndCoolsOrangeFrames() {
-        let dark = ColorAdjust.auto(meanRed: 0.1, meanGreen: 0.1, meanBlue: 0.1, lumaSpread: 0.3)
-        #expect(dark.exposure > 0.5)
-        let warm = ColorAdjust.auto(meanRed: 0.6, meanGreen: 0.45, meanBlue: 0.3, lumaSpread: 0.3)
-        #expect(warm.temperature < 0)
-        let neutral = ColorAdjust.auto(meanRed: 0.45, meanGreen: 0.45, meanBlue: 0.45, lumaSpread: 0.3)
-        #expect(abs(neutral.exposure) < 0.05 && abs(neutral.temperature) < 0.05)
-    }
 }

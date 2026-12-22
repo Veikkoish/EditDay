@@ -99,7 +99,7 @@ extension TimelineBuilder {
                 drop(c.id, .tooShort, "empty output range"); continue
             }
             let assetIn = c.params?["in"]?.doubleValue ?? 0
-            mapped.append(RenderTimeline.Cutaway(
+            var item = RenderTimeline.Cutaway(
                 id: c.id, kind: c.kind.rawValue, asset: asset, outputStart: range.lowerBound, outputEnd: range.upperBound,
                 assetIn: assetIn.isFinite ? max(0, assetIn) : 0, motion: c.motion == "slow-push" ? c.motion : nil,
                 crop: c.kind == .motion ? nil : crop(c.params?["crop"]), lane: c.lane,
@@ -108,7 +108,10 @@ extension TimelineBuilder {
                 transform: c.transform.flatMap { $0.isValid ? $0 : nil }, fades: c.fades.flatMap { $0.isValid ? $0 : nil },
                 transformKeyframes: c.transformKeyframes.map { KeyframeCurve.ordered($0) },
                 camera: c.kind == .motion ? nil : c.camera.map { KeyframeCurve.ordered($0) }.flatMap { $0.isEmpty ? nil : $0 },
-                highlights: c.kind == .motion ? nil : c.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }))
+                highlights: c.kind == .motion ? nil : c.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 })
+            item.adjust = c.kind == .motion ? nil : c.adjust
+            item.videoGrade = c.videoGrade
+            mapped.append(item)
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.
         let sorted = mapped.enumerated()

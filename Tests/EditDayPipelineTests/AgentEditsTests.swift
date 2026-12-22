@@ -197,6 +197,12 @@ struct AgentEditsTests {
         let lines = pointed.humanLines
         #expect(lines.contains { $0.contains("mark h1:") } && !lines.contains { $0.contains("mark h2:") })
 
+        // The open Colors panel says what it grades.
+        #expect(!lines.contains { $0.contains("Colors panel") })
+        state.grading = ["video"]
+        try state.save(paths: paths)
+        #expect(try await HereReport.load(paths: paths)?.humanLines.contains { $0.contains("Colors panel open, grading: video") } == true)
+
         // A deleted clip, or an app that is gone, is not reported.
         state.selected = [.init(.graphic("gone"))]
         try state.save(paths: paths)

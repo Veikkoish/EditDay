@@ -81,7 +81,7 @@ public enum CompositionBuilder {
         for (segment, output) in zip(segments, placed) {
             if let last = runs.last, last.segment.sourceId == segment.sourceId,
                last.segment.includeAudio == segment.includeAudio,
-               last.segment.speed == segment.speed, last.segment.adjust == segment.adjust,
+               last.segment.speed == segment.speed,
                last.output.end == output.start, time(last.segment.sourceOut) == time(segment.sourceIn) {
                 let index = runs.count - 1
                 runs[index].segment.sourceOut = segment.sourceOut
@@ -91,6 +91,14 @@ public enum CompositionBuilder {
             }
         }
         return runs
+    }
+
+    /// The same video composition as a new object, which makes a paused player draw its frame again.
+    public static func renewed(_ old: AVVideoComposition) -> AVVideoComposition {
+        AVVideoComposition(configuration: .init(
+            colorPrimaries: old.colorPrimaries, colorTransferFunction: old.colorTransferFunction, colorYCbCrMatrix: old.colorYCbCrMatrix,
+            customVideoCompositorClass: old.customVideoCompositorClass, frameDuration: old.frameDuration,
+            instructions: old.instructions, renderSize: old.renderSize))
     }
 
     static func frameDuration(fps: Double) -> CMTime {

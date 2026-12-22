@@ -34,7 +34,7 @@ extension EditDayCompositor {
     /// The picture of a cutaway with a camera path or highlights, marks included, not yet cropped to `box`.
     /// Without a path the picture is drawn by `plainPicture`, so highlights alone never change its pixels.
     func markedPicture(_ cutaway: CutawayLayer, box: CGRect, request: AVAsynchronousVideoCompositionRequest,
-                       renderID: UUID, canvas: CGSize) -> CIImage? {
+                       renderID: UUID, canvas: CGSize, grades: GradeSet) -> CIImage? {
         let time = request.compositionTime
         var image: CIImage
         let placement: PicturePlacement
@@ -44,9 +44,11 @@ extension EditDayCompositor {
             placement = PicturePlacement(box: box, pictureSize: rect.size,
                                          view: view.clamped(pictureAspect: rect.width / rect.height,
                                                             frameAspect: box.width / box.height))
-            image = Self.draw(raw, picture: rect, placement: placement, bleed: cutaway.isCroppedVideo ? 2 : 0)
+            let scale = max(box.width / rect.width, box.height / rect.height)
+            let graded = Self.graded(raw, cutaway, grades, canvas: canvas, scale: scale)
+            image = Self.draw(graded, picture: rect, placement: placement, bleed: cutaway.isCroppedVideo ? 2 : 0)
         } else {
-            guard let plain = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas),
+            guard let plain = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades),
                   let size = pictureSize(cutaway, plain: plain) else { return nil }
             // The slow push is a zoom about the box center, so the marks stay on their subject.
             placement = PicturePlacement(box: box, pictureSize: size, view: CameraView(zoom: cutaway.scale(at: time)))

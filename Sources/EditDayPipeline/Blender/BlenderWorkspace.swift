@@ -19,7 +19,8 @@ struct BlenderWorkspace: Sendable {
     var root: URL { paths.cacheDir.appendingPathComponent("blender", isDirectory: true) }
     var scenes: URL { root.appendingPathComponent("scenes", isDirectory: true) }
     var frames: URL { root.appendingPathComponent("frames", isDirectory: true) }
-    /// Copies of open files with unsaved changes, saved here by the agent.
+    /// Copies of open files with unsaved changes, saved here by the agent. Never deleted: they may be the only record of
+    /// what a clip shows, and any project may still need them.
     var open: URL { root.appendingPathComponent("open", isDirectory: true) }
     var log: URL { root.appendingPathComponent("blender.log") }
 
@@ -143,10 +144,10 @@ struct BlenderWorkspace: Sendable {
 
     private func touch(_ url: URL) { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path) }
 
-    /// Drops working copies, open-file copies, unfinished frames and leftovers of crashed jobs nobody touched for a week.
+    /// Drops working copies, unfinished frames and leftovers of crashed jobs nobody touched for a week.
     func sweep(now: Date = Date()) {
         let fm = FileManager.default
-        for folder in [scenes, frames, open, root.appendingPathComponent("inspect", isDirectory: true), root.appendingPathComponent("jobs", isDirectory: true)] {
+        for folder in [scenes, frames, root.appendingPathComponent("inspect", isDirectory: true), root.appendingPathComponent("jobs", isDirectory: true)] {
             for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
                 let url = folder.appendingPathComponent(name)
                 guard let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,

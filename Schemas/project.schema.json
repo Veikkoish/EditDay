@@ -45,6 +45,7 @@
       "description": "What layout cutout draws behind the person; null or absent = none.",
       "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/background" }]
     },
+    "grade": { "$ref": "#/$defs/colorAdjust", "description": "Grade of the whole video, over each clip's own." },
     "audioMix": {
       "type": "object", "required": ["camera", "tracks"],
       "properties": {
@@ -66,6 +67,57 @@
     "publish": { "type": "object", "additionalProperties": true }
   },
   "$defs": {
+    "colorAdjust": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Color grade; every value 0 or absent = untouched.",
+      "properties": {
+        "exposure": { "type": "number", "minimum": -2, "maximum": 2 },
+        "contrast": { "type": "number", "minimum": -1, "maximum": 1 },
+        "saturation": { "type": "number", "minimum": -1, "maximum": 1 },
+        "temperature": { "type": "number", "minimum": -1, "maximum": 1 },
+        "tint": { "type": "number", "minimum": -1, "maximum": 1 },
+        "highlights": { "type": "number", "minimum": -1, "maximum": 1 },
+        "shadows": { "type": "number", "minimum": -1, "maximum": 1 },
+        "whites": { "type": "number", "minimum": -1, "maximum": 1 },
+        "blacks": { "type": "number", "minimum": -1, "maximum": 1 },
+        "vibrance": { "type": "number", "minimum": -1, "maximum": 1 },
+        "sharpen": { "type": "number", "minimum": 0, "maximum": 1 },
+        "denoise": { "type": "number", "minimum": 0, "maximum": 1 },
+        "vignette": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lift": { "$ref": "#/$defs/colorWheel" },
+        "gamma": { "$ref": "#/$defs/colorWheel" },
+        "gain": { "$ref": "#/$defs/colorWheel" },
+        "curves": {
+          "type": "object",
+          "properties": {
+            "master": { "$ref": "#/$defs/curvePoints" }, "red": { "$ref": "#/$defs/curvePoints" },
+            "green": { "$ref": "#/$defs/curvePoints" }, "blue": { "$ref": "#/$defs/curvePoints" }
+          }
+        },
+        "look": {
+          "type": "object",
+          "description": "A look copied in from the library, over the values above.",
+          "required": ["name", "amount", "grade"],
+          "properties": {
+            "name": { "type": "string" }, "amount": { "type": "number", "minimum": 0, "maximum": 1 },
+            "grade": { "$ref": "#/$defs/colorAdjust" }
+          }
+        }
+      }
+    },
+    "colorWheel": {
+      "type": "object",
+      "properties": {
+        "hue": { "type": "number", "description": "Degrees, 0 = red, 120 = green, 240 = blue." },
+        "amount": { "type": "number", "minimum": 0, "maximum": 1 },
+        "level": { "type": "number", "minimum": -1, "maximum": 1 }
+      }
+    },
+    "curvePoints": {
+      "type": "array", "maxItems": 16,
+      "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+    },
     "clipFades": {
       "type": "object", "required": ["fadeIn", "fadeOut"], "additionalProperties": true,
       "properties": {
@@ -233,20 +285,8 @@
             }
           }
         },
-        "adjust": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Picture tweaks; every value 0 = untouched.",
-          "properties": {
-            "exposure": { "type": "number", "minimum": -2, "maximum": 2 },
-            "contrast": { "type": "number", "minimum": -1, "maximum": 1 },
-            "saturation": { "type": "number", "minimum": -1, "maximum": 1 },
-            "temperature": { "type": "number", "minimum": -1, "maximum": 1 },
-            "tint": { "type": "number", "minimum": -1, "maximum": 1 },
-            "highlights": { "type": "number", "minimum": -1, "maximum": 1 },
-            "shadows": { "type": "number", "minimum": -1, "maximum": 1 }
-          }
-        },
+        "adjust": { "$ref": "#/$defs/colorAdjust" },
+        "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes." },
         "crop": { "$ref": "#/$defs/crop" }
       }
     },
@@ -394,6 +434,8 @@
         "name": { "type": "string", "description": "Shown on the timeline. Absent = named after its text, template or file." },
         "mediaOffset": { "type": "number", "minimum": 0 },
         "fades": { "$ref": "#/$defs/clipFades" },
+        "adjust": { "$ref": "#/$defs/colorAdjust" },
+        "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes for a video, no for a photo. Never on motion graphics." },
         "includeAudio": { "type": "boolean", "description": "Opt-in source audio for V2+ video clips; absent is silent." },
         "lane": { "type": "integer", "minimum": -8, "maximum": 1 },
         "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }
