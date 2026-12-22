@@ -51,6 +51,10 @@ extension CompositionBuilder {
             guard url.path.hasPrefix(root.standardizedFileURL.path + "/") else {
                 throw .invalidTimeline("Audio asset outside project: " + clip.name)
             }
+            // AVFoundation only says that "the operation could not be completed".
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw .unreadableSource(path: clip.asset, message: "the sound file is missing. Put it back or remove its track")
+            }
             let asset = AVURLAsset(url: url)
             do {
                 guard let source = try await asset.loadTracks(withMediaType: .audio).first,

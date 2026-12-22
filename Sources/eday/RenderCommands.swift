@@ -25,6 +25,8 @@ struct RenderCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "Audio mix for youtube, instagram or tiktok. Defaults to tracks cleared for all three.") var platform: String?
     @Flag(help: "540×960 H.264 fast path.") var preview = false
+    @Flag(name: .customLong("no-captions"), help: "Leave the captions out of the picture.") var noCaptions = false
+    @Flag(help: "Also save the captions beside the video as .srt.") var subtitles = false
     @Option(help: "Output file (default: renders/<id>-v<version>[-preview].mp4).") var out: String?
 
     func run() async throws {
@@ -32,7 +34,8 @@ struct RenderCommand: AsyncParsableCommand {
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
             return try await AgentActivity.during("export", directory: dir) { () async throws(PipelineError) in
-                return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform)
+                return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform,
+                                                                  captions: !noCaptions, subtitles: subtitles)
             }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)

@@ -32,6 +32,21 @@ import Testing
         #expect(isUnlocked(store))
     }
 
+    /// Finder and cloud copies can leave the hidden `.history` folder out.
+    @Test func aProjectCopiedWithoutItsHistoryCanBeEdited() throws {
+        let tmp = try TempDir()
+        defer { tmp.cleanup() }
+        let store = try makeStore(tmp)
+        try store.mutate(command: "one") { $0.title = "One"; return "one" }
+        for name in [".history", "derived", "renders", "assets", "eval"] {
+            try FileManager.default.removeItem(at: store.directory.appendingPathComponent(name))
+        }
+        #expect(try store.historyFiles().isEmpty)
+        let edited = try store.mutate(command: "two") { $0.title = "Two"; return "two" }
+        let files = try store.historyFiles()
+        #expect(files[edited.version] != nil && files.count == 2, "the edit and what it started from")
+    }
+
     @Test func loadMissingThrowsNotFound() throws {
         let tmp = try TempDir()
         defer { tmp.cleanup() }

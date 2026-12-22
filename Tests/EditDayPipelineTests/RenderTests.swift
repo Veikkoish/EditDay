@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import EditDayCore
 import EditDayGraphics
@@ -104,6 +105,28 @@ private struct RenderFixture {
         #expect(FileManager.default.fileExists(atPath: fx.dir.appendingPathComponent(sheet2.file).path))
     }
 
+    /// Publishing uploads the recorded render, so a file without captions must never become it.
+    @Test(.enabled(if: hasFFmpeg)) func anExportWithoutCaptionsStaysApart() async throws {
+        let fx = try RenderFixture()
+        _ = try await PlanRoughcut(paths: fx.sb.paths).run(projectDir: fx.dir)
+        let render = RenderProject(paths: fx.sb.paths)
+        let with = try await render.run(preview: true, projectDir: fx.dir, subtitles: true)
+        let record = try Data(contentsOf: fx.dir.appendingPathComponent(RenderProject.previewRecordFile))
+        let without = try await render.run(preview: true, projectDir: fx.dir, captions: false, subtitles: true)
+        #expect(with.captions > 0 && without.captions == 0)
+        #expect(without.file == with.file.replacingOccurrences(of: ".mp4", with: "-no-captions.mp4"))
+        #expect(try Data(contentsOf: fx.dir.appendingPathComponent(RenderProject.previewRecordFile)) == record)
+        // The words are still wanted as subtitles, and the same ones.
+        let texts = try [with, without].map { try String(contentsOf: fx.dir.appendingPathComponent(try #require($0.subtitles)), encoding: .utf8) }
+        #expect(texts[0] == texts[1] && texts[0].hasPrefix("1\n00:00:0"))
+
+        // The caption is in one picture and not in the other.
+        let caption = try #require(try RenderInputs.load(projectDir: fx.dir).timeline.captions.first)
+        let time = CMTime(seconds: (caption.start + caption.end) / 2, preferredTimescale: 600)
+        let shown = try await [with, without].images(in: fx.dir, at: time)
+        #expect(HDRFootageTests.difference(shown[0], shown[1]) > 0.1)
+    }
+
     @Test(.enabled(if: hasFFmpeg)) func sheetFallsBackToPreviewRender() async throws {
         let fx = try RenderFixture()
         let sheet = try await ContactSheet(paths: fx.sb.paths).run(from: 0, to: 2, projectDir: fx.dir)
@@ -169,5 +192,18 @@ private struct RenderFixture {
         #expect(c.wholeSource && abs(c.iou - 0.5) < 1e-9 && c.recall == 1 && c.unmatchedEditWords == 4)
         #expect(s.markdown.contains("Cuts (vs reference"))
         #expect(s.report.loudness == nil && s.notes.contains { $0.contains("loudness skipped") })
+    }
+}
+
+private extension [RenderSummary] {
+    func images(in dir: URL, at time: CMTime) async throws -> [CGImage] {
+        var out: [CGImage] = []
+        for summary in self {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: dir.appendingPathComponent(summary.file)))
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            out.append(try await generator.image(at: time).image)
+        }
+        return out
     }
 }

@@ -16,9 +16,14 @@ import Foundation
 ///   (no `maxGap` / `minCut` threshold), keeping up to `keepGap` of pause at the join — but the removal
 ///   always spans the whole dropped attempt (from its first word's start to its last word's end), so no
 ///   fragment of it survives the join.
+/// - **Edges**: word times can be a little off, so where the silences show that speech starts earlier or runs on longer
+///   (by up to `edgeReach`), the cut follows the sound. A word timed well inside a silence starts (or ends) `quietMargin` from the sound instead.
 /// - Kept ranges closer than 0.05 s merge; cuts are "c1", "c2", … in source order.
 public enum Roughcut {
     static let mergeTolerance = 0.05
+    static let edgeReach = 0.4
+    /// Quiet first and last sounds can measure as silence.
+    static let quietMargin = 0.1
 
     public static func plan(words: [Word], silences: [ClosedRange<Double>]?, sourceId: String,
                             sourceDuration: Double, options: RoughcutOptions = .default) -> RoughcutResult {
@@ -34,10 +39,18 @@ public enum Roughcut {
         }
 
         var removals: [Removal] = []
-        var headEnd = min(duration, max(0, words[firstIdx].start - options.padBefore))
+        let heard = (silences ?? []).sorted { $0.lowerBound < $1.lowerBound }
+        func start(_ i: Int) -> Double {
+            speechStart(words[i].start, after: i > 0 ? words[i - 1].end : 0,
+                        before: i + 1 < words.count ? words[i + 1].start : words[i].end, silences: heard)
+        }
+        func end(_ i: Int) -> Double {
+            speechEnd(words[i].end, after: words[i].start, before: i + 1 < words.count ? words[i + 1].start : duration, silences: heard)
+        }
+        var headEnd = min(duration, max(0, start(firstIdx) - options.padBefore))
         // A dropped attempt before the first kept word must not leak in through the pad.
         if let lastDropped = (0..<firstIdx).last(where: { dropped.contains($0) }) {
-            headEnd = min(max(headEnd, words[lastDropped].end), words[firstIdx].start)
+            headEnd = min(max(headEnd, end(lastDropped)), start(firstIdx))
         }
         if headEnd > mergeTolerance { removals.append(.init(start: 0, end: headEnd, reason: .head)) }
 
@@ -56,18 +69,19 @@ public enum Roughcut {
             let gap = bStart - aEnd
             let between = b > a + 1 ? (a + 1..<b).filter { dropped.contains($0) } : []
             if let firstDropped = between.first, let lastDropped = between.last {
+                let aEnd = end(a), bStart = start(b), gap = bStart - aEnd
                 let scale = gap < options.keepGap ? max(gap, 0) / options.keepGap : 1
-                let s = min(aEnd + keepAfter * scale, words[firstDropped].start)
-                let e = max(bStart - keepBefore * scale, words[lastDropped].end)
+                let s = min(aEnd + keepAfter * scale, start(firstDropped))
+                let e = max(bStart - keepBefore * scale, end(lastDropped))
                 if e - s > mergeTolerance { removals.append(.init(start: s, end: e, reason: .retake)) }
             } else if gap > options.maxGap,
                       sortedSilences.map({ coverage(aEnd...bStart, by: $0) >= options.silenceCoverage }) ?? true {
-                let s = aEnd + keepAfter, e = bStart - keepBefore
+                let s = end(a) + keepAfter, e = start(b) - keepBefore
                 if e - s >= options.minCut { removals.append(.init(start: s, end: e, reason: .silence)) }
             }
         }
 
-        let tailStart = max(0, words[lastIdx].end + options.padAfter)
+        let tailStart = max(0, end(lastIdx) + options.padAfter)
         if duration - tailStart > mergeTolerance { removals.append(.init(start: tailStart, end: duration, reason: .tail)) }
 
         removals = removals.map { r in
@@ -82,6 +96,20 @@ public enum Roughcut {
         return RoughcutResult(cuts: cuts, removed: removals, keptDuration: keptDuration,
                               removedDuration: duration - keptDuration, retakes: retakes,
                               silenceDetectorUnreliable: unreliable)
+    }
+
+    /// Where the sound before a word begins: the end of the last silence before it, when that is close.
+    static func speechStart(_ start: Double, after previous: Double, before next: Double, silences: [ClosedRange<Double>]) -> Double {
+        guard let silence = silences.last(where: { $0.lowerBound < start }) else { return start }
+        if silence.upperBound >= start { return silence.upperBound < next ? max(start, silence.upperBound - quietMargin) : start }
+        return silence.upperBound > max(previous, start - edgeReach) ? silence.upperBound : start
+    }
+
+    /// Where the sound after a word stops: the start of the next silence, when that is close.
+    static func speechEnd(_ end: Double, after start: Double, before next: Double, silences: [ClosedRange<Double>]) -> Double {
+        guard let silence = silences.first(where: { $0.upperBound > end }) else { return end }
+        if silence.lowerBound <= end { return silence.lowerBound > start ? min(end, silence.lowerBound + quietMargin) : end }
+        return silence.lowerBound < min(next, end + edgeReach) ? silence.lowerBound : end
     }
 
     /// Fraction of `range` covered by the (sorted, possibly overlapping) silences.

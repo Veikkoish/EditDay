@@ -161,10 +161,16 @@ extension ProjectModel {
             || project.audioMix?.tracks.isEmpty == false
     }
 
+    /// Untouched footage, or a timeline whose own sound was transcribed (several recordings, or an edit already begun).
+    var canRoughCut: Bool {
+        guard let words = content.inputs.words, !words.words.isEmpty else { return false }
+        return content.inputs.project.canStartAutomaticEdit || words.followsTimeline
+    }
+
     func runLocalWorkflow(transcribe: Bool) {
         guard workflowProgress == nil else { return }
         let paths = paths, dir = directory, project = content.inputs.project, digest = content.wordsDigest
-        let timeline = transcribesTimeline
+        let timeline = transcribesTimeline, before = base
         workflowProgress = !transcribe ? "Planning rough cut…" : timeline ? "Transcribing the timeline…" : "Transcribing locally…"
         let job = work.begin(transcribe ? "Transcribing" : "Planning rough cut", fraction: transcribe ? 0 : nil)
         let report = work.reporter(job)
@@ -186,7 +192,11 @@ extension ProjectModel {
             await sync()
             workflowProgress = nil
             work.end(job)
-            if let failure { errorMessage = failure }
+            if let failure {
+                errorMessage = failure
+            } else if !transcribe {
+                statusLine = base == before ? "No pauses or retakes to cut." : "Pauses and retakes cut. ⌘Z undoes it."
+            }
         }
     }
 }

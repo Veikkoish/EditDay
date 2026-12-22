@@ -11,7 +11,7 @@ struct Eday: AsyncParsableCommand {
             UsageCommand.self, RoughcutCommand.self, CutListCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
             GradeCommand.self,
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
-            LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self, CheckCommand.self,
+            LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self, CheckCommand.self, SubtitlesCommand.self,
             HereCommand.self, TimelineCommand.self, SetCommand.self, TextCommand.self, WordsCommand.self, UndoCommand.self,
             FrameCommand.self, CameraCommand.self, MarksCommand.self, KeyframesCommand.self, AudioCommand.self, BlenderCommand.self,
         ]

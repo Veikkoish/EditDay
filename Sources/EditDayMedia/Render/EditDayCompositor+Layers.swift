@@ -37,8 +37,7 @@ extension EditDayCompositor {
             }) else { return nil }
             image = still
         case .video(let trackID, let transform, let naturalSize, let alpha):
-            guard let source = request.sourceReadOnlyPixelBuffer(byTrackID: trackID) else { return nil }
-            var frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+            guard var frame = picture(trackID, request) else { return nil }
             if alpha == .straight { frame = frame.premultiplyingAlpha() }
             image = Self.fill(frame, transform: transform, naturalSize: naturalSize, into: box, crop: cutaway.crop)
         }

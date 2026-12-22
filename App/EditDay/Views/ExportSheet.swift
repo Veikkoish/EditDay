@@ -10,7 +10,13 @@ enum ExportFolder {
 
     static var path: String {
         let saved = UserDefaults.standard.string(forKey: key)?.trimmingCharacters(in: .whitespaces) ?? ""
-        return saved.isEmpty ? defaultPath : saved
+        return saved.isEmpty || isGoneTemporary(saved) ? defaultPath : saved
+    }
+
+    /// A folder of a temporary place that has been emptied (an old test run saved one). Videos must not go there: macOS deletes them.
+    private static func isGoneTemporary(_ path: String) -> Bool {
+        guard ["/tmp/", "/private/tmp/", "/var/folders/"].contains(where: path.hasPrefix) else { return false }
+        return !FileManager.default.fileExists(atPath: (path as NSString).deletingLastPathComponent)
     }
 
     static func url(_ path: String) throws -> URL {
@@ -23,21 +29,33 @@ enum ExportFolder {
         return URL(fileURLWithPath: expanded, isDirectory: true)
     }
 
-    /// Copies a render into the folder. An existing file is never replaced; the copy gets " 2", " 3", …
-    static func add(_ rendered: URL, to path: String) throws -> URL {
+    /// Copies a render, and its subtitles under the same name, into the folder. An existing file is never replaced; the copy
+    /// gets " 2", " 3", …
+    static func add(_ rendered: URL, subtitles: URL? = nil, to path: String) throws -> URL {
         let url = try url(path)
         let files = FileManager.default
         try files.createDirectory(at: url, withIntermediateDirectories: true)
         let base = rendered.deletingPathExtension().lastPathComponent
         var target = url.appending(path: rendered.lastPathComponent)
         var n = 2
-        while files.fileExists(atPath: target.path) {
+        func taken(_ file: URL) -> Bool {
+            files.fileExists(atPath: file.path)
+                || subtitles != nil && files.fileExists(atPath: file.deletingPathExtension().appendingPathExtension("srt").path)
+        }
+        while taken(target) {
             target = url.appending(path: "\(base) \(n).\(rendered.pathExtension)")
             n += 1
         }
         try files.copyItem(at: rendered, to: target)
+        if let subtitles { try files.copyItem(at: subtitles, to: target.deletingPathExtension().appendingPathExtension("srt")) }
         return target
     }
+}
+
+/// What an export contains besides the picture and sound.
+struct ExportOptions: Equatable {
+    var captions = true
+    var subtitles = false
 }
 
 struct ExportSheet: View {
@@ -47,13 +65,17 @@ struct ExportSheet: View {
     private var platformID: String { platform.rawValue.lowercased() }
     @State private var issues: [ExportIssue]?
     @AppStorage(ExportFolder.key) private var folder = ExportFolder.defaultPath
+    /// Not remembered: a forgotten switch would leave the captions out of the next video.
+    @State private var burnsCaptions = true
+    @AppStorage("exportSubtitles") private var savesSubtitles = false
+    private var options: ExportOptions { ExportOptions(captions: burnsCaptions, subtitles: savesSubtitles) }
     private var publishModel: PublishModel { model.youtubePublish }
     private var instagramModel: InstagramPublishModel { model.instagramPublish }
     private var tiktokModel: TikTokPublishModel { model.tiktokPublish }
 
     /// The last export, while it still matches the project as it is now.
     private var finished: URL? {
-        model.exportedVersion == model.version && model.exportedPlatform == platformID
+        model.exportedVersion == model.version && model.exportedPlatform == platformID && model.exportedOptions == options
             && model.exportedTrackSignature == model.timeline.trackState.renderSignature ? model.exportedFile : nil
     }
 
@@ -94,6 +116,7 @@ struct ExportSheet: View {
         }
         .padding(20)
         .frame(width: 540, height: 610)
+        .onAppear { if !SnapshotMode.isRequested, folder != ExportFolder.path { folder = ExportFolder.path } }
         .task(id: "\(model.version) \(platformID) \(model.timeline.trackState.renderSignature)") {
             let content = model.content, dir = model.directory, platform = platformID
             let found = await Task.detached { ExportChecks.run(content, projectDir: dir, platform: platform).issues }.value
@@ -118,7 +141,18 @@ struct ExportSheet: View {
                 }
             }
             .disabled(busy)
-            captionCheck
+            if !model.content.captions.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Show captions in the video", isOn: $burnsCaptions)
+                    Toggle("Save subtitles for YouTube (.srt)", isOn: $savesSubtitles)
+                    if !burnsCaptions {
+                        Text("Only for the exported file. Publish always uploads the video with captions.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(busy)
+            }
+            if burnsCaptions { captionCheck }
             ExportCheckList(issues: issues, disabled: busy, show: showInPreview)
             let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []
             Text("\(platform.rawValue) audio mix · " + (tracks.isEmpty ? "Video audio settings only" : tracks.map(\.name).joined(separator: ", ")))
@@ -183,7 +217,7 @@ struct ExportSheet: View {
 
     @ViewBuilder private var actions: some View {
         if let file = finished, model.renderProgress == nil {
-            Button("Export Again") { model.render(platform: platformID) }.disabled(busy)
+            Button("Export Again") { model.render(platform: platformID, options: options) }.disabled(busy)
             Button("Reveal in Finder") {
                 if FileManager.default.fileExists(atPath: file.path) {
                     NSWorkspace.shared.activateFileViewerSelecting([file])
@@ -193,7 +227,7 @@ struct ExportSheet: View {
             }
             .keyboardShortcut(.defaultAction)
         } else {
-            Button("Export") { model.render(platform: platformID) }
+            Button("Export") { model.render(platform: platformID, options: options) }
                 .keyboardShortcut(.defaultAction)
                 .disabled(busy)
         }

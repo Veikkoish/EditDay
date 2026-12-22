@@ -38,11 +38,12 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday script match` | Find and link the script that matches the transcript. |
 | `eday script set <file>` | Copy a script into the project and link it. |
 | `eday transcript [--from N] [--to M]` | Sentences with word indices; use a range on long videos. |
-| `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. |
+| `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. Several recordings on the timeline: `eday transcribe --timeline` first; then it cuts them together, keeps clip settings and leaves clips without speech alone. |
 | `eday words cut\|restore <first> <last>` | Remove or bring back transcript words (inclusive). |
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
 | `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
-| `eday render [--preview] [--out F]` | Export to `renders/`; `--preview` is 540×960 and fast. |
+| `eday render [--preview] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is 540×960 and fast. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
+| `eday subtitles [--out F]` | Save the captions as an `.srt` file for YouTube, without rendering. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
 | `eday cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |

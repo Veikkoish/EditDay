@@ -34,6 +34,24 @@ private func runFFmpeg(_ args: [String]) throws {
         #expect(h[24] == 0x80 && h[25] == 0x3E)  // 16000 little-endian
     }
 
+    /// Words are timed from the extracted file, so its sound must sit where the video plays it.
+    @Test(.enabled(if: testFFmpeg != nil), arguments: ["aac", "pcm_s16le"])
+    func soundThatStartsLateKeepsItsPlace(codec: String) async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let src = dir.appendingPathComponent("late.mov"), out = dir.appendingPathComponent("late.wav")
+        try runFFmpeg(["-f", "lavfi", "-i", "testsrc2=s=64x64:r=30:d=3", "-itsoffset", "0.7", "-f", "lavfi", "-i", "sine=440:d=1",
+                       "-pix_fmt", "yuv420p", "-c:a", codec, src.path])
+        let end = try await AudioExtractor.extract(from: src, to: out)
+        #expect(abs(end - 1.7) < 0.03)
+        let file = try AVAudioFile(forReading: out)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = try #require(buffer.floatChannelData)[0]
+        let first = try #require((0..<Int(buffer.frameLength)).first { abs(samples[$0]) > 0.02 })
+        #expect(abs(Double(first) / 16_000 - 0.7) < 0.03)
+    }
+
     @Test(.enabled(if: testFFmpeg != nil))
     func extractsToneTo16kMono() async throws {
         let dir = try makeTempDir()

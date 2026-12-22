@@ -39,7 +39,7 @@ Default, hover (0.08 fill), pressed, selected (accent 0.15 fill + accent text/ic
 - Support light and dark. Verify both in snapshots; test with long names and empty data.
 
 ## Review loop (required for any UI change)
-1. `--snapshot <view> <png> --project <dir>` (≤1024 px).
+1. `--snapshot <view> <png> --project <dir>` (≤1024 px). Add `--native` for views with sliders, switches, text fields or scroll views.
 2. Check against this file: spacing/radius/type from the tokens only, one primary action, all states handled, alignment on the grid.
 3. Fix, re-snapshot once. Done. Note unfixed inconsistencies in the PR.
 

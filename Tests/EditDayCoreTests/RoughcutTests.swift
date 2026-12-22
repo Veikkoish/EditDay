@@ -62,6 +62,25 @@ import Testing
         #expect(cut.removed.contains { $0.reason == .silence })
     }
 
+    /// Recognition put "two" 0.2 s late and ended "one" 0.1 s early; the cut must not clip either.
+    @Test func cutsFollowTheSoundWhereWordTimesAreOff() {
+        let words = [Word(text: "One.", start: 1, end: 1.4), Word(text: "Two.", start: 4.2, end: 4.6)]
+        let silences = [0...0.9, 1.5...4.0, 4.8...6].map { (r: ClosedRange<Double>) in r }
+        let cuts = Roughcut.plan(words: words, silences: silences, sourceId: "a", sourceDuration: 6).cuts
+        #expect(cuts.count == 2)
+        #expect(cuts[0].in < 0.9 && cuts[0].out > 1.5 && cuts[1].in < 4.0 && cuts[1].out > 4.8)
+        // Sound far from a word is not part of it.
+        let far = Roughcut.plan(words: words, silences: [0...0.5, 2.5...3.5, 5.2...6], sourceId: "a", sourceDuration: 6)
+        #expect(abs(far.cuts[0].in - 0.9) < 0.001)
+    }
+
+    /// "Two" was timed half a second before it is heard: no dead air in front of it.
+    @Test func aWordTimedInsideSilenceStartsNearItsSound() {
+        let words = [Word(text: "One.", start: 1, end: 1.4), Word(text: "Two", start: 3.5, end: 3.6), Word(text: "three.", start: 4.2, end: 4.6)]
+        let cuts = Roughcut.plan(words: words, silences: [0...1, 1.4...4.0, 4.6...6], sourceId: "a", sourceDuration: 6).cuts
+        #expect(cuts.count == 2 && cuts[1].in > 3.7 && cuts[1].in < 3.95)
+    }
+
     @Test func immediateRetakeKeepsLast() throws {
         let w = Self.words("okay. so how does the network know so how does the network know it's really you")
         let r = Roughcut.plan(words: w, silences: nil, sourceId: "a", sourceDuration: w.last?.end ?? 0)
@@ -157,9 +176,9 @@ import Testing
         w += Self.words("then it lets you in", from: (w.last?.end ?? 0) + 0.8)
         let rw = Roughcut.plan(words: w, silences: nil, sourceId: "a", sourceDuration: w.last?.end ?? 0)
         #expect(rw.retakes.isEmpty)
-        // Later clause only one token longer: still unsure, keep.
-        var v = Self.words("the network checks the")
-        v += Self.words("the network checks the answer", from: (v.last?.end ?? 0) + 0.8)
+        // Later clause only one token longer: still unsure, keep. (An attempt ending in "the" is sure: RetakeDetectorTests.)
+        var v = Self.words("the network checks every answer")
+        v += Self.words("the network checks every answer twice", from: (v.last?.end ?? 0) + 0.8)
         v += Self.words("then it lets you in", from: (v.last?.end ?? 0) + 0.8)
         let rv = Roughcut.plan(words: v, silences: nil, sourceId: "a", sourceDuration: v.last?.end ?? 0)
         #expect(rv.retakes.isEmpty)

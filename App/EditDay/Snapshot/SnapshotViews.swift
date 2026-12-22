@@ -18,6 +18,8 @@ enum SnapshotKind: String, CaseIterable {
     case phoneRaw = "phone-raw"
     case publish
     case exportChecks = "export-checks"
+    /// The whole export sheet; draw it with `--native`.
+    case exportSheet = "export"
     case shortcuts
     case style
     case publishInstagram = "publish-instagram"
@@ -129,6 +131,8 @@ enum SnapshotKind: String, CaseIterable {
             let samples = [ExportIssue(kind: .fastCaption, message: "“electromagnetic induction” shows for only 0.31 s.", time: 2.4),
                            ExportIssue(kind: .license, message: "A photo with quite a long file name.jpg: CC BY-SA 4.0 needs a credit to The Photographer.", time: 3)]
             return AnyView(ExportCheckList(issues: found + samples, show: { _ in }).padding(20).frame(width: 540))
+        case .exportSheet:
+            return AnyView(ExportSheet(model: model))
         case .publishInstagram:
             let publish = InstagramPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishInstagramView(model: publish, still: true).padding(20).frame(width: 460, height: 420))

@@ -39,7 +39,11 @@ extension Transcribe {
             heard = try await speech.transcribe(audio: audio, hints: TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: script))
         } catch { throw .speech(error) }
         let anchored = TimelineTranscript.anchor(heard, map: inputs.detailed.map)
-        let raw = anchored.transcript
+        var raw = anchored.transcript
+        if let id = raw.source, let source = project.sources.first(where: { $0.id == id }), !project.cuts.isEmpty {
+            let shown = project.cuts.filter { $0.source == id }.reduce(0) { $0 + $1.out - $1.in }
+            if shown < source.duration - 0.1 || project.cuts.contains(where: { $0.source != id }) { raw.ofEditedTimeline = true }
+        }
         guard !raw.words.isEmpty else {
             throw .user("No speech heard on the timeline. Check that its audio is not muted.")
         }

@@ -80,4 +80,20 @@ import Testing
         #expect(files.isEmpty)
         #expect(try fixture.store.load().audioMix?.tracks.isEmpty == true)
     }
+
+    /// OBS records MKV by default. The first drop must say what to do and leave no empty project behind.
+    @Test(arguments: ["mkv", "webm", "mov"]) func aVideoThatCannotBeOpenedLeavesNoProject(ext: String) async throws {
+        let fixture = try SessionFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let file = fixture.dir.appendingPathComponent("take.\(ext)"), root = fixture.dir.appendingPathComponent("projects")
+        try Data("not a video".utf8).write(to: file)
+        do {
+            _ = try await ImportFiles(paths: fixture.sb.paths).run(files: [file], projectDir: nil, projectsDir: root)
+            Issue.record("imported")
+        } catch {
+            #expect(String(describing: error).contains("Save it as MP4 first") == (ext == "mkv"), "\(error)")
+            #expect(String(describing: error).contains("WEBM") == (ext == "webm"), "\(error)")
+        }
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] == [])
+    }
 }

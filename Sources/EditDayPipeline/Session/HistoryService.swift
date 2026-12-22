@@ -145,10 +145,7 @@ public struct HistoryService: Sendable {
         // A hand edit (no version bump) is not in `.history`: record it first so the restore can be undone.
         if try snapshotDigest(version: current.version) != current.digest {
             let snap = current
-            current = try wrapStore { () throws(StoreError) in
-                try store.save(snap.project, expectedVersion: snap.version, expectedDigest: snap.digest,
-                               command: "external-edit", summary: "recorded hand edit of v\(snap.version)")
-            }
+            current = try wrapStore { () throws(StoreError) in try store.recordHandEdit(snap) }
         }
         let all = try entries().filter { $0.version <= current.version }
         guard all.last?.version == current.version else {

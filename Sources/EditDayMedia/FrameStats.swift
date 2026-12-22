@@ -46,7 +46,7 @@ public enum FrameStats {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
-        ] as CFDictionary)
+        ] as CFDictionary).map(PhotoColor.sRGB)
     }
 
     private static func video(_ url: URL, _ times: [(Int, Double)], size: CGSize) async -> [(Int, CGImage?)] {

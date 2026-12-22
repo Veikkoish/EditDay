@@ -165,7 +165,8 @@ extension CompositionBuilder {
     /// cutaway bounds so that a cutaway covers whole instructions.
     static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
                                  cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
-                                 cutouts: [String: CutoutLayer] = [:]) -> [EditDayInstruction] {
+                                 cutouts: [String: CutoutLayer] = [:],
+                                 colors: [CMPersistentTrackID: RecordedColor] = [:]) -> [EditDayInstruction] {
         let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
             let s = time(c.start), e = time(c.end)
             return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
@@ -190,7 +191,7 @@ extension CompositionBuilder {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
                     }, cutID: segment?.cutID, grades: grades,
                     zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
-                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1))
+                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1, colors: colors))
             }
         }
         var cursor = CMTime.zero

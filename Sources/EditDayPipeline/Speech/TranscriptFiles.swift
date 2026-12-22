@@ -16,6 +16,10 @@ enum TranscriptFiles {
     }
 
     static func read<T: Decodable>(_ type: T.Type, _ url: URL) throws(PipelineError) -> T {
+        // The usual reason, and the only one with a next step.
+        if url.lastPathComponent == "words.json", !FileManager.default.fileExists(atPath: url.path) {
+            throw .user("no transcript (\(wordsFile)); run eday transcribe first")
+        }
         do {
             return try JSONDecoder().decode(T.self, from: try Data(contentsOf: url))
         } catch {

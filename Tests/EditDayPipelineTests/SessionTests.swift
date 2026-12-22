@@ -70,7 +70,7 @@ import Testing
             .replacingOccurrences(of: "\"title\" : \"A Title\"", with: "\"title\" : \"Hand\"")
         try text.write(to: fx.store.projectFile, atomically: true, encoding: .utf8)
         let saved = try await session.removeWords(0...0)
-        #expect(saved.version == before.version + 1 && saved.project.title == "Hand")
+        #expect(saved.version == before.version + 2 && saved.project.title == "Hand")
     }
 
     @Test func undoRefusesUnseenExternalEdit() async throws {
@@ -101,6 +101,22 @@ import Testing
         #expect(try HistoryService(projectDir: fx.dir).list(limit: 2).map(\.command) == ["undo", "external-edit"])
         let redone = try await session.redo()
         #expect(redone.project.title == "Hand")
+    }
+
+    /// An edit in the app must not swallow a hand edit: undo takes back the app's edit only.
+    @Test func undoOfAnAppEditKeepsAnEarlierHandEdit() async throws {
+        let fx = try SessionFixture()
+        let session = try await ProjectSession.open(fx.dir, watch: false)
+        let text = try String(contentsOf: fx.store.projectFile, encoding: .utf8)
+            .replacingOccurrences(of: "\"title\" : \"A Title\"", with: "\"title\" : \"Hand\"")
+        try text.write(to: fx.store.projectFile, atomically: true, encoding: .utf8)
+        await session.reload()
+        let v = await session.snapshot.version
+        #expect(try await session.removeWords(0...0).version == v + 2)
+        #expect(try HistoryService(projectDir: fx.dir).list(limit: 2).last?.command == "external-edit")
+        let undone = try await session.undo()
+        #expect(undone.project.title == "Hand" && undone.project.cuts.isEmpty)
+        #expect(try await session.undo().project.title == "A Title")
     }
 
     @Test func captionTextEdit() async throws {

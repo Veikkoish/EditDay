@@ -47,6 +47,20 @@ import Testing
         #expect(content.captions.filter { $0.text == "mine" }.count == 1)
     }
 
+    /// The gaps in such a transcript hold speech that was cut away; a new rough cut brought it back.
+    @Test func aCutTimelineIsNeverUncut() async throws {
+        let f = try SessionFixture()
+        _ = try await transcribe(f, "one two").runTimeline(projectDir: f.dir)
+        let words = f.dir.appendingPathComponent(TranscriptFiles.wordsFile)
+        #expect(try TranscriptFiles.read(WordTranscript.self, words).ofEditedTimeline == nil)
+        try f.store.mutate(command: "cut") { p in p.cuts = [Cut(id: "c1", source: "a", in: 1, out: 3)]; return "cut" }
+        _ = try await transcribe(f, "one two").runTimeline(projectDir: f.dir)
+        #expect(try TranscriptFiles.read(WordTranscript.self, words).ofEditedTimeline == true)
+        let summary = try await PlanRoughcut(paths: f.sb.paths).run(projectDir: f.dir)
+        let cuts = try f.store.load().cuts
+        #expect(summary.source == "timeline" && cuts.allSatisfy { $0.in >= 1 && $0.out <= 3 })
+    }
+
     @Test func overlaysOnWordsKeepTheirPlace() async throws {
         let f = try fixture()
         try f.store.mutate(command: "overlay") { p in
@@ -73,10 +87,16 @@ import Testing
         }
         #expect(try Data(contentsOf: words) == before)
         #expect(try f.store.load().transcript == project.transcript)
-        await #expect(throws: PipelineError.self) {
-            _ = try await transcribe(f, "one two").runTimeline(projectDir: f.dir)
-            _ = try await PlanRoughcut(paths: f.sb.paths).run(dryRun: true, projectDir: f.dir)
-        }
+    }
+
+    /// Cuts for one recording used to replace a timeline that also played another one.
+    @Test func aRoughCutNeverDropsAnotherRecording() async throws {
+        let f = try fixture(), rough = PlanRoughcut(paths: f.sb.paths)
+        await #expect(throws: PipelineError.self) { try await rough.run(projectDir: f.dir) }
+        _ = try await transcribe(f, (0..<12).map { "w\($0)" }.joined(separator: " ")).runTimeline(projectDir: f.dir)
+        let summary = try await rough.run(projectDir: f.dir)
+        #expect(summary.source == "timeline")
+        #expect(Set(try f.store.load().cuts.map(\.source)) == ["a", "b"])
     }
 
     /// The new words are written before the project; when that save fails, the old words must come back.

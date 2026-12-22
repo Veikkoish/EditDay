@@ -225,7 +225,7 @@ struct CardInspector: View {
                 model.editingCaption = item.id
             }
             if !manual && item.card >= 0 {
-                Button("Merge with next") { model.timeline.mergeWithNext(card: item.card) }
+                Button("Merge with Next") { model.timeline.mergeWithNext(card: item.card) }
                     .disabled(item.card + 1 >= model.content.inputs.detailed.cards.count)
                 if item.overridden {
                     Text("Merging clears the text override.").font(.caption).foregroundStyle(.orange)

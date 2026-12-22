@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayMedia
 import Foundation
 import UniformTypeIdentifiers
 
@@ -42,6 +43,8 @@ public struct ImportFiles: Sendable {
     public static func kind(of url: URL) -> Kind {
         let ext = url.pathExtension.lowercased()
         if ["md", "markdown", "txt"].contains(ext) { return .script }
+        // macOS does not know MKV; as a movie it gets a message that says what to do.
+        if ext == "mkv" { return .movie }
         guard let type = UTType(filenameExtension: ext) else { return .unsupported }
         // Before the movie check: audio types also conform to `audiovisualContent`.
         if type.conforms(to: .audio) { return .audio }
@@ -64,6 +67,8 @@ public struct ImportFiles: Sendable {
             dir = projectDir
         } else {
             guard let first = movies.first else { throw .noActiveProject }
+            // Before the project exists: a video that cannot be opened must not leave an empty one behind.
+            do { _ = try await MediaProbe.probe(first) } catch { throw .media(error) }
             let root = try Self.projectsRoot(projectsDir, paths: paths)
             let base = first.deletingPathExtension().lastPathComponent
             let name = ProjectFolder.freeTitle(base, in: root) ?? "import"

@@ -42,6 +42,8 @@ public struct RenderSummary: Codable, Sendable, Equatable {
     /// Skipped cutaways and similar render notes, one line each.
     public var notes: [String]? = nil
     public var trackSignature: String? = nil
+    /// The `.srt` file written beside the video.
+    public var subtitles: String? = nil
 
     public var humanLines: [String] {
         func f(_ v: Double?) -> String { v.map { Format.number($0, 1) } ?? "-" }
@@ -53,6 +55,7 @@ public struct RenderSummary: Codable, Sendable, Equatable {
         ]
         if let cutaways, cutaways > 0 { lines.append("\(cutaways) cutaway\(cutaways == 1 ? "" : "s")") }
         if let note = levelNote { lines.append("note: \(note)") }
+        if let subtitles { lines.append("subtitles \(subtitles)") }
         let all = notes ?? []
         lines += all.prefix(5).map { "note: \($0)" }
         if all.count > 5 { lines.append("note: … \(all.count - 5) more (--json lists all \(all.count))") }
@@ -89,8 +92,10 @@ public struct RenderProject: Sendable {
     }
 
     /// `progress` receives 0…1 from the exporter (called on an arbitrary thread). `preparing` receives what is being
-    /// made before that (graphics, cutouts) and how far along it is.
-    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil,
+    /// made before that (graphics, cutouts) and how far along it is. Without `captions` the file gets its own name and is not
+    /// recorded as the project's render, so publishing never picks it up.
+    /// `subtitles` also writes the captions beside the video as `.srt`.
+    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil, captions: Bool = true, subtitles: Bool = false,
                     progress: (@Sendable (Double) -> Void)? = nil,
                     preparing: (@Sendable (String, Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
         if let platform, !ProjectAudio.publishingPlatforms.contains(platform) {
@@ -133,11 +138,16 @@ public struct RenderProject: Sendable {
         }
         let project = inputs.project
         let style = (caption: inputs.style, audio: inputs.audio)
-        let timeline = inputs.timeline
+        var timeline = inputs.timeline
+        let subtitleText = subtitles ? Subtitles.srt(timeline.captions) : nil
+        if !captions { timeline.captions = [] }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         let sources = inputs.sources
 
-        let base = Self.outputURL(project: project, preview: preview, projectDir: projectDir)
+        var base = Self.outputURL(project: project, preview: preview, projectDir: projectDir)
+        if !captions {
+            base = base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-no-captions.mp4")
+        }
         let target = out ?? platform.map {
             base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-" + $0 + ".mp4")
         } ?? base
@@ -164,7 +174,7 @@ public struct RenderProject: Sendable {
         let record = RenderRecord(
             report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
             projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity)
-        try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile))
+        if captions { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
 
         if !preview {
             do throws(PipelineError) {
@@ -173,6 +183,8 @@ public struct RenderProject: Sendable {
             } catch { motionNotes.append("motion cache not cleaned: \(error.message)") }
         }
 
+        let subtitleFile = subtitleText == nil ? nil : target.deletingPathExtension().appendingPathExtension("srt")
+        if let subtitleText, let subtitleFile { try SubtitleExport.write(subtitleText, to: subtitleFile) }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
         let dims = preview ? (540, 960) : (timeline.width, timeline.height)
         return RenderSummary(
@@ -181,7 +193,8 @@ public struct RenderProject: Sendable {
             captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
-            cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes), trackSignature: inputs.trackSignature)
+            cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes), trackSignature: inputs.trackSignature,
+            subtitles: subtitleFile.map { Self.display($0, projectDir: projectDir) })
     }
 
     /// Cutaways dropped before rendering, then those the composition skipped.

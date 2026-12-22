@@ -34,8 +34,7 @@ extension EditDayCompositor {
         case .still:
             return cachedLayer(.background, renderID: renderID, canvas: canvas) { $0.background(canvas: canvas) }
         case .video(let trackID, let transform, let naturalSize, let alpha, let crop):
-            guard let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: trackID) else { return nil }
-            var frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+            guard var frame = picture(trackID, request) else { return nil }
             if alpha == .straight { frame = frame.premultiplyingAlpha() }
             return Self.fill(frame, transform: transform, naturalSize: naturalSize,
                              into: CGRect(origin: .zero, size: canvas), crop: crop)

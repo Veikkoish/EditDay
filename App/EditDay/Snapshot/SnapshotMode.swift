@@ -8,6 +8,7 @@ import SwiftUI
 /// `timeline` also takes `--select <cutaway-id|card:N>` (N = grouped-card index) for the inspector.
 /// `--preset <id>` restyles the captions first, on a scratch copy of the project (the real one is never written).
 /// `--light` draws in light mode (default: dark).
+/// `--native` draws through a window that is never shown, so sliders, switches, buttons and scroll views appear as in the app.
 /// The project is opened without watching and is never marked active or modified.
 enum SnapshotMode {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
@@ -48,7 +49,7 @@ enum SnapshotMode {
         }
         let presetArg = preset
         _ = NSApplication.shared
-        let light = args.contains("--light")
+        let light = args.contains("--light"), native = args.contains("--native")
         NSApp.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         DispatchQueue.global().asyncAfter(deadline: .now() + 60) { @Sendable in fail("snapshot timed out", code: 1) }
         let projectArg = project
@@ -61,7 +62,7 @@ enum SnapshotMode {
                         cacheDirectory: EditDayPaths().cacheDir.appendingPathComponent("posters"))
                     view = AnyView(view.environment(\.filmstripFrames, frames))
                 }
-                try write(view, to: out, light: light)
+                if native { try await writeNative(view, to: out, light: light) } else { try write(view, to: out, light: light) }
                 exit(0)
             } catch let error as PipelineError {
                 fail(error.message, code: 1)
@@ -90,6 +91,22 @@ enum SnapshotMode {
               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else {
             throw PipelineError.user("render failed")
         }
+        try png.write(to: URL(fileURLWithPath: path))
+    }
+
+    @MainActor
+    private static func writeNative(_ view: AnyView, to path: String, light: Bool) async throws {
+        let host = NSHostingView(rootView: view.background(light ? Color(white: 0.95) : Color(white: 0.12)))
+        let size = host.fittingSize
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        // Views load what they show in tasks.
+        try await Task.sleep(for: .seconds(1))
+        host.layoutSubtreeIfNeeded()
+        guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw PipelineError.user("render failed") }
+        host.cacheDisplay(in: host.bounds, to: image)
+        guard let png = image.representation(using: .png, properties: [:]) else { throw PipelineError.user("render failed") }
         try png.write(to: URL(fileURLWithPath: path))
     }
 

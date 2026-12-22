@@ -75,6 +75,7 @@ final class ProjectModel {
     private(set) var exportedPlatform: String?
     private(set) var exportedVersion: Int?
     private(set) var exportedTrackSignature: String?
+    private(set) var exportedOptions: ExportOptions?
     private(set) var exportError: String?
     /// Drafts for the Publish tab; in memory only until publishing is built.
     var publishTitle = ""
@@ -320,7 +321,7 @@ final class ProjectModel {
 
     // MARK: - Render
 
-    func render(platform: String? = nil) {
+    func render(platform: String? = nil, options: ExportOptions = ExportOptions()) {
         guard renderProgress == nil else { return }
         renderProgress = 0
         renderCancelling = false
@@ -343,7 +344,8 @@ final class ProjectModel {
         let step = work.stepReporter(job)
         let worker = Task.detached { () -> Result<RenderSummary, PipelineError> in
                 do throws(PipelineError) {
-                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, progress: progress,
+                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, captions: options.captions,
+                                                                                subtitles: options.subtitles, progress: progress,
                                                                                 preparing: { step($0, $1) }))
                 } catch {
                     return .failure(error)
@@ -359,11 +361,13 @@ final class ProjectModel {
             switch result {
             case .success(let summary):
                 let rendered = URL(fileURLWithPath: summary.file, relativeTo: dir).absoluteURL
+                let subtitles = summary.subtitles.map { URL(fileURLWithPath: $0, relativeTo: dir).absoluteURL }
                 do {
-                    let file = try await Task.detached { try ExportFolder.add(rendered, to: folder) }.value
+                    let file = try await Task.detached { try ExportFolder.add(rendered, subtitles: subtitles, to: folder) }.value
                     exportedFile = file
                     exportedPlatform = platform
                     exportedVersion = startVersion
+                    exportedOptions = options
                     exportedTrackSignature = summary.trackSignature ?? ""
                     statusLine = "Exported \(file.lastPathComponent)"
                 } catch {

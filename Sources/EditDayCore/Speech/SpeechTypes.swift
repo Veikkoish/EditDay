@@ -26,10 +26,17 @@ public struct WordTranscript: Codable, Sendable, Equatable {
     public var source: String?
     public var language: String?
     public var words: [Word]
+    /// Made from a timeline that already leaves footage out, so gaps between words can hide speech. Nil = everything was heard.
+    public var ofEditedTimeline: Bool?
 
     public init(engine: String, model: String? = nil, source: String? = nil, language: String? = nil, words: [Word]) {
         self.engine = engine; self.model = model; self.source = source; self.language = language; self.words = words
     }
+}
+
+extension WordTranscript {
+    /// Heard on the edited timeline, so a rough cut works on the timeline too (`TimelineRoughcut`).
+    public var followsTimeline: Bool { ofEditedTimeline == true || words.contains { $0.source != nil } }
 }
 
 /// Terms that help recognition and correction (script terms, project + global vocab.txt).

@@ -113,6 +113,8 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let zoomSourceIn: Double
     let zoomOutputStart: Double
     let zoomSpeed: Double
+    /// Tracks that were not recorded in Rec.709.
+    let colors: [CMPersistentTrackID: RecordedColor]
 
     func zoom(at time: CMTime) -> Double {
         ZoomKeyframe.scale(at: zoomSourceIn + (time.seconds - zoomOutputStart) * zoomSpeed, keys: zoomKeyframes)
@@ -121,7 +123,9 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
          cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, grades: GradeSet = GradeSet(),
-         zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1) {
+         zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1,
+         colors: [CMPersistentTrackID: RecordedColor] = [:]) {
+        self.colors = colors
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform

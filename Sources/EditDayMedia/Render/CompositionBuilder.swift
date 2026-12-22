@@ -180,7 +180,7 @@ public enum CompositionBuilder {
         }
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
                                             cutaways: cutaways.layers, total: total, renderID: renderID,
-                                            cutouts: cut.layers)
+                                            cutouts: cut.layers, colors: RecordedColor.relabel(composition))
         let config = AVVideoComposition.Configuration(
             colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
             colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,

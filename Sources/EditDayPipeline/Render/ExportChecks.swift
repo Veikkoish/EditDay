@@ -25,8 +25,8 @@ public struct ExportCheckReport: Codable, Sendable, Equatable {
 
 /// Export checks (PLAN, product direction). Loudness is mastered on export, so it needs no check.
 public enum ExportChecks {
-    /// Faster than this nobody reads along.
-    static let charactersPerSecond = 30.0
+    /// Captions follow speech, and quick speech reaches 30 letters a second. Faster than this nobody reads along.
+    static let charactersPerSecond = 45.0
     static let shortestCaption = 0.25
 
     /// Blocking file checks: call off the cooperative pool.

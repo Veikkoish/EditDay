@@ -149,6 +149,8 @@ public struct ProjectStore: Sendable {
     /// date, then name length). The one lookup shared by writes, undo/redo and history listings.
     public func historyFiles() throws(StoreError) -> [Int: String] {
         let dir = historyDir
+        // A project copied without its hidden files has no history yet.
+        guard FileManager.default.fileExists(atPath: dir.path) else { return [:] }
         let names: [String]
         do { names = try FileManager.default.contentsOfDirectory(atPath: dir.path) } catch {
             throw .io(path: dir.path, message: error.localizedDescription)
@@ -237,6 +239,9 @@ public struct ProjectStore: Sendable {
     func writeHistorySnapshot(_ data: Data, version: Int, command: String) throws(StoreError) -> URL {
         let base = Self.historyFileName(version: version, command: command)
         let stem = String(base.dropLast(".json".count))
+        do { try FileManager.default.createDirectory(at: historyDir, withIntermediateDirectories: true) } catch {
+            throw .io(path: historyDir.path, message: error.localizedDescription)
+        }
         var attempt = 1
         while true {
             let name = attempt == 1 ? base : "\(stem)-\(attempt).json"

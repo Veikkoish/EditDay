@@ -20,6 +20,14 @@ import Testing
         #expect(throws: StoreError.self) { try ProjectCoding.encode(project) }
     }
 
+    @Test func wholeNumbersEqualThemselvesAfterASave() throws {
+        let value: JSONValue = ["x": .number(2), "list": [.number(1.5), .number(-0.0)]]
+        let read = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
+        #expect(read == value && read.hashValue == value.hashValue && Set([read, value]).count == 1)
+        #expect(JSONValue.int(9_007_199_254_740_993) != .number(9_007_199_254_740_992))
+        #expect(JSONValue.int(1) != .bool(true) && JSONValue.number(.infinity) != .int(.max))
+    }
+
     @Test func fullFixtureRoundTripsByteIdentical() throws {
         let data = try TestFiles.fixture("project-full.json")
         let project = try ProjectCoding.decode(data)

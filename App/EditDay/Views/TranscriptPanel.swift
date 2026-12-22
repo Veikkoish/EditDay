@@ -194,17 +194,28 @@ struct TranscriptView: View {
                 EmptyHint(text: "No transcript yet. Transcribe the source audio to edit by words.")
                 Button("Transcribe Locally") { app?.startWorkflow(model, transcribe: true) }
                     .disabled(app?.importing == true)
-            } else if project.canStartAutomaticEdit {
-                Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
-                    .disabled(app?.importing == true)
             }
             if !model.content.transcript.isEmpty {
-                if model.workflowProgress == nil { TranscribeAgainButton(model: model) }
+                if model.workflowProgress == nil {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { actions }
+                        VStack(alignment: .leading, spacing: 8) { actions }
+                    }
+                }
                 transcript
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if model.canRoughCut {
+            Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
+                .disabled(app?.importing == true)
+                .help("Cuts long pauses and sentences you started again. Clips without speech stay as they are.")
+        }
+        TranscribeAgainButton(model: model)
     }
 
     @ViewBuilder private var transcript: some View {

@@ -43,8 +43,8 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         var marks: [MarkKey: MarkRaster] = [:]
     }
 
-    /// Shared Metal-backed context. Color management is off (pass-through): sources are Rec.709 BGRA (the
-    /// composition asks AVFoundation for 709), captions are sRGB, and the writer tags the output as 709, so
+    /// Shared Metal-backed context. Color management is off (pass-through): sources are Rec.709 BGRA (HDR
+    /// and the like go through `Rec709Converter`), captions are sRGB, and the writer tags the output as 709, so
     /// values are composited as-is with no gamut/gamma conversion and match the source exactly.
     static let ciContext: CIContext = {
         let options: [CIContextOption: Any] = [
@@ -62,6 +62,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
 
     private let queue = DispatchQueue(label: "editday.compositor", qos: .userInitiated)
     let state = Mutex(State())
+    let converter = Rec709Converter()
 
     var sourcePixelBufferAttributes: [String: any Sendable]? { Self.bgra }
     var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] { Self.bgra }
@@ -106,8 +107,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             if behind { for graphic in graphics { image = graphic.composited(over: image) } }
         }
         if section?.mode != .hidden, instruction.trackID != kCMPersistentTrackID_Invalid,
-           let source = request.sourceReadOnlyPixelBuffer(byTrackID: instruction.trackID) {
-            let frame = source.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+           let frame = picture(instruction.trackID, request) {
             var person = Self.fill(frame, transform: instruction.preferredTransform,
                                    naturalSize: instruction.naturalSize, canvas: canvas)
             if let id = instruction.cutID { person = Self.graded(person, by: grades, of: GradeSet.key(cut: id), canvas: canvas) }

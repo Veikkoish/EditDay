@@ -119,7 +119,7 @@ final class RenderLayerProvider: LayerProvider {
             kCGImageSourceThumbnailMaxPixelSize: maxSide,
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(PhotoColor.sRGB) else { return nil }
         guard still.crop != nil else { return OverlayImage(image: image, frame: frame) }
         let w = Double(image.width), h = Double(image.height)
         let part = CGRect(x: crop.x * w, y: crop.y * h, width: crop.width * w, height: crop.height * h).integral

@@ -3,9 +3,7 @@ import Foundation
 /// An arbitrary JSON value. Used for unknown-field preservation and free-form payloads.
 /// JSON integers that fit `Int64` decode as `.int` (exact round-trip, e.g. 2^53 + 1); other numbers
 /// decode as `.number(Double)`, whose integral values re-encode as JSON integers.
-/// Note: `2.0` and `2` are not distinguished on encode (both write `2`), and how a decoder treats
-/// `2.0`/`1e3` (int vs double) follows `JSONDecoder`; `.int(2) != .number(2)` under `==`, so compare
-/// numbers via `intValue`/`doubleValue` when the source representation is unknown.
+/// Note: `2.0` and `2` are the same value: both write `2`, and `.int(2) == .number(2)`, so a value equals itself after a save.
 public enum JSONValue: Codable, Sendable, Equatable, Hashable {
     case null
     case bool(Bool)
@@ -51,6 +49,35 @@ public enum JSONValue: Codable, Sendable, Equatable, Hashable {
         case .string(let value): try container.encode(value)
         case .array(let value): try container.encode(value)
         case .object(let value): try container.encode(value)
+        }
+    }
+}
+
+extension JSONValue {
+    public static func == (a: JSONValue, b: JSONValue) -> Bool {
+        switch (a, b) {
+        case (.null, .null): true
+        case (.bool(let x), .bool(let y)): x == y
+        case (.int(let x), .int(let y)): x == y
+        case (.number(let x), .number(let y)): x == y
+        case (.int(let x), .number(let y)), (.number(let y), .int(let x)): Int64(exactly: y) == x
+        case (.string(let x), .string(let y)): x == y
+        case (.array(let x), .array(let y)): x == y
+        case (.object(let x), .object(let y)): x == y
+        default: false
+        }
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        switch self {
+        case .null: hasher.combine(0)
+        case .bool(let value): hasher.combine(value)
+        case .int(let value): hasher.combine(value)
+        case .number(let value):
+            if let whole = Int64(exactly: value) { hasher.combine(whole) } else { hasher.combine(value) }
+        case .string(let value): hasher.combine(value)
+        case .array(let value): hasher.combine(value)
+        case .object(let value): hasher.combine(value)
         }
     }
 }

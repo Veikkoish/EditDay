@@ -6,8 +6,11 @@ public struct AudioExtractor: Sendable {
     public static let sampleRate = 16_000
     static let bytesPerSample = 2
     static let headerSize = 44
+    private static let bytesPerSecond = Double(sampleRate * bytesPerSample)
+    /// Resampled chunks can be stamped this far (s) off their place in the stream.
+    private static let longestJitter = 0.01
 
-    /// Writes `to` (16 kHz mono s16le WAV) from the audio track of `from` and returns the audio duration in seconds.
+    /// Writes `to` (16 kHz mono s16le WAV) from the audio track of `from` and returns the time its audio ends, in seconds.
     /// If `to` already exists and is newer than `from`, nothing is extracted and its duration is returned.
     @discardableResult
     public static func extract(from source: URL, to destination: URL) async throws(MediaError) -> Double {
@@ -120,6 +123,12 @@ public struct AudioExtractor: Sendable {
                 }
                 guard status == noErr else {
                     throw MediaError.unreadable(path: sourcePath, message: "CMBlockBuffer copy failed (\(status))")
+                }
+                // Sound that starts after the picture, or stops for a while, keeps its place: the words are timed from this file.
+                let start = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+                if start.isFinite, start < 86_400, start - Double(total) / bytesPerSecond > longestJitter {
+                    total = Int((start * Double(sampleRate)).rounded()) * bytesPerSample
+                    try handle.seek(toOffset: UInt64(headerSize + total))  // the part skipped reads as silence
                 }
                 try handle.write(contentsOf: chunk)
                 total += length

@@ -39,7 +39,8 @@ extension ProjectStore {
 
     /// Writes `project` only if the file on disk is exactly the one the caller loaded: same `version` (else
     /// `.conflict`) and same bytes (else `.modifiedExternally`, e.g. a hand edit that kept the version).
-    /// The saved project gets `version = expectedVersion + 1`; returns the snapshot of the bytes written.
+    /// The saved project gets `version = expectedVersion + 1`, or `+ 2` when the caller's base was a hand edit that had to
+    /// be committed first (see `recordExternalEdit`); returns the snapshot of the bytes written.
     @discardableResult
     public func save(
         _ project: Project, expectedVersion: Int, expectedDigest: String, command: String = "save",
@@ -65,6 +66,18 @@ extension ProjectStore {
                               command: command, summary: summary)
     }
 
+    /// Commits a hand edit of `project.json` as its own version when there is one, so a later write or undo can't drop it.
+    /// `seen` must still be what is on disk.
+    public func recordHandEdit(_ seen: ProjectSnapshot) throws(StoreError) -> ProjectSnapshot {
+        let lock = try acquireLock()
+        defer { lock.release() }
+        let onDisk = try loadSnapshot()
+        guard onDisk.version == seen.version else { throw .conflict(expected: seen.version, found: onDisk.version) }
+        guard onDisk.digest == seen.digest else { throw .modifiedExternally(path: projectFile.path) }
+        _ = try recordExternalEdit(onDisk.project, bytes: try FileIO.read(projectFile))
+        return try loadSnapshot()
+    }
+
     private func saveLocked(
         _ project: Project, expectedVersion: Int, expectedDigest: String, command: String, summary: String
     ) throws(StoreError) -> ProjectSnapshot {
@@ -74,7 +87,7 @@ extension ProjectStore {
         }
         guard onDisk.digest == expectedDigest else { throw .modifiedExternally(path: projectFile.path) }
         var saved = project
-        saved.version = expectedVersion + 1
+        saved.version = try recordExternalEdit(onDisk.project, bytes: try FileIO.read(projectFile)) + 1
         let data = try commit(saved, command: command, summary: summary)
         let modified = (try? FileManager.default.attributesOfItem(atPath: projectFile.path))?[.modificationDate] as? Date
         return ProjectSnapshot(project: saved, digest: ProjectSnapshot.digest(of: data), modified: modified ?? Date())
