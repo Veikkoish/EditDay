@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import EditDaySpeech
+@testable import EditDayCore
 
 @Test func cancellingTerminatesChildProcess() async throws {
     let marker = "editday-sleep-\(Int.random(in: 100_000...999_999))"
@@ -37,7 +37,14 @@ import Testing
     #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("first\nlast\n"))
 }
 
-@Test func readsWhisperProgress() {
-    #expect(WhisperCppEngine.progress(in: "whisper_print_progress_callback: progress =  45%\nwhisper_print_progress_callback: progress =  90%\n") == 0.9)
-    #expect(WhisperCppEngine.progress(in: "loading model") == nil)
+@Test func aToolThatIgnoresTerminationIsKilled() async throws {
+    let task = Task {
+        try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"),
+                                    arguments: ["-c", "trap '' TERM; while true; do sleep 0.2; done"], logURL: nil)
+    }
+    try await Task.sleep(for: .milliseconds(300))
+    let start = ContinuousClock.now
+    task.cancel()
+    #expect(try await task.value != 0)
+    #expect(ContinuousClock.now - start < .seconds(ProcessRunner.killDelay + 4))
 }

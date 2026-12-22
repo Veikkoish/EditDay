@@ -12,7 +12,7 @@ struct Eday: AsyncParsableCommand {
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
             LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self,
             HereCommand.self, TimelineCommand.self, SetCommand.self, TextCommand.self, WordsCommand.self, UndoCommand.self,
-            FrameCommand.self, CameraCommand.self, MarksCommand.self, KeyframesCommand.self, AudioCommand.self,
+            FrameCommand.self, CameraCommand.self, MarksCommand.self, KeyframesCommand.self, AudioCommand.self, BlenderCommand.self,
         ]
     )
 }

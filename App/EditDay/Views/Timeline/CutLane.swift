@@ -156,6 +156,10 @@ struct ClipMenu: View {
             Button(timeline.isReversed(target) ? "Play Forward" : "Reverse") { timeline.reverse(group ? timeline.selection.targets : [target]) }
                 .disabled(timeline.reversing || timeline.isLocked(target))
         }
+        if !group, let source = timeline.blenderSource(target) {
+            Button { timeline.renderAgain(source) } label: { Label("Render Again", systemImage: "arrow.clockwise") }
+                .disabled(timeline.isLocked(target) || timeline.project.map { BlenderJobsModel.shared.isRendering(in: $0.directory) } ?? true)
+        }
         if !group, let request = timeline.extractRequest(for: target) {
             Button { timeline.extractAudio(request) } label: { Label("Extract Audio", systemImage: "waveform") }
                 .disabled(timeline.extractingAudio || timeline.isLocked(target))

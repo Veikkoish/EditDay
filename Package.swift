@@ -19,7 +19,7 @@ let package = Package(
         .target(name: "EditDaySpeech", dependencies: ["EditDayCore"]),
         .target(name: "EditDayVision", dependencies: ["EditDayCore"]),
         .target(name: "EditDayGraphics", dependencies: ["EditDayCore"],
-                resources: [.copy("Resources/styles"), .copy("Resources/motion")]),
+                resources: [.copy("Resources/styles"), .copy("Resources/motion"), .copy("Resources/blender")]),
         .target(name: "EditDayServices", dependencies: ["EditDayCore"], resources: [.copy("Resources/pricing.json")]),
         .target(
             name: "EditDayPipeline",

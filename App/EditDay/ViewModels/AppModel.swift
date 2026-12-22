@@ -71,6 +71,7 @@ final class AppModel {
             uiState = UIStatePublisher(app: self, paths: paths)
             uiState?.publish()
         }
+        BlenderJobsModel.shared.start()
         let generation = openGeneration
         await migrateProjects()
         await refreshLibrary()

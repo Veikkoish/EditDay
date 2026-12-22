@@ -1,6 +1,6 @@
 ---
 name: editday
-description: Edit Fridaybuilds talking-head videos with the EditDay `eday` CLI. Use when the user says "edit my video", "edit my new video", "new EditDay project", "cut the retakes", "add captions", "add cutaways", "fix the transcript", "render it", "undo that edit", or otherwise asks to work on an EditDay project.
+description: Edit Fridaybuilds talking-head videos with the EditDay `eday` CLI. Use when the user says "edit my video", "edit my new video", "new EditDay project", "cut the retakes", "add captions", "add cutaways", "fix the transcript", "render it", "undo that edit", "render my model", "get me an exploded view", "show the coils in 3D", or otherwise asks to work on an EditDay project.
 ---
 # EditDay
 
@@ -62,6 +62,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday marks <id> --add JSON \| --replace JSON \| --remove h2 \| --clear` | Ellipse, box, underline or spotlight drawn on a photo or video. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
+| `eday blender find\|inspect\|still\|add\|render\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
 | `eday frame <seconds>` | PNG of the edited frame at a time. |
 | `eday undo` | Undo the last edit. |
 | `eday layout set <ab\|cutout>` | `ab` = full-frame talking head (default); `cutout` = the person cut out over the background. |
@@ -94,6 +95,50 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
   Draw in SVG or canvas inside the page and define `window.ed = {duration, fps, width, height, render(t)}`.
 - Keep it calm: default scrim, white strokes, at most one muted accent, fades and draw-ons. No bounce, flash, shake or sound.
 - Remove with `eday cutaway remove <id>`. `eday cutaway list` warns when a piece is stale; previews show the old render until `eday motion render` or `eday render`.
+
+## Blender shots
+Renders of the user's own 3D models, asked for in plain words ("get me the frame from the left, slowly"). Never ask them to pick
+files, export or record the screen. Use a flat motion graphic when 2D explains it as well.
+1. **Model**, first match wins: a file they name; the file open in Blender when they say "this"; one this project already uses;
+   `eday blender find <product>`, with the product taken from the title, script and transcript. One clear match: go ahead and say
+   which file. It says the first ones fit equally well: ask one short question with those names.
+2. **Open file**: ask the Blender MCP for its path and unsaved changes. Unsaved: save a copy with
+   `bpy.ops.wm.save_as_mainfile(filepath="<home>/.editday/cache/blender/open/<name>.blend", copy=True, relative_remap=True)` and add
+   `--copy <that file>`. Never save, change or close their file. No MCP connection: use the saved file and say so.
+3. `eday blender inspect <file>` for scenes, parts, cameras and animation. Always frame a `--subject` when the file holds more than the product.
+4. Unsure about the view: `eday blender still <file>` makes one sheet of labelled angles (`--kind light` for light options). Look at it and
+   pick; the labels are the settings to pass on.
+5. `eday blender add <file> --shot orbit --set azimuth=35 --start-word N --end-word M --name "Frame orbit"` renders a draft (~20 s for
+   5 s) and puts it in the library and on V2. Or `--start-word N --duration S`, `--at S --duration S`, or only `--duration` for the library.
+   `eday blender add --help` lists every setting. `--background transparent` shows the footage behind it.
+6. Look at it with `eday frame`, and tell the user which file and shot you used.
+
+Follow-ups ("slower", "closer", "make the coils copper"): `eday blender render <clip> --set material=Coils=copper` changes only that
+and swaps the clip in place. `material` takes a material or object name.
+
+**Better quality**, only when the user asks. "Medium run" when the shots are settled, "final run" once medium is approved:
+- `eday blender run medium` (half size, every frame, about 4 min for everything), `eday blender run final` (full size, 16 samples). Each clip is
+  swapped in when ready; trims, moves and marks made meanwhile stay. Run it in the background; the app shows progress and can cancel.
+- A final over 30 min renders nothing and prints the estimate: ask which they want, the longer `--budget`, `--samples 8`, or fewer clips.
+- Pass on its notes. A cancelled run continues where it stopped. `eday blender gc` deletes renders no longer used.
+
+**One-offs**, when no file fits and depth explains the idea ("show the coils under the palm rest"):
+- Build from the project's own material (patent figures, photos, script). Name the source in the script's comments. What it does not show
+  stays schematic; never present a guessed inside as fact, and tell the user what you guessed.
+- `eday blender make <name> --script build.py --duration S` saves `blender/<name>.blend` with its script beside it. The script has `bpy`,
+  `scene`, `fps`, `total`, `material("copper")` and `studio`; give it a camera, animation timed to the words, and clear object and material names.
+- Check `eday blender still <name> --shot file --kind view` before rendering, then `eday blender add <name> --shot file --start-word …`.
+- Bigger change: edit the kept script and `make` again. Refused = the file was changed by hand: use `eday blender edit <name> --script changes.py`,
+  which works on the file as it is. If it is open in Blender with unsaved changes, ask the user to save first.
+
+Shots, slow and calm:
+- `orbit` (default; `turn=360` loops), `push` (`amount=1.3` = that much closer), `slide` (`amount`, `rise`).
+- `explode`: parts move apart. `direction=z` for layered products, `reverse=on` to assemble, `amount`, `stagger`, `hold`. Needs separate objects; it
+  says so when the model is one joined mesh.
+- `buildup`: wireframe, then clay, then the real materials. Use it instead of a screen recording of the process.
+- `file`: the file's own camera and animation. `play=on` runs its animation under any other shot.
+- `explode` and `buildup` take `move=none|orbit|push|slide` for the camera.
+The house look is on by default; `--look file` keeps the file's own.
 
 ## Layout C (cutout)
 - Only when the user asks for it. `eday layout set cutout`, then `eday background set …`; `eday layout set ab` switches back.

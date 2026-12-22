@@ -179,3 +179,8 @@ private func token(_ text: String, _ from: Int, _ to: Int, p: Double? = 1, dtw: 
         }
     }
 }
+
+@Test func readsWhisperProgress() {
+    #expect(WhisperCppEngine.progress(in: "whisper_print_progress_callback: progress =  45%\nwhisper_print_progress_callback: progress =  90%\n") == 0.9)
+    #expect(WhisperCppEngine.progress(in: "loading model") == nil)
+}

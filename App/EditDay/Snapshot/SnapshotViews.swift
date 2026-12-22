@@ -75,9 +75,18 @@ enum SnapshotKind: String, CaseIterable {
             let reverse = WorkItem(id: "a", title: "Reversing clip", fraction: 0.42)
             let cut = WorkItem(id: "b", title: "Cutting out person", fraction: 0.07)
             let captions = WorkItem(id: "c", title: "Generating captions", fraction: nil)
+            let job = BlenderJob(id: "d", pid: 0, project: projectDir.path, title: "Blender final run", step: "Palm rest coils (2 of 5)",
+                                 fraction: 0.31, secondsLeft: 540, started: Date())
+            var queued = job
+            (queued.id, queued.fraction, queued.title, queued.step) = ("e", 0, "Rendering a shot with a rather long name", "Preparing the model")
+            let blender = BlenderJobsModel.item(job), starting = BlenderJobsModel.item(queued)
+            (queued.id, queued.step) = ("f", BlenderStep.waiting.title)
+            let waiting = BlenderJobsModel.item(queued), cancelling = BlenderJobsModel.item(job, cancelling: true)
             return AnyView(VStack(spacing: 0) {
-                ForEach([[reverse], [cut, reverse], [captions]], id: \.first?.id) { AppHeader(title: model.title, project: model, work: $0) }
+                ForEach([[reverse], [cut, reverse], [captions], [blender], [starting], [waiting], [cancelling], [reverse, blender], [blender, waiting]], id: \.self) { AppHeader(title: model.title, project: model, work: $0) }
                 AppHeader(title: model.title, project: model, work: [reverse, cut]).frame(width: 560)
+                AppHeader(title: model.title, project: model, work: [blender]).frame(width: 560)
+                AppHeader(title: model.title, project: model, work: [waiting, reverse]).frame(width: 560)
             }.frame(width: 1100))
         case .audio:
             model.bottomTab = .audio

@@ -3,10 +3,14 @@ import Observation
 import Synchronization
 
 /// One heavy operation, as shown in the top bar. `fraction` nil = under way, but not countable.
-struct WorkItem: Identifiable, Equatable {
+struct WorkItem: Identifiable, Hashable {
     let id: String
     var title: String
     var fraction: Double?
+    /// More for the tooltip: step, time left.
+    var detail: String?
+    /// Names the work in the cancel button or menu; nil when it cannot be cancelled there.
+    var cancelTitle: String?
 
     var percent: String? { fraction?.formatted(.percent.precision(.fractionLength(0))) }
 }

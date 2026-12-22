@@ -22,7 +22,7 @@ struct AppHeader: View {
         .background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
     }
 
-    private var working: [WorkItem] { work + (project?.activeWork ?? []) }
+    private var working: [WorkItem] { work + (project?.activeWork ?? []) + BlenderJobsModel.shared.items }
 
     private func row(labels: Bool) -> some View {
         HStack(spacing: 10) {
@@ -37,7 +37,7 @@ struct AppHeader: View {
                     .labelStyle(.iconOnly).help("Open Project… (⌘O)")
                 ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
             }
-            WorkIndicator(items: working, compact: !labels)
+            WorkIndicator(items: working, compact: !labels) { BlenderJobsModel.shared.cancel($0.id) }
             if let project {
                 if working.isEmpty, let status = project.statusLine {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)

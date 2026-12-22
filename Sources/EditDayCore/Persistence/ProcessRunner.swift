@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Lets the cancellation handler terminate a `Process` safely: cancel before launch prevents the launch race.
@@ -12,23 +13,37 @@ private final class ProcessBox: @unchecked Sendable {
     func markStarted() {
         lock.lock(); defer { lock.unlock() }
         started = true
-        if cancelled, process.isRunning { process.terminate() }
+        if cancelled { stop() }
     }
 
     func cancel() {
         lock.lock(); defer { lock.unlock() }
         cancelled = true
-        if started, process.isRunning { process.terminate() }
+        if started { stop() }
+    }
+
+    /// SIGTERM, then SIGKILL for a tool that ignores it. Caller holds the lock.
+    private func stop() {
+        guard process.isRunning else { return }
+        process.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + ProcessRunner.killDelay) { [self] in
+            lock.lock(); defer { lock.unlock() }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
     }
 }
 
 /// Runs an external tool without touching our stdout: its stdout/stderr go to a log file (or /dev/null).
-struct ProcessRunner: Sendable {
-    struct Failure: Error, Sendable { let message: String }
+public struct ProcessRunner: Sendable {
+    public struct Failure: Error, Sendable { public let message: String }
 
-    /// Runs `executable` with `arguments` and returns its exit status.
+    /// Seconds a cancelled tool gets to stop by itself.
+    static let killDelay = 5.0
+
+    /// Runs `executable` with `arguments` and returns its exit status. Cancelling the task stops the tool; the status it
+    /// ended with is still returned, so callers check `Task.isCancelled`.
     /// `onOutput` also receives everything the tool prints, as it prints it.
-    static func run(_ executable: URL, arguments: [String], logURL: URL?,
+    public static func run(_ executable: URL, arguments: [String], logURL: URL?,
                     onOutput: (@Sendable (Data) -> Void)? = nil) async throws(Failure) -> Int32 {
         let process = Process()
         process.executableURL = executable
@@ -95,7 +110,7 @@ struct ProcessRunner: Sendable {
     }
 
     /// First executable named `name` on PATH, then in `extraDirectories`.
-    static func locate(_ name: String, extraDirectories: [String] = ["/opt/homebrew/bin", "/usr/local/bin"],
+    public static func locate(_ name: String, extraDirectories: [String] = ["/opt/homebrew/bin", "/usr/local/bin"],
                        environment: [String: String] = ProcessInfo.processInfo.environment) -> URL?
     {
         let pathDirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)

@@ -16,20 +16,22 @@ public struct Source: Codable, Sendable, Equatable {
     public var display: PixelSize?
     public var fps: Double?
     public var hasAudio: Bool?
+    /// How the file was rendered from a Blender model; nil for every other source.
+    public var blender: BlenderRecipe?
     public var extras: [String: JSONValue]
 
     public init(
         id: String, mediaId: String, path: String, role: SourceRole = .talent, rotation: Int = 0,
         duration: Double, display: PixelSize? = nil, fps: Double? = nil, hasAudio: Bool? = nil,
-        extras: [String: JSONValue] = [:]
+        blender: BlenderRecipe? = nil, extras: [String: JSONValue] = [:]
     ) {
         self.id = id; self.mediaId = mediaId; self.path = path; self.role = role
         self.rotation = rotation; self.duration = duration; self.display = display
-        self.fps = fps; self.hasAudio = hasAudio; self.extras = extras
+        self.fps = fps; self.hasAudio = hasAudio; self.blender = blender; self.extras = extras
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, mediaId, path, role, rotation, duration, display, fps, hasAudio
+        case id, mediaId, path, role, rotation, duration, display, fps, hasAudio, blender
     }
 
     public init(from decoder: any Decoder) throws {
@@ -43,6 +45,7 @@ public struct Source: Codable, Sendable, Equatable {
         display = try c.decodeIfPresent(PixelSize.self, forKey: .display)
         fps = try c.decodeIfPresent(Double.self, forKey: .fps)
         hasAudio = try c.decodeIfPresent(Bool.self, forKey: .hasAudio)
+        blender = try c.decodeIfPresent(BlenderRecipe.self, forKey: .blender)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -57,6 +60,7 @@ public struct Source: Codable, Sendable, Equatable {
         try c.encodeIfPresent(display, forKey: .display)
         try c.encodeIfPresent(fps, forKey: .fps)
         try c.encodeIfPresent(hasAudio, forKey: .hasAudio)
+        try c.encodeIfPresent(blender, forKey: .blender)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

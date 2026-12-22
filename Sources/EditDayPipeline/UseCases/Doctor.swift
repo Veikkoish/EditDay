@@ -1,5 +1,6 @@
 import CryptoKit
 import EditDayCore
+import EditDayGraphics
 import EditDayServices
 import Foundation
 
@@ -37,9 +38,10 @@ public struct Doctor: Sendable {
     public var searchDirs: [String]
     /// Directory holding Claude Code skills (`$CLAUDE_SKILLS_DIR`, else `~/.claude/skills`).
     public var skillsDir: URL
+    private let environment: [String: String]
 
     /// SHA-256 of `integrations/claude-code/skills/editday/SKILL.md`. A test keeps it in sync with the file.
-    public static let skillHash = "0f0b1b9bab09597dce1d5027e97bc02997de050de32d584446447ceb4fb45a67"
+    public static let skillHash = "d5b5735a9a3575d3f2b0b93473b0864fbef4cc42d66350c05c197fe6d85a9d5c"
 
     public init(
         paths: EditDayPaths, secrets: Secrets,
@@ -49,6 +51,7 @@ public struct Doctor: Sendable {
         self.paths = paths
         self.secrets = secrets
         self.searchDirs = searchDirs
+        self.environment = environment
         if let custom = environment["CLAUDE_SKILLS_DIR"], !custom.isEmpty {
             self.skillsDir = paths.expand(custom)
         } else {
@@ -91,6 +94,7 @@ public struct Doctor: Sendable {
         checks += socialChecks()
         checks.append(diskCheck())
         checks.append(modelCheck())
+        checks.append(blenderCheck())
         checks.append(skillCheck())
         checks.append(configCheck())
         return DoctorSummary(checks: checks)
@@ -155,6 +159,16 @@ public struct Doctor: Sendable {
         return models.isEmpty
             ? .init(name: "whisper model", level: .warn, detail: "none in \(paths.modelsDir.path) (needed from Phase 2)")
             : .init(name: "whisper model", level: .ok, detail: models.sorted().joined(separator: ", "))
+    }
+
+    /// Optional: only Blender shots need it.
+    private func blenderCheck() -> DoctorSummary.Check {
+        let blender = BlenderRenderer(environment: environment)
+        guard let file = blender.executable, let version = blender.version else {
+            return .init(name: "Blender", level: .warn, detail: "not installed (only needed for eday blender)")
+        }
+        let old = version.compare("5.0", options: .numeric) == .orderedAscending
+        return .init(name: "Blender", level: old ? .warn : .ok, detail: "\(version) at \(file.path)" + (old ? "; 5.0 or newer is needed" : ""))
     }
 
     private func skillCheck() -> DoctorSummary.Check {

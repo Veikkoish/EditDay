@@ -3,7 +3,7 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-/// HEVC-with-alpha `.mov` writer: premultiplied sRGB 32BGRA in, `kVTAlphaChannelMode_PremultipliedAlpha`,
+/// HEVC `.mov` writer, with alpha unless `transparent` is off: premultiplied sRGB 32BGRA in, `kVTAlphaChannelMode_PremultipliedAlpha`,
 /// Rec.709 primaries/transfer/matrix tags (values pass through unchanged, like the talent), no audio track.
 ///
 /// A class (it owns AVAssetWriter state), isolated to the main actor like the WebKit capture that feeds it.
@@ -23,29 +23,30 @@ final class AlphaVideoWriter {
     private let width: Int
     private let height: Int
 
-    init(url: URL, width: Int, height: Int, fps: Double, quality: Double = defaultQuality) throws(MotionError) {
+    init(url: URL, width: Int, height: Int, fps: Double, quality: Double = defaultQuality,
+         transparent: Bool = true) throws(MotionError) {
         guard width > 0, height > 0, fps > 0 else { throw .writer("bad size \(width)x\(height) @ \(fps)") }
         try? FileManager.default.removeItem(at: url)
         let writer: AVAssetWriter
         do { writer = try AVAssetWriter(outputURL: url, fileType: .mov) } catch {
             throw .writer("cannot create \(url.lastPathComponent): \(error.localizedDescription)")
         }
+        var compression: [String: Any] = [AVVideoQualityKey: quality, AVVideoExpectedSourceFrameRateKey: fps]
+        if transparent {
+            compression[kVTCompressionPropertyKey_AlphaChannelMode as String] = kVTAlphaChannelMode_PremultipliedAlpha
+        }
         let settings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCodecKey: transparent ? AVVideoCodecType.hevcWithAlpha : .hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoColorPropertiesKey: [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
-            AVVideoCompressionPropertiesKey: [
-                AVVideoQualityKey: quality,
-                AVVideoExpectedSourceFrameRateKey: fps,
-                kVTCompressionPropertyKey_AlphaChannelMode as String: kVTAlphaChannelMode_PremultipliedAlpha,
-            ] as [String: Any],
+            AVVideoCompressionPropertiesKey: compression,
         ]
         // Never fall back to straight alpha: the frames are premultiplied, so a different mode would be wrong.
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
-            throw .unavailable("HEVC with premultiplied alpha is not supported for \(width)x\(height)")
+            throw .unavailable("HEVC\(transparent ? " with premultiplied alpha" : "") is not supported for \(width)x\(height)")
         }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false

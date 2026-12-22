@@ -144,7 +144,32 @@
         "duration": { "type": "number", "minimum": 0 },
         "display": { "$ref": "#/$defs/pixelSize" },
         "fps": { "type": "number" },
-        "hasAudio": { "type": "boolean" }
+        "hasAudio": { "type": "boolean" },
+        "blender": { "$ref": "#/$defs/blenderRecipe" }
+      }
+    },
+    "blenderRecipe": {
+      "type": "object",
+      "description": "How a clip was rendered from a Blender model. Its file holds shot seconds start to end.",
+      "additionalProperties": true,
+      "required": ["blend", "duration"],
+      "properties": {
+        "blend": { "type": "string", "description": "Project-relative inside blender/, else absolute." },
+        "copy": { "type": "string", "description": "Saved copy of the open file's unsaved state." },
+        "scene": { "type": "string" },
+        "subject": { "type": "array", "items": { "type": "string" } },
+        "shot": { "type": "string", "description": "Known: orbit, push, slide, explode, buildup, file, custom." },
+        "values": { "type": "object" },
+        "script": { "type": "string", "description": "Project-relative animation script of a custom shot." },
+        "duration": { "type": "number", "exclusiveMinimum": 0 },
+        "look": { "type": "string", "description": "Known: studio, file." },
+        "background": { "type": "string", "description": "Known: dark, transparent, file." },
+        "quality": { "type": "string", "description": "Known: draft, medium, final." },
+        "samples": { "type": "integer", "minimum": 1 },
+        "step": { "type": "integer", "minimum": 1 },
+        "start": { "type": "number", "minimum": 0 },
+        "end": { "type": "number", "minimum": 0 },
+        "hash": { "type": "string" }
       }
     },
     "transcript": {

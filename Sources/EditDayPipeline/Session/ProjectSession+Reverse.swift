@@ -99,6 +99,7 @@ extension ProjectSession {
         next.role = .broll
         next.duration = window.upperBound - window.lowerBound
         next.extras = [:]
+        next.blender = nil  // a reversed copy is not the render its recipe describes
         var sound: [(from: UUID, track: ProjectAudioTrack)] = []
         for track in project.audioMix?.tracks ?? [] where track.referenceSource == source.id {
             let heard = (window.lowerBound - track.offset)...(window.upperBound - track.offset)

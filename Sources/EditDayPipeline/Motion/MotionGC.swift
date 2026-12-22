@@ -56,11 +56,11 @@ public enum MotionGC {
         }
     }
 
-    /// Regular `.mov` files directly in `assets/motion/`; nothing when that folder is missing or outside the project.
-    static func files(projectDir: URL) -> [Candidate] {
-        let dir = projectDir.appendingPathComponent(MotionPieces.folder, isDirectory: true)
+    /// Regular `.mov` files directly in `folder`; nothing when that folder is missing or outside the project.
+    static func files(projectDir: URL, folder: String = MotionPieces.folder) -> [Candidate] {
+        let dir = projectDir.appendingPathComponent(folder, isDirectory: true)
         let fm = FileManager.default
-        guard !RenderInputs.isOutside(asset: MotionPieces.folder, projectDir: projectDir),
+        guard !RenderInputs.isOutside(asset: folder, projectDir: projectDir),
               (try? fm.attributesOfItem(atPath: dir.path))?[.type] as? FileAttributeType == .typeDirectory,
               let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
         return names.sorted().compactMap { name in
@@ -100,7 +100,7 @@ public enum MotionGC {
         return texts
     }
 
-    static func remove(_ candidates: [Candidate], dryRun: Bool) -> MotionGCResult {
+    static func remove(_ candidates: [Candidate], folder: String = MotionPieces.folder, dryRun: Bool) -> MotionGCResult {
         let fm = FileManager.default
         var removed: [String] = [], bytes = 0
         for c in candidates {
@@ -111,7 +111,7 @@ public enum MotionGC {
                     try? fm.removeItem(at: sidecar)
                 }
             }
-            removed.append("\(MotionPieces.folder)/\(c.name)")
+            removed.append("\(folder)/\(c.name)")
             bytes += c.bytes
         }
         return MotionGCResult(removed: removed, bytes: bytes, dryRun: dryRun)
