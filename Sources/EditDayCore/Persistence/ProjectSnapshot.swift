@@ -58,10 +58,11 @@ extension ProjectStore {
         _ project: Project, expectedVersion: Int, expectedDigest: String, command: String = "save",
         summary: String = "saved", holding held: HeldLock
     ) throws(StoreError) -> ProjectSnapshot {
-        try withExtendedLifetime(held) { () throws(StoreError) in
-            try saveLocked(project, expectedVersion: expectedVersion, expectedDigest: expectedDigest,
-                           command: command, summary: summary)
+        guard held.lock.url.standardizedFileURL == lockFile.standardizedFileURL, held.lock.isHeld else {
+            throw .lockNotHeld(path: lockFile.path)
         }
+        return try saveLocked(project, expectedVersion: expectedVersion, expectedDigest: expectedDigest,
+                              command: command, summary: summary)
     }
 
     private func saveLocked(

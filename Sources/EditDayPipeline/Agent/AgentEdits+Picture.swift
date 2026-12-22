@@ -31,7 +31,7 @@ extension AgentEdits {
                 out.append(CameraStop(time: try Self.time(f["time"], in: clip), hold: hold, view: view))
             }
             let saved = try await o.session.setCamera(id: id, keys: CameraPath.keys(stops: out), expected: o.base)
-            return (saved, id, out.isEmpty ? "cleared the camera on \(id)" : "camera on \(id): \(out.count) stops")
+            return (saved, id, out.isEmpty ? "cleared the camera on \(id)" : "camera on \(id): \(counted(out.count, "stop"))")
         }
     }
 
@@ -89,7 +89,7 @@ extension AgentEdits {
                 out.append(OverlayKeyframe(time: try Self.time(f["time"], in: clip), transform: transform, interpolation: interpolation))
             }
             let saved = try await o.session.setOverlayKeyframes(id: id, keys: out, expected: o.base)
-            return (saved, id, out.isEmpty ? "cleared the keyframes on \(id)" : "\(out.count) keyframes on \(id)")
+            return (saved, id, out.isEmpty ? "cleared the keyframes on \(id)" : "\(counted(out.count, "keyframe")) on \(id)")
         }
     }
 

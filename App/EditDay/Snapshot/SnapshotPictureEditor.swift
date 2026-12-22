@@ -5,14 +5,6 @@ import SwiftUI
 /// `picture-editor`: the inspector of a photo or video overlay with a camera move and marks, its clip on the timeline,
 /// and the "Extract Audio…" sheet. The edits go through the session, on a scratch copy.
 extension SnapshotKind {
-    /// Assets that really are in the scratch copy: linked ones count as outside the project and are not shown.
-    static func copyAssets(of dir: URL) throws {
-        let assets = dir.appendingPathComponent("assets")
-        guard let original = try? FileManager.default.destinationOfSymbolicLink(atPath: assets.path) else { return }
-        try FileManager.default.removeItem(at: assets)
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: original), to: assets)
-    }
-
     @MainActor
     static func pictureEditor(_ model: ProjectModel, select: String?) async throws -> AnyView {
         let clips = model.content.timeline.cutaways.filter { $0.kind == "photo" || $0.kind == "video" }

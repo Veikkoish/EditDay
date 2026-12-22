@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayMedia
 import EditDayServices
 import Foundation
 import Testing
@@ -47,6 +48,21 @@ final class Sandbox: @unchecked Sendable {
 
 
 @Suite struct NewProjectTests {
+    @Test func numbersFormatWithoutCrashing() {
+        #expect(Format.number(2) == "2" && Format.number(0.254) == "0.25" && Format.timestamp(61.25) == "01:01.3")
+        for value in [Double.nan, .infinity, 1e19, -1e308] { #expect(!Format.number(value).isEmpty && !Format.timestamp(value).isEmpty) }
+        #expect(counted(1, "cut") == "1 cut" && counted(0, "cut") == "0 cuts")
+    }
+
+    @Test func errorsReadAsTextEverywhere() {
+        let errors: [any Error] = [MediaError.noTracks(path: "x.txt"), StoreError.conflict(expected: 1, found: 2),
+                                   RenderError.missingSource(id: "a"), PipelineError.noActiveProject]
+        for error in errors {
+            #expect(!error.localizedDescription.contains("couldn’t be completed") && !error.localizedDescription.contains("EditDay"))
+        }
+        #expect(MediaError.noTracks(path: "x.txt").localizedDescription == "no audio or video tracks in x.txt")
+    }
+
     @Test func createsTreeAndActive() throws {
         let sb = try Sandbox()
         let s = try sb.makeProject(script: true)

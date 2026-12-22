@@ -4,33 +4,10 @@ import Foundation
 
 /// Scratch-copy helpers for `--snapshot` kinds that must not touch the real project.
 extension SnapshotKind {
-    /// A real `assets` folder in a scratch copy (its children stay symlinks), so renders land in the copy only.
-    static func detachAssets(of dir: URL) throws {
-        let fm = FileManager.default
-        let assets = dir.appendingPathComponent("assets")
-        let original = try? fm.destinationOfSymbolicLink(atPath: assets.path)
-        if original != nil { try fm.removeItem(at: assets) }
-        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
-        for name in (original.flatMap { try? fm.contentsOfDirectory(atPath: $0) }) ?? [] {
-            try fm.createSymbolicLink(at: assets.appendingPathComponent(name),
-                                      withDestinationURL: URL(fileURLWithPath: original!).appendingPathComponent(name))
-        }
-    }
-
-    /// Two short synthetic tracks under a real `assets/audio` of the scratch copy (the original stays untouched).
+    /// Two short synthetic tracks in the scratch copy's `assets/audio`.
     static func addSampleAudio(to dir: URL) throws {
         let fm = FileManager.default
-        let assets = dir.appendingPathComponent("assets")
-        let original = try? fm.destinationOfSymbolicLink(atPath: assets.path)
-        if original != nil {
-            try fm.removeItem(at: assets)
-            try fm.createDirectory(at: assets, withIntermediateDirectories: true)
-            for name in (try? fm.contentsOfDirectory(atPath: original!)) ?? [] where name != "audio" {
-                try fm.createSymbolicLink(at: assets.appendingPathComponent(name),
-                                          withDestinationURL: URL(fileURLWithPath: original!).appendingPathComponent(name))
-            }
-        }
-        let audio = assets.appendingPathComponent("audio")
+        let audio = dir.appendingPathComponent("assets/audio")
         try fm.createDirectory(at: audio, withIntermediateDirectories: true)
         for (name, hz, seconds) in [("bed.wav", 220.0, 20.0), ("voice.wav", 440.0, 12.0)] {
             let rate = 16_000
@@ -66,14 +43,15 @@ extension SnapshotKind {
         }
     }
 
-    /// A throwaway project dir: `project.json` and `derived/` copied, media and other folders linked, no history.
+    /// A throwaway project dir: `project.json`, `derived/` and `assets/` copied, media and other folders linked, no history.
     static func scratchCopy(of source: URL) throws -> URL {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("editday-snapshot-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         for name in try fm.contentsOfDirectory(atPath: source.path) where name != ".history" && name != ".lock" {
             let from = source.appendingPathComponent(name), to = dir.appendingPathComponent(name)
-            if name == "project.json" || name == "derived" {
+            // Linked assets would count as outside the project, and renders would land in the original.
+            if ["project.json", "derived", "assets"].contains(name) {
                 try fm.copyItem(at: from, to: to)
             } else {
                 try fm.createSymbolicLink(at: to, withDestinationURL: from)

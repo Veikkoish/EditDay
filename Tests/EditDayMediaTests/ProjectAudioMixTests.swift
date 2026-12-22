@@ -43,4 +43,27 @@ struct ProjectAudioMixTests {
             #expect(abs(start - volume) < 0.0001)
         }
     }
+
+    @Test func linkedMicPlaysAtTheSpeedOfItsClips() async throws {
+        let source = try CutawayRenderTests.fixture("rotated", "mp4")
+        let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [
+            .init(sourceId: "a", sourceIn: 0, sourceOut: 1, outputStart: 0, includeAudio: nil, speed: 2),
+            .init(sourceId: "a", sourceIn: 1, sourceOut: 1.5, outputStart: 0.5),
+        ], captions: [], cutaways: [])
+        var mic = ProjectAudioTrack(id: UUID(), name: "Mic", asset: source.lastPathComponent, referenceSource: "a", offset: 0.25)
+        mic.fades = ClipFades(fadeIn: 0.5, fadeOut: 0)
+        var audio = ProjectAudio()
+        audio.tracks = [mic]
+        let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": source], renderID: UUID(),
+                                                      audio: audio, projectDir: source.deletingLastPathComponent())
+        let linked = try #require(built.audioTracks.last as? AVCompositionTrack)
+        let mappings = try await linked.load(.segments).filter { !$0.isEmpty }.map(\.timeMapping)
+        #expect(mappings.map { $0.source.start.seconds } == [0, 0.75])
+        #expect(mappings.map { $0.target.start.seconds } == [0.125, 0.5])
+        #expect(mappings.map { $0.target.duration.seconds } == [0.375, 0.25])  // the recording ends after 1 s
+        // The recording's half-second fade in is over after a quarter second of the sped-up clip.
+        let ramp = try #require(CompositionBuilder.fadeRamps(mic.fades, asset: CMTimeRange(start: .zero, end: CMTime(value: 2, timescale: 1)),
+            sourceStart: .zero, sourceEnd: CMTime(value: 1, timescale: 1), outputStart: .zero, speed: 2).first)
+        #expect(ramp.range.duration.seconds == 0.25 && ramp.end == 1)
+    }
 }

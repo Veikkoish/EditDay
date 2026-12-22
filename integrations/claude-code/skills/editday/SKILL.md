@@ -19,7 +19,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 3. `eday transcribe`: transcribes and auto-links a matching script. If the user names a script: `eday script set <file>`.
 4. `eday roughcut --dry-run`, check the plan against `eday transcript`, then `eday roughcut`.
 5. `eday captions`: groups the words into 1–3 word cards.
-6. `eday render --preview` for a fast look, `eday render` for the final file.
+6. `eday render --preview` for a fast look. Then `eday check`: fix what you can, tell the user the rest (missing files, black gaps, picture licenses and credits). `eday render` for the final file.
 7. Cutaways, only when asked or clearly useful: see "Cutaways" below. Add them before the final render.
 8. `eday eval --ref <dir>` only when a reference folder exists (loudness, cuts, captions, safe zones).
 9. Report briefly: what changed, new duration, output path, warnings. The user reviews in the app.
@@ -41,6 +41,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. |
 | `eday words cut\|restore <first> <last>` | Remove or bring back transcript words (inclusive). |
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
+| `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
 | `eday render [--preview] [--out F]` | Export to `renders/`; `--preview` is 540×960 and fast. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |

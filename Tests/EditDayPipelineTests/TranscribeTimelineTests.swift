@@ -79,6 +79,28 @@ import Testing
         }
     }
 
+    /// The new words are written before the project; when that save fails, the old words must come back.
+    @Test func aFailedSaveKeepsTheOldTranscript() async throws {
+        let f = try fixture(), fm = FileManager.default
+        _ = try await transcribe(f, "one two three").runTimeline(projectDir: f.dir)
+        let derived = f.dir.appendingPathComponent("derived"), history = f.dir.appendingPathComponent(".history")
+        try Data("[]".utf8).write(to: derived.appendingPathComponent("captions.json"))
+        func files() throws -> [String: Data] {
+            let names = try fm.contentsOfDirectory(atPath: derived.path).filter { $0.hasSuffix(".json") || $0.hasSuffix(".before") }
+            return try Dictionary(uniqueKeysWithValues: names.map { ($0, try Data(contentsOf: derived.appendingPathComponent($0))) })
+        }
+        let before = try files(), project = try f.store.load()
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: history.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: history.path) }
+        await #expect(throws: PipelineError.self) { try await transcribe(f, "four five six").runTimeline(projectDir: f.dir) }
+        #expect(try files() == before)
+        #expect(try f.store.load() == project)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: history.path)
+        _ = try await transcribe(f, "four five six").runTimeline(projectDir: f.dir)
+        #expect(try files().keys.allSatisfy { !$0.hasSuffix(".before") })
+        #expect(try files()["words.json"] != before["words.json"])
+    }
+
     @Test func rendersTheTimelinesOwnSound() async throws {
         let f = try SessionFixture(video: true)
         try f.store.mutate(command: "cut") { p in p.cuts = [Cut(id: "c1", source: "a", in: 1, out: 3)]; return "cut" }

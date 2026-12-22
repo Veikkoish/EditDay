@@ -62,7 +62,7 @@ extension ProjectSession {
                       let now = content.timeline.cutaways.first(where: { $0.id == turn.before.id }),
                       now.mediaOffset == turn.before.mediaOffset, abs(now.duration - turn.before.duration) < 1e-6 else { throw Self.clipChanged }
                 project.cutaways[i].asset = turn.asset
-                project.cutaways[i].mediaOffset = turn.offset
+                ReverseClip.mirrorTiming(&project.cutaways[i], to: turn.offset, duration: now.duration)
                 var params = project.cutaways[i].params?.objectValue ?? [:]
                 params["in"] = turn.assetIn > 0 ? JSONValue.number(turn.assetIn) : nil
                 project.cutaways[i].params = params.isEmpty ? nil : .object(params)
@@ -184,10 +184,11 @@ extension ProjectSession {
         if let from = reversal(of: c.asset), FileManager.default.fileExists(atPath: directory.appendingPathComponent(from.original).path) {
             let used = c.assetIn + c.mediaOffset + c.duration
             if used <= from.length + 1e-6 {
-                return OverlayTurn(before: c, asset: from.original, assetIn: 0, offset: max(0, from.end - used))
+                return Self.turn(c, asset: from.original, assetIn: 0, offset: max(0, from.end - used), period: nil)
             }
-            return OverlayTurn(before: c, asset: from.original, assetIn: from.start,
-                               offset: ReverseClip.mirroredOffset(c.mediaOffset, duration: c.duration, length: from.length))
+            return Self.turn(c, asset: from.original, assetIn: from.start,
+                             offset: ReverseClip.mirroredOffset(c.mediaOffset, duration: c.duration, length: from.length),
+                             period: from.length)
         }
         let info: MediaInfo
         do { info = try await MediaProbe.probe(directory.appendingPathComponent(c.asset)) } catch { throw .media(error) }
@@ -197,7 +198,13 @@ extension ProjectSession {
         let made = try await reversed(c.asset, window: window, progress: progress)
         let length = window.upperBound - window.lowerBound
         let offset = ReverseClip.mirroredOffset(loops ? c.mediaOffset : first - window.lowerBound, duration: c.duration, length: length)
-        return OverlayTurn(before: c, asset: made.path, assetIn: 0, offset: offset)
+        return Self.turn(c, asset: made.path, assetIn: 0, offset: offset, period: loops ? length : nil)
+    }
+
+    private static func turn(_ c: RenderTimeline.Cutaway, asset: String, assetIn: Double, offset: Double,
+                             period: Double?) -> OverlayTurn {
+        let at = ReverseClip.placement(c, assetIn: assetIn, offset: offset, period: period)
+        return OverlayTurn(before: c, asset: asset, assetIn: at.assetIn, offset: at.offset)
     }
 
     // MARK: - Files

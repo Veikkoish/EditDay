@@ -29,6 +29,9 @@ extension PrecisionPicture {
             throw Failure("Choose a video track and an available picture.")
         }
         let cut = cuts[i], start = max(0, grid.seconds(frame)), end = start + cut.out - cut.in
+        guard cut.effectiveSpeed == 1 else {
+            throw Failure("Video tracks play at normal speed. Set this clip's speed to 1× before moving it.")
+        }
         guard cut.crop == nil || (cut.crop?.mode == "center" && cut.crop?.params == nil && cut.crop?.extras.isEmpty == true),
               cut.extras.isEmpty, cut.zoomKeyframes?.isEmpty != false else {
             throw Failure("Remove picture-specific settings before moving this clip to a video track.")
@@ -59,8 +62,9 @@ extension PrecisionPicture {
               let item = timeline.cutaways.first(where: { $0.id == id }), item.kind == "video" else {
             throw Failure("Video no longer available.")
         }
-        guard item.crop == nil, item.transform == nil, item.fades == nil, item.motion == nil else {
-            throw Failure("Remove video-specific transforms and fades before moving this clip to V1.")
+        guard item.crop == nil, item.transform == nil, item.fades == nil, item.motion == nil,
+              item.transformKeyframes?.isEmpty != false, item.camera == nil, item.highlights == nil else {
+            throw Failure("Remove this clip's transform, fades, camera moves and highlights before moving it to V1.")
         }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration
@@ -76,13 +80,13 @@ extension PrecisionPicture {
             left.outputStart = entry.outputStart
             if entry.outputEnd <= start || entry.outputStart >= end { result.append(left); continue }
             if start - entry.outputStart >= grid.seconds(1) - 1e-9 {
-                left.out = cut.in + start - entry.outputStart
+                left.out = entry.source(atOutput: start)
                 result.append(left)
             }
             if entry.outputEnd - end >= grid.seconds(1) - 1e-9 {
                 var right = cut
                 if start > entry.outputStart { right.id = CutEditor.freshId(&ids) }
-                right.in = cut.in + end - entry.outputStart
+                right.in = entry.source(atOutput: end)
                 right.outputStart = end
                 result.append(right)
             }

@@ -31,7 +31,7 @@ extension TimelineModel {
                 let data = try JSONEncoder().encode(envelope)
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setData(data, forType: Self.clipboardType)
-                project.statusLine = "Copied \(ids.count) overlays"
+                project.statusLine = "Copied \(counted(ids.count, "overlay"))"
             } catch { project.errorMessage = error.localizedDescription }
         }
     }

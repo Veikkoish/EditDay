@@ -16,4 +16,12 @@ public struct CaptionCard: Codable, Sendable, Equatable {
 
 extension CaptionCard {
     public var originKey: String { "\(start.bitPattern)-\(end.bitPattern)" }
+
+    /// The source times an `originKey` was made from; nil for anything else.
+    static func sourceRange(ofKey key: String) -> ClosedRange<Double>? {
+        let bits = key.split(separator: "-", omittingEmptySubsequences: false).map { UInt64($0) }
+        guard bits.count == 2, let a = bits[0], let b = bits[1] else { return nil }
+        let start = Double(bitPattern: a), end = Double(bitPattern: b)
+        return start.isFinite && end.isFinite && start <= end ? start...end : nil
+    }
 }

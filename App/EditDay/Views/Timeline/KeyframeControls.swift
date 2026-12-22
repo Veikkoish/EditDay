@@ -48,7 +48,7 @@ struct KeyframeControls: View {
     }
 
     private func interpolationPicker(_ interpolation: KeyframeInterpolation) -> some View {
-        Picker("Interpolation", selection: Binding(get: { interpolation }, set: setInterpolation)) {
+        Picker("Interpolation", selection: Binding(get: { interpolation }, set: { setInterpolation($0) })) {
             Text("Smooth").tag(KeyframeInterpolation.smooth)
             Text("Linear").tag(KeyframeInterpolation.linear)
             Text("Hold").tag(KeyframeInterpolation.hold)

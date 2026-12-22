@@ -12,6 +12,8 @@ public enum MediaError: Error, Equatable, Sendable {
 public struct MediaProbe: Sendable {
     public static func probe(_ url: URL) async throws(MediaError) -> MediaInfo {
         let path = url.path
+        // AVFoundation only says that "the operation could not be completed".
+        if url.isFileURL, !FileManager.default.fileExists(atPath: path) { throw .unreadable(path: path, message: "no such file") }
         let asset = AVURLAsset(url: url)
         do {
             let duration = try await asset.load(.duration).seconds

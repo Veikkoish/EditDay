@@ -1,0 +1,82 @@
+import EditDayCore
+import EditDayServices
+import Foundation
+import Testing
+@testable import EditDayPipeline
+
+@Suite struct ExportChecksTests {
+    private func kinds(_ f: SessionFixture) throws -> [ExportIssue.Kind] { try ExportChecks.run(projectDir: f.dir).issues.map(\.kind) }
+
+    @Test(.enabled(if: hasFFmpeg)) func aPlainProjectHasNothingToFix() throws {
+        let f = try SessionFixture(video: true)
+        #expect(try kinds(f).isEmpty)
+        #expect(try ExportChecks.run(projectDir: f.dir).humanLines == ["nothing to fix before export"])
+    }
+
+    @Test(.enabled(if: hasFFmpeg)) func gapsMissingFilesAndSilenceAreFound() throws {
+        let f = try SessionFixture(video: true)
+        try f.store.mutate(command: "t") { p in
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 1, outputStart: 0), Cut(id: "c2", source: "a", in: 2, out: 3, outputStart: 3)]
+            for i in p.cuts.indices { p.cuts[i].includeAudio = false }
+            var c = Cutaway(id: "k", start: .t(0), end: .t(1), kind: .photo, asset: "assets/gone.png")
+            c.manualRange = 0...0.5
+            p.cutaways = [c]
+            return "t"
+        }
+        let issues = try ExportChecks.run(projectDir: f.dir).issues
+        #expect(issues.map(\.kind).filter { $0 != .fastCaption && $0 != .coveredCaption } == [.missingFile, .noSound, .blackGap])
+        #expect(issues.first { $0.kind == .blackGap }?.time == 1)
+        // A full-screen picture fills the gap; a small one does not.
+        var timeline = try SessionContent.load(project: f.store.load(), projectDir: f.dir).timeline
+        timeline.cutaways[0].outputStart = 1
+        timeline.cutaways[0].outputEnd = 3
+        #expect(ExportChecks.gaps(timeline).isEmpty)
+        timeline.cutaways[0].transform = OverlayTransform(scale: 0.5)
+        #expect(ExportChecks.gaps(timeline).count == 1)
+        timeline.cutaways[0].kind = "motion"
+        #expect(ExportChecks.gaps(timeline).isEmpty)
+    }
+
+    @Test func onlyUnreadableCaptionsAreFlagged() {
+        func item(_ text: String, _ shown: Double) -> CaptionItem {
+            CaptionItem(id: 0, card: 0, text: text, originalText: text, overridden: false, outputStart: 1, outputEnd: 1 + shown)
+        }
+        #expect(ExportChecks.fastCaptions([item("so", 0.3), item("electromagnetic", 0.6), item("", 0.1)]).isEmpty)
+        #expect(ExportChecks.fastCaptions([item("so", 0.1), item("electromagnetic induction", 0.4)]).map(\.message) == ["2 captions are too short to read, first “so” (0.10 s)."])
+    }
+
+    @Test func licensesAskForWhatTheyNeed() {
+        func note(_ license: String?, by: String? = nil) -> String? {
+            ExportChecks.licenseNote(AssetSource(service: "openverse", license: license, attribution: by))
+        }
+        #expect(note(nil)?.contains("check that you may use it") == true)
+        #expect(note("unknown (review before publishing)")?.contains("check") == true)
+        #expect(note("CC BY-SA 4.0", by: "Ann")?.contains("credit Ann.") == true)
+        #expect(note("BY-NC 2.0")?.contains("Not for commercial use") == true)
+        #expect(note("CC0 1.0") == nil && note("Public domain") == nil && note("PDM 1.0") == nil && note("CC0") == nil)
+        #expect(note("BY 2.0", by: "\"Coil\" by Ann is licensed under CC BY 2.0. To view a copy") == "BY 2.0, credit \"Coil\" by Ann.")
+        #expect(note("CC-BY-SA-3.0")?.contains("credit the author") == true)
+        for other in ["GFDL", "All rights reserved", "Permission unverified", "GIPHY terms (review before publishing)"] {
+            #expect(note(other)?.contains("check that you may use it") == true, "\(other)")
+        }
+    }
+
+    /// Through the downloader that writes the note, so both sides agree on the format.
+    @Test(.enabled(if: hasFFmpeg)) func aDownloadedPicturesLicenseIsSeen() async throws {
+        let f = try SessionFixture(video: true)
+        func search(_ body: Data) -> AssetSearch {
+            AssetSearch(paths: f.sb.paths, secrets: Secrets(environment: [:], paths: f.sb.paths),
+                        transport: AssetSearchUseCaseTests.Fake(.success(HTTPResponse(status: 200, body: body))))
+        }
+        let json = #"{"results":[{"id":"1","title":"Coil","url":"https://example.com/c.png","license":"by-sa","license_version":"4.0","creator":"Ann"}]}"#
+        _ = try await search(Data(json.utf8)).search("coil", source: "openverse", limit: 1, projectDir: f.dir)
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(repeating: 1, count: 64)
+        let asset = try await search(png).fetch(1, projectDir: f.dir).asset
+        try f.store.mutate(command: "t") { p in
+            p.cutaways = [Cutaway(id: "k", start: .t(0), end: .t(1), kind: .photo, asset: asset)]
+            return "t"
+        }
+        let found = try ExportChecks.run(projectDir: f.dir).issues.filter { $0.kind == .license }
+        #expect(found.count == 1 && found[0].message.hasSuffix(": BY-SA 4.0, credit Ann."))
+    }
+}

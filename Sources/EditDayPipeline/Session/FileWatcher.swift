@@ -23,8 +23,9 @@ final class FileWatcher: @unchecked Sendable {
         queue = DispatchQueue(label: "editday.session.watch.\(url.lastPathComponent)")
     }
 
+    /// Watching has begun when this returns: every later change calls `handler`.
     func start() {
-        queue.async { self.arm(notify: false) }
+        queue.sync { self.arm(notify: false) }
     }
 
     func cancel() {

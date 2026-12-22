@@ -16,9 +16,9 @@ extension CompositionBuilder {
         var end: Float
     }
 
-    /// Maps the original asset's fade envelope onto this placed portion of the clip.
+    /// Maps the original asset's fade envelope onto this placed portion of the clip, which plays at `speed`.
     static func fadeRamps(_ fades: ClipFades?, asset: CMTimeRange, sourceStart: CMTime, sourceEnd: CMTime,
-                          outputStart: CMTime) -> [AudioRamp] {
+                          outputStart: CMTime, speed: Double = 1) -> [AudioRamp] {
         guard let fades, fades.isValid, fades.fadeIn > 0 || fades.fadeOut > 0 else { return [] }
         let duration = asset.duration.seconds
         guard duration.isFinite, duration > 0 else { return [] }
@@ -30,8 +30,8 @@ extension CompositionBuilder {
             .filter { $0 >= first && $0 <= last }.sorted()
         var ramps: [AudioRamp] = []
         for (a, b) in zip(points, points.dropFirst()) where b > a {
-            let start = outputStart + time(a - first)
-            let end = outputStart + time(b - first)
+            let start = outputStart + time((a - first) / speed)
+            let end = outputStart + time((b - first) / speed)
             guard end > start else { continue }
             ramps.append(AudioRamp(range: CMTimeRange(start: start, end: end),
                                   start: Float(normalized.gain(at: a - origin, duration: duration)),
@@ -67,17 +67,24 @@ extension CompositionBuilder {
                 let usableEnd = min(range.end.seconds, clip.trimOut ?? .infinity)
                 guard usableEnd > usableStart else { throw RenderError.invalidTimeline("Empty trim for " + clip.name) }
                 let envelope = CMTimeRange(start: time(usableStart), end: time(usableEnd))
-                func place(start: Double, end: Double, output: Double) throws {
+                func place(start: Double, end: Double, output: Double, speed: Double = 1) throws {
                     let first = time(max(usableStart, start - clip.offset))
                     let last = time(min(usableEnd, end - clip.offset))
                     guard first < last else { return }
-                    let at = time(output + first.seconds + clip.offset - start)
+                    let at = time(output + (first.seconds + clip.offset - start) / speed)
                     try dst.insertTimeRange(CMTimeRange(start: first, end: last), of: source, at: at)
-                    ramps += fadeRamps(clip.fades, asset: envelope, sourceStart: first, sourceEnd: last, outputStart: at)
+                    if speed != 1 {
+                        // Both ends are rounded from the timeline, so back-to-back clips still meet exactly.
+                        let until = time(output + (last.seconds + clip.offset - start) / speed)
+                        dst.scaleTimeRange(CMTimeRange(start: at, duration: last - first), toDuration: max(until - at, time(0.001)))
+                    }
+                    ramps += fadeRamps(clip.fades, asset: envelope, sourceStart: first, sourceEnd: last, outputStart: at,
+                                       speed: speed)
                 }
                 if let id = clip.referenceSource {
                     for segment in segments where segment.sourceId == id {
-                        try place(start: segment.sourceIn, end: segment.sourceOut, output: segment.outputStart)
+                        try place(start: segment.sourceIn, end: segment.sourceOut, output: segment.outputStart,
+                                  speed: segment.speed)
                     }
                 } else {
                     try place(start: 0, end: duration.seconds, output: 0)

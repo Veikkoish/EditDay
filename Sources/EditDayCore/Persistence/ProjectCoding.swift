@@ -38,7 +38,12 @@ public enum ProjectCoding {
     }
 
     public static func encode(_ project: Project) throws(StoreError) -> Data {
-        try encodeCanonical(project)
+        let data = try encodeCanonical(project)
+        // What could not be opened again must not be saved.
+        if let json = try? JSONDecoder().decode(JSONValue.self, from: data), let problem = ProjectLimits.problem(in: json) {
+            throw .mutationFailed(command: "edit", message: problem + ", which no video can have; nothing was changed")
+        }
+        return data
     }
 
     /// Decodes a project, checking `schemaVersion` and running migrations if needed.
@@ -55,6 +60,7 @@ public enum ProjectCoding {
         guard schemaVersion >= 1, schemaVersion <= Project.currentSchemaVersion else {
             throw .unsupportedSchemaVersion(schemaVersion)
         }
+        if let problem = ProjectLimits.problem(in: json) { throw .decode(path: path, message: problem + ", which no video can have") }
         var input = data
         if schemaVersion != Project.currentSchemaVersion {
             let migrated = try migrate(json, from: schemaVersion)

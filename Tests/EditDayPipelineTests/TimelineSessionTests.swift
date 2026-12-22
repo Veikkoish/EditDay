@@ -184,4 +184,32 @@ import Testing
         #expect(item.text == "custom")
         #expect(item.originalText.lowercased().contains("zanzibar"))
     }
+
+    /// A trim gives every clip a fixed place. Words cut or restored afterwards must still move the clips along with
+    /// the captions and overlays that follow them.
+    @Test func cuttingWordsAfterATrimKeepsLaterClipsInSync() async throws {
+        let f = try SessionFixture()
+        try f.store.mutate(command: "test") { p in
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 3, outputStart: 0), Cut(id: "c2", source: "a", in: 3, out: 6, outputStart: 3.5)]
+            var c = Cutaway(id: "g", start: .t(0), end: .t(1), kind: .photo, asset: "p.png")
+            c.manualRange = 4...5
+            p.cutaways = [c]
+            return "setup"
+        }
+        let session = try await ProjectSession.open(f.dir, watch: false)
+        let digest = await session.content.wordsDigest
+        try await session.removeWords(1...2, wordsDigest: digest)
+        let cut = await session.snapshot.project, map = TimelineMap(cuts: cut.cuts)
+        let c2 = try #require(map.entries.last)
+        let overlay = try #require(cut.cutaways.first?.manualRange)
+        #expect(c2.cutID == "c2" && c2.outputStart < 3.4)
+        // The overlay started over 3.5 s of the recording.
+        #expect(abs(overlay.lowerBound - c2.output(atSource: 3.5)) < 1e-6)
+        #expect(abs(c2.outputStart - map.entries[map.entries.count - 2].outputEnd - 0.5) < 1e-6)  // the gap stays
+        try await session.restoreWords(1...2, wordsDigest: digest)
+        let restored = await session.snapshot.project
+        let again = try #require(TimelineMap(cuts: restored.cuts).entries.last)
+        let back = try #require(restored.cutaways.first?.manualRange)
+        #expect(again.outputStart > c2.outputStart && abs(back.lowerBound - again.output(atSource: 3.5)) < 1e-6)
+    }
 }

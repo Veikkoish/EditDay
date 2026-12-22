@@ -1,5 +1,6 @@
 import AppKit
 import EditDayCore
+import EditDayPipeline
 import SwiftUI
 
 /// Where finished videos go. Editable in the export sheet; `~/Movies/editday-exports` by default.
@@ -44,6 +45,7 @@ struct ExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(PublishPlatform.key) private var platform = PublishPlatform.youtube
     private var platformID: String { platform.rawValue.lowercased() }
+    @State private var issues: [ExportIssue]?
     @AppStorage(ExportFolder.key) private var folder = ExportFolder.defaultPath
     private var publishModel: PublishModel { model.youtubePublish }
     private var instagramModel: InstagramPublishModel { model.instagramPublish }
@@ -92,6 +94,11 @@ struct ExportSheet: View {
         }
         .padding(20)
         .frame(width: 540, height: 610)
+        .task(id: "\(model.version) \(platformID) \(model.timeline.trackState.renderSignature)") {
+            let content = model.content, dir = model.directory, platform = platformID
+            let found = await Task.detached { ExportChecks.run(content, projectDir: dir, platform: platform).issues }.value
+            if !Task.isCancelled { issues = found }
+        }
         .task(id: model.renderProgress == nil) {
             await publishModel.refresh()
             await instagramModel.refresh()
@@ -112,6 +119,7 @@ struct ExportSheet: View {
             }
             .disabled(busy)
             captionCheck
+            ExportCheckList(issues: issues, disabled: busy, show: showInPreview)
             let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []
             Text("\(platform.rawValue) audio mix · " + (tracks.isEmpty ? "Video audio settings only" : tracks.map(\.name).joined(separator: ", ")))
                 .font(.caption).foregroundStyle(.secondary)
@@ -134,6 +142,13 @@ struct ExportSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func showInPreview(_ time: Double) {
+        model.playback.pause()
+        model.playback.seek(to: time)
+        model.timeline.follow(time)
+        dismiss()
+    }
+
     private var captionCheck: some View {
         let destination: PreviewMode = platform == .youtube ? .shorts : platform == .instagram ? .reels : .tiktok
         let zone: Platform.ID = platform == .youtube ? .shorts : platform == .instagram ? .instagram : .tiktok
@@ -143,15 +158,12 @@ struct ExportSheet: View {
                 Label("Checking caption placement…", systemImage: "hourglass")
                     .foregroundStyle(.secondary)
             } else if let first = flagged.first {
-                Label("\(flagged.count) captions may be covered by platform controls.", systemImage: "exclamationmark.triangle")
+                Label("\(counted(flagged.count, "caption")) may be covered by platform controls.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                 Button("Review in Preview") {
                     model.previewMode = destination
                     model.showSafeZones = true
-                    model.playback.pause()
-                    model.playback.seek(to: first.outputStart)
-                    model.timeline.follow(first.outputStart)
-                    dismiss()
+                    showInPreview(first.outputStart)
                 }
                 .disabled(busy)
             } else if model.content.captions.isEmpty {

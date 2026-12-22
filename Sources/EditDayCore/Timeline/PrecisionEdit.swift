@@ -55,10 +55,7 @@ public enum PrecisionPicture {
                 let left = cuts[index - 1], right = cuts[index]
                 guard left.source == right.source, abs(left.out - right.in) <= 1e-9,
                       abs(entries[index - 1].outputEnd - entries[index].outputStart) <= 1e-9,
-                      left.crop == right.crop, left.includeAudio == right.includeAudio, left.extras == right.extras,
-                      left.effectiveSpeed == right.effectiveSpeed, left.adjust == right.adjust,
-                      left.videoGrade ?? true == right.videoGrade ?? true,
-                      left.zoomKeyframes == right.zoomKeyframes else {
+                      left.hasSameSettings(as: right) else {
                     throw Failure("Join requires continuous footage from one source with matching clip settings.")
                 }
             }
@@ -185,11 +182,14 @@ public enum PrecisionPicture {
 }
 
 extension PrecisionPicture {
+    /// Moves output-time items after words were cut or restored. Only for edits that remove or add footage of the
+    /// recording: other clip changes (inserting, reversing, speed) move what they need to themselves.
     /// Word removal affects every occurrence. Restore adds only previously absent footage.
     /// Walk the longer timeline backwards so earlier output coordinates remain stable.
     public static func rippleTranscript(_ project: inout Project, from before: Project) {
-        let old = TimelineMap(cuts: TimelineBuilder.effectiveCuts(before))
-        let new = TimelineMap(cuts: project.cuts)
+        let cuts = TimelineBuilder.effectiveCuts(before)
+        project.cuts = CutEditor.keepingGaps(project.cuts, from: cuts)
+        let old = TimelineMap(cuts: cuts), new = TimelineMap(cuts: project.cuts)
         let restoring = new.duration > old.duration
         let longer = restoring ? new : old
         let shorter = restoring ? old : new

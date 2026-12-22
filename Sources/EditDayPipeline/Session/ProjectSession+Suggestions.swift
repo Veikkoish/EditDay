@@ -16,7 +16,9 @@ extension ProjectSession {
                 updated = CutEditor.removeOutputRange(suggestion.start...suggestion.end, cuts: cuts)
             } else { throw .user("This is a creative suggestion. Review it and edit the timeline manually.") }
             guard !updated.isEmpty, updated != cuts else { throw .user("This suggestion would remove the entire timeline or make no change.") }
+            let before = project
             project.cuts = updated
+            PrecisionPicture.rippleTranscript(&project, from: before)
             return "Accepted \(suggestion.kind.rawValue): \(suggestion.detail)"
         }
     }

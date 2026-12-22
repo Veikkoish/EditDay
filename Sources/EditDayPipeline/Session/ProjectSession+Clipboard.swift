@@ -56,13 +56,14 @@ extension ProjectSession {
                 guard !occupied.contains(where: {
                     $0.0 == destination && start < $0.2 - 1e-9 && end > $0.1 + 1e-9
                 }) else { throw .user("Another overlay occupies the destination.") }
-                guard let first = content.map.sourceTime(forOutput: start),
-                      let last = content.map.sourceTime(forOutput: end) else { throw .user("Invalid paste range.") }
                 var piece = item.cutaway
                 piece.id = CutawayEdit.nextID(project.cutaways + additions)
                 piece.lane = destination
-                piece.start = .t(first.time)
-                piece.end = .t(last.time)
+                // The place on the timeline counts; the anchors only follow where there is footage below, not in a gap.
+                if let first = content.map.sourceTime(forOutput: start), let last = content.map.sourceTime(forOutput: end) {
+                    piece.start = .t(first.time)
+                    piece.end = .t(last.time)
+                }
                 piece.manualRange = start...end
                 if let original = piece.motionRange {
                     let delta = start - item.originalStart
@@ -76,7 +77,7 @@ extension ProjectSession {
                 occupied.append((destination, start, end))
             }
             project.cutaways += additions
-            return "Pasted \(additions.count) overlays"
+            return "Pasted \(counted(additions.count, "overlay"))"
         }
     }
 }

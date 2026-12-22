@@ -22,7 +22,7 @@ public struct NewProject: Sendable {
 
     public func run(
         name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil, style: String = "default",
-        captionDefault: CaptionDefault? = nil
+        captionDefault: CaptionDefault? = nil, cameraGainDB: Double? = nil
     ) throws(PipelineError) -> NewProjectSummary {
         guard Self.validLayouts.contains(layout) else {
             throw .user("unknown layout '\(layout)'; valid values: \(Self.validLayouts.joined(separator: ", "))")
@@ -58,6 +58,7 @@ public struct NewProject: Sendable {
             do { _ = try StyleLoader.load(name: captionDefault.preset) } catch { throw .graphics(error) }
             captionDefault.apply(to: &project)
         }
+        if let cameraGainDB { CameraSoundDefault.apply(cameraGainDB, to: &project) }
         _ = try wrapStore { () throws(StoreError) in try ProjectStore.create(at: dir, project: project) }
 
         var copied = false

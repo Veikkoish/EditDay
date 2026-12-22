@@ -41,6 +41,8 @@ function parts(n) {
   const [d, w] = SC.find(s => n >= s[0] * .9995) || SC[4];
   return [String(Math.round(n / d)), (w ? w + ' ' : '') + UNIT];
 }
+// One size for every unit on the way ("thousand …", "million …"), so it does not jump while counting.
+const UNITSIZE = Math.min(92, 670 / (Math.max(...SC.filter(s => s[0] <= TO).map(s => parts(s[0])[1].length)) * .55));
 function scene() {
   const out = T0 > .8 ? T0 : -1;
   return (out > 0 ? L(0, out, `<g id="spin"><circle class="l" cx="375" cy="380" r="255" stroke-opacity=".2"/><path class="l" d="M375 125 A255 255 0 0 1 630 380"/></g>`
@@ -61,7 +63,7 @@ function frame(t) {
   const e = svg.getElementById('num'), w = svg.getElementById('unit'), txt = PRE + n;
   e.textContent = txt; w.textContent = u;
   e.setAttribute('font-size', Math.min(250, 690 / (txt.length * .6)));
-  w.setAttribute('font-size', Math.min(92, 670 / (u.length * .55)));
+  w.setAttribute('font-size', UNITSIZE);
 }
 const NS = 'http://www.w3.org/2000/svg';
 const svg = document.createElementNS(NS, 'svg');
@@ -74,7 +76,21 @@ let fitted = false;
 function fit() {
   for (const e of svg.querySelectorAll('text[data-maxw]')) {
     const w = e.getComputedTextLength(), m = +e.dataset.maxw;
-    if (w > m) e.setAttribute('font-size', e.getAttribute('font-size') * m / w);
+    if (w <= m) continue;
+    const size = +e.getAttribute('font-size'), one = size * m / w, words = e.textContent.split(' ');
+    // Two balanced lines when one line would get much smaller.
+    let split = 0, widest = Infinity;
+    for (let i = 1, n = 0; i < words.length; i++) {
+      n += words[i - 1].length + 1;
+      const line = Math.max(e.getSubStringLength(0, n - 1), w - e.getSubStringLength(0, n));
+      if (line < widest) { widest = line; split = i; }
+    }
+    const two = size * Math.min(.72, m / widest);
+    if (split && two > one * 1.2) {
+      const line = (s, dy) => `<tspan x="${e.getAttribute('x')}" y="${+e.getAttribute('y') + dy * two}">${esc(s)}</tspan>`;
+      e.innerHTML = line(words.slice(0, split).join(' '), -.54) + line(words.slice(split).join(' '), .54);
+      e.setAttribute('font-size', two);
+    } else e.setAttribute('font-size', one);
   }
   fitted = true;
 }

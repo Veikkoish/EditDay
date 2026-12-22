@@ -177,4 +177,15 @@ import Testing
         let fresh = try store.loadSnapshot()
         #expect(fresh.version == 1 && fresh.project.title == "Hand" && fresh.digest != saved.digest)
     }
+
+    @Test func wordsRestoredInTheMiddleOfACutLookLikeTheirClip() {
+        let words = (0..<20).map { Word(text: "w\($0)", start: Double($0), end: Double($0) + 0.8) }
+        var clip = Cut(id: "c1", source: "a", in: 0, out: 20)
+        clip.speed = 2
+        clip.adjust = ColorAdjust(exposure: 0.4)
+        let cut = CutEditor.removeWords(5...14, words: words, cuts: [clip], sourceId: "a")
+        let restored = CutEditor.restoreWords(9...9, words: words, cuts: cut, sourceId: "a", sourceDuration: 20)
+        #expect(restored.count == 3)
+        #expect(restored.allSatisfy { $0.speed == 2 && $0.adjust?.exposure == 0.4 })
+    }
 }

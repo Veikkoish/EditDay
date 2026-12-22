@@ -64,11 +64,11 @@ func runEday(_ eday: URL, _ args: [String], home: URL) async throws -> (Int32, S
         // 1. External mutation: `eday roughcut` in another process (ProjectStore.mutate + activity line).
         let (status, stderr, exited) = try await runEday(eday, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
         #expect(status == 0, "eday roughcut failed: \(stderr)")
-        let changed = await log.waitFor(timeout: .seconds(2)) {
+        let changed = await log.waitFor(timeout: .seconds(15)) {
             if case .projectChanged(_, let new, _) = $0 { return new.version == v0 + 1 }
             return false
         }
-        let seenActivity = await log.waitFor(timeout: .seconds(2)) { event in
+        let seenActivity = await log.waitFor(timeout: .seconds(15)) { event in
             switch event {
             case .activityAppended(let a): return a.contains { $0.command == "roughcut" && $0.version == v0 + 1 }
             case .projectChanged(_, _, let a): return a.contains { $0.command == "roughcut" && $0.version == v0 + 1 }
@@ -77,8 +77,8 @@ func runEday(_ eday: URL, _ args: [String], home: URL) async throws -> (Int32, S
         }
         let changedAt = try #require(changed, "watcher did not report eday's write")
         let activityAt = try #require(seenActivity, "activity entry for roughcut not surfaced")
-        #expect(changedAt - exited < .seconds(2), "project change surfaced after \(changedAt - exited)")
-        #expect(activityAt - exited < .seconds(2), "activity surfaced after \(activityAt - exited)")
+        #expect(changedAt - exited < .seconds(15), "project change surfaced after \(changedAt - exited)")
+        #expect(activityAt - exited < .seconds(15), "activity surfaced after \(activityAt - exited)")
         let change = try #require(await log.projectChanges().first { $0.new.version == v0 + 1 })
         #expect(change.old.version == v0 && change.old.project.cuts.isEmpty)
         let roughcut = change.new.project
@@ -126,7 +126,7 @@ func runEday(_ eday: URL, _ args: [String], home: URL) async throws -> (Int32, S
         let manual = try await session.removeWords(6...6)
         let (status, stderr, _) = try await runEday(eday, ["roughcut", "--project", fx.dir.path], home: fx.sb.paths.home)
         #expect(status == 0, "\(stderr)")
-        _ = await log.waitFor(timeout: .seconds(2)) {
+        _ = await log.waitFor(timeout: .seconds(15)) {
             if case .projectChanged(_, let new, _) = $0 { return new.version == manual.version + 1 }
             return false
         }

@@ -47,9 +47,10 @@ public actor ProjectSession {
         }
         guard let content = loaded.content else { throw .user("cannot load \(dir.path)") }
         let session = ProjectSession(directory: dir, io: io, loaded: loaded, content: content)
+        // Watch first: a write that lands between loading and watching is then picked up by the reload.
+        if watch { await session.startWatching() }
         // Heals a crash between saving a word-text edit and reconciling words.json (ADR 0018).
         await session.reload()
-        if watch { await session.startWatching() }
         return session
     }
 

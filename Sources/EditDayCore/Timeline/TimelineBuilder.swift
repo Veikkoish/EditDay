@@ -66,16 +66,17 @@ public enum TimelineBuilder {
         }
         var out: [Mapped] = []
         let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards ?? [])
+        let keys = (cards ?? []).map(\.originKey)
+        let regrouped = hiddenRanges(project.captions.suppressed, missingFrom: keys)
         if let cards {
             if let words {
                 out = mapCards(cards, words: words.words, map: map, sourceId: speechSource, lowercase: style.lowercase,
-                               overrides: overrides)
+                               overrides: overrides, hidden: regrouped)
             } else {
-                out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides)
+                out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides, hidden: regrouped)
             }
         }
         let closed = holdShortCards(closeGaps(out.map(\.caption)), duration: pictureEnd)
-        let keys = (cards ?? []).map(\.originKey)
         var counts: [String: Int] = [:]
         for i in out.indices {
             let key = keys[out[i].card]
@@ -129,11 +130,37 @@ public enum TimelineBuilder {
 
     // MARK: - Captions with words
 
+    /// Source ranges of hidden cards that no longer exist because the words were grouped anew. What was said there
+    /// stays hidden, whichever card it is in now.
+    static func hiddenRanges(_ suppressed: [String], missingFrom keys: [String]) -> [ClosedRange<Double>] {
+        let current = Set(keys)
+        return suppressed.filter { !current.contains($0) }.compactMap(CaptionCard.sourceRange(ofKey:))
+    }
+
+    /// Words of hidden cards. Times are only comparable within one source, so words that name their own source are
+    /// hidden only where a run of them starts and ends exactly like the card did.
+    static func hiddenWords(_ hidden: [ClosedRange<Double>], words: [Word]) -> Set<Int> {
+        guard !hidden.isEmpty else { return [] }
+        var out = Set(words.indices.filter { i in
+            words[i].source == nil && hidden.contains { $0.contains((words[i].start + words[i].end) / 2) }
+        })
+        guard words.contains(where: { $0.source != nil }) else { return out }
+        for range in hidden {
+            let runs = words.indices.filter { words[$0].start == range.lowerBound && words[$0].source != nil }.compactMap { first in
+                words[first...].prefix { $0.source == words[first].source }.firstIndex { $0.end == range.upperBound }.map { first...$0 }
+            }
+            // The same times in two recordings: no way to tell which one was meant.
+            if runs.count == 1, let run = runs.first { out.formUnion(run) }
+        }
+        return out
+    }
+
     struct MappedWord { var index: Int; var entry: Int; var start: Double; var end: Double }
 
     static func mapCards(_ cards: [CaptionCard], words: [Word], map: TimelineMap, sourceId: String,
-                         lowercase: Bool, overrides: [Int: String] = [:]) -> [Mapped] {
+                         lowercase: Bool, overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = []) -> [Mapped] {
         var result: [Mapped] = []
+        let gone = hiddenWords(hidden, words: words)
         for (cardIndex, card) in cards.enumerated() {
             let override = overrides[cardIndex]
             if override?.isEmpty == true { continue }
@@ -142,6 +169,7 @@ public enum TimelineBuilder {
             for i in idx {
                 let w = words[i]
                 guard !isPunctuationOnly(w.text) || !mapped.isEmpty else { continue }
+                if gone.contains(i) { continue }
                 guard let ei = map.entryIndex(forSource: w.source ?? sourceId, time: (w.start + w.end) / 2) else { continue }
                 let e = map.entries[ei]
                 var lo = ei, hi = ei
@@ -226,8 +254,9 @@ public enum TimelineBuilder {
     // MARK: - Captions without words
 
     static func mapCardsByTime(_ cards: [CaptionCard], map: TimelineMap, sourceId: String,
-                               overrides: [Int: String] = [:]) -> [Mapped] {
+                               overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = []) -> [Mapped] {
         cards.enumerated().compactMap { index, card -> Mapped? in
+            if hidden.contains(where: { $0.contains((card.start + card.end) / 2) }) { return nil }
             let text = overrides[index] ?? card.text
             guard !text.isEmpty, card.end > card.start,
                   let first = map.entries.firstIndex(where: {

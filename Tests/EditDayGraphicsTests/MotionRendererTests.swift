@@ -122,9 +122,9 @@ struct MotionRendererTests {
         let start = Date()
         // Under full-suite load WebKit's first frame can be the one that stalls, so any frame's timeout counts.
         do {
-            try await WebKitMotionRenderer(frameTimeout: .seconds(1)).render(Self.spec(page), to: out, progress: nil)
+            _ = try await WebKitMotionRenderer(frameTimeout: .seconds(1)).render(Self.spec(page), to: out, progress: nil)
             Issue.record("render should have timed out")
-        } catch let error as MotionError {
+        } catch {
             guard case .timeout = error else { Issue.record("expected a timeout, got \(error)"); return }
         }
         #expect(Date().timeIntervalSince(start) < 10)

@@ -104,6 +104,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .decode(let p, let m): "cannot decode \(p): \(m)"
         case .unsupportedSchemaVersion(let v): "unsupported schema version \(v)"
         case .conflict(let e, let f): "version conflict (expected \(e), found \(f)); retry"
+        case .lockNotHeld(let p): "the project lock at \(p) was lost; nothing was changed, try again"
         case .modifiedExternally(let p): "\(p) changed on disk since it was loaded; reload and retry"
         case .locked(let pid): "project is locked" + (pid.map { " by pid \($0)" } ?? "")
         case .io(let p, let m): "I/O error at \(p): \(m)"

@@ -78,7 +78,7 @@ import Testing
         let matteID = try #require(cutouts.first?.matte.trackID)
         let matte = try #require(built.composition.tracks.first { $0.trackID == matteID })
         let aTrack = try #require(built.composition.tracks.first { $0.trackID == instructions.first?.trackID })
-        func mapping(_ t: AVAssetTrack) -> [String] {
+        func mapping(_ t: AVCompositionTrack) -> [String] {
             t.segments.filter { !$0.isEmpty }.map { "\($0.timeMapping.source.start.seconds)@\($0.timeMapping.target.start.seconds)+\($0.timeMapping.target.duration.seconds)" }
         }
         #expect(mapping(matte) == mapping(aTrack))

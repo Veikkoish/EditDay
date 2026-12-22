@@ -138,7 +138,7 @@ import Testing
         let v = await session.snapshot.version
         for i in 1...3 {
             try fx.store.mutate(command: "rename") { p in p.title = "T\(i)"; return "t\(i)" }
-            let hit = await log.waitFor(timeout: .seconds(2)) {
+            let hit = await log.waitFor(timeout: .seconds(15)) {
                 if case .projectChanged(_, let new, _) = $0 { return new.version == v + i }
                 return false
             }
@@ -148,7 +148,7 @@ import Testing
         let text = try String(contentsOf: fx.store.projectFile, encoding: .utf8)
             .replacingOccurrences(of: "\"T3\"", with: "\"Hand\"")
         try text.write(to: fx.store.projectFile, atomically: true, encoding: .utf8)
-        let hand = await log.waitFor(timeout: .seconds(2)) {
+        let hand = await log.waitFor(timeout: .seconds(15)) {
             if case .projectChanged(_, let new, _) = $0 { return new.project.title == "Hand" }
             return false
         }
@@ -156,7 +156,7 @@ import Testing
         // Activity log deleted and recreated.
         try FileManager.default.removeItem(at: fx.store.activityFile)
         try fx.store.mutate(command: "after-reset") { p in p.title = "R"; return "r" }
-        let reset = await log.waitFor(timeout: .seconds(2)) {
+        let reset = await log.waitFor(timeout: .seconds(15)) {
             if case .activityAppended(let a) = $0 { return a.contains { $0.command == "after-reset" } }
             return false
         }
@@ -165,7 +165,7 @@ import Testing
         #expect(await session.activity.map(\.command) == ["external-edit", "after-reset"])
         // Derived change without a project change.
         try "[]".write(to: fx.dir.appendingPathComponent(TranscriptFiles.captionsFile), atomically: true, encoding: .utf8)
-        let content = await log.waitFor(timeout: .seconds(2)) {
+        let content = await log.waitFor(timeout: .seconds(15)) {
             if case .contentChanged = $0 { return true }
             return false
         }

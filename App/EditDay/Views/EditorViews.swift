@@ -1,3 +1,4 @@
+import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
@@ -113,7 +114,7 @@ struct BottomPanel: View {
             let words = model.content.transcript
             return "\(words.filter(\.kept).count) of \(words.count) words kept · v\(model.version)"
         case .captions:
-            return "\(model.content.captions.count) captions · double-click to edit"
+            return "\(counted(model.content.captions.count, "caption")) · double-click to edit"
         case .media:
             return "Footage and stills"
         case .audio:

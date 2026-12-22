@@ -1,0 +1,178 @@
+import EditDayCore
+import Foundation
+
+/// Something worth a look before the video goes out. Nothing here stops an export.
+public struct ExportIssue: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable { case missingFile, notShown, blackGap, fastCaption, coveredCaption, noSound, license }
+    public var kind: Kind
+    public var message: String
+    /// Where on the timeline (seconds); nil when it is about the whole video.
+    public var time: Double?
+
+    public init(kind: Kind, message: String, time: Double?) {
+        self.kind = kind; self.message = message; self.time = time
+    }
+}
+
+public struct ExportCheckReport: Codable, Sendable, Equatable {
+    public var issues: [ExportIssue]
+
+    public var humanLines: [String] {
+        issues.isEmpty ? ["nothing to fix before export"]
+            : issues.map { issue in (issue.time.map { Format.timestamp($0) + " " } ?? "") + issue.message }
+    }
+}
+
+/// Export checks (PLAN, product direction). Loudness is mastered on export, so it needs no check.
+public enum ExportChecks {
+    /// Faster than this nobody reads along.
+    static let charactersPerSecond = 30.0
+    static let shortestCaption = 0.25
+
+    /// Blocking file checks: call off the cooperative pool.
+    public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
+        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + notShown(content)
+            + sound(content, platform: platform) + gaps(content.timeline) + fastCaptions(content.captions)
+            + licenses(content, projectDir: projectDir)
+        return ExportCheckReport(issues: issues)
+    }
+
+    /// Loads the project and checks it, captions under the platforms' buttons included (the export sheet has its own line for those).
+    public static func run(projectDir: URL, platform: String? = nil) throws(PipelineError) -> ExportCheckReport {
+        let project = try wrapStore { () throws(StoreError) in try ProjectStore(directory: projectDir).load() }
+        let content = try SessionContent.load(project: project, projectDir: projectDir)
+        var report = run(content, projectDir: projectDir, platform: platform)
+        let platforms: [Platform]
+        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
+        let wanted: Platform.ID? = platform == "youtube" ? .shorts : platform == "instagram" ? .instagram : platform == "tiktok" ? .tiktok : nil
+        let bounds = CaptionBounds.normalized(content: content)
+        for p in platforms where wanted == nil || p.id == wanted {
+            let covered = CaptionSafeZoneNavigation.violations(captions: content.captions, bounds: bounds, platform: p)
+            guard let first = covered.first else { continue }
+            report.issues.append(ExportIssue(kind: .coveredCaption, message: "\(counted(covered.count, "caption")) may be covered by \(p.name)'s controls.",
+                                             time: first.outputStart))
+        }
+        return report
+    }
+
+    private static func missingFiles(_ content: SessionContent, projectDir: URL, platform: String?) -> [ExportIssue] {
+        func exists(_ url: URL?) -> Bool { url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        var out: [ExportIssue] = [], seen = Set<String>()
+        for s in content.timeline.segments where seen.insert(s.sourceId).inserted && !exists(content.inputs.sources[s.sourceId]) {
+            let name = content.inputs.sources[s.sourceId]?.lastPathComponent ?? s.sourceId
+            out.append(ExportIssue(kind: .missingFile, message: "\(name) is missing, so the video cannot be exported.", time: s.outputStart))
+        }
+        // Motion graphics are drawn again on export.
+        for c in content.timeline.cutaways where c.kind != "motion" && !exists(content.inputs.cutawayAssets[c.id]) {
+            out.append(ExportIssue(kind: .missingFile, message: "\(title(c.id, content)) is missing and will not show.", time: c.outputStart))
+        }
+        let mix = platform.map { content.inputs.project.audioMix?.forPlatform($0) } ?? content.inputs.project.audioMix
+        for t in mix?.tracks ?? [] where !t.level.muted && !exists(projectDir.appendingPathComponent(t.asset)) {
+            out.append(ExportIssue(kind: .missingFile, message: "The sound \(t.name) is missing.", time: nil))
+        }
+        let project = content.inputs.project
+        if project.layout == .cutout, let background = project.typedBackground, background.knownKind != .motion,
+           BackgroundResolver.existing(project, projectDir: projectDir).background == nil {
+            out.append(ExportIssue(kind: .missingFile, message: "The background is missing, so the plain video shows instead.", time: nil))
+        }
+        return out
+    }
+
+    private static func notShown(_ content: SessionContent) -> [ExportIssue] {
+        content.inputs.detailed.droppedCutaways.map { dropped in
+            let why = switch dropped.reason {
+            case .fullyCut: "its words were cut"
+            case .tooShort: "it has no time left"
+            case .missingAsset: "its file is not in the project"
+            case .invalidAnchor: "its words no longer exist"
+            case .unsupportedKind, .unsupportedPlacement: "it is of an unknown kind"
+            }
+            return ExportIssue(kind: .notShown, message: "\(title(dropped.id, content)) will not show: \(why).", time: nil)
+        }
+    }
+
+    /// Stretches where neither the main track nor a full-screen picture draws anything. A motion graphic counts as a picture:
+    /// a title on black is a choice.
+    static func gaps(_ timeline: RenderTimeline) -> [ExportIssue] {
+        guard !timeline.segments.isEmpty, timeline.fps > 0 else { return [] }
+        var covered = timeline.segments.map { $0.outputStart...max($0.outputStart, $0.outputEnd) }
+        for c in timeline.cutaways where c.kind == "motion"
+            || ((c.transformKeyframes ?? []).isEmpty && c.isBackground(transform: c.transform ?? OverlayTransform())) {
+            covered.append(c.outputStart...max(c.outputStart, c.outputEnd))
+        }
+        covered.sort { $0.lowerBound < $1.lowerBound }
+        var out: [ExportIssue] = [], end = 0.0
+        func note(until next: Double) {
+            // Less than a frame is rounding.
+            guard next - end > 1 / timeline.fps + 1e-6 else { return }
+            out.append(ExportIssue(kind: .blackGap, message: "No picture for \(Format.number(next - end, 1)) s.", time: end))
+        }
+        for range in covered {
+            note(until: range.lowerBound)
+            end = max(end, range.upperBound)
+        }
+        note(until: timeline.duration)
+        return out
+    }
+
+    static func fastCaptions(_ captions: [CaptionItem]) -> [ExportIssue] {
+        let fast = captions.filter { c in
+            let length = c.text.filter { !$0.isWhitespace }.count
+            return length > 0 && c.outputEnd - c.outputStart < max(shortestCaption, Double(length) / charactersPerSecond) - 1e-6
+        }
+        guard let first = fast.first else { return [] }
+        let shown = Format.number(first.outputEnd - first.outputStart, 2)
+        let message = fast.count == 1 ? "“\(first.text)” shows for only \(shown) s."
+            : "\(fast.count) captions are too short to read, first “\(first.text)” (\(shown) s)."
+        return [ExportIssue(kind: .fastCaption, message: message, time: first.outputStart)]
+    }
+
+    private static func sound(_ content: SessionContent, platform: String?) -> [ExportIssue] {
+        let project = content.inputs.project, mix = platform.map { project.audioMix?.forPlatform($0) } ?? project.audioMix
+        let withSound = Set(project.sources.filter { $0.hasAudio != false }.map(\.id))
+        let camera = mix?.camera.muted != true
+            && content.timeline.segments.contains { $0.includeAudio != false && withSound.contains($0.sourceId) }
+        let overlays = content.timeline.cutaways.contains { $0.includeAudio == true }
+        guard !content.timeline.segments.isEmpty, !camera, !overlays, mix?.tracks.contains(where: { !$0.level.muted }) != true else { return [] }
+        return [ExportIssue(kind: .noSound, message: "The video has no sound.", time: nil)]
+    }
+
+    /// Pictures from a search whose license is unknown or asks for a credit.
+    private static func licenses(_ content: SessionContent, projectDir: URL) -> [ExportIssue] {
+        var used = content.timeline.cutaways.compactMap { c in
+            content.inputs.cutawayAssets[c.id].map { (title: title(c.id, content), file: $0, time: Double?.some(c.outputStart)) }
+        }
+        let project = content.inputs.project
+        if project.layout == .cutout, let asset = project.typedBackground?.asset {
+            used.append((title: "The background", file: projectDir.appendingPathComponent(asset), time: nil))
+        }
+        var seen = Set<String>()
+        return used.compactMap { item in
+            guard seen.insert(item.file.path).inserted, let source = AssetSource.load(for: item.file),
+                  !["local", "motion"].contains(source.service), let text = licenseNote(source) else { return nil }
+            return ExportIssue(kind: .license, message: "\(item.title): \(text)", time: item.time)
+        }
+    }
+
+    /// Silent only for a license known to ask for nothing.
+    static func licenseNote(_ source: AssetSource) -> String? {
+        let license = source.license?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // Openverse writes "BY-SA 4.0", Commons "CC BY-SA 4.0" or "Public domain".
+        let words = license.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let terms = words.first == "cc" ? Array(words.dropFirst()) : words
+        if words.first == "cc0" || ["0", "zero", "pdm"].contains(terms.first ?? "") || words.starts(with: ["public", "domain"])
+            || words.starts(with: ["no", "restrictions"]) { return nil }
+        guard terms.first == "by" else {
+            let known = license.isEmpty || license.lowercased().hasPrefix("unknown") ? "" : ", license: \(license)"
+            return "check that you may use it (from \(source.service)\(known))."
+        }
+        // Openverse's sentence goes on with the license and a link.
+        let author = source.attribution?.components(separatedBy: " is licensed ").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let limits = terms.contains("nc") ? " Not for commercial use." : terms.contains("nd") ? " It may not be changed." : ""
+        return "\(license), credit \(author.isEmpty ? "the author" : String(author.prefix(80))).\(limits)"
+    }
+
+    private static func title(_ id: String, _ content: SessionContent) -> String {
+        content.inputs.project.cutaways.first { $0.id == id }?.title ?? id
+    }
+}

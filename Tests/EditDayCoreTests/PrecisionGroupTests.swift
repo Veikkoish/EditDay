@@ -50,7 +50,7 @@ import Testing
     @Test func overlappingSelectionRipplesOnce() throws {
         var p = fixture()
         // Adjacent pictures plus a graphic that lies inside one of them.
-        try PrecisionGroup.apply(.deleteMany([.picture("a"), .picture("b"), .graphic("g")]),
+        _ = try PrecisionGroup.apply(.deleteMany([.picture("a"), .picture("b"), .graphic("g")]),
                                  project: &p, timeline: render(p))
         #expect(p.cuts.map(\.id) == ["c"])
         #expect(p.cutaways.map(\.id) == ["h"])
@@ -58,7 +58,7 @@ import Testing
         #expect(render(p).duration == 2)
         // Picture-only selection in the middle keeps both neighbours in place.
         var q = fixture()
-        try PrecisionGroup.apply(.deleteMany([.picture("c")]), project: &q, timeline: render(q))
+        _ = try PrecisionGroup.apply(.deleteMany([.picture("c")]), project: &q, timeline: render(q))
         #expect(q.cuts.map(\.id) == ["a", "b"])
     }
 
@@ -71,7 +71,7 @@ import Testing
         ] {
             var copy = p
             #expect(throws: (any Error).self) {
-                try PrecisionGroup.apply(.deleteMany(targets), project: &copy, timeline: timeline)
+                _ = try PrecisionGroup.apply(.deleteMany(targets), project: &copy, timeline: timeline)
             }
             #expect(copy == p)
         }
@@ -79,7 +79,7 @@ import Testing
 
     @Test func deletingEveryPictureClearsTheTimelineAndStaysCleared() throws {
         var p = fixture()
-        try PrecisionGroup.apply(.deleteMany([.picture("a"), .picture("b"), .picture("c")]), project: &p, timeline: render(p))
+        _ = try PrecisionGroup.apply(.deleteMany([.picture("a"), .picture("b"), .picture("c")]), project: &p, timeline: render(p))
         #expect(p.cuts.isEmpty && p.timelineCleared == true)
         // An empty cut list normally means "the whole talent source"; a cleared timeline must stay empty.
         #expect(TimelineBuilder.effectiveCuts(p).isEmpty)
@@ -92,25 +92,25 @@ import Testing
         g.manualRange = 0...1
         p.cutaways = [g]
         // Free spot right after the original on the same lane.
-        try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
+        _ = try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
         #expect(p.cutaways.count == 2)
         let copy = p.cutaways[1]
         #expect(copy.id != "g" && copy.lane == 0 && copy.manualRange == 1...2 && copy.asset == "clip")
         // Occupied there: the other lane at the same time.
-        try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
+        _ = try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
         #expect(p.cutaways[1].lane == 1 && p.cutaways[1].manualRange == 1...2)
         // Both lanes occupied at 1 s: first free gap later on the original lane.
-        try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
+        _ = try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 30), project: &p, timeline: render(p))
         #expect(p.cutaways[1].lane == 0 && p.cutaways[1].manualRange == 2...3)
         #expect(Set(p.cutaways.map(\.id)).count == 4)
         // Copies can extend past the picture end.
         var full = p
-        try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 180), project: &full, timeline: render(full))
+        _ = try PrecisionGroup.apply(.duplicateGraphic("g", startFrame: 180), project: &full, timeline: render(full))
         #expect(full.cutaways[1].manualRange == 6...7)
         #expect(render(full).duration == 7)
         let copied = full
         #expect(throws: (any Error).self) {
-            try PrecisionGroup.apply(.duplicateGraphic("nope", startFrame: 0), project: &full, timeline: render(full))
+            _ = try PrecisionGroup.apply(.duplicateGraphic("nope", startFrame: 0), project: &full, timeline: render(full))
         }
         #expect(full == copied)
     }

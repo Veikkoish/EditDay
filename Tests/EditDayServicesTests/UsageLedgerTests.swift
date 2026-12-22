@@ -53,6 +53,21 @@ let testPricing = Pricing(rates: ["openai.whisper-1": .init(unit: "minute", usd:
         #expect(try ledger.monthToDate(service: "openai.whisper-1", now: now) == 2)
     }
 
+    @Test func aLineCutShortByACrashDoesNotSwallowTheNext() throws {
+        let paths = try makeTempHome()
+        let ledger = UsageLedger(paths: paths, config: Config(), pricing: testPricing)
+        try Data(#"{"service":"brave.sea"#.utf8).write(to: paths.usageFile)
+        for _ in 0..<2 { try ledger.record(UsageEntry(service: "brave.search", operation: "q", units: 1, unit: "query", estCostUSD: 0.005)) }
+        #expect(try ledger.entries().count == 2)
+    }
+
+    @Test func aBudgetCanBeUsedToTheLastCent() throws {
+        let ledger = UsageLedger(paths: try makeTempHome(), config: Config(budgets: ["total": 0.3]), pricing: testPricing)
+        for cost in [0.1, 0.1] { try ledger.record(UsageEntry(service: "brave.search", operation: "q", units: 1, unit: "query", estCostUSD: cost)) }
+        try ledger.checkBudget(service: "brave.search", estimatedUSD: 0.1)
+        #expect(throws: UsageError.self) { try ledger.checkBudget(service: "brave.search", estimatedUSD: 0.101) }
+    }
+
     @Test func budgetCheck() throws {
         let config = Config(budgets: ["openai.whisper-1": 1.0, "total": 5.0])
         let ledger = UsageLedger(paths: try makeTempHome(), config: config, pricing: testPricing)

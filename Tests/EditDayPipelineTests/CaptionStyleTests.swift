@@ -31,7 +31,7 @@ import Testing
         do {
             _ = try await s.setCaptionStyle(CaptionStyleEdit(size: 0.06), base: base)
             Issue.record("expected staleEdit")
-        } catch let error as PipelineError {
+        } catch {
             #expect(error == ProjectSession.staleEdit)
         }
         let after = try f.store.loadSnapshot()
@@ -55,8 +55,8 @@ import Testing
         do {
             _ = try await s.setCaptionStyle(edit, base: base, isInstalled: check)
             Issue.record("expected \(expected)")
-        } catch let error as PipelineError {
+        } catch {
             #expect(error == expected)
-        } catch { Issue.record("\(error)") }
+        }
     }
 }

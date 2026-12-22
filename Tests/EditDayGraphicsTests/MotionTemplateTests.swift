@@ -21,7 +21,7 @@ struct MotionTemplateTests {
         Sample(name: "challenge-response", values: .object([:])),
         Sample(name: "counter", values: .object(["note": .string("2¹²⁸ keys ÷ 2×10¹⁸ guesses/s")])),
         Sample(name: "equation-build", values: .object([
-            "title": .string("a title that is quite a bit longer than usual"),
+            "title": .string("a title that is so much longer than usual that it has to wrap"),
             "terms": strings(["random number", "+", "a secret key that is long", "→", "response"]),
             "note": .string("a note under the equation that needs to shrink to fit")])),
         Sample(name: "transfer", values: .object([

@@ -84,18 +84,17 @@ public enum CutEditor {
               range.upperBound > range.lowerBound else { return cuts }
         var result: [Cut] = []
         var ids = Set(cuts.map(\.id))
-        var cursor = 0.0
+        let entries = Dictionary(TimelineMap(cuts: cuts).entries.map { ($0.cutID, $0) }, uniquingKeysWith: { a, _ in a })
         for cut in cuts {
-            let duration = max(0, cut.out - cut.in)
-            defer { cursor += duration }
-            let start = max(cursor, range.lowerBound), end = min(cursor + duration, range.upperBound)
-            guard end > start else { result.append(cut); continue }
-            var pieces: [Cut] = []
-            if start - cursor > sliver {
-                var left = cut; left.out = cut.in + start - cursor; pieces.append(left)
+            guard let entry = entries[cut.id], range.lowerBound < entry.outputEnd, range.upperBound > entry.outputStart else {
+                result.append(cut); continue
             }
-            if cursor + duration - end > sliver {
-                var right = cut; right.in = cut.in + end - cursor; pieces.append(right)
+            var pieces: [Cut] = []
+            if range.lowerBound - entry.outputStart > sliver {
+                var left = cut; left.out = entry.source(atOutput: range.lowerBound); pieces.append(left)
+            }
+            if entry.outputEnd - range.upperBound > sliver {
+                var right = cut; right.in = entry.source(atOutput: range.upperBound); pieces.append(right)
             }
             for (index, var piece) in pieces.enumerated() {
                 if index > 0 { piece.id = freshId(&ids) }
@@ -103,6 +102,31 @@ public enum CutEditor {
             }
         }
         return result
+    }
+
+    /// After words were cut or restored: clips with fixed places move up or down with their footage, and every gap
+    /// between clips keeps its length. Timelines where clips just follow each other stay that way.
+    static func keepingGaps(_ cuts: [Cut], from before: [Cut]) -> [Cut] {
+        guard (cuts + before).contains(where: { $0.outputStart != nil }) else { return cuts }
+        let old = TimelineMap(cuts: before).entries, ids = Set(cuts.map(\.id))
+        let gaps = old.indices.map { old[$0].outputStart - ($0 > 0 ? old[$0 - 1].outputEnd : 0) }
+        var out = cuts, cursor = 0.0, seen = -1
+        for i in out.indices where out[i].out > out[i].in {
+            func shares(_ e: TimelineMap.Entry) -> Bool {
+                e.sourceId == out[i].source && e.sourceIn < out[i].out && out[i].in < e.sourceOut
+            }
+            let origin = old.firstIndex { $0.cutID == out[i].id && shares($0) }
+                ?? old.indices.first { $0 >= max(seen, 0) && shares(old[$0]) }
+            if let origin, origin > seen {
+                cursor += gaps[(seen + 1)...origin].reduce(0, +)
+                seen = origin
+                // Clips that were joined into this one.
+                while seen + 1 < old.count, shares(old[seen + 1]), !ids.contains(old[seen + 1].cutID) { seen += 1 }
+            }
+            out[i].outputStart = cursor
+            cursor += (out[i].out - out[i].in) / out[i].effectiveSpeed
+        }
+        return out
     }
 
     // MARK: - Range operations
@@ -158,8 +182,7 @@ public enum CutEditor {
         }.min { cuts[$0].in < cuts[$1].in }
         if let left {
             out[left].out = range.upperBound
-            if let right, right == left + 1, cuts[left].crop == cuts[right].crop,
-               cuts[left].extras == cuts[right].extras, cuts[left].videoGrade ?? true == cuts[right].videoGrade ?? true {
+            if let right, right == left + 1, cuts[left].hasSameSettings(as: cuts[right]) {
                 out[left].out = cuts[right].out
                 out.remove(at: right)
             }
@@ -170,9 +193,20 @@ public enum CutEditor {
             return
         }
         var ids = Set(cuts.map(\.id))
-        let template = cuts.first { $0.source == sourceId }
-        var cut = Cut(id: freshId(&ids), source: sourceId, in: range.lowerBound, out: range.upperBound, crop: template?.crop)
-        cut.videoGrade = template?.videoGrade
+        let earlier = cuts.filter { $0.source == sourceId && $0.out <= range.lowerBound }.max { $0.out < $1.out }
+        let later = cuts.filter { $0.source == sourceId && $0.in >= range.upperBound }.min { $0.in < $1.in }
+        var cut = Cut(id: "", source: sourceId, in: range.lowerBound, out: range.upperBound)
+        if let earlier, let later, earlier.hasSameSettings(as: later) {
+            // From the middle of what was one clip: it looks and plays like the rest of it.
+            cut = earlier
+            (cut.in, cut.out, cut.outputStart) = (range.lowerBound, range.upperBound, nil)
+        } else {
+            let near = [earlier, later].compactMap { $0 }.min { a, b in
+                max(range.lowerBound - a.out, a.in - range.upperBound) < max(range.lowerBound - b.out, b.in - range.upperBound)
+            }
+            (cut.crop, cut.adjust, cut.videoGrade) = (near?.crop, near?.adjust, near?.videoGrade)
+        }
+        cut.id = freshId(&ids)
         let after = cuts.indices.last { cuts[$0].source == sourceId && cuts[$0].out <= range.lowerBound }
         let before = cuts.indices.first { cuts[$0].source == sourceId }
         let position = after.map { $0 + 1 } ?? before ?? cuts.count

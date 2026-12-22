@@ -20,4 +20,12 @@ public struct AssetSource: Codable, Sendable, Equatable {
     public static func sidecarURL(for asset: URL) -> URL {
         asset.deletingLastPathComponent().appendingPathComponent(asset.lastPathComponent + ".source.json")
     }
+
+    /// What was noted when `asset` was downloaded; nil for a file without a readable note.
+    public static func load(for asset: URL) -> AssetSource? {
+        guard let data = try? Data(contentsOf: sidecarURL(for: asset)) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(AssetSource.self, from: data)
+    }
 }

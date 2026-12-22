@@ -24,9 +24,10 @@ extension ProjectSession {
     public func removeWords(_ range: ClosedRange<Int>, wordsDigest: String?, expected: EditBase? = nil) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "cut", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let words = try Self.words(content, range)
+            let words = try Self.words(content, range), before = project
             project.cuts = CutEditor.removeWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
                                                  sourceId: content.sourceId)
+            PrecisionPicture.rippleTranscript(&project, from: before)
             return "cut words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
         }
     }
@@ -36,11 +37,12 @@ extension ProjectSession {
     public func restoreWords(_ range: ClosedRange<Int>, wordsDigest: String?, expected: EditBase? = nil) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "restore", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let words = try Self.words(content, range)
+            let words = try Self.words(content, range), before = project
             let duration = project.sources.first { $0.id == content.sourceId }?.duration
             project.cuts = CutEditor.restoreWords(range, words: words, cuts: TimelineBuilder.effectiveCuts(project),
                                                   sourceId: content.sourceId, sourceDuration: duration,
                                                   durations: Self.durations(project))
+            PrecisionPicture.rippleTranscript(&project, from: before)
             return "restored words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
         }
     }
@@ -171,7 +173,6 @@ extension ProjectSession {
         let summary = try body(&project, content)
         if project.cuts != base.project.cuts {
             project.timelineCleared = project.cuts.isEmpty ? true : nil
-            if command != "precision" { PrecisionPicture.rippleTranscript(&project, from: base.project) }
         }
         let store = ProjectStore(directory: directory), edited = project, dir = directory
         let saved: ProjectSnapshot

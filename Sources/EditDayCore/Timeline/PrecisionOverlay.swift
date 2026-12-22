@@ -40,6 +40,7 @@ public enum PrecisionOverlay {
                 var piece = original
                 if n > 0 { piece.id = UUID().uuidString }
                 piece.manualRange = span
+                if spans.count == 2 { piece.fades = n == 0 ? original.fades?.halves.left : original.fades?.halves.right }
                 if case .moveGraphic = edit {} else {
                     piece.mediaOffset = max(0, original.mediaOffset + span.lowerBound - item.outputStart)
                 }

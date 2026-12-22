@@ -57,11 +57,15 @@ public struct UsageLedger: Sendable {
         do { try FileManager.default.createDirectory(at: paths.home, withIntermediateDirectories: true) } catch {
             throw .io(path: paths.home.path, message: error.localizedDescription)
         }
-        let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o644)
+        let fd = open(url.path, O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC, 0o644)
         guard fd >= 0 else { throw .io(path: url.path, message: String(cString: strerror(errno))) }
         defer { close(fd) }
         guard flock(fd, LOCK_EX) == 0 else { throw .io(path: url.path, message: String(cString: strerror(errno))) }
         defer { flock(fd, LOCK_UN) }
+        // A line cut short by a crash must not swallow this one.
+        let size = lseek(fd, 0, SEEK_END)
+        var last: UInt8 = 0x0A
+        if size > 0, pread(fd, &last, 1, size - 1) == 1, last != 0x0A { line.insert(0x0A, at: line.startIndex) }
         let ok = line.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else { return false }
             var written = 0
@@ -107,7 +111,8 @@ public struct UsageLedger: Sendable {
         for key in budgetKeys(for: service) {
             guard let limit = config.budgets[key] else { continue }
             let spent = try monthToDate(service: key == "total" ? nil : key, now: now)
-            if spent + estimatedUSD > limit {
+            // Summed cents may land a hair over a limit they meet exactly.
+            if spent + estimatedUSD > limit + 1e-9 {
                 throw .budgetExceeded(
                     service: service, budgetKey: key, limitUSD: limit, spentUSD: spent, estimatedUSD: estimatedUSD)
             }

@@ -53,7 +53,21 @@ let fitted = false;
 function fit() {
   for (const e of svg.querySelectorAll('text[data-maxw]')) {
     const w = e.getComputedTextLength(), m = +e.dataset.maxw;
-    if (w > m) e.setAttribute('font-size', e.getAttribute('font-size') * m / w);
+    if (w <= m) continue;
+    const size = +e.getAttribute('font-size'), one = size * m / w, words = e.textContent.split(' ');
+    // Two balanced lines when one line would get much smaller.
+    let split = 0, widest = Infinity;
+    for (let i = 1, n = 0; i < words.length; i++) {
+      n += words[i - 1].length + 1;
+      const line = Math.max(e.getSubStringLength(0, n - 1), w - e.getSubStringLength(0, n));
+      if (line < widest) { widest = line; split = i; }
+    }
+    const two = size * Math.min(.72, m / widest);
+    if (split && two > one * 1.2) {
+      const line = (s, dy) => `<tspan x="${e.getAttribute('x')}" y="${+e.getAttribute('y') + dy * two}">${esc(s)}</tspan>`;
+      e.innerHTML = line(words.slice(0, split).join(' '), -.54) + line(words.slice(split).join(' '), .54);
+      e.setAttribute('font-size', two);
+    } else e.setAttribute('font-size', one);
   }
   fitted = true;
 }

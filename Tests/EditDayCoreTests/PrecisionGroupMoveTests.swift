@@ -42,7 +42,7 @@ import Testing
         var (p, music) = fixture()
         let before = render(p)
         let card = try #require(before.captions.first { $0.text == "three" })
-        try PrecisionGroup.apply(
+        _ = try PrecisionGroup.apply(
             .moveMany([.picture("c"), .graphic("g"), .graphic("h"), .caption(card.id), .audio(music)], by: 1),
             project: &p, timeline: before)
         #expect(p.cuts.map(\.outputStart) == [0, 2, 5])
@@ -59,7 +59,7 @@ import Testing
         var (p, _) = fixture()
         let before = render(p)
         let card = try #require(before.captions.first { $0.text == "three" })
-        try PrecisionGroup.apply(.moveMany([.caption(card.id), .graphic("h")], by: 1), project: &p, timeline: before)
+        _ = try PrecisionGroup.apply(.moveMany([.caption(card.id), .graphic("h")], by: 1), project: &p, timeline: before)
         let after = render(p)
         #expect(after.captions.map(\.text) == ["one", "three"])
         #expect(after.captions.contains { $0.id == card.id && abs($0.start - card.start - 1) < 1e-9 })

@@ -10,11 +10,7 @@ extension ProjectSession {
         }
         let value = PlaybackSpeed.snapped(speed)
         return try await edit(command: "cut-speed", expected: expected) { project, _ throws(PipelineError) in
-            var changed = 0
-            for i in project.cuts.indices where ids.contains(project.cuts[i].id) {
-                project.cuts[i].speed = value == 1 ? nil : value
-                changed += 1
-            }
+            let changed = ClipSpeedEditing.setSpeed(value, ids: Set(ids), project: &project)
             guard changed > 0 else { throw .user("No matching clip.") }
             return "Speed \(PlaybackSpeed.label(value)) on \(changed) clip(s)"
         }

@@ -53,14 +53,17 @@ extension Transcribe {
         }
         let rebuilt = TranscriptFiles.rebuild(raw: raw, scriptPath: project.script?.path, corrections: corrections,
                                               previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
+        let backup = TranscriptBackup()
+        defer { backup.discard() }
         let updated = try wrapStore { () throws(StoreError) in
-            try store.mutate(command: "transcribe") { p in
+            try store.mutate(command: "transcribe", onFailure: backup.restore) { p in
                 // Words are tied to the footage, so cuts made meanwhile are fine; a changed sound or transcript is not.
                 guard p.audioMix == project.audioMix, p.sources == project.sources, p.transcript == project.transcript else {
                     throw PipelineError.user("The audio or transcript changed while transcribing. Transcribe again.")
                 }
                 let current = try RenderInputs.load(project: p, projectDir: projectDir)
                 Self.releaseOldWords(&p, inputs: current, words: rebuilt.transcript)
+                try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
                 try TranscriptFiles.writeWordsLocked(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
                 var t = p.transcript ?? Transcript(engine: raw.engine, file: TranscriptFiles.wordsFile)
@@ -68,7 +71,7 @@ extension Transcribe {
                 t.file = TranscriptFiles.wordsFile
                 t.corrections = rebuilt.corrections
                 p.transcript = t
-                return "\(raw.engine): \(raw.words.count) words from the timeline"
+                return "\(raw.engine): \(counted(raw.words.count, "word")) from the timeline"
             }
         }
         return TranscribeSummary(

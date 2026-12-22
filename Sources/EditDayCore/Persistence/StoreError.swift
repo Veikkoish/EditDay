@@ -12,6 +12,8 @@ public enum StoreError: Error, Equatable, Sendable {
     case modifiedExternally(path: String)
     /// Another process holds `.lock`.
     case locked(holderPID: Int32?)
+    /// A save that relies on the caller holding `.lock` was made without it; nothing was written.
+    case lockNotHeld(path: String)
     case io(path: String, message: String)
     /// The `mutate` body threw a non-`StoreError`; nothing was written.
     case mutationFailed(command: String, message: String)

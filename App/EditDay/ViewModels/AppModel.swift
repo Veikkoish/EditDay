@@ -171,11 +171,13 @@ final class AppModel {
         let style = UserDefaults.standard.string(forKey: "defaultCaptionStyle") ?? "default"
         let captionDefault = UserDefaults.standard.data(forKey: "customCaptionDefault")
             .flatMap { try? JSONDecoder().decode(CaptionDefault.self, from: $0) }
+        let cameraGain = UserDefaults.standard.object(forKey: "defaultCameraGainDB") as? Double
         Task {
             _ = await activation?.value
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
                 Result { () throws(PipelineError) in
-                    try NewProject(paths: paths).run(name: name, style: style, captionDefault: captionDefault)
+                    try NewProject(paths: paths).run(name: name, style: style, captionDefault: captionDefault,
+                                                     cameraGainDB: cameraGain)
                 }
             }.value
             creating = false

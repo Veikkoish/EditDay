@@ -65,7 +65,7 @@ extension BlenderShots {
         } catch let error as BlenderError { throw .blender(error) } catch { throw .user("cannot write \(relative): \(error.localizedDescription)") }
         let notes = setup.copy.notes + (result["notes"]?.arrayValue ?? []).compactMap(\.stringValue)
         return BlenderStillSummary(path: sheet.path, labels: labels,
-                                   lines: ["\(files.count) stills in \(Format.number(Self.seconds(since: began), 1)) s: \(sheet.path)", "model: \(blend.path)"]
+                                   lines: ["\(counted(files.count, "still")) in \(Format.number(Self.seconds(since: began), 1)) s: \(sheet.path)", "model: \(blend.path)"]
                                        + notes.map { "note: \($0)" })
     }
 

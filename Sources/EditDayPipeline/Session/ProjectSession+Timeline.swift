@@ -103,7 +103,7 @@ extension ProjectSession {
         }
         return try await edit(command: command, expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest else { throw Self.transcriptChanged }
-            let words = try Self.words(content, range)
+            let words = try Self.words(content, range), before = project
             let cuts = TimelineBuilder.effectiveCuts(project)
             switch change {
             case .remove:
@@ -113,6 +113,7 @@ extension ProjectSession {
                 project.cuts = CutEditor.restoreWords(range, words: words, cuts: cuts, sourceId: content.sourceId,
                                                       sourceDuration: duration, durations: Self.durations(project))
             }
+            PrecisionPicture.rippleTranscript(&project, from: before)
             let verb = command == "cut" ? "cut" : "restored"
             return "\(verb) words \(range.lowerBound)–\(range.upperBound): \"\(Self.excerpt(words, range))\""
         }
@@ -243,14 +244,17 @@ extension ProjectSession {
         guard mediaIn.isFinite, mediaIn >= 0, duration.map({ $0.isFinite && $0 > 0 }) ?? true else {
             throw .user("Invalid in point or duration.")
         }
+        guard time.isFinite else { throw .user("Invalid start time.") }
         let dir = directory
         let asset = try await io.run { () throws(PipelineError) in
             try CutawayEdit(paths: EditDayPaths()).importAsset(file, kind: nil, projectDir: dir)
         }
         var natural: Double?
-        if lane < 0, asset.kind == "video" {
-            let url = dir.appendingPathComponent(asset.relative)
-            natural = try? await MediaProbe.probe(url).duration
+        if asset.kind == "video" {
+            let file = dir.appendingPathComponent(asset.relative)
+            let length = try? await MediaProbe.probe(file).duration
+            if let length, length > 0, mediaIn >= length { throw .user("The in point is past the end of the video (\(Format.number(length, 2)) s).") }
+            if lane < 0 { natural = length }
         }
         return try await edit(command: "cutaway-add", expected: expected) { project, content throws(PipelineError) in
             let total = content.duration
@@ -258,12 +262,11 @@ extension ProjectSession {
             let rest = natural.map { $0 - mediaIn }.flatMap { $0 > 0.1 ? $0 : nil }
             let length = min(duration ?? rest ?? 3, total)
             let start = max(0, min(time, total - length)), end = start + length
-            guard let first = content.map.sourceTime(forOutput: start + 0.001),
-                  let last = content.map.sourceTime(forOutput: end - 0.001) else {
-                throw .user("Drop on the part of the timeline that has footage.")
-            }
+            // Placed by its output range; the source anchors are only a fallback, so it may lie over a gap.
+            let first = content.map.sourceTime(forOutput: start + 0.001)?.time ?? 0
+            let last = content.map.sourceTime(forOutput: end - 0.001)?.time ?? first
             let id = CutawayEdit.nextID(project.cutaways)
-            var c = Cutaway(id: id, start: .t(first.time), end: .t(last.time), kind: CutawayKind(rawValue: asset.kind), asset: asset.relative)
+            var c = Cutaway(id: id, start: .t(first), end: .t(max(first, last)), kind: CutawayKind(rawValue: asset.kind), asset: asset.relative)
             c.manualRange = start...end
             c.lane = lane
             c.mediaOffset = mediaIn

@@ -36,11 +36,38 @@ public enum ReverseClip {
         out.out = out.in + (cut.out - cut.in)
         let keys = ZoomKeyframe.ordered(cut.zoomKeyframes ?? [])
         if !keys.isEmpty {
-            // Interpolation belongs to the interval after a key, so it moves to the key that now starts it.
-            out.zoomKeyframes = keys.indices.reversed().map { i in
-                ZoomKeyframe(sourceTime: max(0, end - keys[i].sourceTime), scale: keys[i].scale,
-                             interpolation: keys[max(0, i - 1)].interpolation)
+            out.zoomKeyframes = turned(keys, same: { $0.scale == $1.scale }) { key, time, interpolation in
+                ZoomKeyframe(sourceTime: max(0, end - key.sourceTime + time), scale: key.scale, interpolation: interpolation)
             }
+        }
+        return out
+    }
+
+    /// Keys closer than this are one jump: the value before it and the value after it.
+    static let jump = 0.001
+
+    /// Ordered keys played backwards. `make` builds a key with the value of the given one, `offset` from its mirrored
+    /// time. Interpolation belongs to the interval after a key, so it moves to the key that now starts it. A held value
+    /// lasts until the next key, so backwards it starts at that key's place, right after a jump from the other value.
+    static func turned<K: TimedKeyframe>(_ keys: [K], same: (K, K) -> Bool,
+                                         make: (_ value: K, _ offset: Double, KeyframeInterpolation) -> K) -> [K] {
+        var out: [K] = []
+        for i in keys.indices.reversed() {
+            let interpolation = keys[max(0, i - 1)].interpolation
+            guard i > 0, interpolation == .hold, !same(keys[i - 1], keys[i]) else {
+                let gap = i + 1 < keys.count ? keys[i + 1].keyTime - keys[i].keyTime : .infinity
+                if keys[i].interpolation == .hold, gap < jump * 1.5, !same(keys[i], keys[i + 1]) {
+                    // Turning a jump back: the key just added has this value already, so it takes over this interval.
+                    out.removeLast()
+                    out.append(make(keys[i], -gap, interpolation))
+                } else {
+                    out.append(make(keys[i], 0, interpolation))
+                }
+                continue
+            }
+            // Unless the interval before (backwards) already holds the other value, it needs a key of its own.
+            if i == keys.count - 1 || keys[i].interpolation != .hold { out.append(make(keys[i], -jump, .hold)) }
+            out.append(make(keys[i - 1], keys[i - 1].keyTime - keys[i].keyTime, .hold))
         }
         return out
     }

@@ -177,7 +177,7 @@ extension TimelineBuilder {
                 if result != nil { break }
                 continue
             }
-            let a = e.outputStart + lo - e.sourceIn, b = e.outputStart + hi - e.sourceIn
+            let a = e.output(atSource: lo), b = e.output(atSource: hi)
             result = (result?.lowerBound ?? a)...b
         }
         return result

@@ -12,7 +12,7 @@ struct PictureInspector: View {
         let selected = model.timeline.selection.pictureIDs
         return selected.contains(cutID) ? Array(selected) : [cutID]
     }
-    private var cut: Cut? { model.content.inputs.project.cuts.first { $0.id == cutID } }
+    private var cut: Cut? { TimelineBuilder.effectiveCuts(model.content.inputs.project).first { $0.id == cutID } }
 
     var body: some View {
         if let cut, let entry = model.content.map.entries.first(where: { $0.cutID == cutID }) {
@@ -27,15 +27,6 @@ struct PictureInspector: View {
                 ClipColorRow(model: model, grade: cut.adjust)
                 Divider()
                 CutoutWholeVideoButton(model: model)
-            }
-            .padding(12)
-        } else if model.content.map.entries.contains(where: { $0.cutID == cutID }) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Split the clip (or run a rough cut) to set speed and zoom for a part of it.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("picture-inspector-needs-cut")
-                Divider()
-                ClipColorRow(model: model, grade: nil)
             }
             .padding(12)
         }

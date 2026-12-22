@@ -60,6 +60,43 @@ import Testing
         }
     }
 
+    @Test func videoOverSpedUpPictureKeepsTheRestInSync() throws {
+        var p = fixture()
+        p.cuts = [Cut(id: "fast", source: "a", in: 0, out: 8)]
+        p.cuts[0].speed = 2
+        let source = try #require(p.sources.first)
+        try PrecisionPicture.fromVideo("g", frame: 30, source: source, project: &p, timeline: render(p))
+        let map = TimelineMap(cuts: p.cuts)
+        // The overlay covers one second of footage, half a second on the timeline.
+        #expect(map.entries.map(\.outputStart) == [0, 1, 1.5])
+        #expect(map.entries.map(\.sourceIn) == [0, 0, 3])
+        #expect(map.entries.map(\.sourceOut) == [2, 0.5, 8])
+        #expect(map.duration == 4)
+    }
+
+    @Test func movesThatWouldLoseSettingsAreRefused() throws {
+        var p = fixture()
+        p.cuts[0].speed = 2
+        let fast = p
+        #expect(throws: (any Error).self) {
+            try PrecisionPicture.toVideo("a1", frame: 0, lane: -1, project: &p, timeline: render(p))
+        }
+        #expect(p == fast)
+        let source = try #require(p.sources.first)
+        let settings: [(inout Cutaway) -> Void] = [
+            { $0.camera = [CameraKeyframe(time: 0, view: CameraView(zoom: 2))] },
+            { $0.transformKeyframes = [OverlayKeyframe(time: 0, transform: .init(x: 0.2))] },
+            { $0.highlights = [PictureHighlight(id: "m", rect: NormalizedRect(x: 0, y: 0, width: 0.5, height: 0.5))] },
+        ]
+        for set in settings {
+            var q = fixture()
+            set(&q.cutaways[0])
+            #expect(throws: (any Error).self) {
+                try PrecisionPicture.fromVideo("g", frame: 0, source: source, project: &q, timeline: render(q))
+            }
+        }
+    }
+
     @Test func mutedVideoKeepsItsAudioSettingOnV1() throws {
         var p = fixture()
         p.cutaways[0].includeAudio = false

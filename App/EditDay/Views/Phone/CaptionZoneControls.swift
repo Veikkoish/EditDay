@@ -1,3 +1,4 @@
+import EditDayCore
 import SwiftUI
 
 /// Navigate the captions that need attention in the selected social preview.
@@ -15,10 +16,10 @@ struct CaptionZoneControls: View {
                 }
                 .disabled(count == 0)
                 .accessibilityLabel("Previous caption outside safe zones")
-                Text(model.captionBoundsReady ? "\(count) captions to check" : "Checking captions…")
+                Text(model.captionBoundsReady ? "\(counted(count, "caption")) to check" : "Checking captions…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel(model.captionBoundsReady ? "\(count) captions outside safe zones" : "Checking captions")
+                    .accessibilityLabel(model.captionBoundsReady ? "\(counted(count, "caption")) outside safe zones" : "Checking captions")
                 Button {
                     model.visitCaptionViolation(for: platform, forward: true)
                 } label: {

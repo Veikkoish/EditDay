@@ -32,18 +32,28 @@ public struct ClipFades: Codable, Sendable, Equatable {
         let outGain = fades.fadeOut > 0 ? min(1, (duration - t) / fades.fadeOut) : 1
         return max(0, min(inGain, outGain))
     }
+
+    /// The fades of the two halves of a split clip: it still fades only where it starts and ends, not at the cut.
+    public var halves: (left: Self?, right: Self?) {
+        var left = self, right = self
+        left.fadeOut = 0
+        right.fadeIn = 0
+        return (fadeIn > 0 ? left : nil, fadeOut > 0 ? right : nil)
+    }
+
     enum CodingKeys: String, ExtrasCodingKeys { case fadeIn, fadeOut }
+
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         fadeIn = try c.decode(Double.self, forKey: .fadeIn)
         fadeOut = try c.decode(Double.self, forKey: .fadeOut)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
+
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(fadeIn, forKey: .fadeIn)
         try c.encode(fadeOut, forKey: .fadeOut)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
-
 }

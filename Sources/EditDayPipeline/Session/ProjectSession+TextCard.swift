@@ -39,6 +39,7 @@ extension ProjectSession {
                             expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw .user("Type the text first.") }
+        guard time.isFinite else { throw .user("Invalid start time.") }
         let dir = directory
         let snapshot = try await edit(command: "text-add", expected: expected) { project, content throws(PipelineError) in
             let total = content.duration

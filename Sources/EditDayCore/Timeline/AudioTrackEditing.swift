@@ -32,13 +32,14 @@ public enum AudioTrackEditing {
               time - lo >= grid.seconds(1) - 1e-9, hi - time >= grid.seconds(1) - 1e-9 else { throw Failure() }
         var left = track
         left.trimOut = time
+        left.fades = track.fades?.halves.left
         var right = ProjectAudioTrack(id: UUID(), name: track.name, asset: track.asset,
                                       referenceSource: track.referenceSource, offset: track.offset)
         right.platforms = track.platforms
         right.licensedPlatforms = track.licensedPlatforms
         right.attribution = track.attribution
         right.sourceDuration = track.sourceDuration
-        right.fades = track.fades
+        right.fades = track.fades?.halves.right
         right.level = track.level
         right.lane = track.lane
         right.trimIn = time

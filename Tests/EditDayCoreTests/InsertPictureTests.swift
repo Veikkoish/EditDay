@@ -46,4 +46,16 @@ struct InsertPictureTests {
         try PrecisionPicture.insert(source, into: &p, at: 7)
         #expect(p.sources.filter { $0.id == "b" }.count == 1)
     }
+
+    @Test func splittingASpedUpClipKeepsEveryFrame() throws {
+        var p = project
+        p.cuts = [Cut(id: "fast", source: "a", in: 0, out: 10)]
+        p.cuts[0].speed = 2
+        try PrecisionPicture.insert(source, into: &p, at: 2)
+        let map = TimelineMap(cuts: p.cuts)
+        #expect(map.entries.map(\.sourceIn) == [0, 0, 4])
+        #expect(map.entries.map(\.sourceOut) == [4, 2, 10])
+        #expect(map.entries.map(\.outputStart) == [0, 2, 4])
+        #expect(map.duration == 7)
+    }
 }

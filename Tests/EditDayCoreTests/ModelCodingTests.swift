@@ -3,6 +3,23 @@ import Testing
 @testable import EditDayCore
 
 @Suite struct ModelCodingTests {
+    @Test func impossibleTimesAreNeitherOpenedNorSaved() throws {
+        var project = Project.new(id: "p", title: "P")
+        project.cuts = [Cut(id: "c1", source: "a", in: 0, out: 5)]
+        var clip = Cutaway(id: "k", start: .t(1), end: .t(2), kind: .motion)
+        clip.params = .object(["values": .object(["time": .number(5e12)])])  // a template's own number
+        project.cutaways = [clip]
+        // Dates kept beside the video are not times in it.
+        project.publish = ["youtube": .object(["time": .number(1_766_400_000)])]
+        project.extras = ["review": .object(["start": .number(1_766_400_000)])]
+        let good = try ProjectCoding.encode(project)
+        #expect(try ProjectCoding.decode(good).cuts == project.cuts)
+        let bad = String(decoding: good, as: UTF8.self).replacingOccurrences(of: "\"out\" : 5", with: "\"out\" : 1e300")
+        #expect { try ProjectCoding.decode(Data(bad.utf8)) } throws: { "\($0)".contains("cuts[0].out") }
+        project.cuts[0].out = 1e19
+        #expect(throws: StoreError.self) { try ProjectCoding.encode(project) }
+    }
+
     @Test func fullFixtureRoundTripsByteIdentical() throws {
         let data = try TestFiles.fixture("project-full.json")
         let project = try ProjectCoding.decode(data)

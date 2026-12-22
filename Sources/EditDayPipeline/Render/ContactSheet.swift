@@ -35,7 +35,7 @@ public struct ContactSheet: Sendable {
     }
 
     public func run(from: Double, to: Double, render: URL? = nil, projectDir: URL) async throws(PipelineError) -> SheetSummary {
-        guard from >= 0, to > from else { throw .user("sheet needs 0 <= from < to (seconds)") }
+        guard from >= 0, to > from, to < 1e9 else { throw .user("sheet needs 0 <= from < to (seconds)") }
         guard let ffmpeg = locate("ffmpeg") else { throw .toolMissing("ffmpeg") }
         let file: URL
         if let render {

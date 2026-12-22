@@ -70,12 +70,24 @@ public struct ProjectStore: Sendable {
     /// Locks, loads, applies `body` (which returns a one-line summary), bumps `version` and commits.
     /// If `body` throws, nothing is written; a non-`StoreError` becomes `.mutationFailed`. If `project.json` was
     /// hand-edited, the hand edit is committed first as its own version (see `recordExternalEdit`).
+    /// `onFailure` runs under the same lock, to take back files `body` wrote.
     @discardableResult
     public func mutate(
-        command: String, _ body: (inout Project) throws -> String
+        command: String, onFailure: () -> Void = {}, _ body: (inout Project) throws -> String
     ) throws(StoreError) -> Project {
         let lock = try acquireLock()
         defer { lock.release() }
+        do throws(StoreError) {
+            return try mutateLocked(command: command, body)
+        } catch {
+            onFailure()
+            throw error
+        }
+    }
+
+    private func mutateLocked(
+        command: String, _ body: (inout Project) throws -> String
+    ) throws(StoreError) -> Project {
         let (current, bytes) = try loadWithBytes()
         var project = current
         let summary: String

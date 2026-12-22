@@ -77,7 +77,7 @@ public struct ApplyCutList: Sendable {
         guard !dryRun else { return summary }
         let saved = try wrapStore { () throws(StoreError) in
             try store.save(project, expectedVersion: base.version, expectedDigest: base.digest, command: "cutlist",
-                           summary: "\(project.cuts.count) cuts, \(Format.number(map.duration, 1)) s")
+                           summary: "\(counted(project.cuts.count, "cut")), \(Format.number(map.duration, 1)) s")
         }
         summary.version = saved.version
         return summary

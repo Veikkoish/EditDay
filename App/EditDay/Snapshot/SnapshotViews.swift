@@ -17,6 +17,7 @@ enum SnapshotKind: String, CaseIterable {
     case phoneShorts = "phone-shorts"
     case phoneRaw = "phone-raw"
     case publish
+    case exportChecks = "export-checks"
     case shortcuts
     case style
     case publishInstagram = "publish-instagram"
@@ -44,8 +45,6 @@ enum SnapshotKind: String, CaseIterable {
         let sampleAudio = self == .audio || self == .timelineAudio
         let dir = preset == nil && !sampleAudio && self != .phoneText && self != .pictureEditor ? projectDir : try Self.scratchCopy(of: projectDir)
         if sampleAudio { try Self.addSampleAudio(to: dir) }
-        if self == .phoneText { try Self.detachAssets(of: dir) }
-        if self == .pictureEditor { try Self.copyAssets(of: dir) }
         let model = try await ProjectModel.open(dir, paths: paths, live: false)
         if sampleAudio { try await Self.commitSampleMix(model); await ImportedAudioLane.preload(model: model) }
         model.panels = PanelsModel(key: nil)
@@ -125,6 +124,11 @@ enum SnapshotKind: String, CaseIterable {
         case .publish:
             let publish = PublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishYouTubeView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
+        case .exportChecks:
+            let found = ExportChecks.run(model.content, projectDir: dir).issues
+            let samples = [ExportIssue(kind: .fastCaption, message: "“electromagnetic induction” shows for only 0.31 s.", time: 2.4),
+                           ExportIssue(kind: .license, message: "A photo with quite a long file name.jpg: CC BY-SA 4.0 needs a credit to The Photographer.", time: 3)]
+            return AnyView(ExportCheckList(issues: found + samples, show: { _ in }).padding(20).frame(width: 540))
         case .publishInstagram:
             let publish = InstagramPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishInstagramView(model: publish, still: true).padding(20).frame(width: 460, height: 420))

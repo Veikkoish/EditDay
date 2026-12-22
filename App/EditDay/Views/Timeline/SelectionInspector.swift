@@ -167,12 +167,7 @@ struct CutawayInspector: View {
     }
 
     private func sidecar(_ asset: String?) -> AssetSource? {
-        guard let asset else { return nil }
-        let url = AssetSource.sidecarURL(for: model.directory.appendingPathComponent(asset))
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(AssetSource.self, from: data)
+        asset.flatMap { AssetSource.load(for: model.directory.appendingPathComponent($0)) }
     }
 }
 

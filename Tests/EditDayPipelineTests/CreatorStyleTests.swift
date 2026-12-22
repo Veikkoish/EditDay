@@ -4,10 +4,10 @@ import Testing
 @testable import EditDayPipeline
 
 struct CreatorStyleTests {
-    private func makeProject(default saved: CaptionDefault?) throws -> (URL, Project) {
+    private func makeProject(default saved: CaptionDefault?, gain: Double? = nil) throws -> (URL, Project) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let paths = EditDayPaths(home: root.appendingPathComponent("home"), userHome: root)
-        let made = try NewProject(paths: paths).run(name: "Creator", projectsDir: root, captionDefault: saved)
+        let made = try NewProject(paths: paths).run(name: "Creator", projectsDir: root, captionDefault: saved, cameraGainDB: gain)
         let dir = URL(fileURLWithPath: made.path)
         return (root, try ProjectStore(directory: dir).load())
     }
@@ -50,5 +50,25 @@ struct CreatorStyleTests {
         let (root2, plain) = try makeProject(default: decoded)
         defer { try? FileManager.default.removeItem(at: root2) }
         #expect(plain.audioMix == nil)
+    }
+
+    @Test func cameraLevelIsKeptApartFromTheCaptionLook() throws {
+        // No saved look, a look without a level, and a look that carries one: the level from Settings applies to all.
+        let looks = [nil, CaptionDefault(preset: "outline", style: .default), CaptionDefault(preset: "outline", style: .default, cameraGainDB: -6)]
+        for look in looks {
+            let (root, project) = try makeProject(default: look, gain: -12)
+            defer { try? FileManager.default.removeItem(at: root) }
+            #expect(project.audioMix?.camera.gainDB == -12)
+        }
+        // Full volume undoes the level a look carries.
+        let (root, full) = try makeProject(default: looks[2], gain: 0)
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(full.audioMix?.camera.gainDB == 0)
+    }
+
+    @Test(arguments: [0, Double.nan]) func fullVolumeOrANonsenseLevelAddsNoMix(gain: Double) throws {
+        let (root, project) = try makeProject(default: nil, gain: gain)
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(project.audioMix == nil)
     }
 }

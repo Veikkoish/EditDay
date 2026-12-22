@@ -32,6 +32,31 @@ struct AgentEditsTests {
         try #require(f.store.load().cutaways.first { $0.id == id })
     }
 
+    @Test func badTimesAreRefusedAndTheRealStartIsReported() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir), file = try Self.picture(in: f.dir)
+        for time in [Double.nan, .infinity, -.infinity] {
+            await #expect(throws: PipelineError.self) { _ = try await edits.addText("hi", preset: "Title", at: time) }
+            await #expect(throws: PipelineError.self) {
+                _ = try await edits.addCutaway(file: file, at: time, lane: 0, mediaIn: 0, duration: 1, name: nil)
+            }
+        }
+        #expect(try f.store.load().cutaways.isEmpty)
+        let made = try await edits.addCutaway(file: file, at: 1e6, lane: 0, mediaIn: 0, duration: 1, name: nil)
+        let id = try #require(made.id), start = try #require(clip(f, id).manualRange).lowerBound
+        #expect(start < 60 && made.lines.first?.contains(String(format: "at %.2f s", start)) == true)
+    }
+
+    @Test func aPictureCanLieOverAGap() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
+        try f.store.mutate(command: "gap") { p in
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 1, outputStart: 0), Cut(id: "c2", source: "a", in: 2, out: 3, outputStart: 4)]
+            return "gap"
+        }
+        let made = try await edits.addCutaway(file: Self.picture(in: f.dir), at: 2, lane: 0, mediaIn: 0, duration: 1, name: nil)
+        let id = try #require(made.id)
+        #expect(try clip(f, id).manualRange == 2...3)
+    }
+
     @Test func cameraMarksAndPlacementUseTimelineSeconds() async throws {
         let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
         let id = try await photo(f, edits)

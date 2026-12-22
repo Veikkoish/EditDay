@@ -111,4 +111,75 @@ import Testing
         let item = try await PreviewBuilder.makeTrimItem(content: content, target: .picture("c2"))
         #expect(abs(item.duration - 6) < 0.05)
     }
+
+    @Test(.enabled(if: hasFFmpeg)) func reversedOverlayKeepsItsMovesInTime() async throws {
+        let (f, session) = try await fixture { p in
+            var c = Cutaway(id: "k1", start: .word(0), end: .word(0), kind: .video, asset: "assets/k.mp4")
+            c.lane = -1
+            c.manualRange = 0.5...2.5
+            c.motion = "slow-push"
+            c.transformKeyframes = [OverlayKeyframe(time: 0, transform: .init(opacity: 0)), OverlayKeyframe(time: 1, transform: .init())]
+            c.camera = [CameraKeyframe(time: 0.5, view: CameraView(zoom: 2)), CameraKeyframe(time: 1, view: CameraView())]
+            p.cutaways = [c]
+        }
+        try FileManager.default.createDirectory(at: f.dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: f.dir.appendingPathComponent("media/a.mp4"), to: f.dir.appendingPathComponent("assets/k.mp4"))
+        await session.reload()
+        let before = await session.snapshot.project.cutaways[0]
+        try await session.reverseClips([.graphic("k1")])
+        let turned = await session.snapshot.project.cutaways[0]
+        #expect(turned.mediaOffset == 0 && (turned.params?["in"]?.doubleValue ?? 0) > 0)
+        #expect(turned.transformKeyframes == before.transformKeyframes)
+        #expect(turned.camera?.map(\.time) == [1, 1.5])
+        try await session.reverseClips([.graphic("k1")])
+        #expect(await session.snapshot.project.cutaways[0] == before)
+    }
+
+    /// A camera move that was trimmed off mid-way survives two turns, with its handle.
+    @Test(.enabled(if: hasFFmpeg)) func reversingKeepsACameraKeyPastTheTrimmedEnd() async throws {
+        let (f, session) = try await fixture { p in
+            var c = Cutaway(id: "k1", start: .word(0), end: .word(0), kind: .video, asset: "assets/k.mp4")
+            c.lane = -1
+            c.manualRange = 0.5...2.5
+            c.camera = [CameraKeyframe(time: 0, view: CameraView(zoom: 1)), CameraKeyframe(time: 3, view: CameraView(zoom: 3))]
+            p.cutaways = [c]
+        }
+        try FileManager.default.createDirectory(at: f.dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: f.dir.appendingPathComponent("media/a.mp4"), to: f.dir.appendingPathComponent("assets/k.mp4"))
+        await session.reload()
+        let before = await session.snapshot.project.cutaways[0]
+        try await session.reverseClips([.graphic("k1")])
+        let turned = await session.snapshot.project.cutaways[0]
+        #expect(turned.mediaOffset == 2 && turned.camera?.count == 2)
+        for t in [0.0, 0.7, 1.5, 2] {
+            let now = CameraKeyframe.value(at: turned.mediaOffset + t, keys: turned.camera ?? [])?.zoom ?? 0
+            #expect(abs(now - (CameraKeyframe.value(at: 2 - t, keys: before.camera ?? [])?.zoom ?? 0)) < 1e-6)
+        }
+        try await session.reverseClips([.graphic("k1")])
+        #expect(await session.snapshot.project.cutaways[0] == before)
+    }
+
+    /// Only the footage turns: layouts, captions, music and overlays stay where they are on the timeline.
+    @Test(.enabled(if: hasFFmpeg)) func reversingAClipLeavesTheRestOfTheTimelineAlone() async throws {
+        let (f, session) = try await fixture { p in
+            p.compositionSections = [.init(startMs: 200, endMs: 2500, mode: .hidden)]
+            p.captions.manual = [.init(text: "one", start: 0.2, end: 0.8), .init(text: "two", start: 1.5, end: 2.2)]
+            var mix = ProjectAudio()
+            mix.tracks = [ProjectAudioTrack(id: UUID(), name: "music", asset: "assets/audio/m.wav", referenceSource: nil, offset: 1.2)]
+            p.audioMix = mix
+            var c = Cutaway(id: "g", start: .t(0), end: .t(1), kind: .photo, asset: "p.png")
+            c.manualRange = 1.8...2.6
+            p.cutaways = [c]
+        }
+        defer { withExtendedLifetime(f) {} }
+        let before = await session.snapshot.project
+        for target in ["c1", "c2"] {
+            try await session.reverseClips([.picture(target)])
+            let after = await session.snapshot.project
+            #expect(after.compositionSections == before.compositionSections)
+            #expect(after.captions.manual == before.captions.manual)
+            #expect(after.audioMix == before.audioMix)
+            #expect(after.cutaways == before.cutaways)
+        }
+    }
 }

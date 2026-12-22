@@ -60,4 +60,41 @@ import Testing
         #expect(p.compositionSections?.first?.startMs == 4000)
         #expect(p.compositionSections?.first?.endMs == 6000)
     }
+
+    @Test func aLayoutOverSeveralClipsStaysInOnePiece() {
+        var p = project(speed: 1)
+        p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 2), Cut(id: "c2", source: "a", in: 4, out: 8)]
+        p.compositionSections = [.init(startMs: 1000, endMs: 5000, mode: .hidden)]
+        #expect(ClipSpeedEditing.setSpeed(2, ids: ["c2"], project: &p) == 1)
+        #expect(p.compositionSections == [.init(startMs: 1000, endMs: 3500, mode: .hidden)])
+        let before = p
+        p.cuts[0].in = 0.5
+        p.remapSections(from: before)
+        #expect(p.compositionSections == [.init(startMs: 500, endMs: 3000, mode: .hidden)])
+    }
+
+    /// A layout set on one of two clips that show the same footage stays on that clip.
+    @Test func sectionsDoNotSpreadToACopyOfTheClip() {
+        var p = project(speed: 1)
+        p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 4), Cut(id: "copy", source: "a", in: 0, out: 4)]
+        p.compositionSections = [.init(startMs: 1000, endMs: 2000, mode: .hidden)]
+        #expect(ClipSpeedEditing.setSpeed(2, ids: ["copy"], project: &p) == 1)
+        #expect(p.compositionSections == [.init(startMs: 1000, endMs: 2000, mode: .hidden)])
+        #expect(ClipSpeedEditing.setSpeed(2, ids: ["c1"], project: &p) == 1)
+        #expect(p.compositionSections == [.init(startMs: 500, endMs: 1000, mode: .hidden)])
+    }
+
+    @Test func removingATimelineRangeFollowsSpeedAndGaps() {
+        var fast = Cut(id: "c1", source: "a", in: 0, out: 4, outputStart: 1)
+        fast.speed = 2
+        let cuts = CutEditor.removeOutputRange(1.5...2, cuts: [fast, Cut(id: "c2", source: "a", in: 6, out: 8, outputStart: 4)])
+        #expect(cuts.map(\.in) == [0, 2, 6] && cuts.map(\.out) == [1, 4, 8])
+    }
+
+    @Test func restoringWordsDoesNotJoinClipsWithDifferentSettings() {
+        var fast = Cut(id: "c2", source: "a", in: 5, out: 8)
+        fast.speed = 2
+        let cuts = CutEditor.insert(4...5, into: [Cut(id: "c1", source: "a", in: 0, out: 4), fast], sourceId: "a")
+        #expect(cuts.map(\.id) == ["c1", "c2"] && cuts.map(\.out) == [5, 8] && cuts[1].speed == 2)
+    }
 }

@@ -33,7 +33,7 @@ extension PrecisionPicture {
                 if rightLength < grid.seconds(1) - 1e-9 { index = i + 1; at = entry.outputEnd; break }
                 var right = cuts[i]
                 right.id = CutEditor.freshId(&ids)
-                right.in = entry.sourceIn + leftLength
+                right.in = entry.source(atOutput: at)
                 if positioned { right.outputStart = at }
                 cuts[i].out = right.in
                 cuts.insert(right, at: i + 1)

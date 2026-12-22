@@ -68,13 +68,10 @@ private final class Held: Sendable {
         try connect(sb)
         // A caption draft save (any platform's) holds the lock for a moment as the upload starts.
         let draft = Held(try PublishLock.acquire(projectDir: sb.dir, kind: .brief))
-        let release = Task {
-            try await Task.sleep(for: .milliseconds(200))
-            draft.release()
-        }
+        // Off the cooperative pool: under a full test run a task could be scheduled after the upload gave up.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { draft.release() }
         let t = ScriptedSocialTransport([initOK, socialReply(201), inbox])
         #expect(await upload(sb, t) == nil)
-        try await release.value
         #expect(try TikTokSidecar.load(projectDir: sb.dir).sent?.publishId == "pub1")
     }
 

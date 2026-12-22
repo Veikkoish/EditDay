@@ -169,11 +169,14 @@ public struct Transcribe: Sendable {
 
         // 6. One mutation.
         let newLink = project.script == nil ? link : nil
+        let backup = TranscriptBackup()
+        defer { backup.discard() }
         let updated = try wrapStore { () throws(StoreError) in
-            try store.mutate(command: "transcribe") { p in
+            try store.mutate(command: "transcribe", onFailure: backup.restore) { p in
                 guard p == project, initialProject == nil || !FileManager.default.fileExists(atPath: wordsURL.path) else {
                     throw PipelineError.user("Project changed while transcribing. Reload and retry.")
                 }
+                try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
                 try TranscriptFiles.writeWordsLocked(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)
                 var t = p.transcript ?? Transcript(engine: raw.engine, file: TranscriptFiles.wordsFile)
@@ -182,7 +185,7 @@ public struct Transcribe: Sendable {
                 t.corrections = rebuilt.corrections
                 p.transcript = t
                 if let newLink { p.script = newLink }
-                return "\(raw.engine): \(raw.words.count) words"
+                return "\(raw.engine): \(counted(raw.words.count, "word"))"
             }
         }
         return TranscribeSummary(

@@ -54,6 +54,13 @@ public struct Cut: Codable, Sendable, Equatable {
     /// Speed clamped to the supported range; 1 when unset or invalid.
     public var effectiveSpeed: Double { PlaybackSpeed.clamp(speed) }
 
+    /// Everything but the footage and place matches, so two neighbours can become one clip.
+    func hasSameSettings(as other: Self) -> Bool {
+        crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
+            && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
+            && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
+    }
+
     public init(
         id: String, source: String, in: Double, out: Double, crop: Crop? = nil,
         extras: [String: JSONValue] = [:], outputStart: Double? = nil

@@ -46,25 +46,48 @@ extension Project {
         let new = TimelineMap(cuts: TimelineBuilder.effectiveCuts(self))
         // Sound, color or zoom changes move nothing, so the sections stay exactly as they are.
         guard old.entries != new.entries else { return }
-        var result: [CompositionSection] = []
+        /// How far apart the two clips show the same frame on the timeline.
+        func distance(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Double {
+            let t = max(a.sourceIn, b.sourceIn)
+            return abs(a.output(atSource: t) - b.output(atSource: t))
+        }
+        var result: [CompositionSection] = [], last: Int?
         for target in new.entries {
-            var pieces: [CompositionSection] = []
-            for source in old.entries where source.sourceId == target.sourceId &&
-                source.sourceIn < target.sourceOut && target.sourceIn < source.sourceOut {
-                for section in sections {
-                    let start = max(target.sourceIn, source.sourceIn, source.source(atOutput: Double(section.startMs) / 1000))
-                    let end = min(target.sourceOut, source.sourceOut, source.source(atOutput: Double(section.endMs) / 1000))
-                    guard end > start else { continue }
-                    var piece = section
-                    func output(_ t: Double) -> Int { Int((target.output(atSource: t) * 1000).rounded()) }
-                    piece.startMs = output(start)
-                    piece.endMs = output(end)
-                    pieces.append(piece)
-                }
+            var pieces: [(from: Int, section: CompositionSection)] = []
+            // The same footage can play more than once: the clip itself decides, then the nearest one on the timeline.
+            let origins = old.entries.filter {
+                $0.sourceId == target.sourceId && $0.sourceIn < target.sourceOut && target.sourceIn < $0.sourceOut
+            }.sorted {
+                ($0.cutID != target.cutID ? 1 : 0, distance($0, target)) < ($1.cutID != target.cutID ? 1 : 0, distance($1, target))
             }
-            for var piece in pieces.sorted(by: { $0.startMs < $1.startMs }) {
+            var open = [(target.sourceIn, target.sourceOut)]
+            for source in origins {
+                var left: [(Double, Double)] = []
+                for part in open {
+                    let low = max(part.0, source.sourceIn), high = min(part.1, source.sourceOut)
+                    guard high > low else { left.append(part); continue }
+                    if low > part.0 { left.append((part.0, low)) }
+                    if high < part.1 { left.append((high, part.1)) }
+                    for (index, section) in sections.enumerated() {
+                        let start = max(low, source.source(atOutput: Double(section.startMs) / 1000))
+                        let end = min(high, source.source(atOutput: Double(section.endMs) / 1000))
+                        guard end > start else { continue }
+                        var piece = section
+                        piece.startMs = Int((target.output(atSource: start) * 1000).rounded())
+                        piece.endMs = Int((target.output(atSource: end) * 1000).rounded())
+                        pieces.append((index, piece))
+                    }
+                }
+                open = left
+            }
+            for (from, var piece) in pieces.sorted(by: { $0.section.startMs < $1.section.startMs }) {
                 piece.startMs = max(piece.startMs, result.last?.endMs ?? 0)
-                if piece.endMs > piece.startMs { result.append(piece) }
+                guard piece.endMs > piece.startMs else { continue }
+                // One layout over several clips stays one layout.
+                if from == last, let end = result.last?.endMs, end == piece.startMs {
+                    result[result.count - 1].endMs = piece.endMs
+                } else { result.append(piece) }
+                last = from
             }
         }
         compositionSections = result.isEmpty ? nil : result

@@ -3,6 +3,16 @@ import Testing
 @testable import EditDayCore
 
 @Suite struct ClipFadesTests {
+    @Test func aSplitClipDoesNotFadeAtTheCut() throws {
+        let halves = ClipFades(fadeIn: 0.5, fadeOut: 1).halves
+        #expect(halves.left == ClipFades(fadeIn: 0.5) && halves.right == ClipFades(fadeOut: 1))
+        #expect(ClipFades(fadeIn: 0.5).halves.right == nil)
+        var track = ProjectAudioTrack(id: UUID(), name: "music", asset: "m.wav", referenceSource: nil, offset: 0)
+        track.fades = ClipFades(fadeIn: 0.5, fadeOut: 1)
+        let (left, right) = try AudioTrackEditing.split(track, frame: 60, duration: 8, grid: FrameGrid(fps: 30))
+        #expect(left.fades == halves.left && right.fades == halves.right)
+    }
+
     @Test func normalizesAndEvaluatesLinearEnvelope() {
         let fades = ClipFades(fadeIn: 4, fadeOut: 2)
         let normalized = fades.normalized(duration: 3)

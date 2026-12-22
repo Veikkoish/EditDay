@@ -1,3 +1,4 @@
+import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
@@ -43,7 +44,7 @@ struct VideoGradeFiles: View {
                     Spacer(minLength: 0)
                     if file.targets.count > 1 {
                         let taking = color.takingVideoGrade(file.targets)
-                        Text(taking == 0 || taking == file.targets.count ? "\(file.targets.count) clips" : "\(taking) of \(file.targets.count) clips")
+                        Text(taking == 0 || taking == file.targets.count ? "\(counted(file.targets.count, "clip"))" : "\(taking) of \(file.targets.count) clips")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                     }
                 }

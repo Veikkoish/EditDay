@@ -42,6 +42,20 @@ import Testing
         #expect(undone.project.cutaways == before.project.cutaways)
     }
 
+    @Test func pasteWorksOverAGapInTheMainTrack() async throws {
+        let f = try fixture()
+        defer { withExtendedLifetime(f) {} }
+        try f.store.mutate(command: "gap") { p in
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 2.5, outputStart: 0), Cut(id: "c2", source: "a", in: 3, out: 6, outputStart: 5)]
+            return "gap"
+        }
+        let session = try await ProjectSession.open(f.dir, watch: false)
+        let clipboard = try await session.copyOverlays(ids: ["c1"])
+        let after = try await session.pasteOverlays(clipboard, at: 3, expected: EditBase(await session.snapshot))
+        #expect(abs((after.project.cutaways.last?.manualRange?.lowerBound ?? 0) - 3) < 1e-8)
+        #expect(await session.content.timeline.cutaways.count == 3)
+    }
+
     @Test func staleLockedAndOutOfBoundsRejectWholePaste() async throws {
         let f = try fixture()
         defer { withExtendedLifetime(f) {} }

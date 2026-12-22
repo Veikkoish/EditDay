@@ -30,9 +30,12 @@ public struct GenerateCaptions: Sendable {
     public init() {}
 
     public func run(lowercase: Bool = false, projectDir: URL) throws(PipelineError) -> CaptionsSummary {
+        let store = ProjectStore(directory: projectDir)
+        // Held until the cards are written, so they always match the words on disk.
+        let held = try wrapStore { () throws(StoreError) in try store.acquireExclusive() }
+        defer { held.release() }
         let words = try TranscriptFiles.read(
             WordTranscript.self, projectDir.appendingPathComponent(TranscriptFiles.wordsFile))
-        let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         var style: CaptionStyle
         do { style = try StyleLoader.load(name: project.style).caption } catch { throw .graphics(error) }

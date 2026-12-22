@@ -89,8 +89,13 @@ public struct AgentEdits: Sendable {
             let saved = try await o.session.addCutaway(file: file, at: time, lane: lane, mediaIn: mediaIn, duration: duration,
                                                        name: name, expected: o.base)
             let id = saved.project.cutaways.first { !known.contains($0.id) }?.id
-            return (saved, id, "added \(id ?? "clip") on \(Cutaway.laneName(lane)) at \(Format.number(time, 2)) s")
+            return (saved, id, "added \(id ?? "clip") on \(Cutaway.laneName(lane)) at \(Self.start(of: id, in: saved, asked: time)) s")
         }
+    }
+
+    /// Where a new clip really starts: near the end of the video it moves back so that it fits.
+    private static func start(of id: String?, in saved: ProjectSnapshot, asked: Double) -> String {
+        Format.number(saved.project.cutaways.first { $0.id == id }?.manualRange?.lowerBound ?? asked, 2)
     }
 
     public func addText(_ text: String, preset name: String, at time: Double) async throws(PipelineError) -> AgentEditResult {
@@ -99,7 +104,7 @@ public struct AgentEdits: Sendable {
         }
         var result = try await perform { o throws(PipelineError) in
             let made = try await o.session.addTextCard(preset, text: text, at: time, expected: o.base)
-            return (made.snapshot, made.id, "added text \(made.id) at \(Format.number(time, 2)) s")
+            return (made.snapshot, made.id, "added text \(made.id) at \(Self.start(of: made.id, in: made.snapshot, asked: time)) s")
         }
         if let id = result.id {
             do throws(PipelineError) { _ = try await motion.prepare(projectDir: projectDir, id: id) } catch {

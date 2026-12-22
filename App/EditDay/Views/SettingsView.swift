@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("defaultPreviewMode") private var platform = "reels"
     @AppStorage("defaultCaptionStyle") private var caption = "default"
+    @AppStorage("defaultCameraGainDB") private var cameraGain = 0.0
     @AppStorage("mediaBrowseFolder") private var browseFolder = ""
     @AppStorage("didReadQuickStart") private var guideRead = false
     @State private var bytes: Int64 = 0
@@ -46,6 +47,10 @@ struct SettingsView: View {
                     Text("Default").tag("default")
                     ForEach(StyleLoader.presets) { Text($0.name).tag($0.id) }
                 }
+                ValueStepper(title: "Camera sound for new projects", value: cameraGain, range: CameraSoundDefault.range, step: 1,
+                             format: { $0 == 0 ? "Full" : "\($0.formatted(.number.precision(.fractionLength(0)))) dB" },
+                             onChange: { cameraGain = $0 })
+                    .uiTestID("default-camera-sound")
             }
             Section("Media") {
                 HStack {

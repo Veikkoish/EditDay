@@ -103,7 +103,7 @@ public struct PlanRoughcut: Sendable {
                     }
                     p.cuts = cuts
                     p.remapSections(from: previous)
-                    return "\(cuts.count) cuts, kept \(Format.number(result.keptDuration, 1)) s"
+                    return "\(counted(cuts.count, "cut")), kept \(Format.number(result.keptDuration, 1)) s"
                 }
             }
             version = updated.version
