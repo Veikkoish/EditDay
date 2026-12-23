@@ -81,7 +81,7 @@ struct MotionTemplateTests {
     /// It used to round to whole thousands and millions, and showed "5" for anything below 1.
     @Test func theCounterLandsOnTheNumberItWasGiven() throws {
         let page = try String(contentsOf: #require(MotionRenderers.templatesDirectory).appendingPathComponent("counter.html"), encoding: .utf8)
-        let start = try #require(page.range(of: "const TO ="))
+        let start = try #require(page.range(of: "const END_VALUE ="))
         let end = try #require(page.range(of: "// One size for every unit"))
         let script = page[start.lowerBound..<end.lowerBound]
         func shown(_ to: Double) throws -> String {
@@ -92,7 +92,8 @@ struct MotionTemplateTests {
         }
         for (to, text) in [(5e12, "5 trillion years"), (50_000, "50 thousand years"), (1500, "1,500 years"), (1_500_000, "1.5 million years"),
                            (1_250_000_000, "1.25 billion years"), (7.999e12, "8 trillion years"), (85, "85 years"), (4.5, "4.5 years"),
-                           (0.25, "0.25 years"), (0, "0 years"), (-3.75, "−3.75 years")] {
+                           (0.25, "0.25 years"), (0, "0 years"), (-3.75, "−3.75 years"),
+                           (-50_000, "−50 thousand years"), (-2_500_000, "−2.5 million years"), (-1_234_567.891, "−1.23 million years")] {
             #expect(try shown(to) == text)
         }
     }

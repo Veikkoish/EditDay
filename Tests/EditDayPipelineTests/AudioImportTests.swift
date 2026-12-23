@@ -62,6 +62,31 @@ import Testing
         withExtendedLifetime(player) {}
     }
 
+    @Test func editsMadeWhileARecordingIsLinedUpStay() async throws {
+        let fixture = try SessionFixture()
+        defer { withExtendedLifetime(fixture) {} }
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let source = try #require(await session.snapshot.project.sources.first)
+        let music = ProjectAudioTrack(id: UUID(), name: "music", asset: "assets/audio/music.wav", referenceSource: nil, offset: 0)
+        _ = try fixture.store.mutate(command: "meanwhile") { project in
+            var mix = project.audioMix ?? ProjectAudio()
+            mix.tracks.append(music)
+            (project.audioMix, project.title) = (mix, "renamed")
+            return "edit"
+        }
+        let mic = ProjectAudioTrack(id: UUID(), name: "mic", asset: "assets/audio/mic.wav", referenceSource: source.id, offset: 1)
+        let saved = try await session.add(mic, alignedTo: source).project
+        #expect(saved.title == "renamed" && saved.audioMix?.tracks.suffix(2).map(\.name) == ["music", "mic"])
+
+        var wrong = mic
+        wrong.offset = .infinity
+        await #expect(throws: PipelineError.self) { try await session.add(wrong, alignedTo: source) }
+        #expect(try fixture.store.load() == saved)
+
+        _ = try fixture.store.mutate(command: "meanwhile") { $0.sources[0].path = "media/other.mp4"; return "edit" }
+        await #expect(throws: ProjectSession.staleEdit) { try await session.add(mic, alignedTo: source) }
+    }
+
     @Test func staleImportDoesNotCopyAudio() async throws {
         let fixture = try SessionFixture()
         defer { withExtendedLifetime(fixture) {} }

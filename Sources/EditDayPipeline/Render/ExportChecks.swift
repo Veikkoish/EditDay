@@ -32,8 +32,10 @@ public enum ExportChecks {
 
     /// Blocking file checks: call off the cooperative pool.
     public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
-        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + notShown(content)
-            + sound(content, platform: platform) + doubledVoice(content, platform: platform) + gaps(content.timeline) + fastCaptions(content.captions)
+        let (pictureEnds, noPicture) = footage(content)
+        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content)
+            + sound(content, platform: platform) + doubledVoice(content, platform: platform)
+            + gaps(content.timeline, pictureEnds: pictureEnds) + fastCaptions(content.captions)
             + licenses(content, projectDir: projectDir)
         return ExportCheckReport(issues: issues)
     }
@@ -91,6 +93,21 @@ public enum ExportChecks {
         return out
     }
 
+    /// Where the picture of each source on the main track ends, and the files that have none at all.
+    private static func footage(_ content: SessionContent) -> (ends: [String: Double], issues: [ExportIssue]) {
+        var ends: [String: Double] = [:], issues: [ExportIssue] = [], seen = Set<String>()
+        for s in content.timeline.segments where seen.insert(s.sourceId).inserted {
+            guard let url = content.inputs.sources[s.sourceId], FileManager.default.fileExists(atPath: url.path) else { continue }
+            if let end = MediaCheck.pictureEnd(url) {
+                ends[s.sourceId] = end
+            } else {
+                issues.append(ExportIssue(kind: .unreadableFile, message: "\(url.lastPathComponent) has no picture, so the video cannot be exported.",
+                                          time: s.outputStart))
+            }
+        }
+        return (ends, issues)
+    }
+
     private static func notShown(_ content: SessionContent) -> [ExportIssue] {
         content.inputs.detailed.droppedCutaways.map { dropped in
             let why = switch dropped.reason {
@@ -105,10 +122,14 @@ public enum ExportChecks {
     }
 
     /// Stretches where neither the main track nor a full-screen picture draws anything. A motion graphic counts as a picture:
-    /// a title on black is a choice.
-    static func gaps(_ timeline: RenderTimeline) -> [ExportIssue] {
+    /// a title on black is a choice. `pictureEnds`: where a source's picture stops, when its sound goes on.
+    static func gaps(_ timeline: RenderTimeline, pictureEnds: [String: Double] = [:]) -> [ExportIssue] {
         guard !timeline.segments.isEmpty, timeline.fps > 0 else { return [] }
-        var covered = timeline.segments.map { $0.outputStart...max($0.outputStart, $0.outputEnd) }
+        var covered = timeline.segments.map { s in
+            // Cameras often record a little more sound than picture.
+            let missing = pictureEnds[s.sourceId].map { s.sourceOut - max(s.sourceIn, $0) } ?? 0
+            return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - missing / s.speed : s.outputEnd)
+        }
         for c in timeline.cutaways where c.kind == "motion"
             || ((c.transformKeyframes ?? []).isEmpty && c.isBackground(transform: c.transform ?? OverlayTransform())) {
             covered.append(c.outputStart...max(c.outputStart, c.outputEnd))

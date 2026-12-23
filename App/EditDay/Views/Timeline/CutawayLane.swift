@@ -60,18 +60,20 @@ struct CutawayBlockView: View {
         let c = block.cutaway
         let x = viewport.x(at: block.range.lowerBound)
         let width = max((block.range.upperBound - block.range.lowerBound) * viewport.pixelsPerSecond, 1)
+        // The name stays off a later overlay that hides the end of this one.
+        let visible = block.shown.map { min(width, ($0.upperBound - block.range.lowerBound) * viewport.pixelsPerSecond) } ?? width
         let selected = model.timeline.selection.contains(.graphic(c.id))
         let color = Self.color(c.kind.rawValue)
         RoundedRectangle(cornerRadius: 6)
             .fill(color.opacity(block.shown == nil ? 0.15 : 0.42))
             .overlay(alignment: .trailing) { truncated(width: width) }
             .overlay(alignment: .leading) {
-                if width + min(0, x) > 14 {
-                    label(width: min(250, width + min(0, x))).offset(x: max(0, -x))
+                if visible + min(0, x) > 14 {
+                    label(width: min(250, visible + min(0, x))).offset(x: max(0, -x))
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(selected ? Color.white : color,
+                .strokeBorder(selected ? Color.primary : color,
                               style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: block.shown == nil ? [4, 3] : [])))
             .modifier(TrimHandles(timeline: model.timeline, target: .graphic(c.id), width: width))
             .frame(width: width)

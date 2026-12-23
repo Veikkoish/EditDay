@@ -37,6 +37,33 @@ import Testing
         #expect(ExportChecks.gaps(timeline).isEmpty)
     }
 
+    @Test(.enabled(if: hasFFmpeg)) func footageWhosePictureEndsEarlyIsFound() throws {
+        let f = try SessionFixture(video: true)
+        func write(_ name: String, _ arguments: [String]) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: try #require(ffmpegPath))
+            p.arguments = ["-y", "-v", "error"] + arguments + ["-f", "lavfi", "-i", "sine=d=4", "-c:a", "aac", f.dir.appendingPathComponent("media/" + name).path]
+            try p.run()
+            p.waitUntilExit()
+            #expect(p.terminationStatus == 0)
+        }
+        try write("short.mp4", ["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=2"])
+        try write("sound.m4a", [])
+        func check(_ file: String, speed: Double) throws -> [ExportIssue] {
+            try f.store.mutate(command: "t") { p in
+                p.sources[0].path = "media/" + file
+                p.cuts = [Cut(id: "c1", source: "a", in: 1, out: 3.9)]
+                p.cuts[0].speed = speed
+                return "t"
+            }
+            return try ExportChecks.run(projectDir: f.dir).issues.filter { [.blackGap, .unreadableFile].contains($0.kind) }
+        }
+        let gap = try #require(try check("short.mp4", speed: 2).first)
+        #expect(gap.kind == .blackGap && abs((gap.time ?? 0) - 0.5) < 0.05)
+        #expect(try check("sound.m4a", speed: 1).map(\.kind) == [.unreadableFile])
+        #expect(try check("a.mp4", speed: 1).isEmpty)
+    }
+
     @Test(.enabled(if: hasFFmpeg)) func aCameraUnderItsMicrophoneIsFound() throws {
         let f = try SessionFixture(video: true)
         func check(_ camera: TrackLevel) throws -> Bool {

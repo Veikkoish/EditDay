@@ -177,6 +177,7 @@ public struct RenderProject: Sendable {
         if captions { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
 
         if !preview {
+            LeftoverFiles.sweep(projectDir: projectDir)
             do throws(PipelineError) {
                 let swept = try MotionGC.autoGC(projectDir: projectDir)
                 if !swept.removed.isEmpty { motionNotes += ["motion cache over 1 GB: " + (swept.humanLines.first ?? "")] }

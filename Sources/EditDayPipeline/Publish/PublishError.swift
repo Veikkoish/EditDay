@@ -37,7 +37,7 @@ public enum PublishError: Error, Equatable, Sendable {
         switch self {
         case .invalid(let m), .remote(let m), .socialReconnect(let m), .socialPublished(let m), .socialUnknownOutcome(let m): m
         case .reconnect: YouTubeError.reconnectMessage
-        case .inProgress: "upload in progress for this project; wait for it to finish"
+        case .inProgress: "an export or upload of this project is already running; wait for it to finish"
         case .alreadyPublished(let url): "already published: \(url) (use --again to upload another copy)"
         case .publishedDifferently(let privacy, let studio): "an earlier upload of this project had already finished, with its old title, description and privacy. The video is \(privacy) on YouTube; nothing new was uploaded. Check or edit it at \(studio), or upload another copy with --again."
         case .unknownOutcome: "an earlier upload may have finished. Check YouTube Studio (https://studio.youtube.com); if the video is not there, upload with --again."

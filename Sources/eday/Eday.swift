@@ -1,8 +1,14 @@
 import ArgumentParser
+import EditDayCore
 import Foundation
 
 @main
 struct Eday: AsyncParsableCommand {
+    static func main() async {
+        RunningTools.stopOnInterrupt()
+        await main(nil)
+    }
+
     static let configuration = CommandConfiguration(
         commandName: "eday",
         abstract: "EditDay command-line tool.",

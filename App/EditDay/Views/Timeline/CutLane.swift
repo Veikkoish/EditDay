@@ -29,7 +29,7 @@ struct CutLane: View {
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
                             Text("\(model.timeline.isReversed(target) ? "◀ " : "")\(sourceName(entry.sourceId)) • \(i + 1)")
-                                .font(.system(size: 10, weight: .medium)).shadow(color: .black, radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
+                                .font(.system(size: 10, weight: .medium)).shadow(color: Color(nsColor: .textBackgroundColor), radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
                     .modifier(TrimHandles(timeline: model.timeline, target: target, width: width))
@@ -95,7 +95,7 @@ struct TrimHandles: ViewModifier {
 
     @ViewBuilder private func handle(_ edge: PrecisionEdge) -> some View {
         if width >= 6 {
-            Color.white.opacity(timeline.selection.contains(target) ? 0.5 : 0.18)
+            Color.primary.opacity(timeline.selection.contains(target) ? 0.5 : 0.18)
                 .frame(width: min(8, width / 3))
                 .contentShape(Rectangle())
                 .pointerStyle(.columnResize)
@@ -122,9 +122,9 @@ struct DragPreview: View {
         let x = viewport.x(at: range.lowerBound)
         let end = viewport.x(at: range.upperBound)
         return RoundedRectangle(cornerRadius: 4)
-            .fill(Color.white.opacity(0.22))
+            .fill(Color.primary.opacity(0.22))
             .overlay(RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(snapped ? Color.mint : Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                .strokeBorder(snapped ? Color.mint : Color.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
             .frame(width: max(1, end - x)).offset(x: x).allowsHitTesting(false)
     }
 }

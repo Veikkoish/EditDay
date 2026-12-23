@@ -224,7 +224,7 @@ struct BlenderIntegrationTests {
         try "bpy.ops.mesh.primitive_cube_add(size=0.1)".write(to: script, atomically: true, encoding: .utf8)
         _ = try await blender.run(.build, blend: nil, job: ["new": .bool(true), "script": .string(script.path), "output": .string(cube.path), "fps": .number(30),
                                                            "width": .int(320), "height": .int(568), "total": .int(10)], log: nil, onFrame: nil)
-        let shots = BlenderShots(projectDir: b.f.dir, paths: b.f.sb.paths, renderer: blender, finder: BlendFinder(roots: [], recentLists: []))
+        let shots = BlenderShots(projectDir: b.f.dir, paths: b.f.sb.paths, renderer: blender, finder: BlendFinder(roots: [], recentLists: []), freeSpace: { .max })
         var request = BlenderShots.AddRequest(file: cube.path, placement: .time(1, seconds: 10.0 / 30))
         request.quality = "medium"
         let made = try await shots.add(request)

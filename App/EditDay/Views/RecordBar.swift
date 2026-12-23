@@ -10,17 +10,27 @@ struct RecordBar: View {
         let voice = model.voice
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Picker("Input", selection: Binding(get: { voice.selectedDeviceID }, set: { voice.selectedDeviceID = $0 })) {
-                    Text("System default").tag(String?.none)
-                    ForEach(voice.devices) { Text($0.name).tag(String?.some($0.id)) }
+                // The input cannot change during a take, and its buttons need the room.
+                if !voice.isBusy {
+                    Picker("Input", selection: Binding(get: { voice.selectedDeviceID }, set: { voice.selectedDeviceID = $0 })) {
+                        Text("System default").tag(String?.none)
+                        ForEach(voice.devices) { Text($0.name).tag(String?.some($0.id)) }
+                    }
+                    .labelsHidden().frame(maxWidth: 220)
+                    .help("Audio input to record from")
                 }
-                .labelsHidden().frame(maxWidth: 220)
-                .disabled(voice.isBusy)
-                .help("Audio input to record from")
                 button(voice)
                 status(voice)
             }
-            if let message = voice.errorMessage { Text(message).font(.caption).foregroundStyle(.red) }
+            if let message = voice.errorMessage {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    if voice.saveFailed {
+                        Button("Discard", systemImage: "trash", role: .destructive) { voice.discard() }
+                            .help("Throw the take away")
+                    }
+                }
+            }
         }
         .controlSize(.small)
         .onAppear { voice.refreshDevices() }
@@ -77,7 +87,7 @@ struct RecordBar: View {
             playback.pause()
         }, save: { [model] file, time in
             let base = model.base
-            _ = await model.commit { session throws(PipelineError) in
+            return await model.commit { session throws(PipelineError) in
                 try await session.importAudio(file: file, referenceSource: nil, expected: base,
                                               name: "Voice-over", startOffset: time)
             }

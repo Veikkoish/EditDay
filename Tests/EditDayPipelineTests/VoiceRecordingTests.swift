@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import EditDayMedia
 import Foundation
 import Testing
@@ -10,7 +11,12 @@ private final class FakeCapture: AudioCapturing, @unchecked Sendable {
     func start(deviceID: String?, file: URL) async throws {
         startedWith = .some(deviceID); self.file = file; starts += 1; try Data("x".utf8).write(to: file)
     }
-    func stop() async throws -> URL { file! }
+    nonisolated(unsafe) var endedByItself = false
+    nonisolated(unsafe) var stopFails = false
+    func stop() async throws -> URL {
+        if stopFails { throw AudioRecorderError.failed("disk full") }
+        return file!
+    }
 }
 
 private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pieces: [AudioStitchPiece] = [] }
@@ -27,7 +33,7 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         r.selectedDeviceID = "usb"
         var seen: [VoiceRecording.Phase] = []
         var saved: (URL, Double)?
-        r.begin(go: { _ in 4.5 }, save: { saved = ($0, $1) })
+        r.begin(go: { _ in 4.5 }, save: { saved = ($0, $1); return true })
         for _ in 0..<200 where r.phase != .recording {
             if seen.last != r.phase { seen.append(r.phase) }
             try? await Task.sleep(for: .milliseconds(2))
@@ -43,11 +49,31 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
     @Test func cancellingTheCountdownRecordsNothing() async {
         let fake = FakeCapture()
         let r = VoiceRecording(capture: fake, step: .milliseconds(50))
-        r.begin(go: { _ in 0 }, save: { _, _ in Issue.record("must not save") })
+        r.begin(go: { _ in 0 }, save: { _, _ in Issue.record("must not save"); return true })
         try? await Task.sleep(for: .milliseconds(20))
         r.stop()
         await wait(r, until: .idle)
         #expect(fake.file == nil)
+    }
+
+    @Test func quittingWarnsOnlyWhileSomethingWouldBeLost() async {
+        let r = VoiceRecording(capture: FakeCapture(), measure: { _ in 2 }, step: .milliseconds(20))
+        func title() -> String? { QuitWarning.make(voice: r, exporting: false, uploading: false)?.title }
+        #expect(title() == nil)
+        r.begin(go: { _ in 0 }, save: { _, _ in true })
+        await wait(r, until: .countdown(3))
+        #expect(title() == nil, "nothing is recorded during the first countdown")
+        await wait(r, until: .recording)
+        #expect(title() == "Quit and lose the voice-over?")
+        r.pause()
+        #expect(title() != nil)
+        await wait(r, until: .paused)
+        #expect(title() != nil)
+        r.stop()
+        await wait(r, until: .idle)
+        #expect(title() == nil)
+        #expect(QuitWarning.make(voice: r, exporting: true, uploading: false)?.title == "Quit during an export?")
+        #expect(QuitWarning.make(voice: nil, exporting: true, uploading: true)?.title == "Quit during an upload?")
     }
 
     @Test func missingSelectedInputFallsBackToDefault() {
@@ -66,7 +92,7 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         var requested: [Double?] = []
         var halts = 0
         var saved: Double?
-        r.begin(go: { from in requested.append(from); return from ?? playhead }, halt: { halts += 1 }, save: { _, t in saved = t })
+        r.begin(go: { from in requested.append(from); return from ?? playhead }, halt: { halts += 1 }, save: { _, t in saved = t; return true })
         await wait(r, until: .recording)
         r.pause()
         await wait(r, until: .paused)
@@ -92,9 +118,82 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         #expect(log.pieces.last?.sourceStart == 1)
     }
 
+    /// The recorded files used to be deleted whether or not the take had reached the project.
+    @Test func aTakeThatCannotBeSavedIsKept() async throws {
+        let fake = FakeCapture()
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 }, step: .milliseconds(5))
+        var works = false, tries = 0
+        r.begin(go: { _ in 1 }, save: { file, _ in tries += 1; return works && FileManager.default.fileExists(atPath: file.path) })
+        await wait(r, until: .recording)
+        r.stop()
+        await wait(r, until: .paused)
+        let file = try #require(fake.file)
+        #expect(r.saveFailed && r.errorMessage != nil && !r.take.isEmpty && FileManager.default.fileExists(atPath: file.path))
+        works = true
+        r.stop()
+        await wait(r, until: .idle)
+        #expect(tries == 2 && !r.saveFailed && r.errorMessage == nil && r.take.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aTakeThatCannotBeJoinedIsKeptUntilDiscarded() async throws {
+        let fake = FakeCapture()
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 },
+                               stitch: { _, _ in throw AudioRecorderError.failed("no room") }, step: .milliseconds(5))
+        r.begin(go: { from in from ?? 0 }, save: { _, _ in Issue.record("must not save"); return true })
+        await wait(r, until: .recording)
+        r.pause()
+        await wait(r, until: .paused)
+        r.resume()
+        await wait(r, until: .recording)
+        r.stop()
+        await wait(r, until: .paused)
+        #expect(r.saveFailed && r.take.pieces.count == 2)
+        let files = r.take.files
+        r.discard()
+        #expect(r.phase == .idle && files.count == 2 && !files.contains { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    /// Stop used to wait forever once the microphone had been unplugged.
+    @Test func aRecordingThatEndsByItselfPausesWithItsTake() async {
+        let fake = FakeCapture()
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 }, step: .milliseconds(5))
+        var saved: Double?
+        r.begin(go: { _ in 3 }, save: { _, t in saved = t; return true })
+        await wait(r, until: .recording)
+        fake.endedByItself = true
+        await wait(r, until: .paused)
+        #expect(r.phase == .paused && r.take.end == 5 && r.errorMessage != nil)
+        r.stop()
+        await wait(r, until: .idle)
+        #expect(saved == 3)
+    }
+
+    @Test func aFailedStopKeepsWhatWasWritten() async {
+        let fake = FakeCapture()
+        fake.stopFails = true
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 }, step: .milliseconds(5))
+        var saved = false
+        r.begin(go: { _ in 0 }, save: { _, _ in saved = true; return true })
+        await wait(r, until: .recording)
+        r.stop()
+        await wait(r, until: .idle)
+        #expect(saved)
+    }
+
+    /// The end that arrives before anyone asked for it is handed out by the next stop.
+    @Test func theRecorderRemembersThatItEnded() async throws {
+        let recorder = AudioRecorder(), url = URL(fileURLWithPath: "/tmp/take.m4a")
+        #expect(!recorder.endedByItself)
+        recorder.fileOutput(AVCaptureAudioFileOutput(), didFinishRecordingTo: url, from: [], error: nil)
+        #expect(recorder.endedByItself)
+        #expect(try await recorder.stop() == url)
+        #expect(!recorder.endedByItself)
+    }
+
     @Test func cancellingAResumeCountdownKeepsTheTakePaused() async {
         let r = VoiceRecording(capture: FakeCapture(), devices: { [] }, measure: { _ in 1 }, step: .milliseconds(30))
-        r.begin(go: { $0 ?? 0 }, save: { _, _ in })
+        r.begin(go: { $0 ?? 0 }, save: { _, _ in true })
         await wait(r, until: .recording)
         r.pause()
         await wait(r, until: .paused)

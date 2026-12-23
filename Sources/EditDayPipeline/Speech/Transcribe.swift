@@ -167,15 +167,16 @@ public struct Transcribe: Sendable {
             raw: raw, scriptPath: link?.path, corrections: project.transcript?.corrections ?? [],
             previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
 
-
         // 6. One mutation.
         let newLink = project.script == nil ? link : nil
         let backup = TranscriptBackup()
         defer { backup.discard() }
         let updated = try wrapStore { () throws(StoreError) in
             try store.mutate(command: "transcribe", onFailure: backup.restore) { p in
-                guard p == project, initialProject == nil || !FileManager.default.fileExists(atPath: wordsURL.path) else {
-                    throw PipelineError.user("Project changed while transcribing. Reload and retry.")
+                // Words are tied to the recording, so other edits made meanwhile are fine: listening again takes minutes.
+                guard p.sources.first(where: { $0.id == src.id }) == src, p.script == project.script, p.transcript == project.transcript,
+                      initialProject == nil || !FileManager.default.fileExists(atPath: wordsURL.path) else {
+                    throw PipelineError.user("The recording, script or transcript changed while transcribing. Transcribe again.")
                 }
                 try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))

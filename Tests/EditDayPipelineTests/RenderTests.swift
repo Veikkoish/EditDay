@@ -131,6 +131,14 @@ private struct RenderFixture {
         let fx = try RenderFixture()
         let sheet = try await ContactSheet(paths: fx.sb.paths).run(from: 0, to: 2, projectDir: fx.dir)
         #expect(sheet.render.hasSuffix("-preview.mp4"))
+        // Past the end it says where the video ends, not which ffmpeg command failed.
+        let error = await #expect(throws: PipelineError.self) { try await ContactSheet(paths: fx.sb.paths).run(from: 100, to: 200, projectDir: fx.dir) }
+        #expect(error?.message.hasPrefix("the video ends at") == true)
+        // A script in an older text encoding says how to fix it.
+        let old = fx.sb.root.appendingPathComponent("old.md")
+        try Data([0x4A, 0xE4, 0xE4]).write(to: old)
+        let unread = #expect(throws: PipelineError.self) { try ScriptSet(paths: fx.sb.paths).run(file: old, projectDir: fx.dir) }
+        #expect(unread?.message.contains("UTF-8") == true)
         #expect(FileManager.default.fileExists(atPath: fx.dir.appendingPathComponent(sheet.file).path))
         #expect(!FileManager.default.fileExists(atPath: fx.dir.appendingPathComponent(RenderProject.recordFile).path))
     }

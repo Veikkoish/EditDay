@@ -80,7 +80,7 @@ import Testing
         let first = try await b.shots.add(.init(file: "coils", placement: .time(1, seconds: 1)))
         let moved = b.f.dir.deletingLastPathComponent().appendingPathComponent("renamed")
         try FileManager.default.moveItem(at: b.f.dir, to: moved)
-        let shots = BlenderShots(projectDir: moved, paths: b.f.sb.paths, renderer: b.blender, finder: b.shots.finder)
+        let shots = BlenderShots(projectDir: moved, paths: b.f.sb.paths, renderer: b.blender, finder: b.shots.finder, freeSpace: { .max })
         #expect(try await !shots.render(.init(id: first.source)).changed)
     }
 }

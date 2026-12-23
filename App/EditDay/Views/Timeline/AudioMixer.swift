@@ -183,7 +183,7 @@ struct ImportedAudioLane: View {
                             .clipped()
                             .overlay {
                                 RoundedRectangle(cornerRadius: 3)
-                                    .strokeBorder(model.timeline.selection.contains(.audio(track.id)) ? .white : .clear, lineWidth: 1.5)
+                                    .strokeBorder(model.timeline.selection.contains(.audio(track.id)) ? Color.primary : .clear, lineWidth: 1.5)
                                     .allowsHitTesting(false)
                             }
                             .overlay(alignment: .leading) {
@@ -223,13 +223,13 @@ struct ImportedAudioLane: View {
             Color.clear.contentShape(Rectangle()).gesture(dragGesture(.move))
                 .frame(width: right - left)
             if startsHere {
-                Rectangle().fill(.white.opacity(0.55)).frame(width: 3)
+                Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 3)
                     .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimIn))
                     .accessibilityElement().accessibilityIdentifier("audio-trim-in").accessibilityLabel("Trim audio start")
                     .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             }
             if endsHere {
-                Rectangle().fill(.white.opacity(0.55)).frame(width: 3)
+                Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 3)
                     .frame(width: handleWidth).contentShape(Rectangle()).gesture(dragGesture(.trimOut))
                     .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
                     .offset(x: right - left - handleWidth)
@@ -359,7 +359,7 @@ struct ImportedAudioLane: View {
                 path.move(to: CGPoint(x: x, y: mid - h))
                 path.addLine(to: CGPoint(x: x, y: mid + h))
             }
-            context.stroke(path, with: .color(.white.opacity(dim ? 0.2 : 0.7)), lineWidth: 1.2)
+            context.stroke(path, with: .color(Color.primary.opacity(dim ? 0.2 : 0.7)), lineWidth: 1.2)
         }
         .allowsHitTesting(false)
     }

@@ -99,6 +99,9 @@ public struct ApplyCutList: Sendable {
             guard item.in.isFinite, item.out.isFinite, item.in >= 0, item.out <= duration + 1e-6 else {
                 throw .user("cut \(i + 1): \(item.in)–\(item.out) is outside source '\(item.source)' (0–\(duration))")
             }
+            if let source = base.sources.first(where: { $0.id == item.source }), source.hasAudio == true, source.fps == nil, source.display == nil {
+                throw .user("cut \(i + 1): '\(item.source)' is a sound file without a picture; add it with eday audio add")
+            }
             let start = grid.seconds(grid.frame(at: item.in))
             var end = grid.seconds(grid.frame(at: item.out))
             if end > duration { end = grid.seconds(grid.frame(at: item.out) - 1) }

@@ -96,7 +96,7 @@ public struct ProjectStore: Sendable {
         } catch let error as StoreError {
             throw error
         } catch {
-            throw .mutationFailed(command: command, message: String(describing: error))
+            throw .mutationFailed(command: command, message: (error as? any LocalizedError)?.errorDescription ?? String(describing: error))
         }
         project.version = try recordExternalEdit(current, bytes: bytes) + 1
         try commit(project, command: command, summary: summary)

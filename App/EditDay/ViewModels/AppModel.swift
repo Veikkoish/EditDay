@@ -125,6 +125,10 @@ final class AppModel {
             return
         }
         let dir = directory.standardizedFileURL
+        guard project?.voice.isBusy != true || project?.directory.path == dir.path else {
+            errorMessage = "Finish the voice-over before switching projects."
+            return
+        }
         if project?.directory.path == dir.path {
             openGeneration += 1  // cancels an open of another project that is still loading
             opening = false

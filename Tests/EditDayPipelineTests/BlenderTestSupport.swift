@@ -112,7 +112,8 @@ struct BlenderFixture {
         try FileManager.default.createDirectory(at: desk, withIntermediateDirectories: true)
         model = desk.appendingPathComponent("lamp.blend")
         try Data("model v1".utf8).write(to: model)
-        shots = BlenderShots(projectDir: f.dir, paths: f.sb.paths, renderer: blender, finder: BlendFinder(paths: f.sb.paths))
+        shots = BlenderShots(projectDir: f.dir, paths: f.sb.paths, renderer: blender, finder: BlendFinder(paths: f.sb.paths),
+                              freeSpace: { .max })
     }
 
     func request(_ placement: BlenderPlacement, _ change: (inout BlenderShots.AddRequest) -> Void = { _ in }) -> BlenderShots.AddRequest {

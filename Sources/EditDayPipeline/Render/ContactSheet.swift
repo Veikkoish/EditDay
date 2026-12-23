@@ -60,7 +60,8 @@ public struct ContactSheet: Sendable {
         if let ffprobe = locate("ffprobe"),
            let text = try? await Self.run(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file.path],
                                           log: log).out,
-           let d = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)), d > from {
+           let d = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            guard d > from else { throw .user("the video ends at \(Format.number(d, 1)) s, before \(Format.number(from)) s") }
             end = min(to, d)
         }
         let span = end - from

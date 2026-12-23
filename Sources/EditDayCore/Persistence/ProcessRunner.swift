@@ -85,10 +85,12 @@ public struct ProcessRunner: Sendable {
         let result: Result<Int32, Failure> = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 process.terminationHandler = { finished in
+                    RunningTools.remove(finished)
                     continuation.resume(returning: .success(finished.terminationStatus))
                 }
                 do {
                     try process.run()
+                    RunningTools.add(process)
                     box.markStarted()
                 } catch {
                     process.terminationHandler = nil

@@ -63,13 +63,15 @@ extension ProjectLibraryTests {
             }
             return 10
         })
-        await #expect(throws: PipelineError.self) {
-            try await useCase.run(engine: "openai", projectDir: dir, initialProject: original)
-        }
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("derived/words.json").path))
+        // A rename while it listens is kept, and so are the words.
+        _ = try await useCase.run(engine: "openai", projectDir: dir, initialProject: original)
         let renamed = try fx.store.load()
-        #expect(renamed.title == "New title")
-        _ = try await fx.transcribe.run(projectDir: dir, initialProject: renamed)
+        #expect(renamed.title == "New title" && renamed.transcript != nil)
+        // Starting from a project that is no longer the one on disk is refused.
+        await #expect(throws: PipelineError.self) {
+            try await fx.transcribe.run(projectDir: dir, initialProject: original)
+        }
+        #expect(try fx.store.load() == renamed)
         let transcribed = try fx.store.load()
         await #expect(throws: PipelineError.self) {
             try await PlanRoughcut(paths: fx.sb.paths).run(projectDir: dir, initialProject: transcribed, wordsDigest: "stale")

@@ -27,6 +27,14 @@ import Testing
                 audio: .init(track: track, links: [.init(source: "a", offset: -2), .init(source: "b", offset: -12)], muteCamera: true))
     }
 
+    @Test func aSoundFileIsNotFootage() throws {
+        let f = try fixture()
+        try f.store.mutate(command: "t") { $0.sources[1].hasAudio = true; return "t" }
+        let before = try f.store.load()
+        #expect(throws: PipelineError.self) { try ApplyCutList().run(self.list(before.version), projectDir: f.dir) }
+        #expect(try f.store.load() == before)
+    }
+
     @Test func reordersCutsAndLinksTheRecordingInOneVersion() throws {
         let f = try fixture()
         let before = try f.store.load()

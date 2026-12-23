@@ -35,19 +35,21 @@ const ICON = {
 };
 
 const YE = Math.max(.8, cue('years', .75)), T0 = Math.max(0, YE - 2.2);
-const TO = typeof V.to === 'number' ? V.to : 5e12;
+const END_VALUE = typeof V.to === 'number' ? V.to : 5e12;
+// Counts the size of the number; the sign is written in front.
+const TO = Math.abs(END_VALUE), SIGN = END_VALUE < 0 ? '−' : '';
 const UNIT = V.unit == null ? 'years' : V.unit, PRE = V.prefix == null ? '≈ ' : V.prefix;
 const SC = [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [1, '']];
 // Decimals `n` needs, at most `max`.
 const decimals = (n, max) => { let d = 0; n = +n.toFixed(max); while (d < max && Math.abs(+n.toFixed(d) - n) > 1e-9 * Math.abs(n)) d++; return d; };
-const written = (n, d) => Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const written = (n, d) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 // Whole thousands keep their word ("50 thousand"); any other number below a million is written out ("1,500").
-const PLAIN = Math.abs(TO) < 1e6 && !(TO >= 1e3 && TO % 1e3 === 0);
+const PLAIN = TO < 1e6 && !(TO >= 1e3 && TO % 1e3 === 0);
 const END = SC.find(s => TO >= s[0]) || SC[4], DEC = decimals(PLAIN ? TO : TO / END[0], PLAIN ? 4 : 2);
 function parts(n) {
-  if (PLAIN) return [(TO < 0 ? '−' : '') + written(n, DEC), UNIT];
+  if (PLAIN) return [SIGN + written(n, DEC), UNIT];
   const [d, w] = n >= END[0] * .9995 ? END : SC.find(s => n >= s[0] * .9995) || SC[4];
-  return [written(n / d, d === END[0] ? DEC : 0).replace(/,/g, ''), (w ? w + ' ' : '') + UNIT];
+  return [SIGN + written(n / d, d === END[0] ? DEC : 0).replace(/,/g, ''), (w ? w + ' ' : '') + UNIT];
 }
 // One size for every unit on the way ("thousand …", "million …"), so it does not jump while counting.
 const UNITSIZE = Math.min(92, 670 / (Math.max(...SC.filter(s => s[0] <= Math.max(1, TO)).map(s => parts(s[0])[1].length)) * .55));

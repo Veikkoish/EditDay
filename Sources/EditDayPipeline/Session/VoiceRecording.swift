@@ -7,13 +7,20 @@ import Observation
 public protocol AudioCapturing: Sendable {
     func start(deviceID: String?, file: URL) async throws
     func stop() async throws -> URL
+    /// The recording ended without `stop`, for example because the microphone was unplugged.
+    var endedByItself: Bool { get }
+}
+
+extension AudioCapturing {
+    public var endedByItself: Bool { false }
 }
 
 extension AudioRecorder: AudioCapturing {}
 
 /// Records a voice take in real time: 3, 2, 1 countdown, then capture from the chosen input.
 /// A take can be paused; Resume continues from its end, Replace records from the playhead over what was there.
-/// Stop (or Done while paused) joins the segments into one file and hands it to `save` with its start time.
+/// Stop (or Done while paused) joins the segments into one file and hands it to `save` with its start time. A take that
+/// cannot be saved is kept, paused, until Done works or the user discards it.
 @MainActor @Observable
 public final class VoiceRecording {
     public enum Phase: Equatable, Sendable { case idle, countdown(Int), recording, paused, saving }
@@ -25,6 +32,8 @@ public final class VoiceRecording {
     public private(set) var devices: [AudioInputDevice] = []
     /// The take so far (segments already captured).
     public private(set) var take = VoiceTake()
+    /// The take could not be added to the project; it is still here.
+    public private(set) var saveFailed = false
     /// nil: the system default input.
     public var selectedDeviceID: String?
 
@@ -39,9 +48,10 @@ public final class VoiceRecording {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var segmentStart = 0.0
+    @ObservationIgnored private var segmentFile: URL?
     @ObservationIgnored private var go: (@MainActor (Double?) -> Double)?
     @ObservationIgnored private var halt: (@MainActor () -> Void)?
-    @ObservationIgnored private var save: (@MainActor (URL, Double) async -> Void)?
+    @ObservationIgnored private var save: (@MainActor (URL, Double) async -> Bool)?
 
     public init(capture: any AudioCapturing = AudioRecorder(),
                 devices: @escaping @Sendable () -> [AudioInputDevice] = AudioInputDevices.available,
@@ -54,6 +64,8 @@ public final class VoiceRecording {
     }
 
     public var isBusy: Bool { phase != .idle }
+    /// Something was recorded that is not in the project yet.
+    public var hasUnsavedTake: Bool { phase == .recording || phase == .saving || !take.isEmpty }
     /// Length of the take from its start to its end, in seconds.
     public var takeLength: Double { (take.end ?? 0) - (take.start ?? 0) }
 
@@ -65,12 +77,12 @@ public final class VoiceRecording {
 
     /// Starts a new take. `go(from)` runs the moment capture is live: it starts playback at `from`
     /// (nil: the playhead) and returns the project time the segment starts at. `halt` stops playback on pause/stop.
-    /// `save` stores the finished take at its start time.
+    /// `save` stores the finished take at its start time and says whether that worked.
     public func begin(go: @escaping @MainActor (_ from: Double?) -> Double,
                       halt: @escaping @MainActor () -> Void = {},
-                      save: @escaping @MainActor (_ file: URL, _ startTime: Double) async -> Void) {
+                      save: @escaping @MainActor (_ file: URL, _ startTime: Double) async -> Bool) {
         guard phase == .idle else { return }
-        errorMessage = nil
+        saveFailed = false
         take = VoiceTake()
         self.go = go; self.halt = halt; self.save = save
         record(from: nil)
@@ -102,14 +114,23 @@ public final class VoiceRecording {
         case .recording:
             endSegment { [weak self] in await self?.finish() }
         case .paused:
+            errorMessage = nil
             phase = .saving
             task = Task { await finish() }
         case .idle, .saving: break
         }
     }
 
+    /// Throws a paused take away.
+    public func discard() {
+        guard phase == .paused else { return }
+        errorMessage = nil
+        clear()
+    }
+
     private func record(from: Double?) {
         errorMessage = nil
+        saveFailed = false
         let device = selectedDeviceID
         let file = scratch.appending(path: "editday-take-" + UUID().uuidString + ".m4a")
         let fallback: Phase = take.isEmpty ? .idle : .paused
@@ -124,6 +145,7 @@ public final class VoiceRecording {
             } catch {
                 report(error); phase = fallback; return
             }
+            segmentFile = file
             segmentStart = go?(from) ?? from ?? 0
             elapsed = 0
             phase = .recording
@@ -132,6 +154,10 @@ public final class VoiceRecording {
                 while !Task.isCancelled {
                     let d = ContinuousClock.now - began
                     elapsed = Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+                    if capture.endedByItself {
+                        endSegment { [weak self] in self?.pauseAfterInterruption() }
+                        return
+                    }
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }
@@ -143,7 +169,7 @@ public final class VoiceRecording {
         phase = .saving
         clock?.cancel()
         halt?()
-        let start = segmentStart, recorded = elapsed
+        let start = segmentStart, recorded = elapsed, file = segmentFile
         task = Task {
             do {
                 let file = try await capture.stop()
@@ -151,30 +177,45 @@ public final class VoiceRecording {
                 take.add(file: file, start: start, duration: duration > 0 ? duration : recorded)
             } catch {
                 report(error)
+                // What was written before the failure is often fine.
+                if let file, let duration = await measure(file), duration > 0 { take.add(file: file, start: start, duration: duration) }
             }
             await then()
         }
     }
 
+    private func pauseAfterInterruption() {
+        guard !take.isEmpty else { phase = .idle; return }
+        errorMessage = "Recording stopped by itself; the microphone may have been disconnected. The take up to there is kept."
+        phase = .paused
+    }
+
     private func finish() async {
-        defer {
-            for file in take.files { try? FileManager.default.removeItem(at: file) }
-            take = VoiceTake()
-            phase = .idle
-        }
-        guard let start = take.start else { return }
+        guard let start = take.start else { clear(); return }
+        var saved = false
         do {
             if let whole = take.singleWholeFile {
-                await save?(whole, start)
+                saved = await save?(whole, start) ?? false
             } else {
                 let joined = scratch.appending(path: "editday-voiceover-" + UUID().uuidString + ".m4a")
                 defer { try? FileManager.default.removeItem(at: joined) }
                 try await stitch(take.pieces, joined)
-                await save?(joined, start)
+                saved = await save?(joined, start) ?? false
             }
         } catch {
             report(error)
         }
+        if saved { clear(); return }
+        saveFailed = true
+        errorMessage = (errorMessage.map { $0 + " " } ?? "") + "The voice-over was not added. The take is kept: press Done to try again."
+        phase = .paused
+    }
+
+    private func clear() {
+        for file in take.files { try? FileManager.default.removeItem(at: file) }
+        take = VoiceTake()
+        saveFailed = false
+        phase = .idle
     }
 
     private func report(_ error: Error) {

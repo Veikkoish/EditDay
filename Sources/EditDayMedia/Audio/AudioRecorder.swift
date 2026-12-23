@@ -19,8 +19,12 @@ public final class AudioRecorder: NSObject, AVCaptureFileOutputRecordingDelegate
     private let lock = NSLock()
     private var started: CheckedContinuation<Void, Error>?
     private var finished: CheckedContinuation<URL, Error>?
+    /// How the recording ended when nobody had asked it to: a microphone that was unplugged, a full disk.
+    private var ended: Result<URL, Error>?
 
     public override init() { super.init() }
+
+    public var endedByItself: Bool { lock.withLock { ended != nil } }
 
     /// Starts capturing from `deviceID` (nil: the system default) into `file`. Returns once audio is flowing.
     public func start(deviceID: String?, file: URL) async throws {
@@ -42,16 +46,20 @@ public final class AudioRecorder: NSObject, AVCaptureFileOutputRecordingDelegate
         try? FileManager.default.removeItem(at: file)
         session.startRunning()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            lock.lock(); started = continuation; lock.unlock()
+            lock.withLock { started = continuation; ended = nil }
             output.startRecording(to: file, outputFileType: .m4a, recordingDelegate: self)
         }
     }
 
-    /// Stops and returns the finished file.
+    /// Stops and returns the finished file; at once when the recording already ended by itself.
     public func stop() async throws -> URL {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
-            lock.lock(); finished = continuation; lock.unlock()
-            output.stopRecording()
+            let ended: Result<URL, Error>? = lock.withLock {
+                if self.ended == nil { finished = continuation }
+                defer { self.ended = nil }
+                return self.ended
+            }
+            if let ended { continuation.resume(with: ended) } else { output.stopRecording() }
         }
     }
 
@@ -63,12 +71,15 @@ public final class AudioRecorder: NSObject, AVCaptureFileOutputRecordingDelegate
     public func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL,
                            from connections: [AVCaptureConnection], error: Error?) {
         session.stopRunning()
-        lock.lock(); let start = started; started = nil; let end = finished; finished = nil; lock.unlock()
         // AVFoundation reports a "successful" stop as an error carrying this flag.
         let failure = error.flatMap { ($0 as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true ? nil : $0 }
-        if let failure {
-            let wrapped = AudioRecorderError.failed(failure.localizedDescription)
-            start?.resume(throwing: wrapped); end?.resume(throwing: wrapped)
-        } else { end?.resume(returning: outputFileURL) }
+        let result: Result<URL, Error> = failure.map { .failure(AudioRecorderError.failed($0.localizedDescription)) } ?? .success(outputFileURL)
+        let (start, end) = lock.withLock {
+            defer { started = nil; finished = nil }
+            if started == nil, finished == nil { ended = result }
+            return (started, finished)
+        }
+        start?.resume(throwing: failure.map { AudioRecorderError.failed($0.localizedDescription) } ?? .failed("the input stopped at once."))
+        end?.resume(with: result)
     }
 }

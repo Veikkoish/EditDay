@@ -42,11 +42,14 @@ public struct BlenderShots: Sendable {
         self.init(projectDir: projectDir, paths: paths, renderer: BlenderRenderer(), finder: BlendFinder(paths: paths))
     }
 
-    init(projectDir: URL, paths: EditDayPaths, renderer: any BlenderRendering, finder: BlendFinder) {
+    init(projectDir: URL, paths: EditDayPaths, renderer: any BlenderRendering, finder: BlendFinder,
+         freeSpace: @escaping @Sendable () -> Int = BlenderWorkspace.systemFreeSpace) {
         self.projectDir = projectDir
         self.paths = paths
         self.finder = finder
-        workspace = BlenderWorkspace(paths: paths, renderer: renderer)
+        var workspace = BlenderWorkspace(paths: paths, renderer: renderer)
+        workspace.freeSpace = freeSpace
+        self.workspace = workspace
     }
 
     // MARK: - Finding

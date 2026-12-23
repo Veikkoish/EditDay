@@ -48,3 +48,15 @@ import Testing
     #expect(try await task.value != 0)
     #expect(ContinuousClock.now - start < .seconds(ProcessRunner.killDelay + 4))
 }
+
+@Test func aToolIsKnownWhileItRuns() async throws {
+    let id = Mutex(pid_t(0)), known = Mutex(false)
+    let status = try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "sleep 0.1; echo $$; sleep 0.3"], logURL: nil) { data in
+        guard let pid = pid_t(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        id.withLock { $0 = pid }
+        known.withLock { $0 = RunningTools.contains(pid) }
+    }
+    #expect(status == 0)
+    #expect(known.withLock { $0 })
+    #expect(!RunningTools.contains(id.withLock { $0 }))
+}

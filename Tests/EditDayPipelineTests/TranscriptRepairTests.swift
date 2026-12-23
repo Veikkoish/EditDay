@@ -34,4 +34,16 @@ import Testing
         #expect(words.isEmpty)
         #expect(try Data(contentsOf: f.dir.appendingPathComponent(TranscriptRepair.damagedFile)) == Data("{\"wor".utf8))
     }
+
+    @Test func aSecondDamagedFileIsSetAsideToo() async throws {
+        let (f, _, words) = try await opened { f, url in
+            try Data("first".utf8).write(to: f.dir.appendingPathComponent(TranscriptRepair.damagedFile))
+            try Data("second".utf8).write(to: url)
+            for raw in TranscriptFiles.rawFiles(projectDir: f.dir) { try FileManager.default.removeItem(at: raw) }
+        }
+        #expect(words.isEmpty)
+        #expect(try Data(contentsOf: f.dir.appendingPathComponent(TranscriptRepair.damagedFile)) == Data("first".utf8))
+        #expect(TranscriptFiles.rawFiles(projectDir: f.dir).isEmpty, "a damaged file is not an engine's transcript")
+        #expect(try Data(contentsOf: f.dir.appendingPathComponent("derived/words.damaged-2.json")) == Data("second".utf8))
+    }
 }

@@ -29,8 +29,13 @@ enum TranscriptRepair {
                 try? ManualTextSync.writeCards(cards, projectDir: projectDir)
             }
         } else if fm.fileExists(atPath: words.path) {
-            let aside = projectDir.appendingPathComponent(damagedFile)
-            if !fm.fileExists(atPath: aside.path) { try? fm.moveItem(at: words, to: aside) }
+            // One set aside earlier stays: it may hold what this one does not.
+            var aside = projectDir.appendingPathComponent(damagedFile), number = 2
+            while fm.fileExists(atPath: aside.path) {
+                aside = projectDir.appendingPathComponent("derived/words.damaged-\(number).json")
+                number += 1
+            }
+            try? fm.moveItem(at: words, to: aside)
         }
     }
 }

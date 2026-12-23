@@ -37,13 +37,15 @@ enum TranscriptFiles {
         }
     }
 
-    /// `derived/words.<engine>.json` files, newest first (excludes `words.json`).
+    /// `derived/words.<engine>.json` files, newest first (not `words.json`, the corrections in
+    /// `ManualTextSync.markerFile`, or damaged files set aside by `TranscriptRepair`).
     static func rawFiles(projectDir: URL) -> [URL] {
         let dir = projectDir.appendingPathComponent("derived", isDirectory: true)
         let urls = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         let raws = urls.filter {
             let n = $0.lastPathComponent
             return n.hasPrefix("words.") && n.hasSuffix(".json") && n != "words.json"
+                && n != "words.manual.json" && !n.hasPrefix("words.damaged")
         }
         func mtime(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
         return raws.sorted { (mtime($0), $1.lastPathComponent) > (mtime($1), $0.lastPathComponent) }

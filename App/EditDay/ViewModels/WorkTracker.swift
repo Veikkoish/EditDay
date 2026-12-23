@@ -1,3 +1,4 @@
+import EditDayPipeline
 import Foundation
 import Observation
 import Synchronization
@@ -73,7 +74,12 @@ extension ProjectModel {
                 out.append(WorkItem(id: "render", title: renderCancelling ? "Cancelling export" : "Exporting", fraction: renderProgress))
             }
         }
-        out += [youtubePublish.work, instagramPublish.work, tiktokPublish.work].compactMap(\.self)
-        return out + work.items
+        return out + uploads + work.items
+    }
+
+    private var uploads: [WorkItem] { [youtubePublish.work, instagramPublish.work, tiktokPublish.work].compactMap(\.self) }
+
+    var quitWarning: QuitWarning? {
+        QuitWarning.make(voice: voice, exporting: renderProgress != nil && !renderCancelling, uploading: !uploads.isEmpty)
     }
 }

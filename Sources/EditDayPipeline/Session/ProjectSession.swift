@@ -45,6 +45,7 @@ public actor ProjectSession {
         let io = SessionIO()
         let loaded = try await io.run { () throws(PipelineError) in
             TranscriptRepair.run(projectDir: dir)
+            if watch { LeftoverFiles.sweep(projectDir: dir) }
             return try SessionFiles.load(projectDir: dir, previousDigest: nil, previousDerived: nil, activityOffset: 0)
         }
         guard let content = loaded.content else { throw .user("cannot load \(dir.path)") }

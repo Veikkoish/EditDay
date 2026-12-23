@@ -1,4 +1,5 @@
 import AppKit
+import EditDayCore
 import SwiftUI
 
 @main
@@ -18,12 +19,34 @@ enum Main {
     }
 }
 
+/// Asks before quitting throws something away.
+@MainActor
+final class QuitGuard: NSObject, NSApplicationDelegate {
+    weak var app: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let project = app?.project, let warning = project.quitWarning else { return .terminateNow }
+        // Closing the window quits too; bring it back, since the way to keep the work is in it.
+        sender.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
+        let alert = NSAlert()
+        alert.messageText = warning.title
+        alert.informativeText = warning.message
+        alert.addButton(withTitle: "Go Back")
+        alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { RunningTools.stopAll() }
+}
+
 struct EditDayApp: App {
+    @NSApplicationDelegateAdaptor private var quitGuard: QuitGuard
     @State private var app = AppModel()
 
     var body: some Scene {
         Window("EditDay", id: "main") {
             ContentView(app: app).environment(app)
+                .onAppear { quitGuard.app = app }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: min(1512, NSScreen.main?.visibleFrame.width ?? 1512),

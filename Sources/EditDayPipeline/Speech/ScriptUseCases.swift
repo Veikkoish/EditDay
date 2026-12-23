@@ -146,7 +146,10 @@ public struct ScriptSet: Sendable {
     public init(paths: EditDayPaths) { self.paths = paths }
 
     public func run(file: URL, projectDir: URL) throws(PipelineError) -> ScriptMatchSummary {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { throw .user("cannot read script \(file.path)") }
+        guard let data = try? Data(contentsOf: file) else { throw .user("cannot read script \(file.path)") }
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw .user("\(file.lastPathComponent) is not plain UTF-8 text; save it again as UTF-8 text or Markdown")
+        }
         let parsed = ScriptParser.parse(text)
         guard !parsed.tokens.isEmpty else { throw .user("script \(file.lastPathComponent) has no spoken text") }
         let store = ProjectStore(directory: projectDir)

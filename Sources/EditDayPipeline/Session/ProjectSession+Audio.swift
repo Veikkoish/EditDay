@@ -28,9 +28,7 @@ extension ProjectSession {
     @discardableResult
     public func setAudioMix(_ mix: ProjectAudio, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: "audio-mix", expected: expected) { project, _ throws(PipelineError) in
-            guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
-                  mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true) }) else { throw .user("Invalid track level or offset.") }
-            project.audioMix = mix
+            project.audioMix = try Self.checked(mix)
             return "Updated audio mix"
         }
     }
@@ -44,8 +42,7 @@ extension ProjectSession {
             try wrapStore { () throws(StoreError) in EditBase(try store.loadSnapshot()) }
         }
         guard diskBase == expected, EditBase(snapshot) == expected else { throw Self.staleEdit }
-        var mix = content.inputs.project.audioMix ?? ProjectAudio()
-        let id = UUID()
+        let id = UUID(), source = snapshot.project.sources.first { $0.id == referenceSource }
         let asset = "assets/audio/" + id.uuidString + "." + file.pathExtension
         let destination = directory.appending(path: asset)
         let reference = referenceSource.flatMap { content.inputs.sources[$0] }
@@ -71,12 +68,12 @@ extension ProjectSession {
         track.licensedPlatforms = licensedPlatforms
         track.platforms = licensedPlatforms
         track.attribution = attribution
-        mix.tracks.append(track)
         do {
-            return try await setAudioMix(mix, expected: expected)
+            return try await add(track, alignedTo: source)
         } catch {
-            if error == Self.staleEdit {
-                // A strict conflict guarantees no save occurred. Other errors may follow a save.
+            // Other errors may follow a save.
+            let nothingSaved = if case .store(.conflict) = error { true } else { error == Self.staleEdit }
+            if nothingSaved {
                 _ = try? await io.run { () throws(PipelineError) in
                     do { try FileManager.default.removeItem(at: destination) }
                     catch { throw .user(error.localizedDescription) }
@@ -84,5 +81,25 @@ extension ProjectSession {
             }
             throw error
         }
+    }
+
+    /// Lining up long recordings takes a while. A new track only adds to the mix, so edits made meanwhile stay, except to
+    /// the recording it was lined up with.
+    func add(_ track: ProjectAudioTrack, alignedTo source: Source?) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "audio-mix") { project, _ throws(PipelineError) in
+            guard project.sources.first(where: { $0.id == track.referenceSource }) == source else { throw Self.staleEdit }
+            var mix = project.audioMix ?? ProjectAudio()
+            mix.tracks.append(track)
+            project.audioMix = try Self.checked(mix)
+            return "Updated audio mix"
+        }
+    }
+
+    private static func checked(_ mix: ProjectAudio) throws(PipelineError) -> ProjectAudio {
+        guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
+              mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true) }) else {
+            throw .user("Invalid track level or offset.")
+        }
+        return mix
     }
 }
