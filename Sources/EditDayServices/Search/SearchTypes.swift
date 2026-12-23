@@ -34,6 +34,11 @@ public enum SearchError: Error, Equatable, Sendable {
     case ledger(UsageError)
     case http(service: String, status: Int)
     case rateLimited(service: String, minutes: Int)
+    case offline
+    case timedOut
+    case cancelled
+    /// The app may only load from https addresses.
+    case insecure
     case transport(String)
     case decode(service: String)
     case tooLarge(maxBytes: Int)
@@ -47,6 +52,10 @@ public enum SearchError: Error, Equatable, Sendable {
         case .ledger(let e): "usage ledger: \(e)"
         case .rateLimited(let s, let minutes): "\(s) rate limit, try again in \(minutes) min"
         case .http(let s, let status): "\(s) returned HTTP \(status)"
+        case .offline: "no internet connection"
+        case .timedOut: "the server took too long to answer; try again"
+        case .cancelled: "cancelled"
+        case .insecure: "the site offers no secure (https) download"
         case .transport(let m): m
         case .decode(let s): "\(s): unexpected response format"
         case .tooLarge(let max): "file is larger than \(max / 1_000_000) MB"

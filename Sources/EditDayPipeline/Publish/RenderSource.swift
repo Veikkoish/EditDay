@@ -29,7 +29,7 @@ struct RenderSource: Sendable {
         let url = projectDir.appendingPathComponent(RenderProject.recordFile)
         guard let data = try? Data(contentsOf: url),
               let record = try? JSONDecoder().decode(RenderRecord.self, from: data),
-              record.preset == "final", !record.preview, record.projectVersion == project.version,
+              record.preset == "final", !record.preview, record.matches(project, projectDir: projectDir),
               (record.trackSignature ?? "") == EditorTrackState.load(directory: projectDir).renderSignature,
               FileManager.default.fileExists(atPath: record.report.file.path) else {
             throw .invalid("No final render of v\(project.version). Render first.")

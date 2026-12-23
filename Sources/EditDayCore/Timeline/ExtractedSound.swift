@@ -29,7 +29,9 @@ public enum ExtractedSound {
     /// `project` already has its new cuts and every time-based item moved.
     static func follow(_ project: inout Project, from before: Project) {
         guard var mix = project.audioMix, let tracks = before.audioMix?.tracks, tracks.contains(where: { $0.origin != nil }) else { return }
-        let old = TimelineMap(cuts: TimelineBuilder.effectiveCuts(before)), new = TimelineMap(cuts: project.cuts)
+        let oldCuts = TimelineBuilder.effectiveCuts(before), old = TimelineMap(cuts: oldCuts)
+        rejoinAtEdges(&project, tracks: tracks, old: old, cuts: oldCuts)
+        let new = TimelineMap(cuts: project.cuts)
         var seen: [(asset: String, origin: SoundOrigin)] = []
         for track in tracks {
             guard let origin = track.origin, !seen.contains(where: { $0.asset == track.asset && $0.origin == origin }) else { continue }
@@ -38,7 +40,7 @@ public enum ExtractedSound {
             let kept = Set(mix.tracks.map(\.id))
             guard !mine.isEmpty, mine.allSatisfy({ kept.contains($0.id) }),
                   let first = mix.tracks.firstIndex(where: { $0.id == mine[0].id }) else { continue }
-            let here = new.entries.filter { $0.sourceId == origin.source }
+            let here = new.entries.filter { $0.sourceId == origin.source }.sorted { $0.sourceIn < $1.sourceIn }
             var pieces = mine.compactMap { one in range(of: one, on: old).map { Piece(range: $0, settings: one, made: [(one, $0)]) } }
                 .sorted { $0.range.lowerBound < $1.range.lowerBound }
             restore(into: &pieces, added: added(origin.source, old: old, new: new), origin: origin)
@@ -52,6 +54,64 @@ public enum ExtractedSound {
             mix.tracks.insert(contentsOf: result, at: index)
         }
         project.audioMix = mix
+    }
+
+    /// Whether a track is sound taken out of a clip, still in its place.
+    static func sits(_ track: ProjectAudioTrack, on map: TimelineMap) -> Bool { range(of: track, on: map) != nil }
+
+    /// Restoring words joins them to the clip beside them, also across the edge of a clip whose sound is on a track. There the
+    /// words past the edge would be silent, or the ones before it heard twice: each part goes back to the clip it belongs to.
+    private static func rejoinAtEdges(_ project: inout Project, tracks: [ProjectAudioTrack], old: TimelineMap, cuts before: [Cut]) {
+        for source in Set(tracks.compactMap(\.origin?.source)) {
+            let back = added(source, old: old, new: TimelineMap(cuts: project.cuts))
+            guard !back.isEmpty else { continue }
+            let sounds = tracks.compactMap { track -> ClosedRange<Double>? in
+                guard let origin = track.origin, origin.source == source, let length = track.sourceDuration, length > 0,
+                      range(of: track, on: old) != nil else { return nil }
+                return origin.start...(origin.start + length)
+            }.filter { sound in
+                // Only where the camera was silenced for it.
+                before.contains { $0.source == source && $0.includeAudio == false && $0.in < sound.upperBound && $0.out > sound.lowerBound }
+            }
+            let edges = Set(sounds.flatMap { [$0.lowerBound, $0.upperBound] }).sorted()
+            guard !edges.isEmpty else { continue }
+            for range in back {
+                let points = [range.lowerBound] + edges.filter { $0 > range.lowerBound && $0 < range.upperBound } + [range.upperBound]
+                for (low, high) in zip(points, points.dropFirst()) where high - low > CutEditor.sliver {
+                    let middle = (low + high) / 2
+                    setSound(low...high, source: source, muted: sounds.contains { $0.contains(middle) }, cuts: &project.cuts)
+                }
+            }
+        }
+    }
+
+    /// Gives one end of a clip to the neighbour that is heard (or muted) as it should be, or makes it a clip of its own.
+    private static func setSound(_ part: ClosedRange<Double>, source: String, muted: Bool, cuts: inout [Cut]) {
+        guard let i = cuts.firstIndex(where: {
+            $0.source == source && $0.in <= part.lowerBound + 1e-6 && $0.out >= part.upperBound - 1e-6
+        }), (cuts[i].includeAudio == false) != muted else { return }
+        let cut = cuts[i], starts = part.lowerBound - cut.in <= CutEditor.sliver, ends = cut.out - part.upperBound <= CutEditor.sliver
+        // A clip of its own is as the user left it.
+        guard starts != ends else { return }
+        var piece = cut, ids = Set(cuts.map(\.id))
+        piece.includeAudio = muted ? false : nil
+        piece.id = CutEditor.freshId(&ids)
+        if ends {
+            cuts[i].out = part.lowerBound
+            piece.in = part.lowerBound
+            piece.outputStart = cut.outputStart.map { $0 + (part.lowerBound - cut.in) / cut.effectiveSpeed }
+            if i + 1 < cuts.count, cuts[i + 1].source == source, abs(cuts[i + 1].in - cut.out) < tolerance, piece.hasSameSettings(as: cuts[i + 1]) {
+                cuts[i + 1].in = piece.in
+                cuts[i + 1].outputStart = piece.outputStart
+            } else { cuts.insert(piece, at: i + 1) }
+        } else {
+            cuts[i].in = part.upperBound
+            cuts[i].outputStart = cut.outputStart.map { $0 + (part.upperBound - cut.in) / cut.effectiveSpeed }
+            piece.out = part.upperBound
+            if i > 0, cuts[i - 1].source == source, abs(cuts[i - 1].out - cut.in) < tolerance, piece.hasSameSettings(as: cuts[i - 1]) {
+                cuts[i - 1].out = piece.out
+            } else { cuts.insert(piece, at: i) }
+        }
     }
 
     /// The source range a track plays while it still sits exactly on its footage.

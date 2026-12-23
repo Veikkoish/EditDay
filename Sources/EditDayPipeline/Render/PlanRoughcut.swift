@@ -140,7 +140,7 @@ extension PlanRoughcut {
             // A camera without sound says nothing about pauses, so none are cut there.
             silences[source.id] = (try? await self.silences(of: source, projectDir: projectDir)) ?? []
         }
-        let plan = TimelineRoughcut.plan(words: transcript, cuts: cuts, silences: silences)
+        let plan = TimelineRoughcut.plan(words: transcript, project: project, silences: silences)
         let removedSeconds = plan.removed.reduce(0) { $0 + $1.duration }
         var updated = project
         TimelineRoughcut.apply(plan.removed, to: &updated)

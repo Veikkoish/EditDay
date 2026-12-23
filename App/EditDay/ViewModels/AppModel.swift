@@ -149,6 +149,13 @@ final class AppModel {
             do throws(PipelineError) {
                 let model = try await ProjectModel.open(dir, paths: paths, live: true)
                 guard mine == openGeneration else { model.close(); return }
+                // Loading takes a moment, long enough to press Record.
+                guard project?.voice.isBusy != true else {
+                    model.close()
+                    opening = false
+                    errorMessage = "Finish the voice-over before switching projects."
+                    return
+                }
                 project?.close()
                 project = model
                 libraryPreference = nil
@@ -278,9 +285,12 @@ extension AppModel {
             errorMessage = "Wait for export or publishing to finish before changing this project."
             return
         }
-        if case .rename = action, project?.directory.path == entry.path, project?.voice.isBusy == true {
-            errorMessage = "Stop the voice recording before renaming this project."
-            return
+        if project?.directory.path == entry.path, project?.voice.isBusy == true {
+            switch action {
+            case .rename: errorMessage = "Stop the voice recording before renaming this project."; return
+            case .delete: errorMessage = "Stop the voice recording before deleting this project."; return
+            case .duplicate: break
+            }
         }
         creating = true
         let paths = paths
@@ -298,6 +308,7 @@ extension AppModel {
         Task {
             _ = await activation?.value
             await closing?.finishDraftSaves()
+            if let open = closing ?? (project?.directory.path == entry.path ? project : nil) { await open.images.stopDownload() }
             do {
                 let copy = try await Task.detached { () throws -> URL? in
                     let store = ProjectStore(directory: directory)

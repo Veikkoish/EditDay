@@ -9,8 +9,12 @@ enum ProjectLimits {
         "in", "out", "outputStart", "timelineEnd", "start", "end", "t", "manualRange", "motionRange", "mediaOffset",
         "sourceTime", "time", "offset", "trimIn", "trimOut", "sourceDuration", "duration",
     ]
-    /// A template's own values may be any number, whatever they are called.
-    private static let free: Set<String> = ["values"]
+    /// The parts of a project that hold such numbers. Everything else (a template's own `values`, fields of a newer version or of
+    /// another tool) may hold dates or any other number, whatever it is called.
+    private static let parts: Set<String> = [
+        "sources", "cuts", "cutaways", "captions", "audioMix", "transcript", "zoomKeyframes", "start", "end", "manualRange", "motionRange",
+        "transformKeyframes", "camera", "highlights", "params", "cues", "manual", "overrides", "boundaries", "corrections", "tracks", "origin",
+    ]
 
     /// Not part of the video, or unknown to this version: these may hold dates or anything else.
     private static let unread: Set<String> = ["publish", "music"]
@@ -26,8 +30,10 @@ enum ProjectLimits {
     private static func search(_ value: JSONValue, path: String, isTime: Bool) -> String? {
         switch value {
         case .object(let fields):
-            for key in fields.keys.sorted() where !free.contains(key) {
+            for key in fields.keys.sorted() {
                 guard let field = fields[key] else { continue }
+                // Below `cues` the keys are the names of the beats.
+                if field.objectValue != nil || field.arrayValue != nil, !parts.contains(key), !path.hasSuffix(".cues") { continue }
                 let name = path.isEmpty ? key : path + "." + key
                 if key == "lane", let lane = field.doubleValue, !(abs(lane) <= 1000) { return "\(name) is \(lane)" }
                 if let found = search(field, path: name, isTime: times.contains(key)) { return found }

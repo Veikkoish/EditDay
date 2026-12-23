@@ -19,6 +19,7 @@
     "script": { "$ref": "#/$defs/scriptLink" },
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "timelineEnd": { "type": "number", "minimum": 0 },
+    "dismissedSuggestions": { "type": "array", "items": { "type": "string" }, "description": "Keys of editor suggestions the user dismissed; they are not shown again." },
     "timelineCleared": { "type": "boolean", "description": "Every picture was deleted on purpose; empty cuts stay empty." },
     "captions": { "$ref": "#/$defs/captions" },
     "compositionSections": {

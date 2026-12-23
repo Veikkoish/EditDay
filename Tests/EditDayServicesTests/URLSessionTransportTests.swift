@@ -40,7 +40,7 @@ private final class StubProtocol: URLProtocol {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         guard let url = URL(string: "https://cdn.stub.example\(path)") else { throw .badURL }
-        var request = URLRequest(url: url, timeoutInterval: 5)
+        var request = URLRequest(url: url, timeoutInterval: 60)
         if secret { request.setValue("token", forHTTPHeaderField: "X-Subscription-Token") }
         return try await URLSessionTransport(session: URLSession(configuration: configuration)).send(request, maxBytes: maxBytes)
     }

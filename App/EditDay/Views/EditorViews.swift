@@ -60,12 +60,12 @@ struct TransportBar: View {
     }
 }
 
-/// Left work panel: Transcript, Captions, Media, Audio and Text tabs.
+/// Left work panel: Transcript, Captions, Text, Review, Media, Audio and Images tabs.
 struct BottomPanel: View {
     @Bindable var model: ProjectModel
     var scrollable = true
-    /// The tabs this panel offers. The editor shows two panels: text work (Transcript, Captions, Text) and
-    /// media work (Media, Audio).
+    /// The tabs this panel offers. The editor shows two panels: text work (Transcript, Captions, Text, Review) and
+    /// media work (Media, Audio, Images).
     var tabs: [BottomTab] = BottomTab.allCases
     var usesMediaTab = false
 
@@ -80,7 +80,8 @@ struct BottomPanel: View {
                     Spacer(minLength: 0)
                     Text(summary).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 }
-                HStack { SegmentedBar(options: tabs, selection: tab) { $0.rawValue }; Spacer(minLength: 0) }
+                HStack(spacing: 0) { SegmentedBar(options: tabs, selection: tab) { $0.rawValue }; Spacer(minLength: 0) }
+                HStack(spacing: 0) { SegmentedBar(options: tabs, selection: tab, label: { $0.rawValue }, horizontalPadding: 8); Spacer(minLength: 0) }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             .layoutPriority(1)
@@ -101,6 +102,8 @@ struct BottomPanel: View {
                 case .media: ProjectMediaPanel(model: model)
                 case .audio: AudioPanel(model: model)
                 case .text: TextPanel(model: model, still: !scrollable)
+                case .images: ImagePanel(model: model, still: !scrollable)
+                case .review: SuggestionPanel(model: model, scrollable: scrollable)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -122,6 +125,10 @@ struct BottomPanel: View {
             return count == 0 ? "Music and voice-over" : "\(count) audio track\(count == 1 ? "" : "s")"
         case .text:
             return "Titles and captions-style text cards"
+        case .images:
+            return "Pictures from the web"
+        case .review:
+            return counted(model.suggestions.count, "suggestion")
         }
     }
 }

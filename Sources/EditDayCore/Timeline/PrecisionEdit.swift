@@ -193,18 +193,23 @@ extension PrecisionPicture {
     public static func rippleTranscript(_ project: inout Project, from before: Project) {
         let cuts = TimelineBuilder.effectiveCuts(before)
         project.cuts = CutEditor.keepingGaps(project.cuts, from: cuts)
+        // Otherwise no cuts at all means the whole recording, and nothing below would see that it is gone.
+        if project.cuts.isEmpty { project.timelineCleared = true }
         let old = TimelineMap(cuts: cuts), new = TimelineMap(cuts: project.cuts)
         let restoring = new.duration > old.duration
         let longer = restoring ? new : old
         let shorter = restoring ? old : new
         var gaps: [Range<Double>] = []
+        let kept = Dictionary(uniqueKeysWithValues: Set(longer.entries.map(\.sourceId)).map { ($0, shorter.keptRanges(for: $0)) })
+        let repeated = Set(kept.keys.filter { !restoring && old.playsTwice($0) })
         for entry in longer.entries {
             var cursor = entry.sourceIn
             func gap(to end: Double) {
                 guard end > cursor + 1e-9 else { return }
                 gaps.append(entry.output(atSource: cursor)..<entry.output(atSource: end))
             }
-            for kept in shorter.keptRanges(for: entry.sourceId) where kept.upperBound > cursor {
+            let stayed = repeated.contains(entry.sourceId) ? pieces(of: entry, on: old, among: shorter) : kept[entry.sourceId] ?? []
+            for kept in stayed where kept.upperBound > cursor {
                 gap(to: min(kept.lowerBound, entry.sourceOut))
                 cursor = max(cursor, kept.upperBound)
                 if cursor >= entry.sourceOut { break }
@@ -224,5 +229,14 @@ extension PrecisionPicture {
         }
         ExtractedSound.follow(&project, from: before)
         project.remapSections(from: before)
+    }
+
+    /// What is left of one clip after a cut, for footage that plays in several places. A clip's first piece keeps its id
+    /// and the others, with new ids, follow it.
+    private static func pieces(of entry: TimelineMap.Entry, on old: TimelineMap, among new: TimelineMap) -> [ClosedRange<Double>] {
+        guard let first = new.entries.firstIndex(where: { $0.cutID == entry.cutID }) else { return [] }
+        let known = Set(old.entries.map(\.cutID))
+        return new.entries[first...].enumerated().prefix { $0.offset == 0 || !known.contains($0.element.cutID) }
+            .map { $0.element.sourceIn...$0.element.sourceOut }
     }
 }

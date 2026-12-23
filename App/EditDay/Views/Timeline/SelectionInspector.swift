@@ -134,7 +134,11 @@ struct CutawayInspector: View {
                 Divider()
                 ClipColorRow(model: model, grade: c.adjust)
                 Divider()
-                Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
+                HStack(spacing: 16) {
+                    Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
+                    Button("Find Another…") { model.findAnother(for: c) }
+                        .help("Search the web for a picture to put in its place")
+                }
             }
             if c.kind == .video {
                 Divider()

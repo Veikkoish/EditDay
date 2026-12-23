@@ -32,6 +32,15 @@ public struct TimelineMap: Sendable, Equatable {
 
     public let entries: [Entry]
     private let minimumDuration: Double
+    private let places: [String: Places]
+
+    /// Where one source is on the timeline, for finding an instant without looking at every cut: each word is looked up.
+    private struct Places: Sendable, Equatable {
+        /// Into `entries`, in array order.
+        var indices: [Int] = []
+        /// Each range starts where the one before it ends or later, so they can be searched by halving.
+        var ascending = true
+    }
 
     public init(cuts: [Cut], minimumDuration: Double = 0) {
         self.minimumDuration = minimumDuration.isFinite ? max(0, minimumDuration) : 0
@@ -44,6 +53,12 @@ public struct TimelineMap: Sendable, Equatable {
             t = e.outputEnd
         }
         entries = list
+        var places: [String: Places] = [:]
+        for (i, e) in list.enumerated() {
+            if let last = places[e.sourceId]?.indices.last, list[last].sourceOut > e.sourceIn { places[e.sourceId]?.ascending = false }
+            places[e.sourceId, default: Places()].indices.append(i)
+        }
+        self.places = places
     }
 
     /// Total output duration.
@@ -51,7 +66,36 @@ public struct TimelineMap: Sendable, Equatable {
 
     /// Index of the first entry (array order) whose source range contains `time` (inclusive bounds).
     public func entryIndex(forSource sourceId: String, time: Double) -> Int? {
-        entries.firstIndex { $0.sourceId == sourceId && time >= $0.sourceIn && time <= $0.sourceOut }
+        guard let mine = places[sourceId] else { return nil }
+        guard mine.ascending else {
+            return mine.indices.first { time >= entries[$0].sourceIn && time <= entries[$0].sourceOut }
+        }
+        let i = Self.firstIndex(mine.indices.count) { entries[mine.indices[$0]].sourceOut >= time }
+        guard i < mine.indices.count, time >= entries[mine.indices[i]].sourceIn else { return nil }
+        return mine.indices[i]
+    }
+
+    /// Index of the entry that begins by `start` and ends after `end`, nil in a gap. Entries never overlap in the output.
+    private func entryIndex(begunBy start: Double, endingAfter end: Double) -> Int? {
+        let i = Self.firstIndex(entries.count) { end < entries[$0].outputEnd }
+        return i < entries.count && start >= entries[i].outputStart ? i : nil
+    }
+
+    /// First of `0..<count` that `test` holds for, given that it holds for all after it; `count` if there is none.
+    private static func firstIndex(_ count: Int, where test: (Int) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if test(middle) { high = middle } else { low = middle + 1 }
+        }
+        return low
+    }
+
+    /// Whether some footage of the source is in more than one place on the timeline.
+    public func playsTwice(_ sourceId: String) -> Bool {
+        guard places[sourceId]?.ascending == false else { return false }
+        let mine = entries.filter { $0.sourceId == sourceId }.sorted { $0.sourceIn < $1.sourceIn }
+        return zip(mine, mine.dropFirst()).contains { $0.sourceOut > $1.sourceIn + 0.005 }
     }
 
     /// Output time of a source instant, or nil if that instant was removed.
@@ -64,7 +108,7 @@ public struct TimelineMap: Sendable, Equatable {
     /// Source instant shown at output time `t` (nil outside [0, duration]).
     public func sourceTime(forOutput t: Double) -> (sourceId: String, time: Double)? {
         guard let last = entries.last, t >= 0, t <= last.outputEnd + 1e-9 else { return nil }
-        guard let e = entries.first(where: { t + 1e-9 >= $0.outputStart && t + 1e-9 < $0.outputEnd })
+        guard let e = entryIndex(begunBy: t + 1e-9, endingAfter: t + 1e-9).map({ entries[$0] })
             ?? (abs(t - last.outputEnd) < 1e-9 ? last : nil) else { return nil }
         return (e.sourceId, e.source(atOutput: t))
     }
@@ -98,7 +142,7 @@ public struct TimelineMap: Sendable, Equatable {
     /// Index of the word being spoken (or last started) at output time `t`, if any.
     public func wordIndex(atOutput t: Double, in words: [Word], sourceId: String) -> Int? {
         if words.contains(where: { $0.source != nil }) {
-            guard let entry = entries.firstIndex(where: { t + 1e-9 >= $0.outputStart && t < $0.outputEnd }) else { return nil }
+            guard let entry = entryIndex(begunBy: t + 1e-9, endingAfter: t) else { return nil }
             let now = entries[entry].source(atOutput: t)
             return words.lastIndex {
                 $0.start <= now + 1e-9 && entryIndex(forSource: $0.source ?? sourceId, time: ($0.start + $0.end) / 2) == entry

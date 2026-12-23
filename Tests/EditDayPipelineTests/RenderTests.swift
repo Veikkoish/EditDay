@@ -127,6 +127,17 @@ private struct RenderFixture {
         #expect(HDRFootageTests.difference(shown[0], shown[1]) > 0.1)
     }
 
+    @Test func subtitlesNeverReplaceAFileOfYours() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("srt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let wanted = dir.appendingPathComponent("talk.srt")
+        #expect(try SubtitleExport.writeBeside("one", at: wanted) == wanted)
+        #expect(try SubtitleExport.writeBeside("one", at: wanted) == wanted)
+        let second = try SubtitleExport.writeBeside("two", at: wanted)
+        #expect(second.lastPathComponent == "talk-2.srt")
+        #expect(try String(contentsOf: wanted, encoding: .utf8) == "one" && String(contentsOf: second, encoding: .utf8) == "two")
+    }
+
     @Test(.enabled(if: hasFFmpeg)) func sheetFallsBackToPreviewRender() async throws {
         let fx = try RenderFixture()
         let sheet = try await ContactSheet(paths: fx.sb.paths).run(from: 0, to: 2, projectDir: fx.dir)

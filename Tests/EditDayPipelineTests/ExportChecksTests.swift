@@ -33,6 +33,10 @@ import Testing
         #expect(ExportChecks.gaps(timeline).isEmpty)
         timeline.cutaways[0].transform = OverlayTransform(scale: 0.5)
         #expect(ExportChecks.gaps(timeline).count == 1)
+        // An enlarged picture that still reaches every edge fills it too, unless it moves off or lets black through.
+        func gaps(_ t: OverlayTransform) -> Int { timeline.cutaways[0].transform = t; return ExportChecks.gaps(timeline).count }
+        #expect(gaps(OverlayTransform(scale: 1.2)) == 0 && gaps(OverlayTransform(x: 0.1, scale: 1.2)) == 0)
+        #expect(gaps(OverlayTransform(x: 0.11, scale: 1.2)) == 1 && gaps(OverlayTransform(scale: 1.2, opacity: 0.5)) == 1)
         timeline.cutaways[0].kind = "motion"
         #expect(ExportChecks.gaps(timeline).isEmpty)
     }
@@ -83,6 +87,35 @@ import Testing
         level = TrackLevel()
         level.muted = true
         #expect(try !check(level))
+    }
+
+    @Test(.enabled(if: hasFFmpeg)) func aSoundThatCannotBeReadIsFound() throws {
+        let f = try SessionFixture(video: true)
+        try Data("not a sound".utf8).write(to: f.dir.appendingPathComponent("media/bad.wav"))
+        for (muted, expected) in [(false, [ExportIssue.Kind.unreadableFile]), (true, [])] {
+            try f.store.mutate(command: "mix") { p in
+                var mix = ProjectAudio()
+                mix.tracks = [ProjectAudioTrack(id: UUID(), name: "bad.wav", asset: "media/bad.wav", referenceSource: nil, offset: 0)]
+                mix.tracks[0].level.muted = muted
+                p.audioMix = mix
+                return "mix"
+            }
+            #expect(try kinds(f) == expected)
+        }
+    }
+
+    /// Without a platform, a sound meant for one platform is left out of the export.
+    @Test(.enabled(if: hasFFmpeg)) func aSoundForOnePlatformIsCheckedOnlyThere() throws {
+        let f = try SessionFixture(video: true)
+        try f.store.mutate(command: "mix") { p in
+            var mix = ProjectAudio(), track = ProjectAudioTrack(id: UUID(), name: "gone.wav", asset: "media/gone.wav", referenceSource: nil, offset: 0)
+            track.platforms = ["tiktok"]
+            mix.tracks = [track]
+            p.audioMix = mix
+            return "mix"
+        }
+        #expect(try kinds(f).isEmpty)
+        #expect(try ExportChecks.run(projectDir: f.dir, platform: "tiktok").issues.contains { $0.kind == .missingFile })
     }
 
     @Test func onlyUnreadableCaptionsAreFlagged() {

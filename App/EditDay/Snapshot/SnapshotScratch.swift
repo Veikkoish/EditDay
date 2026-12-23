@@ -1,6 +1,8 @@
 import EditDayCore
 import EditDayPipeline
+import EditDayServices
 import Foundation
+import SwiftUI
 
 /// Scratch-copy helpers for `--snapshot` kinds that must not touch the real project.
 extension SnapshotKind {
@@ -58,5 +60,25 @@ extension SnapshotKind {
             }
         }
         return dir
+    }
+
+    /// Made-up results, so that no snapshot asks a service. One has no preview, as when a service refuses it.
+    @MainActor
+    static func imagePanel(_ model: ProjectModel, offline: Bool, width: Double) -> some View {
+        let samples = [("Induction coil on a workbench", "BY-SA 4.0", 0.55), ("Coil", "CC0 1.0", 0.1), ("A copper coil with a very long and winding title", "unknown", 0.75), ("", "BY 2.0", 0)]
+        let results = samples.enumerated().map { i, sample in
+            AssetCandidate(id: "\(i)", service: i == 2 ? "brave" : "openverse", title: sample.0, url: "", pageURL: "https://example.com", license: sample.1,
+                           attribution: "\"\(sample.0)\" by Ann Example is licensed under CC", mediaType: .photo)
+        }
+        var pictures: [String: CGImage] = [:]
+        for (i, sample) in samples.enumerated() where sample.2 > 0 {
+            pictures["\(i)"] = ImageRenderer(content: Color(hue: sample.2, saturation: 0.4, brightness: 0.6).frame(width: 160, height: 90 + CGFloat(i) * 60)).cgImage
+        }
+        model.images = offline ? ImageSearch(projectDir: model.directory, still: .failed("You are offline. Connect to the internet and try again."))
+            : ImageSearch(projectDir: model.directory, still: .found, results: results, thumbnails: pictures)
+        model.images.query = "induction coil"
+        if !offline { model.images.selected = "0"; model.selection = 1...3 }
+        model.mediaTab = .images
+        return WorkPanel(panel: .sources, model: model, scrollable: false).frame(width: width, height: 560).background(Surface.panel)
     }
 }

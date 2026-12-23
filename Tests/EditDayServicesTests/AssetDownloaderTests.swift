@@ -130,4 +130,39 @@ import Testing
         _ = try await downloader.fetch(candidate("https://cdn.example.com/a.png"), query: "second", projectDir: sb.projectDir, project: nil)
         #expect(try Data(contentsOf: sidecar) == before)
     }
+
+    /// The same picture found again with a license used to keep the first, poorer note.
+    @Test func aKnownLicenseReplacesAnUnknownOneButNotTheOtherWay() async throws {
+        let sb = try SearchSandbox()
+        let downloader = AssetDownloader(ledger: try sb.ledger(), transport: FakeTransport(body: Self.png))
+        var poor = candidate("https://cdn.example.com/a.png", service: "brave")
+        poor.license = "unknown (review before publishing)"
+        var path = ""
+        for (found, expected) in [(poor, "brave"), (candidate("https://cdn.example.com/a.png", service: "openverse"), "openverse"), (poor, "openverse")] {
+            path = try await downloader.fetch(found, query: nil, projectDir: sb.projectDir, project: nil)
+            #expect(AssetSource.load(for: sb.projectDir.appendingPathComponent(path))?.service == expected)
+        }
+        try Data("{".utf8).write(to: AssetSource.sidecarURL(for: sb.projectDir.appendingPathComponent(path)))
+        _ = try await downloader.fetch(poor, query: nil, projectDir: sb.projectDir, project: nil)
+        #expect(AssetSource.load(for: sb.projectDir.appendingPathComponent(path))?.service == "brave")
+    }
+
+    @Test func theSecureAddressIsAskedFirst() async throws {
+        let sb = try SearchSandbox()
+        let t = FakeTransport(body: Self.png)
+        _ = try await AssetDownloader(ledger: sb.ledger(), transport: t)
+            .fetch(candidate("http://cdn.example.com/a.png"), query: nil, projectDir: sb.projectDir, project: nil)
+        #expect(t.requests.map { $0.url?.scheme } == ["https"])
+        #expect(AssetDownloader.secured(try #require(URL(string: "http://cdn.example.com:8080/a.png"))) == nil)
+    }
+
+    @Test func aProjectFolderThatIsGoneIsNotMadeAgain() async throws {
+        let sb = try SearchSandbox()
+        let gone = sb.root.appendingPathComponent("renamed", isDirectory: true)
+        let downloader = AssetDownloader(ledger: try sb.ledger(), transport: FakeTransport(body: Self.png))
+        await #expect(throws: SearchError.self) {
+            _ = try await downloader.fetch(candidate("https://cdn.example.com/a.png"), query: nil, projectDir: gone, project: nil)
+        }
+        #expect(!FileManager.default.fileExists(atPath: gone.path))
+    }
 }

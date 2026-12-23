@@ -18,4 +18,13 @@ struct PiledUpWordsTests {
         #expect(PiledUpWords.removing(from: before + pile + other) == before + pile + other)
         #expect(PiledUpWords.removing(from: again) == again)
     }
+
+    /// The good copy can begin on the very instant of the pile.
+    @Test func theFirstWordOfTheGoodCopyStays() {
+        let pile = "projects get no extra tracks or fields".split(separator: " ").map { Word(text: String($0), start: 5, end: 5.1) }
+        let again = "Projects get no extra tracks or fields.".split(separator: " ").enumerated().map {
+            Word(text: String($1), start: 5 + Double($0) * 0.3, end: 5.2 + Double($0) * 0.3)
+        }
+        #expect(PiledUpWords.removing(from: pile + again) == again)
+    }
 }

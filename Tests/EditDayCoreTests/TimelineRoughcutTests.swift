@@ -71,4 +71,39 @@ import Testing
         let plan = TimelineRoughcut.plan(words: Self.words([("gone", "Hi", 1)]), cuts: p.cuts, silences: Self.silences)
         #expect(plan.removed.isEmpty)
     }
+
+    /// A voice-over: words are tied to the picture under them, but cutting that picture leaves the voice whole.
+    @Test func picturesUnderAVoiceOverAreLeftAlone() {
+        var p = Self.project()
+        p.cuts = [Cut(id: "c1", source: "shot", in: 0, out: 10), Cut(id: "c2", source: "a", in: 0, out: 10)]
+        let speech = Self.words([("shot", "Over", 1), ("shot", "it.", 1.5), ("shot", "Then", 8), ("a", "One.", 1), ("a", "Two.", 6)])
+        let voice = ProjectAudioTrack(id: UUID(), name: "voice", asset: "v.wav", referenceSource: nil, offset: 0)
+        p.audioMix = ProjectAudio()
+        p.audioMix?.tracks = [voice]
+        p.audioMix?.tracks[0].sourceDuration = 10
+        let talking: [ClosedRange<Double>] = [0...1, 1.4...6, 6.4...10]
+        // The shot is silent under the voice, or its sound was never measured.
+        for shot in [[0...10], []] as [[ClosedRange<Double>]] {
+            let plan = TimelineRoughcut.plan(words: speech, project: p, silences: ["shot": shot, "a": talking])
+            #expect(!plan.removed.isEmpty)
+            #expect(plan.removed.allSatisfy { $0.start >= 10 }, "\(shot): \(plan.removed)")
+        }
+        // A microphone linked to the recording is that recording's voice, however quiet the camera was.
+        p.audioMix?.tracks[0].referenceSource = "shot"
+        #expect(TimelineRoughcut.plan(words: speech, project: p, silences: ["shot": [0...10], "a": talking]).removed.contains { $0.start < 7 })
+    }
+
+    /// The ending played first as a hook: its words are tied to the hook, and used to be cut from the ending as a pause.
+    @Test func footageUsedAgainKeepsItsWordsInBothPlaces() {
+        var p = Self.project()
+        p.sources[0].duration = 60
+        p.cuts = [Cut(id: "hook", source: "a", in: 55, out: 60), Cut(id: "body", source: "a", in: 0, out: 60)]
+        let words = WordTranscript(engine: "t", source: "a", words: stride(from: 0, to: 59.9, by: 0.4).map {
+            Word(text: "w\(Int(($0 * 10).rounded()))", start: $0, end: $0 + 0.4)
+        })
+        for silences in [["a": []], [:]] as [[String: [ClosedRange<Double>]]] {
+            let plan = TimelineRoughcut.plan(words: words, cuts: p.cuts, silences: silences)
+            #expect(plan.removed.allSatisfy { $0.end <= 60.2 }, "\(plan.removed)")
+        }
+    }
 }

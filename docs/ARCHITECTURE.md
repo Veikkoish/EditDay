@@ -63,7 +63,7 @@ eday, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in ed
 - Swift 6 (strict concurrency), macOS 26 deployment target, Apple Silicon.
 - SwiftPM deps (keep minimal): `swift-argument-parser`. Prefer Apple frameworks over packages; any new dependency needs an ADR.
 - External binaries (installed by `scripts/bootstrap.sh`, checked by `eday doctor`): `ffmpeg`, `whisper-cpp` (+ model in `~/.editday/models/`), `xcodegen`. Optional, installed by the user: Blender 5+ (ADR 0031).
-- Formatting: `swift-format` (Xcode toolchain) via `scripts/lint.sh`.
+- Formatting: `swift-format` (Xcode toolchain) with `.swift-format`. `scripts/lint.sh` checks the lines changed since main, `lint.sh all` everything; neither reports layout, because the code is more compact than the tool's one style. Do not reformat existing files.
 - Build/test: `swift build`, `swift test`, `xcodegen && xcodebuild -scheme EditDay build`.
 
 ## 3. Runtime layout (user data)

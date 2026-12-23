@@ -37,6 +37,16 @@ import Testing
         #expect(LeftoverFiles.sweep(projectDir: dir).isEmpty)
     }
 
+    /// An export that was asleep with the Mac for an hour still has its file open.
+    @Test func aFileInUseStays() throws {
+        let name = "renders/.export-\(Self.id).mp4", dir = try project([name: 7200])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let open = try FileHandle(forUpdating: dir.appendingPathComponent(name))
+        #expect(LeftoverFiles.sweep(projectDir: dir).isEmpty)
+        try open.close()
+        #expect(LeftoverFiles.sweep(projectDir: dir) == [name])
+    }
+
     @Test func linkedFoldersAreNotTouched() throws {
         let other = try project(["real/.export-\(Self.id).mp4": 7200]), dir = try project(["project.json": 0])
         defer { for d in [other, dir] { try? FileManager.default.removeItem(at: d) } }

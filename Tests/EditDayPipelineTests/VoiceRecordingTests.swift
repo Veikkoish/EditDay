@@ -21,6 +21,8 @@ private final class FakeCapture: AudioCapturing, @unchecked Sendable {
 
 private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pieces: [AudioStitchPiece] = [] }
 
+@MainActor private final class Disk { var works = false, tries = 0 }
+
 @MainActor @Suite struct VoiceRecordingTests {
     private func wait(_ r: VoiceRecording, until phase: VoiceRecording.Phase) async {
         for _ in 0..<500 where r.phase != phase { try? await Task.sleep(for: .milliseconds(10)) }
@@ -122,17 +124,17 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
     @Test func aTakeThatCannotBeSavedIsKept() async throws {
         let fake = FakeCapture()
         let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 }, step: .milliseconds(5))
-        var works = false, tries = 0
-        r.begin(go: { _ in 1 }, save: { file, _ in tries += 1; return works && FileManager.default.fileExists(atPath: file.path) })
+        let disk = Disk()
+        r.begin(go: { _ in 1 }, save: { file, _ in disk.tries += 1; return disk.works && FileManager.default.fileExists(atPath: file.path) })
         await wait(r, until: .recording)
         r.stop()
         await wait(r, until: .paused)
         let file = try #require(fake.file)
         #expect(r.saveFailed && r.errorMessage != nil && !r.take.isEmpty && FileManager.default.fileExists(atPath: file.path))
-        works = true
+        disk.works = true
         r.stop()
         await wait(r, until: .idle)
-        #expect(tries == 2 && !r.saveFailed && r.errorMessage == nil && r.take.isEmpty)
+        #expect(disk.tries == 2 && !r.saveFailed && r.errorMessage == nil && r.take.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -179,6 +181,23 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         r.stop()
         await wait(r, until: .idle)
         #expect(saved)
+    }
+
+    /// "The take up to there is kept" was shown even when nothing of the last part could be read.
+    @Test func aLostPartOfATakeIsNotCalledKept() async {
+        let fake = FakeCapture()
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in fake.stopFails ? nil : 2 }, step: .milliseconds(5))
+        r.begin(go: { $0 ?? 0 }, save: { _, _ in true })
+        await wait(r, until: .recording)
+        r.pause()
+        await wait(r, until: .paused)
+        r.resume()
+        await wait(r, until: .recording)
+        fake.stopFails = true
+        fake.endedByItself = true
+        await wait(r, until: .paused)
+        #expect(r.take.end == 2)
+        #expect(r.errorMessage?.contains("last part was lost") == true)
     }
 
     /// The end that arrives before anyone asked for it is handed out by the next stop.

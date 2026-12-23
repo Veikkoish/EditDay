@@ -28,18 +28,27 @@ struct MeteredRequest: Sendable {
 
         let estimate = ledger.estimate(service: service, units: 1)
         do { try ledger.checkBudget(service: service, estimatedUSD: estimate) } catch { throw .ledger(error) }
-        let response = try await transport.send(request, maxBytes: Self.maxResponseBytes)
+        guard !Task.isCancelled else { throw .cancelled }
+        let response: HTTPResponse
+        do { response = try await transport.send(request, maxBytes: Self.maxResponseBytes) } catch {
+            // The service may bill what it was asked although nobody waited for the answer.
+            if estimate > 0, error == .cancelled || error == .timedOut { try record(estimate) }
+            throw error
+        }
         if response.status == 429 {
             let seconds = response.retryAfter.flatMap(Self.retrySeconds) ?? 60
             throw .rateLimited(service: name.capitalized, minutes: max(1, Int(ceil(min(seconds, 86_400) / 60))))
         }
         guard (200..<300).contains(response.status) else { throw .http(service: name, status: response.status) }
         // Billed once the API answers 2xx, so record before parsing.
-        do {
-            try ledger.record(UsageEntry(
-                project: project, service: service, operation: "search", units: 1, unit: unit, estCostUSD: estimate))
-        } catch { throw .ledger(error) }
+        try record(estimate)
         return response.body
+    }
+
+    private func record(_ cost: Double) throws(SearchError) {
+        do {
+            try ledger.record(UsageEntry(project: project, service: service, operation: "search", units: 1, unit: unit, estCostUSD: cost))
+        } catch { throw .ledger(error) }
     }
 
     static func retrySeconds(_ value: String) -> Double? {

@@ -17,6 +17,26 @@ public struct RenderRecord: Codable, Sendable, Equatable {
     public var platform: String? = nil
     public var trackSignature: String? = nil
     public var fileIdentity: String? = nil
+    /// What the video was made from, so that a new version that changes nothing in it needs no new export.
+    public var contentKey: String? = nil
+
+    /// Whether the video still shows the project as it is now.
+    func matches(_ project: Project, projectDir: URL) -> Bool {
+        projectVersion == project.version || contentKey != nil && contentKey == Self.contentKey(project, projectDir: projectDir)
+    }
+
+    /// Everything of the project that can show in the video: the words are kept beside it, and dismissed suggestions are not in it.
+    static func contentKey(_ project: Project, projectDir: URL) -> String? {
+        var project = project
+        project.version = 0
+        project.dismissedSuggestions = nil
+        guard var data = try? ProjectCoding.encode(project) else { return nil }
+        for file in [TranscriptFiles.wordsFile, TranscriptFiles.captionsFile] {
+            data.append(Data(file.utf8))
+            if let more = try? Data(contentsOf: projectDir.appendingPathComponent(file)) { data.append(more) }
+        }
+        return ProjectSnapshot.digest(of: data)
+    }
 }
 
 public struct RenderSummary: Codable, Sendable, Equatable {
@@ -136,7 +156,7 @@ public struct RenderProject: Sendable {
             motionNotes += mattes.notes
             cutout = MatteCache.cutoutInput(background: resolved.background, mattes: mattes.mattes)
         }
-        let project = inputs.project
+        let project = inputs.project, contentKey = RenderRecord.contentKey(inputs.project, projectDir: projectDir)
         let style = (caption: inputs.style, audio: inputs.audio)
         var timeline = inputs.timeline
         let subtitleText = subtitles ? Subtitles.srt(timeline.captions) : nil
@@ -173,7 +193,8 @@ public struct RenderProject: Sendable {
         guard let fileIdentity = ContentHashCache.fileIdentity(report.file) else { throw .user("Cannot verify the completed export. Render again.") }
         let record = RenderRecord(
             report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
-            projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity)
+            projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity,
+            contentKey: contentKey)
         if captions { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
 
         if !preview {
@@ -184,8 +205,16 @@ public struct RenderProject: Sendable {
             } catch { motionNotes.append("motion cache not cleaned: \(error.message)") }
         }
 
-        let subtitleFile = subtitleText == nil ? nil : target.deletingPathExtension().appendingPathExtension("srt")
-        if let subtitleText, let subtitleFile { try SubtitleExport.write(subtitleText, to: subtitleFile) }
+        var subtitleFile: URL?
+        if let subtitleText {
+            let beside = target.deletingPathExtension().appendingPathExtension("srt")
+            // The video is done by now: subtitles that cannot be written are no reason to call the export failed.
+            do throws(PipelineError) {
+                if out == nil { try SubtitleExport.write(subtitleText, to: beside); subtitleFile = beside } else {
+                    subtitleFile = try SubtitleExport.writeBeside(subtitleText, at: beside)
+                }
+            } catch { motionNotes.append("no subtitles: \(error.message)") }
+        }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
         let dims = preview ? (540, 960) : (timeline.width, timeline.height)
         return RenderSummary(

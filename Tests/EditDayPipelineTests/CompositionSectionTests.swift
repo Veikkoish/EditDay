@@ -47,6 +47,16 @@ import Testing
         #expect(await session.content.timeline.compositionSection(atMs: 500) == nil)
     }
 
+    /// The layouts of a video whose every word was cut came back over whatever was put on the timeline next.
+    @Test func cuttingEverythingLeavesNoSections() async throws {
+        let fixture = try SessionFixture()
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        try await session.applySection(.init(startMs: 3500, endMs: 5000, mode: .video), expected: session.state().base)
+        try await session.removeWords(0...(SessionFixture.words.count - 1), wordsDigest: await session.content.wordsDigest)
+        let project = try fixture.store.load()
+        #expect(project.cuts.isEmpty && project.compositionSections == nil)
+    }
+
     @Test func cutRestore() async throws {
         let fixture = try SessionFixture()
         let session = try await ProjectSession.open(fixture.dir, watch: false)

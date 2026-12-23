@@ -87,6 +87,39 @@ extension Transcribe {
             correctionSkipped: rebuilt.correctionSkipped, file: TranscriptFiles.wordsFile, version: updated.version)
     }
 
+    /// Pictures and motion cues name words by number. After the same recording was heard again they move to the words now said at
+    /// that moment. The words of another recording are other words: pictures then keep their place on the timeline.
+    static func followWords(_ p: inout Project, from old: WordTranscript, to new: WordTranscript) {
+        func source(_ i: Int, _ t: WordTranscript) -> String { t.words[i].source ?? t.source ?? "" }
+        func next(_ i: Int, _ time: KeyPath<Word, Double>) -> Int? {
+            guard old.words.indices.contains(i) else { return nil }
+            let at = old.words[i][keyPath: time], recording = source(i, old)
+            return new.words.indices.filter { source($0, new) == recording }
+                .min { abs(new.words[$0][keyPath: time] - at) < abs(new.words[$1][keyPath: time] - at) }
+        }
+        for i in p.cutaways.indices {
+            let picture = p.cutaways[i]
+            func follow(_ anchor: Anchor, _ time: KeyPath<Word, Double>) -> Anchor? {
+                guard case .word(let word) = anchor else { return anchor }
+                return next(word, time).map { .word($0) }
+            }
+            if let start = follow(picture.start, \.start), let end = follow(picture.end, \.end) {
+                p.cutaways[i].start = start
+                p.cutaways[i].end = end
+            } else if picture.manualRange == nil {
+                p.cutaways[i].manualRange = TimelineBuilder.soloOutputRange(of: picture, project: p, words: old)
+            }
+            guard var params = picture.params?.objectValue, var cues = params["cues"]?.objectValue else { continue }
+            for (name, cue) in cues {
+                guard var value = cue.objectValue, let word = value["word"]?.doubleValue.map({ Int($0) }), let now = next(word, \.start) else { continue }
+                value["word"] = .int(Int64(now))
+                cues[name] = .object(value)
+            }
+            params["cues"] = .object(cues)
+            p.cutaways[i].params = .object(params)
+        }
+    }
+
     /// Lets go of everything that points into the old word list: overlays keep their place on the timeline, motion
     /// cues move to the word now at that moment, and captions made from the old words make way for the new ones.
     static func releaseOldWords(_ p: inout Project, inputs: RenderInputs, words: WordTranscript) {

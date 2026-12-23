@@ -69,4 +69,20 @@ struct AudioRippleTests {
         p.audioMix?.tracks[0].referenceSource = "a"
         #expect(offsets(cut(p, 5...6)) == [12])
     }
+
+    /// Words follow the first place their footage plays, so cutting them changes only the hook.
+    @Test func aWordCutInFootageThatPlaysTwiceMovesWhatComesAfter() {
+        var p = project([("voice", 20, 5, nil)])
+        p.cuts = [Cut(id: "hook", source: "a", in: 55, out: 60), Cut(id: "body", source: "a", in: 0, out: 60)]
+        p.captions.manual = [RenderTimeline.Caption(text: "On the body", start: 20, end: 21)]
+        var q = p
+        q.cuts = [Cut(id: "hook", source: "a", in: 55, out: 57), Cut(id: "c3", source: "a", in: 58, out: 60), p.cuts[1]]
+        PrecisionPicture.rippleTranscript(&q, from: p)
+        #expect(q.captions.manual.first?.start == 19 && offsets(q) == [19])
+        // The whole hook.
+        q = p
+        q.cuts = [p.cuts[1]]
+        PrecisionPicture.rippleTranscript(&q, from: p)
+        #expect(q.captions.manual.first?.start == 15 && offsets(q) == [15])
+    }
 }

@@ -8,6 +8,8 @@ import Testing
         project.cuts = [Cut(id: "c1", source: "a", in: 0, out: 5)]
         var clip = Cutaway(id: "k", start: .t(1), end: .t(2), kind: .motion)
         clip.params = .object(["values": .object(["time": .number(5e12)])])  // a template's own number
+        // Fields of a newer version, or of another tool, may hold dates.
+        clip.extras = ["review": .object(["time": .number(1_766_400_000)])]
         project.cutaways = [clip]
         // Dates kept beside the video are not times in it.
         project.publish = ["youtube": .object(["time": .number(1_766_400_000)])]
@@ -18,6 +20,17 @@ import Testing
         #expect { try ProjectCoding.decode(Data(bad.utf8)) } throws: { "\($0)".contains("cuts[0].out") }
         project.cuts[0].out = 1e19
         #expect(throws: StoreError.self) { try ProjectCoding.encode(project) }
+    }
+
+    /// Projects from before suggestions could be dismissed open and save unchanged.
+    @Test func dismissedSuggestionsAreOptional() throws {
+        var project = Project.new(id: "p", title: "P")
+        let old = try ProjectCoding.encode(project)
+        #expect(!String(decoding: old, as: UTF8.self).contains("dismissedSuggestions"))
+        #expect(try ProjectCoding.encode(ProjectCoding.decode(old)) == old)
+        project.dismissedSuggestions = ["filler:a@1.000"]
+        let read = try ProjectCoding.decode(try ProjectCoding.encode(project))
+        #expect(read == project && read.extras.isEmpty)
     }
 
     @Test func wholeNumbersEqualThemselvesAfterASave() throws {

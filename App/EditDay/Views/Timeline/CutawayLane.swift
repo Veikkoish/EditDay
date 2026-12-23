@@ -109,6 +109,7 @@ struct CutawayBlockView: View {
             .contextMenu {
                 if c.kind != .motion {
                     Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
+                    Button("Find Another…") { model.findAnother(for: c) }
                 } else {
                     Button("Render Now") { model.timeline.render(id: c.id) }
                 }

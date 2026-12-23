@@ -169,7 +169,7 @@ public struct Eval: Sendable {
         var renderFile: URL?
         let recordURL = projectDir.appendingPathComponent(RenderProject.recordFile)
         if fm.fileExists(atPath: recordURL.path), let record = try? TranscriptFiles.read(RenderRecord.self, recordURL),
-           record.preset == "final", record.projectVersion == project.version,
+           record.preset == "final", record.matches(project, projectDir: projectDir),
            fm.fileExists(atPath: record.report.file.path), let o = record.report.loudnessOut {
             out = o; gain = record.report.gainDB; renderFile = record.report.file
         } else if let latest = Self.latestFinalRender(projectDir: projectDir, version: project.version) {

@@ -30,6 +30,8 @@ extension ProjectStore {
         }
         let files = try historyFiles()
         var project = try snapshot(version, in: files)
+        // The folder has the newest name.
+        if let newest = files.keys.sorted(by: >).lazy.compactMap({ try? snapshot($0, in: files) }).first { project.title = newest.title }
         let kept = freeDamagedFile()
         do { try FileManager.default.copyItem(at: projectFile, to: kept) } catch {
             throw .io(path: kept.path, message: error.localizedDescription)

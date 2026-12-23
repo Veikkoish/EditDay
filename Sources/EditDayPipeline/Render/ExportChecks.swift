@@ -76,9 +76,13 @@ public enum ExportChecks {
             opens[url] = ok
             if !ok { out.append(ExportIssue(kind: .unreadableFile, message: "\(title(c.id, content)) cannot be opened and will not show.", time: c.outputStart)) }
         }
-        let mix = platform.map { content.inputs.project.audioMix?.forPlatform($0) } ?? content.inputs.project.audioMix
-        for t in mix?.tracks ?? [] where !t.level.muted && !exists(projectDir.appendingPathComponent(t.asset)) {
-            out.append(ExportIssue(kind: .missingFile, message: "The sound \(t.name) is missing.", time: nil))
+        for t in content.inputs.project.audioMix?.forPlatform(platform).tracks ?? [] where !t.level.muted {
+            let url = projectDir.appendingPathComponent(t.asset)
+            if !exists(url) {
+                out.append(ExportIssue(kind: .missingFile, message: "The sound \(t.name) is missing, so the video cannot be exported.", time: nil))
+            } else if !MediaCheck.opensAsSound(url) {
+                out.append(ExportIssue(kind: .unreadableFile, message: "The sound \(t.name) cannot be opened, so the video cannot be exported.", time: nil))
+            }
         }
         let project = content.inputs.project
         if project.layout == .cutout, let background = project.typedBackground, background.knownKind != .motion {
@@ -131,7 +135,7 @@ public enum ExportChecks {
             return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - missing / s.speed : s.outputEnd)
         }
         for c in timeline.cutaways where c.kind == "motion"
-            || ((c.transformKeyframes ?? []).isEmpty && c.isBackground(transform: c.transform ?? OverlayTransform())) {
+            || ((c.transformKeyframes ?? []).isEmpty && c.fillsCanvas(transform: c.transform ?? OverlayTransform())) {
             covered.append(c.outputStart...max(c.outputStart, c.outputEnd))
         }
         covered.sort { $0.lowerBound < $1.lowerBound }
@@ -162,7 +166,7 @@ public enum ExportChecks {
     }
 
     private static func sound(_ content: SessionContent, platform: String?) -> [ExportIssue] {
-        let project = content.inputs.project, mix = platform.map { project.audioMix?.forPlatform($0) } ?? project.audioMix
+        let project = content.inputs.project, mix = project.audioMix?.forPlatform(platform)
         let withSound = Set(project.sources.filter { $0.hasAudio != false }.map(\.id))
         let camera = mix?.camera.muted != true
             && content.timeline.segments.contains { $0.includeAudio != false && withSound.contains($0.sourceId) }
@@ -174,7 +178,7 @@ public enum ExportChecks {
     /// A microphone lined up with a camera whose own sound still plays: the voice is heard twice and sounds hollow.
     private static func doubledVoice(_ content: SessionContent, platform: String?) -> [ExportIssue] {
         let project = content.inputs.project
-        guard let mix = platform.map({ project.audioMix?.forPlatform($0) }) ?? project.audioMix, !mix.camera.muted else { return [] }
+        guard let mix = project.audioMix?.forPlatform(platform), !mix.camera.muted else { return [] }
         for track in mix.tracks where !track.level.muted {
             // Room sound kept far below the microphone is a choice.
             guard let id = track.referenceSource, mix.camera.gainDB > track.level.gainDB - 15,

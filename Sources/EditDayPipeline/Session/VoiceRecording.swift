@@ -49,6 +49,8 @@ public final class VoiceRecording {
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var segmentStart = 0.0
     @ObservationIgnored private var segmentFile: URL?
+    /// Nothing of the latest segment could be read back.
+    @ObservationIgnored private var lost = false
     @ObservationIgnored private var go: (@MainActor (Double?) -> Double)?
     @ObservationIgnored private var halt: (@MainActor () -> Void)?
     @ObservationIgnored private var save: (@MainActor (URL, Double) async -> Bool)?
@@ -170,6 +172,7 @@ public final class VoiceRecording {
         clock?.cancel()
         halt?()
         let start = segmentStart, recorded = elapsed, file = segmentFile
+        lost = false
         task = Task {
             do {
                 let file = try await capture.stop()
@@ -178,7 +181,11 @@ public final class VoiceRecording {
             } catch {
                 report(error)
                 // What was written before the failure is often fine.
-                if let file, let duration = await measure(file), duration > 0 { take.add(file: file, start: start, duration: duration) }
+                if let file, let duration = await measure(file), duration > 0 {
+                    take.add(file: file, start: start, duration: duration)
+                } else {
+                    lost = true
+                }
             }
             await then()
         }
@@ -186,7 +193,8 @@ public final class VoiceRecording {
 
     private func pauseAfterInterruption() {
         guard !take.isEmpty else { phase = .idle; return }
-        errorMessage = "Recording stopped by itself; the microphone may have been disconnected. The take up to there is kept."
+        errorMessage = "Recording stopped by itself; the microphone may have been disconnected. "
+            + (lost ? "The last part was lost; what you recorded before it is kept." : "The take up to there is kept.")
         phase = .paused
     }
 

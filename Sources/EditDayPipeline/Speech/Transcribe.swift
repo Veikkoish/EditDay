@@ -178,6 +178,10 @@ public struct Transcribe: Sendable {
                       initialProject == nil || !FileManager.default.fileExists(atPath: wordsURL.path) else {
                     throw PipelineError.user("The recording, script or transcript changed while transcribing. Transcribe again.")
                 }
+                // Hidden captions are times in the old recording. In another one they would hide whatever is said then.
+                let old = try? TranscriptFiles.read(WordTranscript.self, wordsURL)
+                if let before = old?.source, before != src.id { p.captions.suppressed = [] }
+                if let old { Self.followWords(&p, from: old, to: rebuilt.transcript) }
                 try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
                 try TranscriptFiles.writeWordsLocked(rebuilt.transcript, applied: rebuilt.applied, projectDir: projectDir)

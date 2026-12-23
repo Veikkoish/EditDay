@@ -21,7 +21,7 @@ extension EditorPanel {
     var help: String {
         switch self {
         case .text: "Transcript, captions and text cards (⌘1)"
-        case .sources: "Media and audio (⌘3)"
+        case .sources: "Media, audio and pictures from the web (⌘3)"
         case .colors: "Color grading (⌘6)"
         }
     }
@@ -82,8 +82,8 @@ struct WorkPanel: View {
 
     var body: some View {
         switch panel {
-        case .text: BottomPanel(model: model, scrollable: scrollable, tabs: [.transcript, .captions, .text])
-        case .sources: BottomPanel(model: model, scrollable: scrollable, tabs: [.media, .audio], usesMediaTab: true)
+        case .text: BottomPanel(model: model, scrollable: scrollable, tabs: [.transcript, .captions, .text, .review])
+        case .sources: BottomPanel(model: model, scrollable: scrollable, tabs: [.media, .audio, .images], usesMediaTab: true)
         case .colors: ColorPanel(project: model, color: model.color, scrollable: scrollable)
         }
     }

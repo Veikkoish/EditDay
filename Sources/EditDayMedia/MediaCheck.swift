@@ -25,6 +25,11 @@ public enum MediaCheck {
         return asset.tracks.contains { $0.mediaType == .video }
     }
 
+    public static func opensAsSound(_ url: URL) -> Bool {
+        let asset: any BlockingAsset = AVURLAsset(url: url)
+        return asset.tracks.contains { $0.mediaType == .audio }
+    }
+
     /// Where the picture ends (seconds), which can be before the sound does; nil without any picture.
     public static func pictureEnd(_ url: URL) -> Double? {
         let asset: any BlockingAsset = AVURLAsset(url: url)

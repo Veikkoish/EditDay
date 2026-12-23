@@ -84,3 +84,28 @@ struct ValueStepper: View {
         }
     }
 }
+
+/// A plain icon button for rows and panels: 28×28 hit area, hover fill, tooltip.
+struct IconButton: View {
+    let systemImage: String
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    init(_ systemImage: String, help: String, action: @escaping () -> Void) {
+        self.systemImage = systemImage; self.help = help; self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage).font(.callout)
+                .frame(width: 28, height: 28)
+                .background(Color.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}

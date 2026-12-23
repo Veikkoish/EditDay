@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 enum BottomTab: String, CaseIterable, Identifiable, Sendable {
-    case transcript = "Transcript", captions = "Captions", media = "Media", audio = "Audio", text = "Text"
+    case transcript = "Transcript", captions = "Captions", media = "Media", audio = "Audio", text = "Text", review = "Review", images = "Images"
     var id: String { rawValue }
 }
 
@@ -48,6 +48,9 @@ final class ProjectModel {
     /// The project state `content` belongs to; gestures capture it when they start.
     private(set) var base = EditBase(version: 0, digest: "")
     private(set) var content: SessionContent
+    /// What `EditorSuggestions` finds in `content`.
+    private(set) var suggestions: [EditorSuggestion] = []
+    @ObservationIgnored var answeringSuggestion = false
     private(set) var historyState: HistoryState
     private(set) var activity: [ProjectStore.Activity] = []
     private(set) var captionRects: [NormalizedRect] = []
@@ -58,6 +61,8 @@ final class ProjectModel {
     private(set) var reloadError: String?
     private(set) var renderProgress: Double?
     private var renderRunID = UUID()
+    /// The version being exported; moves on with changes that do not show in the video.
+    @ObservationIgnored private var renderingVersion = 0
     private var renderTask: Task<Result<RenderSummary, PipelineError>, Never>?
     private(set) var renderCancelling = false
     var canCancelRender: Bool { renderTask != nil && !renderCancelling }
@@ -105,6 +110,8 @@ final class ProjectModel {
     var mediaTab: BottomTab = .media { didSet { panels.show(.sources) } }
     var panels = PanelsModel.shared
     let color = ColorModel()
+    /// Lives here so results survive switching tabs.
+    var images: ImageSearch
     var inspectorTab: InspectorTab = .style
     var selection: ClosedRange<Int>? {
         didSet { if selection != nil { timeline.selected = nil } }
@@ -128,6 +135,7 @@ final class ProjectModel {
         model.version = state.base.version
         model.base = state.base
         model.content = state.content
+        model.suggestions = EditorSuggestions.list(state.content)
         model.previewMode = PreviewMode(rawValue: UserDefaults.standard.string(forKey: "defaultPreviewMode") ?? "reels") ?? .reels
         model.timeline.project = model
         model.color.attach(to: model)
@@ -148,6 +156,7 @@ final class ProjectModel {
         youtubePublish = PublishModel(directory: session.directory, paths: paths)
         instagramPublish = InstagramPublishModel(directory: session.directory, paths: paths)
         tiktokPublish = TikTokPublishModel(directory: session.directory, paths: paths)
+        images = ImageSearch(projectDir: session.directory, paths: paths)
         self.directory = session.directory
         self.paths = paths
         self.content = content
@@ -163,6 +172,7 @@ final class ProjectModel {
         playback.shutdown()
         timeline.close()
         color.close()
+        images.close()
         let session = session
         Task { await session.close() }
     }
@@ -202,7 +212,7 @@ final class ProjectModel {
 
     func sync() async {
         let state = await session.state()
-        let old = content, new = state.content
+        let old = content, new = state.content, oldVersion = version
         historyState = state.history
         title = state.title
         version = state.base.version
@@ -215,6 +225,12 @@ final class ProjectModel {
         defer { prepareSectionMattesIfNeeded() }
         guard new != old else { return }
         content = new
+        suggestions = EditorSuggestions.list(new)
+        if new.differsOnlyInSuggestions(from: old) {
+            if exportedVersion == oldVersion { exportedVersion = version }  // still the same video
+            if renderingVersion == oldVersion { renderingVersion = version }
+            return playback.releasePlayhead()
+        }
         timeline.contentChanged(new)
         color.contentChanged()
         // New colours are drawn into the running preview; nothing else about the edit moved.
@@ -290,35 +306,6 @@ final class ProjectModel {
         captionBoundsReady = rects.count == content.captions.count
     }
 
-    func visitCaptionViolation(for platform: Platform.ID, forward: Bool) {
-        guard let time = CaptionSafeZoneNavigation.destination(
-            in: captionViolations[platform] ?? [], at: playback.time, forward: forward) else { return }
-        playback.pause()
-        playback.seek(to: time)
-        timeline.follow(time)
-    }
-
-    // MARK: - Derived
-
-    func caption(at t: Double) -> CaptionItem? {
-        content.captions.first { t >= $0.outputStart && t < $0.outputEnd }
-    }
-
-    var currentCaptionRect: NormalizedRect? {
-        guard let c = caption(at: playback.time), captionRects.indices.contains(c.id) else { return nil }
-        return captionRects[c.id]
-    }
-
-    /// Canvas frames of the graphics showing now that are not plain full-frame backgrounds.
-    var currentGraphicRects: [NormalizedRect] {
-        content.timeline.cutaways.compactMap { $0.visibleFootprint(atOutput: playback.time) }
-    }
-
-    var currentWord: Int? {
-        guard playback.isPlaying || playback.time > 0 else { return nil }
-        return content.wordIndex(atOutput: playback.time)
-    }
-
     // MARK: - Render
 
     func render(platform: String? = nil, options: ExportOptions = ExportOptions()) {
@@ -330,7 +317,8 @@ final class ProjectModel {
         statusLine = nil
         exportedFile = nil
         exportError = nil
-        let paths = paths, dir = directory, startVersion = version
+        let paths = paths, dir = directory
+        renderingVersion = version
         let folder = ExportFolder.path
         let progress: @Sendable (Double) -> Void = { [weak self] value in
             Task { @MainActor in
@@ -366,7 +354,7 @@ final class ProjectModel {
                     let file = try await Task.detached { try ExportFolder.add(rendered, subtitles: subtitles, to: folder) }.value
                     exportedFile = file
                     exportedPlatform = platform
-                    exportedVersion = startVersion
+                    exportedVersion = renderingVersion
                     exportedOptions = options
                     exportedTrackSignature = summary.trackSignature ?? ""
                     statusLine = "Exported \(file.lastPathComponent)"

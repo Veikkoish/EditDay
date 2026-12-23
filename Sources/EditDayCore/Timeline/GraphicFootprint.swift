@@ -16,6 +16,13 @@ extension RenderTimeline.Cutaway {
         placement.box == .full && placement.fit == .cover && t.isIdentity
     }
 
+    /// True when nothing of the canvas shows around or through this graphic: a background, also when it is enlarged or moved.
+    public func fillsCanvas(transform t: OverlayTransform) -> Bool {
+        guard placement.box == .full, placement.fit == .cover, t.opacity >= 1 else { return false }
+        let r = GraphicFootprint.rect(placement.box, t), slack = 1e-6
+        return r.x <= slack && r.y <= slack && r.x + r.width >= 1 - slack && r.y + r.height >= 1 - slack
+    }
+
     /// The canvas frame of this graphic at an output time, or nil when it is not showing or is a plain background.
     /// Keyframes are read at seconds since the graphic started.
     public func visibleFootprint(atOutput time: Double) -> NormalizedRect? {

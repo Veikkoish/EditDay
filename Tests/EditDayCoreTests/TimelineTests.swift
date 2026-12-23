@@ -18,6 +18,36 @@ import Testing
         #expect(map.sourceTime(forOutput: 9) == nil)
     }
 
+    /// The quick lookups must answer exactly as a look at every cut would, with repeats, touching cuts, gaps and speed.
+    @Test func lookupsMatchAFullSearch() {
+        var random = TimelineEditPropertyTests.Seeded(state: 7)
+        for round in 0..<300 {
+            var cursor = 0.0
+            let ordered = round % 2 == 0
+            let cuts = (0..<Int.random(in: 0...9, using: &random)).map { i -> Cut in
+                let from = ordered ? cursor + [0, 0, 0.5].randomElement(using: &random)! : Double(Int.random(in: 0...12, using: &random)) / 2
+                cursor = from + Double(Int.random(in: 1...4, using: &random)) / 2
+                var cut = Cut(id: "c\(i)", source: ["a", "b"].randomElement(using: &random)!, in: from, out: cursor)
+                if Int.random(in: 0...3, using: &random) == 0 { cut.speed = 2 }
+                if Int.random(in: 0...4, using: &random) == 0 { cut.outputStart = Double(i) * 2.5 }
+                return cut
+            }
+            let map = TimelineMap(cuts: cuts), entries = map.entries
+            for step in -2...60 {
+                let time = Double(step) / 4
+                for source in ["a", "b", "c"] {
+                    #expect(map.entryIndex(forSource: source, time: time)
+                        == entries.firstIndex { $0.sourceId == source && time >= $0.sourceIn && time <= $0.sourceOut })
+                }
+                let playing = entries.first { time + 1e-9 >= $0.outputStart && time + 1e-9 < $0.outputEnd }
+                    ?? (abs(time - map.duration) < 1e-9 ? entries.last : nil)
+                let found = map.sourceTime(forOutput: time)
+                #expect(found?.sourceId == (time < 0 ? nil : playing?.sourceId))
+                #expect(found?.time == (time < 0 ? nil : playing?.source(atOutput: time)))
+            }
+        }
+    }
+
     @Test func roundTrips() throws {
         let map = TimelineMap(cuts: cuts)
         for t in stride(from: 0.0, through: 4.99, by: 0.13) {

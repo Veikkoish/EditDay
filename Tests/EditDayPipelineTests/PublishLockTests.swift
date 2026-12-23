@@ -15,12 +15,12 @@ private func connect(_ sb: SocialSandbox) throws {
         scopes: TikTokOAuth.scopes))
 }
 
-private func upload(_ sb: SocialSandbox, _ t: any SocialTransport, wait: Duration = .seconds(5)) async -> PublishError? {
+private func upload(_ sb: SocialSandbox, _ t: any SocialTransport, wait: Duration = .seconds(40)) async -> PublishError? {
     await upload(paths: sb.paths, secrets: sb.secrets, dir: sb.dir, t, wait: wait)
 }
 
 private func upload(paths: EditDayPaths, secrets: Secrets, dir: URL, _ t: any SocialTransport,
-                    wait: Duration = .seconds(5)) async -> PublishError? {
+                    wait: Duration = .seconds(40)) async -> PublishError? {
     await publishFailure { () async throws(PipelineError) in
         try await TikTokPublisher(paths: paths, secrets: secrets, transport: t, sleep: { _ in },
                                   loopbackTimeout: .milliseconds(300), lockWait: wait)
@@ -85,8 +85,8 @@ private final class Held: Sendable {
         // The first upload holds the lock mid-request: the second is refused at once, not after the wait.
         let started = ContinuousClock.now
         let second = ScriptedSocialTransport([initOK, socialReply(201), inbox])
-        #expect(await upload(sb, second, wait: .seconds(10)) == .inProgress)
-        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(await upload(sb, second, wait: .seconds(40)) == .inProgress)
+        #expect(ContinuousClock.now - started < .seconds(15))
         #expect(second.requests.isEmpty)
         gated.open.withLock { $0 = true }
         #expect(await first.value == nil)

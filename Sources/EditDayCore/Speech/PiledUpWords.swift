@@ -12,12 +12,19 @@ public enum PiledUpWords {
         while i < words.count {
             var end = i + 1
             while end < words.count, words[end].start - words[end - 1].start < step { end += 1 }
+            // The good copy can begin on the same instant; its first word is not part of the pile.
+            if end - i > shortest, end < words.count, same(words[end - 1], words[i]), same(words[end], words[i + 1]) { end -= 1 }
             if end - i >= shortest, isRepeated(words[i..<end], by: words[end...]) { i = end } else {
                 out.append(words[i])
                 i += 1
             }
         }
         return out
+    }
+
+    private static func same(_ a: Word, _ b: Word) -> Bool {
+        let text = TextNormalizer.normalize(a.text)
+        return !text.isEmpty && text == TextNormalizer.normalize(b.text)
     }
 
     /// The first words of the pile come again, give or take how they were heard.

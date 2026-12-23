@@ -148,3 +148,11 @@ struct RealProjectSafetyTests {
         await s.close()
     }
 }
+
+@Suite struct MotionColorTests {
+    /// The browser draws every CSS name, so none of them is a mistake.
+    @Test(arguments: ["hotpink", "RebeccaPurple", "dodgerblue", "currentColor", "white", "#FFD60A", "rgb(1 2 3)"])
+    func cssColorsAreColors(name: String) { #expect(MotionSettings.isColor(name)) }
+
+    @Test(arguments: ["pinkish", "FFD60A", ""]) func otherWordsAreNot(name: String) { #expect(!MotionSettings.isColor(name)) }
+}

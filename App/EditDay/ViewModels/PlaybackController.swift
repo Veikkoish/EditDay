@@ -60,8 +60,39 @@ final class PlaybackController {
                 self.time = t.seconds.isFinite ? t.seconds : 0
                 self.isAtEnd = self.duration > 0 && self.time >= self.duration && self.player.rate == 0
                 self.isPlaying = self.player.rate != 0
+                self.advanceSkipPreview()
             }
         }
+    }
+
+    /// Set while a moment plays as it would without a part of it.
+    private(set) var skipPreview: SkipPreview?
+
+    /// Plays around `range` as if it were cut, changing nothing, and returns to it. Anything else the user does ends it.
+    func preview(without range: ClosedRange<Double>) {
+        guard hasItem, let preview = SkipPreview(skipping: range, duration: duration) else { return }
+        seek(to: preview.start)
+        skipPreview = preview
+        player.rate = 1
+        isPlaying = true
+    }
+
+    private func advanceSkipPreview() {
+        guard var preview = skipPreview, isPlaying else { return }
+        let step = preview.step(at: time, interval: 1.0 / 30)
+        switch step {
+        case .play: break
+        case .jump(let target):
+            seek(to: target)  // ends the preview, which goes on after the part it skips
+            skipPreview = preview
+        case .stop:
+            finish(preview)
+        }
+    }
+
+    private func finish(_ preview: SkipPreview) {
+        pause()
+        seek(to: preview.skip.lowerBound)
     }
 
     func shutdown() {
@@ -113,6 +144,7 @@ final class PlaybackController {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         isAtEnd = false
+        skipPreview = nil
         dropTrim()
         resetSeeks()
         player.replaceCurrentItem(with: nil)
@@ -125,10 +157,13 @@ final class PlaybackController {
     }
 
     private func install(_ new: PreviewItem) {
-        let rate = player.rate
+        // An edit during a skip preview, usually accepting it, ends it at its place.
+        let shown = skipPreview, rate = shown == nil ? player.rate : 0
+        if shown != nil { player.pause(); isPlaying = false }
         rebuilding = false
         defer { holdingPlayhead = false }
         var target = isTrimming || seekQueue.isSeeking || rate == 0 ? time : player.currentTime().seconds
+        if let shown { target = shown.skip.lowerBound }
         if !target.isFinite { target = 0 }
         if let old = item, !holdingPlayhead { target = new.map.outputTime(mapping: target, from: old.map) }
         target = min(max(target, 0), new.duration)
@@ -144,6 +179,7 @@ final class PlaybackController {
                 self.time = self.duration
                 self.isAtEnd = true
                 self.isPlaying = false
+                if let preview = self.skipPreview { self.finish(preview) }
             }
         }
         item = new
@@ -158,6 +194,7 @@ final class PlaybackController {
     /// One decode in flight; newer scrub targets replace the queued target rather than cancel it.
     func seek(to t: Double, precise: Bool = true) {
         guard hasItem, t.isFinite, duration.isFinite else { return }
+        skipPreview = nil
         endTrim(restoringFrame: false)
         let clamped = min(max(t, 0), duration)
         time = clamped
@@ -244,6 +281,7 @@ final class PlaybackController {
     }
 
     func pause() {
+        skipPreview = nil
         player.pause()
         isPlaying = false
         if regradedPlaying { redrawIfPaused() }
@@ -253,6 +291,7 @@ final class PlaybackController {
     func forward() {
         guard hasItem else { return }
         endTrim()
+        skipPreview = nil
         let rate = player.rate
         player.rate = rate > 0 ? min(rate * 2, 4) : 1
         isPlaying = true
@@ -261,6 +300,7 @@ final class PlaybackController {
     /// J: play backwards when the item supports it, otherwise step back one second.
     func backward() {
         endTrim()
+        skipPreview = nil
         guard hasItem, let current = player.currentItem else { return }
         if current.canPlayReverse {
             let rate = player.rate

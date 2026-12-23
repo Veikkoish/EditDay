@@ -65,6 +65,38 @@ final class EditDayUITests: EditorTestCase {
         XCTAssertTrue(waitFor { target.exists && target.label == before }, "undo did not restore the word")
     }
 
+    func testSuggestionIsVisitedDismissedAndBroughtBack() {
+        openTab("Review", in: "left-panel")
+        let opening = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'suggestion-hook'")).firstMatch
+        XCTAssertTrue(opening.waitForExistence(timeout: 5), "the opening is not suggested")
+        opening.click()
+        app.groups["left-panel"].buttons["Dismiss"].firstMatch.click()
+        XCTAssertTrue(waitFor { !opening.exists }, "the suggestion was not dismissed")
+        let again = app.buttons["suggestions-restore"]
+        XCTAssertTrue(again.waitForExistence(timeout: 5), "nothing offers to bring it back")
+        shot("suggestions-dismissed")
+        undo()
+        XCTAssertTrue(waitFor { opening.exists && !again.exists }, "undo did not bring the suggestion back")
+        openTab("Transcript", in: "left-panel")
+    }
+
+    /// Opens the tab only: a search would ask a real service.
+    func testImagesTabWaitsForAQuery() {
+        app.typeKey("3", modifierFlags: .command)
+        let tab = app.buttons["Images"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Sources has no Images tab")
+        tab.click()
+        let field = app.textFields["image-query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
+        let search = app.buttons["Search"].firstMatch
+        XCTAssertFalse(search.isEnabled, "an empty search can be sent")
+        field.click()
+        app.typeText("coil")
+        XCTAssertTrue(waitFor { search.isEnabled }, "a typed query cannot be sent")
+        XCTAssertFalse(app.buttons["image-result"].exists, "typing alone searched")
+        shot("images-tab")
+    }
+
     func testCaptionEditSavesAndShowsEdited() {
         openTab("Captions", in: "left-panel")
         let caption = app.staticTexts.matching(identifier: "caption-text").firstMatch

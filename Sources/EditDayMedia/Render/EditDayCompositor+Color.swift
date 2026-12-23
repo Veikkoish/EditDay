@@ -84,7 +84,8 @@ extension EditDayCompositor {
 final class Rec709Converter: Sendable {
     private struct State {
         var session: VTPixelTransferSession?
-        var pool: (pool: CVPixelBufferPool, width: Int, height: Int)?
+        /// One per frame size: recordings of different sizes can be on screen together. The last few sizes are kept.
+        var pools: [(pool: CVPixelBufferPool, width: Int, height: Int)] = []
     }
 
     private let state = Mutex(State())
@@ -108,15 +109,15 @@ final class Rec709Converter: Sendable {
             }
         }
         let width = CVPixelBufferGetWidth(source), height = CVPixelBufferGetHeight(source)
-        if state.pool?.width != width || state.pool?.height != height {
-            var pool: CVPixelBufferPool?
+        var pool = state.pools.first { $0.width == width && $0.height == height }?.pool
+        if pool == nil {
             CVPixelBufferPoolCreate(nil, nil, [
                 kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
                 kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferMetalCompatibilityKey: true,
             ] as CFDictionary, &pool)
-            state.pool = pool.map { ($0, width, height) }
+            if let pool { state.pools = state.pools.suffix(3) + [(pool, width, height)] }
         }
-        guard let session = state.session, let pool = state.pool?.pool else { return nil }
+        guard let session = state.session, let pool else { return nil }
         var target: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &target)
         guard let target else { return nil }

@@ -57,6 +57,7 @@ extension CompositionBuilder {
             }
             // AVFoundation only says that "the operation could not be completed".
             guard FileManager.default.fileExists(atPath: url.path) else {
+                if clip.level.muted { continue }
                 throw .unreadableSource(path: clip.asset, message: "the sound file is missing. Put it back or remove its track")
             }
             let asset = AVURLAsset(url: url)

@@ -275,4 +275,25 @@ extension ProjectSession {
             return "cutaway \(id): \(asset.kind) \(asset.relative) at \(String(format: "%.2f", start)) s"
         }
     }
+
+    /// Adds a photo or video over spoken words, and stays on them through later cuts.
+    @discardableResult
+    public func addCutaway(file: URL, over range: ClosedRange<Int>, wordsDigest: String?, lane: Int = 0,
+                           expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        let dir = directory
+        let asset = try await io.run { () throws(PipelineError) in
+            try CutawayEdit(paths: EditDayPaths()).importAsset(file, kind: nil, projectDir: dir)
+        }
+        return try await edit(command: "cutaway-add", expected: expected) { project, content throws(PipelineError) in
+            guard content.wordsDigest == wordsDigest, content.transcript.indices.contains(range.lowerBound),
+                  content.transcript.indices.contains(range.upperBound) else { throw Self.transcriptChanged }
+            let kept = content.transcript[range].filter(\.kept).map(\.index)
+            guard let first = kept.first, let last = kept.last else { throw .user("The selected words are cut. Restore them or select others.") }
+            let id = CutawayEdit.nextID(project.cutaways)
+            var c = Cutaway(id: id, start: .word(first), end: .word(last), kind: CutawayKind(rawValue: asset.kind), asset: asset.relative)
+            c.lane = lane
+            project.cutaways.append(c)
+            return "cutaway \(id): \(asset.kind) \(asset.relative) over words \(first)–\(last)"
+        }
+    }
 }

@@ -50,8 +50,17 @@ public struct URLSessionTransport: HTTPTransport {
         } catch let error as SearchError {
             throw error
         } catch let error as URLError {
+            switch error.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff: throw .offline
+            case .timedOut: throw .timedOut
+            case .cancelled: throw .cancelled
+            case .appTransportSecurityRequiresSecureConnection: throw .insecure
+            default: break
+            }
             // Only the code: URLError descriptions and userInfo can contain the URL (and so an api_key).
             throw .transport("network error \(error.code.rawValue)")
+        } catch is CancellationError {
+            throw .cancelled
         } catch {
             throw .transport("network error")
         }

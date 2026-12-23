@@ -21,10 +21,55 @@ import Testing
         #expect(result.contains { $0.kind == .emphasis && $0.start == 1.2 })
     }
 
-    @Test func bounded() {
-        let words = (0..<80).map { word($0, "um", Double($0), Double($0) + 0.1) }
-        #expect(EditorSuggestions.candidates(words: words).count == 30)
+    /// The list used to stop at 30 before pauses between clips were taken out, and nothing after that could be accepted.
+    @Test func onlyThePreviewIsBounded() async throws {
+        let f = try SessionFixture()
+        let words = (0..<40).map { Word(text: "um", start: Double($0) * 0.14, end: Double($0) * 0.14 + 0.1) }
+        try TranscriptFiles.write(WordTranscript(engine: "fake", source: "a", words: words), to: f.dir.appendingPathComponent(TranscriptFiles.wordsFile))
+        let preview = try EditorSuggestions.preview(projectDir: f.dir)
+        let session = try await ProjectSession.open(f.dir, watch: false)
+        let all = EditorSuggestions.list(await session.content)
+        #expect(all.count == 41 && preview.suggestions == Array(all.prefix(30)) && preview.more == 11)
+        let last = try #require(all.last)
+        _ = try await session.acceptSuggestion(id: last.id, expected: await session.state().base, wordsDigest: try #require(preview.wordsDigest))
+        #expect(EditorSuggestions.list(await session.content).count == 40)
     }
+
+    @Test func dismissedOnesStayAwayThroughEditsAndComeBackWithUndo() async throws {
+        let f = try SessionFixture()
+        var words = SessionFixture.words
+        words[0].text = "um"
+        words[5].text = "never"
+        try TranscriptFiles.write(WordTranscript(engine: "fake", source: "a", words: words), to: f.dir.appendingPathComponent(TranscriptFiles.wordsFile))
+        let session = try await ProjectSession.open(f.dir, watch: false)
+        func list() async -> [EditorSuggestion] { EditorSuggestions.list(await session.content) }
+        func kinds() async -> [EditorSuggestion.Kind] { await list().map(\.kind) }
+        #expect(await kinds() == [.filler, .hook, .pause, .emphasis])
+        let digest = try #require(await session.content.wordsDigest), before = await session.content
+        func dismiss(_ kind: EditorSuggestion.Kind) async throws {
+            let id = try #require(await list().first { $0.kind == kind }).id
+            try await session.dismissSuggestion(id: id, expected: await session.state().base, wordsDigest: digest)
+        }
+        try await dismiss(.pause)
+        #expect(await kinds() == [.filler, .hook, .emphasis])
+        let hidden = await session.content
+        #expect(hidden.differsOnlyInSuggestions(from: before) && hidden.timeline == before.timeline)
+        try await dismiss(.emphasis)
+        // The pause plays earlier once the filler is gone, and is still the one that was dismissed.
+        let filler = try #require(await list().first { $0.kind == .filler })
+        try await session.acceptSuggestion(id: filler.id, expected: await session.state().base, wordsDigest: digest)
+        #expect(await kinds() == [.hook])
+        let shorter = await session.content
+        #expect(!shorter.differsOnlyInSuggestions(from: before))
+        _ = try await session.undo()
+        _ = try await session.undo()
+        #expect(await kinds() == [.filler, .hook, .emphasis])
+        try await session.restoreSuggestions(expected: await session.state().base)
+        #expect(await kinds() == [.filler, .hook, .pause, .emphasis])
+        #expect(try f.store.load().dismissedSuggestions == nil)
+        await #expect(throws: PipelineError.self) { try await session.restoreSuggestions(expected: await session.state().base) }
+    }
+
     @Test func acceptingPauseIsExplicitStrictAndUndoable() async throws {
         let f = try SessionFixture()
         let preview = try EditorSuggestions.preview(projectDir: f.dir)
@@ -55,6 +100,17 @@ import Testing
         }
         let content = try SessionContent.load(project: p, projectDir: f.dir)
         #expect(!EditorSuggestions.candidates(content: content).contains { $0.kind == .pause })
+    }
+
+    /// A teaser of a phrase that comes again later: its words count as played in the teaser, and the later place looked silent.
+    @Test func speechThatPlaysTwiceIsNotAPause() throws {
+        let f = try SessionFixture()
+        let p = try f.store.mutate(command: "teaser") { p in
+            p.cuts = [Cut(id: "c1", source: "a", in: 3.45, out: 4.95), Cut(id: "c2", source: "a", in: 0, out: 6)]
+            return "teaser"
+        }
+        let pauses = EditorSuggestions.list(try SessionContent.load(project: p, projectDir: f.dir)).filter { $0.kind == .pause }
+        #expect(!pauses.contains { $0.end > 1.5 + 3.5 })
     }
 
     @Test func fillerAcceptanceRemovesOnlyThePreviewedOccurrence() async throws {

@@ -30,6 +30,10 @@ enum SnapshotKind: String, CaseIterable {
     /// The Colors panel alone (`--select <width>`, with `video`, `footage` or `ungraded` after a comma), and the window with it open.
     case colors, windowColors = "window-colors"
     case audio
+    /// The Review tab at its narrowest (`--select <width>` for another), and what it says when there is nothing left.
+    case review, reviewEmpty = "review-empty"
+    /// The Images tab with results, one of them chosen, and offline.
+    case images, imagesOffline = "images-offline"
     case timelineAudio = "timeline-audio"
     /// The top bar while busy: counting, several at once, not countable, and narrow.
     case headerWork = "header-work"
@@ -45,7 +49,7 @@ enum SnapshotKind: String, CaseIterable {
                   preset: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
         let sampleAudio = self == .audio || self == .timelineAudio
-        let dir = preset == nil && !sampleAudio && self != .phoneText && self != .pictureEditor ? projectDir : try Self.scratchCopy(of: projectDir)
+        let dir = preset == nil && !sampleAudio && self != .phoneText && self != .pictureEditor && self != .reviewEmpty ? projectDir : try Self.scratchCopy(of: projectDir)
         if sampleAudio { try Self.addSampleAudio(to: dir) }
         let model = try await ProjectModel.open(dir, paths: paths, live: false)
         if sampleAudio { try await Self.commitSampleMix(model); await ImportedAudioLane.preload(model: model) }
@@ -103,6 +107,18 @@ enum SnapshotKind: String, CaseIterable {
                 Divider()
                 TextPanel(model: model, still: true)
             }.frame(width: 420, height: 360))
+        case .review, .reviewEmpty:
+            model.bottomTab = .review
+            while self == .reviewEmpty, let next = model.suggestions.first, let digest = model.content.wordsDigest {
+                let base = model.base
+                guard await model.commit({ s throws(PipelineError) in
+                    try await s.dismissSuggestion(id: next.id, expected: base, wordsDigest: digest)
+                }) else { throw PipelineError.user(model.errorMessage ?? "review-empty: could not dismiss") }
+            }
+            return AnyView(WorkPanel(panel: .text, model: model, scrollable: false)
+                .frame(width: select.flatMap(Double.init) ?? 280, height: 480).background(Surface.panel))
+        case .images, .imagesOffline:
+            return AnyView(Self.imagePanel(model, offline: self == .imagesOffline, width: select.flatMap(Double.init) ?? 280))
         case .phoneText:
             let at = stillTime(model, time), base = model.base
             guard let preset = TextCardPreset.all.first(where: { $0.name == "Lower third" }),

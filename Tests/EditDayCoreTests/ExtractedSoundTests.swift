@@ -95,6 +95,33 @@ struct ExtractedSoundTests {
         }
     }
 
+    /// Restoring words over the edge of the clip used to stretch the muted clip, so the words past the edge came back silent.
+    @Test func wordsRestoredPastTheClipsEdgeAreHeardAgain() throws {
+        for (removed, muted) in [(19.0...22.0, 1), (8.0...12.0, 1)] {
+            var p = project()
+            p.cuts[muted].includeAudio = false
+            let start = p
+            var cut = p
+            cut.cuts = CutEditor.removeOutputRange(removed, cuts: p.cuts)
+            PrecisionPicture.rippleTranscript(&cut, from: p)
+            p = cut
+            p.cuts = CutEditor.insert(removed, into: cut.cuts, sourceId: "a")
+            PrecisionPicture.rippleTranscript(&p, from: cut)
+            #expect(p.cuts == start.cuts, "\(p.cuts.map { ($0.in, $0.out, $0.includeAudio) })")
+            #expect(heard(p) == [[10, 20]])
+        }
+    }
+
+    /// Clips of one recording in another order still have one place each.
+    @Test func soundFollowsWordCutsWhenClipsWereReordered() {
+        var p = project()
+        p.cuts = [Cut(id: "c1", source: "a", in: 20, out: 30), Cut(id: "c2", source: "a", in: 10, out: 20)]
+        let before = p
+        p.cuts = CutEditor.removeOutputRange(14...16, cuts: p.cuts)
+        PrecisionPicture.rippleTranscript(&p, from: before)
+        #expect(heard(p) == [[10, 14], [14, 18]])
+    }
+
     @Test func oldTracksReadAndWriteWithoutAnOrigin() throws {
         let old = Data(#"{"id":"1E568194-6699-4E6E-924B-B3BB7A0722B7","name":"n","asset":"a.wav","offset":1,"level":{"gainDB":0,"muted":false}}"#.utf8)
         let track = try JSONDecoder().decode(ProjectAudioTrack.self, from: old)

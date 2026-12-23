@@ -18,6 +18,19 @@ public enum SubtitleExport {
         return SubtitleSummary(file: RenderProject.display(file, projectDir: projectDir))
     }
 
+    /// Writes beside a video the user named. A file there that says something else may be theirs, so it stays and the
+    /// subtitles get the next free name.
+    static func writeBeside(_ text: String, at file: URL) throws(PipelineError) -> URL {
+        let base = file.deletingPathExtension().lastPathComponent
+        var target = file, number = 1
+        while FileManager.default.fileExists(atPath: target.path), (try? Data(contentsOf: target)) != Data(text.utf8) {
+            number += 1
+            target = file.deletingLastPathComponent().appendingPathComponent("\(base)-\(number).srt")
+        }
+        try write(text, to: target)
+        return target
+    }
+
     static func write(_ text: String, to file: URL) throws(PipelineError) {
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

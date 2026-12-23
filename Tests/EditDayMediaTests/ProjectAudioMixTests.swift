@@ -44,6 +44,22 @@ struct ProjectAudioMixTests {
         }
     }
 
+    /// A muted track cannot be heard, so its missing file is no reason to refuse the export.
+    @Test func aMutedTrackMayBeMissing() async throws {
+        let source = try CutawayRenderTests.fixture("rotated", "mp4")
+        let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [.init(sourceId: "a", sourceIn: 0, sourceOut: 0.5, outputStart: 0)],
+                                      captions: [], cutaways: [])
+        var audio = ProjectAudio()
+        audio.tracks = [ProjectAudioTrack(id: UUID(), name: "Gone", asset: "gone.wav", referenceSource: nil, offset: 0)]
+        func build() async throws -> Int {
+            try await CompositionBuilder.build(timeline: timeline, sources: ["a": source], renderID: UUID(),
+                                               audio: audio, projectDir: source.deletingLastPathComponent()).audioTracks.count
+        }
+        await #expect(throws: RenderError.self) { try await build() }
+        audio.tracks[0].level.muted = true
+        #expect(try await build() == 1)
+    }
+
     /// The 4 ms fades that keep cuts from clicking used to run on the whole mix, so music blinked at every cut.
     @Test func musicRunsOnThroughCuts() async throws {
         let source = try CutawayRenderTests.fixture("rotated", "mp4")

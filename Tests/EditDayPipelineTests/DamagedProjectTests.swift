@@ -56,6 +56,17 @@ import Testing
         #expect(try HistoryService(projectDir: dir).restoreDamaged().version == version + 1)
     }
 
+    /// The folder keeps the newer name, so the title has to as well.
+    @Test func anOlderVersionComesBackUnderTheCurrentTitle() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (dir, store) = try project()
+        let version = try store.load().version
+        try store.mutate(command: RenameProject.command) { $0.title = "New name"; return "renamed" }
+        _ = try breakFile(store)
+        try HistoryService(projectDir: dir).restoreDamaged(to: version)
+        #expect(try store.load().title == "New name")
+    }
+
     @Test func theLibraryShowsItAndHealthyOnesAreLeftAlone() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (dir, store) = try project()

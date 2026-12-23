@@ -41,7 +41,8 @@ extension RenderTimeline {
 extension Project {
     /// Carry only material present on both timelines. Restored gaps inherit the project layout.
     public mutating func remapSections(from previous: Project) {
-        guard let sections = previous.compositionSections, cuts != previous.cuts else { return }
+        guard let sections = previous.compositionSections,
+              cuts != previous.cuts || timelineCleared != previous.timelineCleared else { return }
         let old = TimelineMap(cuts: TimelineBuilder.effectiveCuts(previous))
         let new = TimelineMap(cuts: TimelineBuilder.effectiveCuts(self))
         // Sound, color or zoom changes move nothing, so the sections stay exactly as they are.
