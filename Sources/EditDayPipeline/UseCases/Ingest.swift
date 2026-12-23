@@ -63,8 +63,10 @@ public struct Ingest: Sendable {
         var skipped: [String] = []
 
         let urls = files.map(\.standardizedFileURL)
-        for url in urls where !FileManager.default.fileExists(atPath: url.path) {
-            throw .mediaStore(.sourceMissing(path: url.path))
+        for url in urls {
+            var folder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) else { throw .mediaStore(.sourceMissing(path: url.path)) }
+            if folder.boolValue { throw .user("\(url.lastPathComponent) is a folder; add the files in it") }
         }
 
         // 1. Hash (max 2 at a time, off the caller's executor).

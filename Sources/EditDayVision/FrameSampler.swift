@@ -26,7 +26,7 @@ public enum FrameSampler {
         do {
             duration = try await AVURLAsset(url: url).load(.duration).seconds
         } catch {
-            throw .unreadable(path: url.path, message: String(describing: error))
+            throw .unreadable(path: url.path, message: error.localizedDescription)
         }
         guard duration.isFinite, duration > 0, every > 0 else { throw .failed(message: "bad duration or interval") }
         var times = Array(stride(from: every / 2, to: duration, by: every))

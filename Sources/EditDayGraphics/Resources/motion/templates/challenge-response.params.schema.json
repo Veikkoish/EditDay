@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": ["tower", "phone", "challenge", "mix", "response", "network", "compare"],
   "additionalProperties": false,
   "properties": {
     "challenge": {

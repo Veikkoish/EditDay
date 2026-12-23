@@ -200,7 +200,7 @@ public struct ProjectStore: Sendable {
             do {
                 entries.append(try JSONDecoder().decode(Activity.self, from: Data(line)))
             } catch {
-                throw .decode(path: activityFile.path, message: String(describing: error))
+                throw .decode(path: activityFile.path, message: ReadableDecoding.message(error))
             }
         }
         return entries

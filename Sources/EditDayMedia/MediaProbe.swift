@@ -56,7 +56,7 @@ public struct MediaProbe: Sendable {
     }
 
     /// What to do about a common format macOS has no reader for. AVFoundation only says "Cannot Open".
-    static func foreignFormat(_ url: URL) -> String? {
+    public static func foreignFormat(_ url: URL) -> String? {
         let name = url.pathExtension.lowercased()
         guard ["mkv", "webm", "avi", "wmv", "flv", "ogv", "ogg", "opus"].contains(name) else { return nil }
         if name == "mkv" { return "macOS cannot open MKV files. Save it as MP4 first (in OBS: File > Remux Recordings)" }
@@ -70,7 +70,8 @@ public struct MediaProbe: Sendable {
             duration = Double(file.length) / file.processingFormat.sampleRate
         } else {
             // Movie containers can contain audio that AVAudioFile cannot open.
-            duration = AVURLAsset(url: url).duration.seconds
+            let asset: any BlockingAsset = AVURLAsset(url: url)
+            duration = asset.duration.seconds
         }
         return duration.isFinite && duration > 0 ? duration : nil
     }

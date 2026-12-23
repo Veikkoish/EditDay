@@ -227,7 +227,7 @@ struct TimelinePanel: View {
             let scale = geo.size.width / total
             let width = timeline.viewport == nil ? geo.size.width : min(geo.size.width, timeline.width / v.pixelsPerSecond * scale)
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.08))
+                Capsule().fill(Color.primary.opacity(0.08))
                 Capsule().fill(Surface.accent.opacity(0.45)).frame(width: max(width, 3)).offset(x: v.origin * scale)
                 Rectangle().fill(.red).frame(width: 2).offset(x: (still ?? model.playback.time) * scale)
             }

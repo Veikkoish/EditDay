@@ -13,6 +13,8 @@ public struct ProjectListing: Codable, Sendable, Equatable, Identifiable {
     public var modified: Date
     public var isActive: Bool
     public var unavailable: Bool? = nil
+    /// `project.json` is there but cannot be read; this version from its history can be restored.
+    public var restorable: Int? = nil
 }
 
 /// Project listing and the active-project marker (`$EDITDAY_HOME/active.json`).
@@ -38,6 +40,7 @@ public enum ProjectLibrary {
         let listings = directories.compactMap { path -> ProjectListing? in
             let dir = URL(fileURLWithPath: path, isDirectory: true)
             guard let snap = try? ProjectStore(directory: dir).loadSnapshot() else {
+                if let damaged = damaged(dir) { return damaged }
                 guard known.contains(path) else { return nil }
                 return ProjectListing(projectId: "", title: dir.lastPathComponent, path: path,
                                       version: 0, modified: .distantPast, isActive: false, unavailable: true)
@@ -46,6 +49,15 @@ public enum ProjectLibrary {
                                   version: snap.version, modified: snap.modified, isActive: dir.path == active)
         }
         return (listings.sorted { ($0.modified, $0.path) > ($1.modified, $1.path) }, warning)
+    }
+
+    /// The project in `directory` when its `project.json` cannot be read but its history can. Nil otherwise.
+    public static func damaged(_ directory: URL) -> ProjectListing? {
+        let store = ProjectStore(directory: directory)
+        guard store.damage() != nil, let version = try? store.lastReadableVersion() else { return nil }
+        let changed = (try? FileManager.default.attributesOfItem(atPath: store.projectFile.path))?[.modificationDate] as? Date
+        return ProjectListing(projectId: "", title: directory.lastPathComponent, path: directory.path, version: version,
+                              modified: changed ?? .distantPast, isActive: false, restorable: version)
     }
 
     /// Marks `directory` as the active project (the app calls this when it opens a project).

@@ -2,6 +2,7 @@ import EditDayCore
 import EditDayGraphics
 import EditDayMedia
 import EditDayServices
+import EditDayVision
 import Foundation
 
 // Readable text wherever an error ends up in a message through `localizedDescription`,
@@ -23,4 +24,11 @@ extension YouTubeError: LocalizedError { public var errorDescription: String? { 
 extension SocialError: LocalizedError { public var errorDescription: String? { message } }
 extension SearchError: LocalizedError { public var errorDescription: String? { message } }
 extension AudioRecorderError: LocalizedError { public var errorDescription: String? { message } }
+extension VisionError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .unreadable(_, let message), .failed(let message): message
+        }
+    }
+}
 extension FootageIndexError: LocalizedError { public var errorDescription: String? { message } }

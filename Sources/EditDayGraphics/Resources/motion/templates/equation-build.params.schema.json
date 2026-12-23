@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": ["term0", "term1", "term2", "term3", "term4", "term5", "term6", "term7", "term8"],
   "additionalProperties": false,
   "properties": {
     "title": {
@@ -7,6 +8,8 @@
     },
     "terms": {
       "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
       "items": {
         "type": "string"
       }

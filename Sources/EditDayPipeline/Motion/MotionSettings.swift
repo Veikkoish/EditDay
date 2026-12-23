@@ -52,6 +52,34 @@ public enum MotionSettings {
         return out
     }
 
+    /// Values a graphic would quietly leave out or draw wrong: too many or no list items, a color that is none. Checked
+    /// when something is added or changed, never on render: a project that already has them keeps working.
+    static func unusable(_ values: JSONValue, schema: JSONValue) -> [String] {
+        var out: [String] = []
+        for (name, value) in (values.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let property = schema["properties"]?[name] else { continue }
+            if let items = value.arrayValue {
+                if let low = property["minItems"]?.intValue, items.count < low { out.append("values.\(name): give at least \(low)") }
+                if let high = property["maxItems"]?.intValue, items.count > high {
+                    out.append("values.\(name): room for \(high), not \(items.count)")
+                }
+            }
+            if property["format"]?.stringValue == "color", let text = value.stringValue, !text.isEmpty, !isColor(text) {
+                out.append("values.\(name): use a color such as #FFD60A")
+            }
+        }
+        return out
+    }
+
+    /// Hex, a CSS function, or one of the plain CSS names.
+    static func isColor(_ text: String) -> Bool {
+        let hex = /#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})/, function = /(rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(.+\)/
+        let names: Set = ["white", "black", "gray", "grey", "silver", "red", "maroon", "orange", "gold", "yellow", "olive", "lime",
+                          "green", "teal", "cyan", "aqua", "blue", "navy", "purple", "violet", "magenta", "fuchsia", "pink", "brown",
+                          "beige", "ivory", "coral", "salmon", "tomato", "turquoise", "indigo", "transparent"]
+        return text.wholeMatch(of: hex) != nil || text.wholeMatch(of: function) != nil || names.contains(text.lowercased())
+    }
+
     /// `text` as the type the schema gives the setting; without a schema, as JSON or else plain text.
     static func parse(_ text: String, name: String, schema: JSONValue?) throws(PipelineError) -> JSONValue {
         let json = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))

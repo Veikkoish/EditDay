@@ -35,6 +35,7 @@ public enum ClipSpeedEditing {
     }
 
     private static func moveOverlays(_ project: inout Project, _ moved: (Double) -> Double) {
+        AudioRipple.move(&project, moved)
         project.compositionSections = project.compositionSections?.compactMap { section in
             var out = section
             out.startMs = Int((moved(Double(section.startMs) / 1000) * 1000).rounded())

@@ -160,11 +160,15 @@ public enum PrecisionPicture {
     }
 
     static func ripple(_ project: inout Project, _ removed: Range<Double>, _ inserted: Double = 0,
-                       adjustSections: Bool = true) {
+                       adjustSections: Bool = true, restoring: Bool = false) {
         if let end = project.timelineEnd {
             project.timelineEnd = max(0, max(removed.lowerBound, end - (removed.upperBound - removed.lowerBound)) + inserted)
         }
         PrecisionOverlay.ripple(project: &project, removed: removed, insertedDuration: inserted)
+        AudioRipple.move(&project, restoring: restoring) { time in
+            time < removed.lowerBound - 1e-9 ? time
+                : max(time, removed.upperBound) - (removed.upperBound - removed.lowerBound) + inserted
+        }
         guard adjustSections else { return }
         func adjust(_ ms: Int, start: Bool) -> Int {
             let time = Double(ms) / 1000
@@ -213,11 +217,12 @@ extension PrecisionPicture {
                 let length = gap.upperBound - gap.lowerBound
                 delta -= length
                 let at = gap.lowerBound - delta
-                ripple(&project, at..<at, length, adjustSections: false)
+                ripple(&project, at..<at, length, adjustSections: false, restoring: true)
             } else {
                 ripple(&project, gap, adjustSections: false)
             }
         }
+        ExtractedSound.follow(&project, from: before)
         project.remapSections(from: before)
     }
 }

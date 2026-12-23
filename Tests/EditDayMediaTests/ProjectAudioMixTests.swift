@@ -44,6 +44,29 @@ struct ProjectAudioMixTests {
         }
     }
 
+    /// The 4 ms fades that keep cuts from clicking used to run on the whole mix, so music blinked at every cut.
+    @Test func musicRunsOnThroughCuts() async throws {
+        let source = try CutawayRenderTests.fixture("rotated", "mp4")
+        let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [
+            .init(sourceId: "a", sourceIn: 0, sourceOut: 0.5, outputStart: 0),
+            .init(sourceId: "a", sourceIn: 1, sourceOut: 1.5, outputStart: 0.5),
+        ], captions: [], cutaways: [])
+        /// Largest change the fades make within 20 ms of the cut. (The system decoder now and then slips elsewhere in this tiny fixture.)
+        func change(music: Bool) async throws -> Float {
+            var audio = ProjectAudio()
+            audio.camera.muted = music
+            if music { audio.tracks = [ProjectAudioTrack(id: UUID(), name: "Music", asset: source.lastPathComponent, referenceSource: nil, offset: 0)] }
+            let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": source], renderID: UUID(),
+                                                          audio: audio, projectDir: source.deletingLastPathComponent())
+            let plain = try await AudioPass.read(built, frames: 48_000), faded = try await AudioPass.readFaded(built, frames: 48_000)
+            let near = (24_000 - 960) * built.audioChannels..<(24_000 + 960) * built.audioChannels
+            #expect(plain[near].contains { abs($0) > 0.005 })
+            return near.map { abs(plain[$0] - faded[$0]) }.max() ?? 0
+        }
+        #expect(try await change(music: true) < 1e-4)
+        #expect(try await change(music: false) > 0.005, "camera sound is still faded")
+    }
+
     @Test func linkedMicPlaysAtTheSpeedOfItsClips() async throws {
         let source = try CutawayRenderTests.fixture("rotated", "mp4")
         let timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: [

@@ -9,7 +9,7 @@ struct CaptionStrip: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.04))
+            RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.04))
             ForEach(model.content.captions) { caption in
                 if model.content.timeline.captions.indices.contains(caption.id),
                    caption.outputEnd >= viewport.origin, viewport.x(at: caption.outputStart) <= max(model.timeline.width, 1200) {

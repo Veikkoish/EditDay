@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": [],
   "additionalProperties": false,
   "properties": {
     "text": {
@@ -19,7 +20,8 @@
       ]
     },
     "color": {
-      "type": "string"
+      "type": "string",
+      "format": "color"
     },
     "box": {
       "type": "boolean"

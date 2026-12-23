@@ -34,10 +34,10 @@ extension Transcribe {
         let context = EngineContext(paths: paths, config: config, projectDir: projectDir, projectId: project.id, audioDuration: duration,
                                     progress: progress)
         let speech = try engineFactory(engine ?? config.speechEngine, context)
-        let heard: WordTranscript
-        do {
-            heard = try await speech.transcribe(audio: audio, hints: TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: script))
-        } catch { throw .speech(error) }
+        let vocabulary = TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: script)
+        var heard: WordTranscript
+        do { heard = try await speech.transcribe(audio: audio, hints: vocabulary) } catch { throw .speech(error) }
+        heard = try await checked(heard, audio: audio, engine: engine ?? config.speechEngine, context: context, hints: vocabulary)
         let anchored = TimelineTranscript.anchor(heard, map: inputs.detailed.map)
         var raw = anchored.transcript
         if let id = raw.source, let source = project.sources.first(where: { $0.id == id }), !project.cuts.isEmpty {

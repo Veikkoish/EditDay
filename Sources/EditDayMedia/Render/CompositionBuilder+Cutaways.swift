@@ -67,6 +67,7 @@ extension CompositionBuilder {
                     do {
                         let sound = try await addVideoAudio(asset: loaded.asset, video: loaded.track, composition: composition)
                         result.audio.tracks += sound.tracks
+                        result.audio.trimmed.merge(sound.trimmed) { $1 }
                         result.audio.channels = max(result.audio.channels, sound.channels)
                     } catch {
                         result.notes.append("cutaway \(c.id): audio skipped: \(error.localizedDescription)")

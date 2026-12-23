@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import EditDayCore
 import Foundation
@@ -30,15 +31,39 @@ enum AudioPass {
 
     /// Reads the mixed audio of `built`, exactly `frames` long (padded with silence / truncated), off the
     /// cooperative pool (see `BlockingIO`).
-    static func read(_ built: BuiltComposition, frames: Int) async throws(RenderError) -> [Float] {
+    static func read(_ built: BuiltComposition, frames: Int, only wanted: (@Sendable (CMPersistentTrackID) -> Bool)? = nil) async throws(RenderError) -> [Float] {
         let channels = built.audioChannels
         let bytes = frames * channels * MemoryLayout<Float>.size
         guard bytes <= maxInMemoryBytes else { throw .audioTooLong(seconds: Double(frames) / sampleRate) }
-        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks, mix: built.audioMix()))
+        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks.filter { wanted?($0.trackID) ?? true }, mix: built.audioMix()))
         return try await BlockingIO.run { (flag) throws(RenderError) -> [Float] in
             try decode(source.value.composition, tracks: source.value.tracks, mix: source.value.mix, channels: channels, frames: frames,
                        flag: flag)
         }
+    }
+
+    /// `read` with 4 ms fades where sound is cut off, so nothing clicks: camera sound at every join, trimmed tracks and
+    /// overlay sound at their own ends, everything at the end of the video. Each fades alone, so music never dips.
+    static func readFaded(_ built: BuiltComposition, frames: Int) async throws(RenderError) -> [Float] {
+        func faded(_ ids: Set<CMPersistentTrackID>, _ ranges: [Range<Double>]) async throws(RenderError) -> [Float] {
+            var samples = try await read(built, frames: frames) { ids.contains($0) }
+            applyJoinFades(&samples, channels: built.audioChannels, ranges: ranges)
+            return samples
+        }
+        let cut = built.cutTrackIDs, whole = 0..<Double(frames) / sampleRate
+        var samples = try await faded(cut, built.joinRanges.map { $0.start.seconds..<$0.end.seconds })
+        // Tracks that never play at the same time share a read.
+        var groups: [(ids: Set<CMPersistentTrackID>, ranges: [Range<Double>])] = []
+        for (id, range) in built.trimmedTracks.sorted(by: { ($0.value.start, $0.key) < ($1.value.start, $1.key) }) {
+            let span = range.start.seconds..<min(whole.upperBound, max(range.start.seconds, range.end.seconds))
+            if let i = groups.firstIndex(where: { ($0.ranges.last?.upperBound ?? 0) <= span.lowerBound }) {
+                groups[i].ids.insert(id); groups[i].ranges.append(span)
+            } else { groups.append(([id], [span])) }
+        }
+        let steady = Set(built.audioTrackIDs).subtracting(cut).subtracting(built.trimmedTracks.keys)
+        if !steady.isEmpty { groups.append((steady, [whole])) }
+        for group in groups { vDSP.add(samples, try await faded(group.ids, group.ranges), result: &samples) }
+        return samples
     }
 
     /// Blocking decode loop; runs on the `BlockingIO` queue.

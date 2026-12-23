@@ -1,6 +1,7 @@
 import CoreVideo
 import EditDayCore
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import EditDayGraphics
 
@@ -75,5 +76,24 @@ struct MotionTemplateTests {
         #expect(Double(maxX) <= box.maxX * Double(w) + slack, "right columns")
         #expect(Double(minY) >= box.y * Double(h) - slack)
         #expect(Double(maxY) <= box.maxY * Double(h) + slack, "caption band")
+    }
+
+    /// It used to round to whole thousands and millions, and showed "5" for anything below 1.
+    @Test func theCounterLandsOnTheNumberItWasGiven() throws {
+        let page = try String(contentsOf: #require(MotionRenderers.templatesDirectory).appendingPathComponent("counter.html"), encoding: .utf8)
+        let start = try #require(page.range(of: "const TO ="))
+        let end = try #require(page.range(of: "// One size for every unit"))
+        let script = page[start.lowerBound..<end.lowerBound]
+        func shown(_ to: Double) throws -> String {
+            let js = try #require(JSContext())
+            let value = js.evaluateScript("(() => { const V = { to: \(to) }; \(script); return parts(TO).join(' '); })()")
+            #expect(js.exception == nil)
+            return try #require(value?.toString())
+        }
+        for (to, text) in [(5e12, "5 trillion years"), (50_000, "50 thousand years"), (1500, "1,500 years"), (1_500_000, "1.5 million years"),
+                           (1_250_000_000, "1.25 billion years"), (7.999e12, "8 trillion years"), (85, "85 years"), (4.5, "4.5 years"),
+                           (0.25, "0.25 years"), (0, "0 years"), (-3.75, "−3.75 years")] {
+            #expect(try shown(to) == text)
+        }
     }
 }

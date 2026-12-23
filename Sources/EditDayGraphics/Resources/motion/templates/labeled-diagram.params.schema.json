@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": ["icon", "label0", "label1", "label2", "label3"],
   "additionalProperties": false,
   "properties": {
     "title": {
@@ -17,6 +18,8 @@
     },
     "labels": {
       "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
       "items": {
         "type": "string"
       }

@@ -28,7 +28,8 @@ func guarded<T>(_ body: () async throws(PipelineError) -> T) async throws -> T {
     do {
         return try await body()
     } catch {
-        FileHandle.standardError.write(Data("eday: \(error.message)\n".utf8))
+        let hint = error.isDamagedProject ? "; eday history lists the saved versions, and --revert <N> brings one back" : ""
+        FileHandle.standardError.write(Data("eday: \(error.message)\(hint)\n".utf8))
         throw ExitCode(error.exitCode)
     }
 }

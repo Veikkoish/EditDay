@@ -106,7 +106,7 @@ extension FootageIndex {
                     if unsaved > 0 { try await flush(index) }
                     throw .cancelled
                 }
-                failed.append("\(name): \(error)")
+                failed.append("\(name): \(error.localizedDescription)")
             }
             if Self.shouldSave(unsaved: unsaved, secondsSinceSave: Date().timeIntervalSince(lastSave)) {
                 try await flush(index)

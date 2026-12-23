@@ -77,7 +77,9 @@ public struct AgentField: Sendable, Equatable {
             own[name] = field.value.isEmpty ? nil : try MotionSettings.parse(field.value, name: name, schema: schema)
         }
         if let schema {
-            let problems = MotionSettings.problems(.object(own), schema: schema)
+            // Only what changes now: an older project may hold more than the graphic shows.
+            let changed = own.filter { key, _ in values.contains { $0.name == key } }
+            let problems = MotionSettings.problems(.object(own), schema: schema) + MotionSettings.unusable(.object(changed), schema: schema)
             guard problems.isEmpty else { throw .user(problems.prefix(5).joined(separator: "; ")) }
         }
         params["values"] = .object(own)

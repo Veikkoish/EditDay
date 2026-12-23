@@ -131,25 +131,35 @@ public enum ScriptParser {
     static let pronounI: Set<String> = ["i", "i'm", "i've", "i'll", "i'd"]
 
     /// Terms: words with digits/symbols, all-caps (≥2 letters), mixed case (eSIM, SIMs),
-    /// and capitalized words not at a sentence start (Ki). Each line starts a sentence.
+    /// and capitalized words not at a sentence start (Ki). Each line starts a sentence. A word the script also writes in
+    /// lowercase is an ordinary one, capitalized for emphasis ("do NOT") or after a stop this does not see.
     static func extractTerms(_ lines: [String]) -> [String] {
         var terms: [String] = []
         var seen: Set<String> = []
+        let ordinary = Set(lines.flatMap { TextNormalizer.chunks($0) }.map { TextNormalizer.trimOuterPunctuation($0) }
+            .filter { word in word.allSatisfy { $0.isLetter || "'’".contains($0) } && word == word.lowercased() })
         for line in lines {
             var sentenceStart = true
             for chunk in TextNormalizer.chunks(line) {
                 var word = TextNormalizer.trimOuterPunctuation(chunk)
-                let endsSentence = chunk.last.map { ".?!:…".contains($0) } ?? false
+                let endsSentence = chunk.last { !"\"'”’»)]".contains($0) }.map { ".?!:…".contains($0) } ?? false
                 defer { sentenceStart = endsSentence }
                 for suffix in ["'s", "’s"] where word.hasSuffix(suffix) && word.count > 3 {
                     word = String(word.dropLast(2))
                 }
                 guard !word.isEmpty, isTerm(word, sentenceStart: sentenceStart) else { continue }
                 let key = word.lowercased()
+                if ordinary.contains(key), !isMixedCase(word) { continue }
                 if seen.insert(key).inserted { terms.append(word) }
             }
         }
         return terms
+    }
+
+    /// eSIM, SIMs, iPhone: written that way on purpose.
+    static func isMixedCase(_ word: String) -> Bool {
+        let letters = word.filter(\.isLetter)
+        return letters.dropFirst().contains(where: \.isUppercase) && !letters.allSatisfy(\.isUppercase)
     }
 
     static func isTerm(_ word: String, sentenceStart: Bool) -> Bool {

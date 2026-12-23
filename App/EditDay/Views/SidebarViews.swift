@@ -15,9 +15,10 @@ struct ProjectRow: View {
                 Text("Unavailable · Reconnect the drive or reopen the folder.").font(.caption)
                 Text(project.path).font(.caption2).textSelection(.enabled)
             } else {
-            Text("v\(project.version) · \(project.modified.formatted(date: .abbreviated, time: .shortened))")
-                .font(.system(size: 10)).foregroundStyle(.secondary)
-                .padding(.leading, 23)
+                Text(project.restorable == nil ? "v\(project.version) · \(project.modified.formatted(date: .abbreviated, time: .shortened))"
+                    : "Damaged · Open to restore it")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .padding(.leading, 23)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,9 +83,13 @@ struct SidebarContent: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    Button("Rename…") { title = project.title; renameTarget = project }
-                    Button("Duplicate") { app?.manage(project, action: .duplicate) }
-                    Button("Delete…", role: .destructive) { deleteTarget = project }
+                    if project.restorable == nil {
+                        Button("Rename…") { title = project.title; renameTarget = project }
+                        Button("Duplicate") { app?.manage(project, action: .duplicate) }
+                        Button("Delete…", role: .destructive) { deleteTarget = project }
+                    } else {
+                        Button("Restore…") { onOpen(project) }
+                    }
                 }
                 .disabled(project.unavailable == true)
                 .help(project.path)

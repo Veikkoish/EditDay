@@ -43,12 +43,6 @@ extension PrecisionPicture {
         }
         if !project.sources.contains(where: { $0.id == source.id }) { project.sources.append(source) }
         ripple(&project, at..<at, length)
-        if var audio = project.audioMix {
-            for i in audio.tracks.indices where audio.tracks[i].referenceSource == nil && audio.tracks[i].offset >= at {
-                audio.tracks[i].offset += length
-            }
-            project.audioMix = audio
-        }
         if positioned {
             for i in cuts.indices {
                 if let start = cuts[i].outputStart, start >= at - 1e-9 { cuts[i].outputStart = start + length }

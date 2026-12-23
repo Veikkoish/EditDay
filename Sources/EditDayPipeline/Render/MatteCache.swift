@@ -66,10 +66,11 @@ public enum MatteCache {
                         progress("matte \(id): \(step * 10)%")
                     }
                 })
+                if report.isEmpty { notes.append("no person found in \(w.source.lastPathComponent): a cutout shows only its background there") }
                 progress?("matte \(id): \(report.frames) frames in \(Int(report.wallSeconds)) s")
             } catch {
                 if Task.isCancelled { throw .render(.cancelled) }
-                notes.append("matte for source \(id) not made (plain A): \(error)")
+                notes.append("matte for source \(id) not made (plain A): \(error.localizedDescription)")
             }
         }
         if Task.isCancelled { throw .render(.cancelled) }

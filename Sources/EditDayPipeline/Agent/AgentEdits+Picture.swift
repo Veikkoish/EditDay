@@ -23,10 +23,10 @@ extension AgentEdits {
             var out: [CameraStop] = []
             for item in list {
                 let f = try Self.fields(item, ["time", "hold", "x", "y", "zoom", "rotation"])
-                let view = CameraView(x: f["x"]?.doubleValue ?? 0.5, y: f["y"]?.doubleValue ?? 0.5,
-                                      zoom: f["zoom"]?.doubleValue ?? 1, rotation: f["rotation"]?.doubleValue ?? 0)
+                let view = CameraView(x: try Self.number(f, "x") ?? 0.5, y: try Self.number(f, "y") ?? 0.5,
+                                      zoom: try Self.number(f, "zoom") ?? 1, rotation: try Self.number(f, "rotation") ?? 0)
                 guard view.isValid else { throw .user("Invalid camera stop: x/y 0–1, zoom 0.2–20, rotation ±180") }
-                let hold = f["hold"]?.doubleValue ?? 0
+                let hold = try Self.number(f, "hold") ?? 0
                 guard hold >= 0 else { throw .user("Invalid hold") }
                 out.append(CameraStop(time: try Self.time(f["time"], in: clip), hold: hold, view: view))
             }
@@ -45,21 +45,24 @@ extension AgentEdits {
             for item in list {
                 let f = try Self.fields(item, ["shape", "x", "y", "w", "h", "time", "until", "draw", "color", "width"])
                 guard let x = f["x"]?.doubleValue, let y = f["y"]?.doubleValue, let w = f["w"]?.doubleValue, let h = f["h"]?.doubleValue,
-                      let shape = PictureHighlight.Shape(rawValue: f["shape"]?.stringValue ?? "ellipse") else {
+                      let shape = PictureHighlight.Shape(rawValue: try Self.string(f, "shape") ?? "ellipse") else {
                     throw .user("Each mark needs x, y, w, h and a shape: ellipse, box, underline or spotlight")
                 }
                 var n = 1
                 while out.contains(where: { $0.id == "h\(n)" }) { n += 1 }
                 let until: Double? = f["until"] == nil ? nil : try Self.time(f["until"], in: clip)
                 let mark = PictureHighlight(id: "h\(n)", shape: shape, rect: .init(x: x, y: y, width: w, height: h),
-                    start: try Self.time(f["time"], in: clip), end: until, draw: f["draw"]?.doubleValue ?? 0.5,
-                    color: f["color"]?.stringValue ?? PictureHighlight.defaultColor, width: f["width"]?.doubleValue ?? 0.01)
-                guard mark.isValid else { throw .user("Invalid mark \(made.count + 1)") }
+                    start: try Self.time(f["time"], in: clip), end: until, draw: try Self.number(f, "draw") ?? 0.5,
+                    color: try Self.string(f, "color") ?? PictureHighlight.defaultColor, width: try Self.number(f, "width") ?? 0.01)
+                guard mark.isValid else {
+                    throw .user("Invalid mark \(made.count + 1): x, y, w and h are parts of the picture (0–1), w and h above 0, "
+                        + "until comes after time, draw is 0–30 s, color #RRGGBB, width 0.001–0.1")
+                }
                 out.append(mark)
                 made.append(mark.id)
             }
             let saved = try await o.session.setHighlights(id: id, highlights: out, expected: o.base)
-            return (saved, id, made.isEmpty ? "cleared the marks on \(id)" : "marks on \(id): \(made.joined(separator: ", "))")
+            return (saved, id, out.isEmpty ? "cleared the marks on \(id)" : made.isEmpty ? "no marks added to \(id)" : "marks on \(id): \(made.joined(separator: ", "))")
         }
     }
 
@@ -80,10 +83,10 @@ extension AgentEdits {
             var out: [OverlayKeyframe] = []
             for item in list {
                 let f = try Self.fields(item, ["time", "x", "y", "scale", "opacity", "interpolation"])
-                let transform = OverlayTransform(x: f["x"]?.doubleValue ?? 0, y: f["y"]?.doubleValue ?? 0,
-                                                 scale: f["scale"]?.doubleValue ?? 1, opacity: f["opacity"]?.doubleValue ?? 1)
+                let transform = OverlayTransform(x: try Self.number(f, "x") ?? 0, y: try Self.number(f, "y") ?? 0,
+                                                 scale: try Self.number(f, "scale") ?? 1, opacity: try Self.number(f, "opacity") ?? 1)
                 guard transform.isValid else { throw .user("Invalid key: x/y -2…2, scale 0.1…4, opacity 0…1") }
-                guard let interpolation = KeyframeInterpolation(rawValue: f["interpolation"]?.stringValue ?? "smooth") else {
+                guard let interpolation = KeyframeInterpolation(rawValue: try Self.string(f, "interpolation") ?? "smooth") else {
                     throw .user("interpolation is smooth, linear or hold")
                 }
                 out.append(OverlayKeyframe(time: try Self.time(f["time"], in: clip), transform: transform, interpolation: interpolation))
@@ -97,6 +100,7 @@ extension AgentEdits {
     public func frame(at time: Double) async throws(PipelineError) -> URL {
         guard time.isFinite, time >= 0 else { throw .user("Invalid time") }
         let content = try await open().content
+        guard time <= content.duration + 1e-6 else { throw .user("The video ends at \(Format.number(content.duration, 2)) s") }
         let image = try await StillFrame.image(content: content, atOutput: time)
         let url = projectDir.appendingPathComponent("derived/agent-frame.png")
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else {
@@ -111,6 +115,19 @@ extension AgentEdits {
         guard let fields = item.objectValue else { throw .user("Expected a list of objects") }
         if let odd = fields.keys.sorted().first(where: { !known.contains($0) }) { throw .user("Unknown field: " + odd) }
         return fields
+    }
+
+    /// Nil when it was not given. A number in quotes is refused: it would silently count as the default.
+    private static func number(_ fields: [String: JSONValue], _ key: String) throws(PipelineError) -> Double? {
+        guard let value = fields[key], value != .null else { return nil }
+        guard let number = value.doubleValue else { throw .user("\(key) must be a number") }
+        return number
+    }
+
+    private static func string(_ fields: [String: JSONValue], _ key: String) throws(PipelineError) -> String? {
+        guard let value = fields[key], value != .null else { return nil }
+        guard let string = value.stringValue else { throw .user("\(key) must be a string") }
+        return string
     }
 
     private static func time(_ value: JSONValue?, in clip: RenderTimeline.Cutaway) throws(PipelineError) -> Double {

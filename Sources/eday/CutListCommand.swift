@@ -21,7 +21,7 @@ struct CutListCommand: AsyncParsableCommand {
         do {
             list = try JSONDecoder().decode(CutList.self, from: Data(contentsOf: fileURL(file)))
         } catch {
-            throw ValidationError("cannot read cut list \(file): \(error)")
+            throw ValidationError("cannot read cut list \(file): \(ReadableDecoding.message(error))")
         }
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)

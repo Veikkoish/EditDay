@@ -62,6 +62,13 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { newName = "" }
         }
+        .alert("“\(app.restoreTarget?.title ?? "")” is damaged",
+               isPresented: Binding(get: { app.restoreTarget != nil }, set: { if !$0 { app.restoreTarget = nil } }), presenting: app.restoreTarget) { target in
+            Button("Restore") { app.restore(target) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text("Its project file can't be read. Restore the last saved version (v\(target.version))? The damaged file is kept in the project folder.")
+        }
         .sheet(isPresented: $app.showShortcuts) { ShortcutSheet { app.showShortcuts = false } }
         .sheet(isPresented: $showSetup) { SetupDefaultsView() }
         .overlay(alignment: .topLeading) {

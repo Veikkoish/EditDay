@@ -37,6 +37,27 @@ import Testing
         #expect(ExportChecks.gaps(timeline).isEmpty)
     }
 
+    @Test(.enabled(if: hasFFmpeg)) func aCameraUnderItsMicrophoneIsFound() throws {
+        let f = try SessionFixture(video: true)
+        func check(_ camera: TrackLevel) throws -> Bool {
+            try f.store.mutate(command: "mic") { p in
+                var mix = ProjectAudio()
+                mix.camera = camera
+                mix.tracks = [ProjectAudioTrack(id: UUID(), name: "mic.wav", asset: "media/a.mp4", referenceSource: "a", offset: 0)]
+                p.audioMix = mix
+                return "mic"
+            }
+            return try kinds(f).contains(.doubledVoice)
+        }
+        var level = TrackLevel()
+        #expect(try check(level))
+        level.gainDB = -20
+        #expect(try !check(level))
+        level = TrackLevel()
+        level.muted = true
+        #expect(try !check(level))
+    }
+
     @Test func onlyUnreadableCaptionsAreFlagged() {
         func item(_ text: String, _ shown: Double) -> CaptionItem {
             CaptionItem(id: 0, card: 0, text: text, originalText: text, overridden: false, outputStart: 1, outputEnd: 1 + shown)

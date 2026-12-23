@@ -40,6 +40,10 @@ public struct BuiltComposition {
     /// Output range of each segment (in `RenderTimeline.segments` order), on the builder's tick grid.
     let segmentRanges: [CMTimeRange]
     let joinRanges: [CMTimeRange]
+    /// Audio tracks that jump at every join: camera sound and recordings linked to it. Music and voice-overs run on.
+    var cutTrackIDs: Set<CMPersistentTrackID> = []
+    /// Output range of each other track that begins or ends in the middle of its recording.
+    var trimmedTracks: [CMPersistentTrackID: CMTimeRange] = [:]
     /// Cutaways that were skipped (missing/unreadable asset, unknown kind, empty range), one line each.
     public let cutawayNotes: [String]
     /// Cutaways that made it into the instructions (drawn somewhere in the output).
@@ -204,6 +208,8 @@ public enum CompositionBuilder {
             audioTracks: cameraTracks + cutaways.audio.tracks + extra.tracks, levels: levels,
             audioChannels: min(max(channels, extra.channels, cutaways.audio.channels), 2), renderSize: size, renderID: renderID,
             duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },
+            cutTrackIDs: Set(cameraTracks.map(\.trackID)).union(extra.linked),
+            trimmedTracks: extra.trimmed.merging(cutaways.audio.trimmed) { $1 },
             cutawayNotes: cutaways.notes + cut.notes,
             drawnCutaways: cutaways.layers.count, audioRamps: extra.ramps)
     }

@@ -52,7 +52,7 @@ public enum ProjectCoding {
         do {
             json = try JSONDecoder().decode(JSONValue.self, from: data)
         } catch {
-            throw .decode(path: path, message: String(describing: error))
+            throw .decode(path: path, message: ReadableDecoding.message(error))
         }
         guard let schemaVersion = json["schemaVersion"]?.intValue else {
             throw .decode(path: path, message: "missing or non-integer schemaVersion")
@@ -67,13 +67,13 @@ public enum ProjectCoding {
             do {
                 input = try JSONEncoder().encode(migrated)
             } catch {
-                throw .decode(path: path, message: String(describing: error))
+                throw .decode(path: path, message: ReadableDecoding.message(error))
             }
         }
         do {
             return try JSONDecoder().decode(Project.self, from: input)
         } catch {
-            throw .decode(path: path, message: String(describing: error))
+            throw .decode(path: path, message: ReadableDecoding.message(error))
         }
     }
 
@@ -86,7 +86,7 @@ public enum ProjectCoding {
             do {
                 current = try step(current)
             } catch {
-                throw .decode(path: "<migrate v\(v)>", message: String(describing: error))
+                throw .decode(path: "<migrate v\(v)>", message: ReadableDecoding.message(error))
             }
             v += 1
         }

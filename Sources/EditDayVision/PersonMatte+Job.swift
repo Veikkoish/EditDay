@@ -74,7 +74,7 @@ struct MatteJob: @unchecked Sendable {
         writer.startSession(atSourceTime: range.start)
 
         let orientation = PersonMatte.orientation(for: transform)
-        var frames = 0, maskSize = (0, 0)
+        var frames = 0, maskSize = (0, 0), coverage = 0.0
         var end = range.start
         let total = max(range.duration.seconds, 0.001)
         while let sample = readerOutput.copyNextSampleBuffer() {
@@ -90,7 +90,10 @@ struct MatteJob: @unchecked Sendable {
             case .success(let m): upright = m
             case .failure(let e): reader.cancelReading(); writer.cancelWriting(); return .failure(e)
             }
-            if let upright { maskSize = (Int(upright.extent.width), Int(upright.extent.height)) }
+            if let upright {
+                maskSize = (Int(upright.extent.width), Int(upright.extent.height))
+                if frames % Self.coverageStep == 0 { coverage = max(coverage, Self.coverage(upright)) }
+            }
             let gray = Self.gray(upright.map { PersonMatte.toBufferGeometry($0, transform: transform, natural: natural) },
                                  width: width, height: height)
             while !input.isReadyForMoreMediaData {
@@ -135,7 +138,7 @@ struct MatteJob: @unchecked Sendable {
         }
         let bytes = ((try? fm.attributesOfItem(atPath: output.path))?[.size] as? Int) ?? 0
         return .success(MatteReport(frames: frames, wallSeconds: Date().timeIntervalSince(started), bytes: bytes,
-                                    maskWidth: maskSize.0, maskHeight: maskSize.1))
+                                    maskWidth: maskSize.0, maskHeight: maskSize.1, largestCoverage: coverage))
     }
 
     /// The upright mask of one decoded frame: the injected function, else Vision person segmentation at `level`.
@@ -159,6 +162,16 @@ struct MatteJob: @unchecked Sendable {
         }
         guard let buffer = request.results?.first?.pixelBuffer else { return .success(nil) }
         return .success(CIImage(cvPixelBuffer: buffer))
+    }
+
+    static let coverageStep = 10
+
+    /// Mean of the mask, 0–1.
+    static func coverage(_ mask: CIImage) -> Double {
+        let mean = mask.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: mask.extent)])
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(mean, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return Double(pixel[0]) / 255
     }
 
     /// Coverage as opaque gray (R = G = B = coverage, A = 1) on the buffer canvas; black where there is no mask.

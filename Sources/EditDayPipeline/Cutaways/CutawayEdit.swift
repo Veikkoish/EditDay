@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayMedia
 import Foundation
 import UniformTypeIdentifiers
 
@@ -40,6 +41,7 @@ public struct CutawayEdit: Sendable {
         }
         let file = try locate(request.asset, projectDir: projectDir)
         let kind = try Self.kind(of: file, explicit: request.kind)
+        try Self.checkOpens(file, kind: kind)
         if let motion = request.motion {
             guard motion == "slow-push" else { throw .user("unknown motion '\(motion)' (use slow-push)") }
             guard kind == "photo" else { throw .user("--motion applies to photo cutaways only") }
@@ -113,6 +115,7 @@ public struct CutawayEdit: Sendable {
             throw .user("asset not found: \(file.path)")
         }
         let kind = try Self.kind(of: file, explicit: kind)
+        try Self.checkOpens(file, kind: kind)
         let (relative, _) = try place(file, kind: kind, projectDir: projectDir)
         let sidecar = AssetSource.sidecarURL(for: projectDir.appendingPathComponent(relative))
         if !FileManager.default.fileExists(atPath: sidecar.path) {
@@ -183,6 +186,13 @@ public struct CutawayEdit: Sendable {
             guard explicit == inferred else { throw .user("\(file.lastPathComponent) looks like a \(inferred), not a \(explicit)") }
         }
         return inferred
+    }
+
+    /// Refuses a file that would only be left out of the video later. Blocking.
+    static func checkOpens(_ file: URL, kind: String) throws(PipelineError) {
+        guard !(kind == "photo" ? MediaCheck.opensAsPhoto(file) : MediaCheck.opensAsVideo(file)) else { return }
+        let why = MediaProbe.foreignFormat(file).map { ": " + $0 } ?? ""
+        throw .user("\(file.lastPathComponent) cannot be opened as a \(kind)\(why)")
     }
 
     /// Project-relative path of `file`; files outside the project are copied to `assets/<kind>/` under a free name.

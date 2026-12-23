@@ -14,6 +14,20 @@ struct AudioAlignmentTests {
         #expect(try AudioAlignment.match(reference: recording, recording: reference) == -0.74)
     }
 
+    /// A recorder left running for minutes before the camera starts.
+    @Test func findsAShortClipInsideALongRecording() throws {
+        var seed: UInt64 = 99
+        let long = (0..<30_000).map { _ -> Double in
+            seed = seed &* 6364136223846793005 &+ 1
+            return Double(seed >> 40)
+        }
+        let clip = Array(long[21_000..<21_400])
+        #expect(try AudioAlignment.match(reference: clip, recording: long) == -420)
+        #expect(try AudioAlignment.match(reference: long, recording: clip) == 420)
+        // Ten seconds that are not in it.
+        #expect(throws: AudioAlignment.Failure.self) { try AudioAlignment.match(reference: clip.reversed(), recording: long) }
+    }
+
     @Test func rejectsSilenceAndRepeatedPatterns() {
         let silence = Array(repeating: 0.0, count: 300)
         let loop = (0..<300).map { Double($0 % 12) }
@@ -71,8 +85,8 @@ struct AudioAlignmentFileTests {
         try Self.writeWAV(Self.samples(lead: 0.37, noiseSeed: 2), to: delayed)
         let offset = try await AudioAlignment.offset(reference: reference, recording: delayed)
         // The recording starts 0.37 s before the shared event, so its head must be trimmed (negative offset).
-        #expect(abs(offset - -0.37) <= 1.0 / 30, "offset \(offset)")
+        #expect(abs(offset - -0.37) <= 0.003, "offset \(offset)")
         let reverse = try await AudioAlignment.offset(reference: delayed, recording: reference)
-        #expect(abs(reverse - 0.37) <= 1.0 / 30, "offset \(reverse)")
+        #expect(abs(reverse - 0.37) <= 0.003, "offset \(reverse)")
     }
 }

@@ -32,7 +32,7 @@ public struct ReferenceCaptionOCR: Sendable {
         do {
             duration = try await AVURLAsset(url: video).load(.duration).seconds
         } catch {
-            throw .unreadable(path: video.path, message: String(describing: error))
+            throw .unreadable(path: video.path, message: error.localizedDescription)
         }
         guard duration.isFinite, duration > 0, fps > 0 else { throw .failed(message: "bad duration or fps") }
         let count = Int((duration * fps).rounded(.down))

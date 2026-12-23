@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": ["from", "to", "send", "result"],
   "additionalProperties": false,
   "properties": {
     "title": {

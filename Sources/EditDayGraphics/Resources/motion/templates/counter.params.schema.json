@@ -1,5 +1,6 @@
 {
   "type": "object",
+  "cues": ["years"],
   "additionalProperties": false,
   "properties": {
     "to": {

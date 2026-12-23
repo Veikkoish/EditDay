@@ -29,11 +29,11 @@ struct MusicWaveform: View {
                                       width: step * 0.6, height: height)
                     let isPlayed = Double(index) / Double(drawnCount) < played
                     context.fill(Path(roundedRect: rect, cornerRadius: step * 0.3),
-                                 with: .color(isPlayed ? Surface.accent : Color.white.opacity(0.35)))
+                                 with: .color(isPlayed ? Surface.accent : Color.primary.opacity(0.35)))
                 }
                 if let progress = dragging ?? progress {
                     let x = size.width * CGFloat(progress)
-                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(.white))
+                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(.primary))
                 }
             }
             .contentShape(Rectangle())

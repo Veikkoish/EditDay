@@ -76,6 +76,14 @@ extension MotionPipeline {
 
         do throws(PipelineError) {
             let inputs = try RenderInputs.load(projectDir: projectDir)
+            if let name = request.template, let templates = templatesDirectory,
+               let schema = try MotionTemplates.schema(for: name, in: templates) {
+                var problems = MotionSettings.unusable(params["values"] ?? .object([:]), schema: schema)
+                if let known = MotionTemplateInfo(name: name, schema: schema).cues, let odd = cues.keys.sorted().first(where: { !known.contains($0) }) {
+                    problems.append("\(name) has no cue '\(odd)'" + (known.isEmpty ? "" : " (cues: \(known.joined(separator: ", ")))"))
+                }
+                guard problems.isEmpty else { throw .user(problems.joined(separator: "; ")) }
+            }
             var cutaway = try Self.placed(request, params: .object(params), inputs: inputs)
             let span = cutaway.manualRange.map { "\(Format.number($0.lowerBound, 2))–\(Format.number($0.upperBound, 2)) s" }
                 ?? "words \(request.startWord ?? 0)–\(request.endWord ?? 0)"

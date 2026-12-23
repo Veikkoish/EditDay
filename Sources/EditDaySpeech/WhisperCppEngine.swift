@@ -74,7 +74,7 @@ public struct WhisperCppEngine: SpeechEngine {
         let words: [Word]
         do {
             let data = try Data(contentsOf: jsonURL)
-            words = try WhisperParser.words(fromJSON: data, timing: timing)
+            words = WhisperParser.withoutEcho(try WhisperParser.words(fromJSON: data, timing: timing), of: WhisperParser.prompt(for: hints))
         } catch {
             throw .failed(engine: id, message: "cannot parse whisper JSON: \(error.localizedDescription)" + logHint)
         }
@@ -96,9 +96,7 @@ public struct WhisperCppEngine: SpeechEngine {
         if timing == .dtw, let preset = dtwPreset(forModelName: modelName) {
             args += ["-nfa", "-dtw", preset]  // DTW timestamps are all -1 with flash attention (whisper.cpp 1.8)
         }
-        if let prompt = WhisperParser.prompt(for: hints) {
-            args += ["--prompt", prompt]
-        }
+        args += ["--prompt", WhisperParser.prompt(for: hints)]
         return args
     }
 

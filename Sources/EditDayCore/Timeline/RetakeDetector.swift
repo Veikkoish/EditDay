@@ -21,6 +21,8 @@ import Foundation
 ///   repeats the whole attempt after a pause and goes straight on, the attempt is dropped if it has ≥ 5 tokens, or ≥ 3 and ends
 ///   in a word no sentence ends in ("the", "of", …). "Never give up. Never give up on your dreams." stays.
 /// - **Parallel lines** ("I tried it once. I tried it twice.") differ in their last word and only pause in between: both stay.
+/// - **Restart inside a sentence** ("I opened the back of the | the back of the phone"), also when recognition wrote no punctuation:
+///   ≥ 4 words (3 when they leave it hanging) said again exactly, right after a pause, and then going straight on.
 /// The earlier attempt is dropped from its first token (with an "um" right before it) to just before the later copy; scanning resumes
 /// at the later copy so chained retakes ("A, A, A …") keep only the last.
 enum RetakeDetector {
@@ -41,8 +43,10 @@ enum RetakeDetector {
         var found: [RetakeInfo] = []
         var p = 0
         while p < toks.count {
-            if isClauseStart(p, toks: toks, words: words, options: options),
-               let (q, m) = laterCopy(of: p, toks: toks, words: words, options: options) {
+            let copy = isClauseStart(p, toks: toks, words: words, options: options)
+                ? laterCopy(of: p, toks: toks, words: words, options: options)
+                : restartInside(p, toks: toks, words: words, options: options)
+            if let (q, m) = copy {
                 var from = p
                 let handled = found.last?.droppedWords.upperBound ?? -1
                 while from > 0, toks[from - 1].word > handled, fillers.contains(toks[from - 1].norm) { from -= 1 }
@@ -78,7 +82,8 @@ enum RetakeDetector {
             let longMatch = m >= 3
             let shortMatch = m >= 2 && attemptLen <= 8 && bagOverlap(p, q, toks: toks) >= 0.7
             guard longMatch || shortMatch else { continue }
-            if restartsAfterStop(p, q, matched: m, toks: toks, words: words, options: options) { return (q, m) }
+            if restartsAfterStop(p, q, matched: m, toks: toks, words: words, options: options)
+                || saysSentenceAgain(p, q, matched: m, toks: toks, words: words, options: options) { return (q, m) }
             guard !hasSentenceEnd(from: toks[p].word, to: toks[q].word - 1, words: words),
                   isIncomplete(p, q, matched: m, toks: toks, words: words, options: options) else { continue }
             if p + m == q {
@@ -86,6 +91,21 @@ enum RetakeDetector {
                 continue
             }
             guard attemptLen - m <= 12, !isParallel(p, q, matched: m, toks: toks, words: words), breaksOff(before: q, toks: toks, words: words, options: options) else { continue }
+            return (q, m)
+        }
+        return nil
+    }
+
+    /// A restart from the middle of a sentence, or where nothing shows that a new one began.
+    static func restartInside(_ p: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> (Int, Int)? {
+        let t0 = words[toks[p].word].start
+        var q = p + 3
+        while q < toks.count, words[toks[q].word].start - t0 <= options.retakeWindow, !endsSentence(words[toks[q - 1].word].text) {
+            defer { q += 1 }
+            let m = q - p
+            guard words[toks[q].word].start - words[toks[q - 1].word].end > options.retakePause, q + m < toks.count, m >= 4 || hangs(p, q, toks: toks),
+                  (0..<m).allSatisfy({ toks[p + $0].norm == toks[q + $0].norm }),
+                  words[toks[q + m].word].start - words[toks[q + m - 1].word].end <= options.retakePause else { continue }
             return (q, m)
         }
         return nil
@@ -105,14 +125,25 @@ enum RetakeDetector {
         // "The hard part is the alignment. If the": given up in its second sentence.
         let secondSentence = hasSentenceEnd(from: toks[p].word, to: toks[q - 1].word - 1, words: words)
         let givenUp = hangs(p, q, toks: toks) || secondSentence && !endsSentence(last)
-        guard pause(before: q), givenUp || !secondSentence && (last.hasSuffix(".") || breaks(last)) else { return false }
+        // Recognition writes "if the | the hard part" with one "the", in front of the pause.
+        guard pause(before: q) || givenUp && m >= 5 && pause(before: q + 1), givenUp || !secondSentence && (last.hasSuffix(".") || breaks(last)) else { return false }
         // "It works. It works. And …": the repeat is a finished sentence too.
         return givenUp || !endsSentence(words[toks[q + m - 1].word].text)
+    }
+
+    /// "The hard part is the alignment. If the | The hard part is the alignment. …": given up in the second sentence, then the first
+    /// one said again in full. What follows does not matter, recognition may have missed its first words.
+    static func saysSentenceAgain(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
+        m >= 5 && p + m < q && hangs(p + m, q, toks: toks) && endsSentence(words[toks[p + m - 1].word].text)
+            && endsSentence(words[toks[q + m - 1].word].text) && !hasSentenceEnd(from: toks[p + m].word, to: toks[q].word - 1, words: words)
+            && words[toks[q].word].start - words[toks[q - 1].word].end > options.retakePause
     }
 
     /// The attempt [p, q) ends in a word that needs more after it. "The reason is" does, "here it is" does not.
     static func hangs(_ p: Int, _ q: Int, toks: [Tok]) -> Bool {
         let last = toks[q - 1].norm
+        // "They love being" needs more, "a human being" and "for the time being" do not.
+        if last == "being" { return q - 2 >= p && !["human", "living", "well", "time"].contains(toks[q - 2].norm) }
         guard ["is", "are", "was", "were"].contains(last) else { return dangling.contains(last) }
         let subject = q - 2 >= p ? toks[q - 2].norm : ""
         return !["it", "he", "she", "they", "we", "you", "i", "this", "that", "these", "those", "there", "here"].contains(subject)
@@ -146,6 +177,7 @@ enum RetakeDetector {
     /// is cut off mid-phrase (the later clause continues ≥ 2 tokens past the attempt's length).
     static func isIncomplete(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
         let attemptLen = q - p
+        if m >= 4, hangs(p, q, toks: toks), words[toks[q].word].start - words[toks[q - 1].word].end > options.retakePause { return true }
         let laterLen = clauseLength(from: q, limit: attemptLen + 2, matched: m, toks: toks, words: words, options: options)
         guard attemptLen < laterLen else { return false }
         if laterLen >= attemptLen + 2 { return true }

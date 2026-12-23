@@ -32,6 +32,7 @@ public actor ProjectSession {
     private var watchers: [FileWatcher] = []
     private var continuations: [UUID: AsyncStream<SessionEvent>.Continuation] = [:]
     private var refreshScheduled = false
+    private var reloadFailed = false
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var closed = false
@@ -43,7 +44,8 @@ public actor ProjectSession {
         let dir = directory.standardizedFileURL
         let io = SessionIO()
         let loaded = try await io.run { () throws(PipelineError) in
-            try SessionFiles.load(projectDir: dir, previousDigest: nil, previousDerived: nil, activityOffset: 0)
+            TranscriptRepair.run(projectDir: dir)
+            return try SessionFiles.load(projectDir: dir, previousDigest: nil, previousDerived: nil, activityOffset: 0)
         }
         guard let content = loaded.content else { throw .user("cannot load \(dir.path)") }
         let session = ProjectSession(directory: dir, io: io, loaded: loaded, content: content)
@@ -189,9 +191,13 @@ public actor ProjectSession {
                 if wrote { loaded = try await io.run(load) }
             }
         } catch {
+            reloadFailed = true
             emit(.reloadFailed(error))
             return false
         }
+        // The same content again after a failure is news too: whoever showed the error can take it away.
+        let recovered = reloadFailed
+        reloadFailed = false
         let old = snapshot
         let projectChanged = loaded.snapshot.digest != old.digest
         if loaded.activity.reset { activity = [] }
@@ -205,7 +211,7 @@ public actor ProjectSession {
             let lo = min(old.version, loaded.snapshot.version), hi = max(old.version, loaded.snapshot.version)
             let related = activity.filter { $0.version > lo && $0.version <= hi }
             emit(.projectChanged(old: old, new: loaded.snapshot, activity: related))
-        } else if loaded.content != nil {
+        } else if loaded.content != nil || recovered {
             emit(.contentChanged)
         }
         if !loaded.activity.entries.isEmpty { emit(.activityAppended(loaded.activity.entries)) }

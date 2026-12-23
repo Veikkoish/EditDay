@@ -43,7 +43,7 @@ struct TextPanel: View {
                             Text("Add").font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
                         .contentShape(RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)

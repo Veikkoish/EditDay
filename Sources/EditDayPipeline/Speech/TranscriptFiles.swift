@@ -23,7 +23,8 @@ enum TranscriptFiles {
         do {
             return try JSONDecoder().decode(T.self, from: try Data(contentsOf: url))
         } catch {
-            throw .user("cannot read \(url.path): \(error.localizedDescription)")
+            let next = url.lastPathComponent == "words.json" ? " Run eday transcribe to make it again." : ""
+            throw .user("cannot read \(url.path): \(error.localizedDescription)\(next)")
         }
     }
 

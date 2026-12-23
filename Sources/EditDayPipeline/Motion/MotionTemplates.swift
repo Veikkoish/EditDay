@@ -9,17 +9,21 @@ public struct MotionTemplateInfo: Codable, Sendable, Equatable {
     public var schema: JSONValue?
 
     public var humanLine: String {
-        guard case .object(let props)? = schema?["properties"], !props.isEmpty else { return name }
+        let names = cues ?? [], timing = names.isEmpty ? "" : "  cues: " + names.joined(separator: ", ")
+        guard case .object(let props)? = schema?["properties"], !props.isEmpty else { return name + timing }
         let required = Set(MotionTemplates.strings(schema?["required"]))
         let params = props.keys.sorted().map { key in
             "\(key)\(required.contains(key) ? "*" : ""):\(props[key]?["type"].flatMap(MotionTemplates.string) ?? "any")"
         }
-        return "\(name)  " + params.joined(separator: "  ")
+        return "\(name)  " + params.joined(separator: "  ") + timing
     }
+
+    /// The beats that can be put on a word (`"cues"` in the schema file); nil when the template does not say.
+    var cues: [String]? { schema?["cues"].map { MotionTemplates.strings($0) } }
 }
 
 /// Template lookup and params validation. The schema subset understood here: `type`, `required`, `properties`,
-/// `additionalProperties: false`, `items` and `enum`; other keywords are ignored.
+/// `additionalProperties: false`, `items` and `enum`; other keywords are ignored (`MotionSettings` knows some more).
 enum MotionTemplates {
     static func list(in directory: URL?) -> [MotionTemplateInfo] {
         guard let directory,

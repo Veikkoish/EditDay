@@ -136,7 +136,7 @@ public struct BackgroundEdit: Sendable {
     func place(_ path: String, kind: String, projectDir: URL, created: inout [URL]) throws(PipelineError) -> String {
         let edit = CutawayEdit(paths: paths)
         let file = try edit.locate(path, projectDir: projectDir)
-        _ = try CutawayEdit.kind(of: file, explicit: kind)
+        try CutawayEdit.checkOpens(file, kind: try CutawayEdit.kind(of: file, explicit: kind))
         let placed = try edit.place(file, kind: "background", projectDir: projectDir)
         let url = projectDir.appendingPathComponent(placed.relative)
         if placed.copied { created.append(url) }

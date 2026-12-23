@@ -63,6 +63,7 @@ public enum TimelineRoughcut {
         for range in removed.reversed() { kept = CutEditor.removeOutputRange(range.start...range.end, cuts: kept) }
         project.cuts = CutEditor.keepingGaps(kept, from: cuts)
         for range in removed.reversed() { PrecisionPicture.ripple(&project, range.start..<range.end, adjustSections: false) }
+        ExtractedSound.follow(&project, from: before)
         project.remapSections(from: before)
     }
 }

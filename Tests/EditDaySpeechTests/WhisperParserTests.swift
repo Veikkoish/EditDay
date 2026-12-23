@@ -139,9 +139,21 @@ private func token(_ text: String, _ from: Int, _ to: Int, p: Double? = 1, dtw: 
     }
 
     @Test func promptBuilding() {
-        #expect(WhisperParser.prompt(for: Vocabulary()) == nil)
-        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["  ", ""])) == nil)
-        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["Ki", " SIM ", "eSIM", "Ki"])) == "Ki, SIM, eSIM")
+        // Full sentences: Whisper copies the style of its prompt, and a bare list lost nearly every full stop.
+        #expect(WhisperParser.prompt(for: Vocabulary()) == "Hello. This is my new video. Let's start.")
+        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["  ", ""])) == WhisperParser.prompt(for: Vocabulary()))
+        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["Ki", " SIM ", "eSIM", "Ki"]))
+            == "Hello. This video is about Ki, SIM, eSIM. Let's start.")
+    }
+
+    @Test func aTranscriptThatOnlyRepeatsThePromptIsEmpty() {
+        func words(_ text: String) -> [Word] { text.split(separator: " ").map { Word(text: String($0), start: 0, end: 1) } }
+        let prompt = WhisperParser.prompt(for: Vocabulary())
+        for echo in ["This is my new video.", "Let's start. Let's start.", "."] {
+            #expect(WhisperParser.withoutEcho(words(echo), of: prompt).isEmpty)
+        }
+        let real = words("Let's start. This is a battery.")
+        #expect(WhisperParser.withoutEcho(real, of: prompt) == real)
     }
 
     @Test func argumentsIncludePromptAndDTW() {
@@ -152,11 +164,11 @@ private func token(_ text: String, _ from: Int, _ to: Int, p: Double? = 1, dtw: 
         #expect(args.starts(with: ["-m", "/m/ggml-large-v3-turbo.bin", "-l", "en", "-f", "/a.wav", "-ojf",
                                    "-of", "/t/out", "-np"]))
         #expect(args.contains("-nfa") && args.contains("-dtw") && args.contains("large.v3.turbo"))
-        #expect(Array(args.suffix(2)) == ["--prompt", "Ki, SIM"])
+        #expect(Array(args.suffix(2)) == ["--prompt", "Hello. This video is about Ki, SIM. Let's start."])
         let plain = WhisperCppEngine.arguments(
             model: URL(fileURLWithPath: "/m/x.bin"), audio: URL(fileURLWithPath: "/a.wav"),
             outBase: URL(fileURLWithPath: "/t/out"), hints: Vocabulary(), timing: .dtw, modelName: "x")
-        #expect(!plain.contains("-dtw") && !plain.contains("--prompt"))
+        #expect(!plain.contains("-dtw") && plain.contains("--prompt"))
     }
 
     @Test func dtwPresetNames() {

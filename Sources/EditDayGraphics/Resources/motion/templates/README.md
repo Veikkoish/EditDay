@@ -18,7 +18,7 @@ window.edHost = {            // frozen
 ```
 
 ## Editable settings
-A template describes `values` in its schema file. A bespoke page declares them itself, and `values` then always holds
+A template describes `values` in its schema file, and the cues it reads under `"cues"`; `eday motion templates` lists both. A bespoke page declares them itself, and `values` then always holds
 every setting (defaults filled in). `eday set <id> values.lineWidth=12` and the app's inspector change them:
 
 ```html

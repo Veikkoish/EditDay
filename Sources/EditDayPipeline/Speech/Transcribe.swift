@@ -143,6 +143,7 @@ public struct Transcribe: Sendable {
         let speech = try engineFactory(engineId, context)
         var raw: WordTranscript
         do { raw = try await speech.transcribe(audio: audioURL, hints: vocabulary) } catch { throw .speech(error) }
+        raw = try await checked(raw, audio: audioURL, engine: engineId, context: context, hints: vocabulary)
         guard initialProject == nil || !raw.words.isEmpty else {
             throw .user("No speech detected in the first talent clip. Check its audio and retry.")
         }

@@ -13,6 +13,14 @@ import Testing
     }
 
     /// An upright 3:4 mask stretched back into a landscape buffer: sizes and the corner that ends up where.
+    @Test func anEmptyMaskIsNoticed() {
+        let frame = CGRect(x: 0, y: 0, width: 100, height: 200)
+        let empty = CIImage(color: .black).cropped(to: frame)
+        let person = CIImage(color: .white).cropped(to: CGRect(x: 10, y: 0, width: 50, height: 100)).composited(over: empty)
+        #expect(MatteJob.coverage(empty) < 0.003)
+        #expect(abs(MatteJob.coverage(person) - 0.25) < 0.01)
+    }
+
     @Test func bufferGeometryInvertsTheUprightStep() throws {
         // Upright 30×40 mask, white only in its top-left 15×20 quadrant (CI: y from the bottom).
         let white = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 20, width: 15, height: 20))

@@ -90,6 +90,7 @@ extension ProjectSession {
             } }
         }
         if options.normalize { track.level.gainDB = 0 }
+        if whole, options.at == nil { track.origin = SoundOrigin(source: cut.source, start: range.lowerBound) }
         if whole {
             for i in cuts.indices where cuts[i].id == id { cuts[i].includeAudio = false }
             next.cuts = cuts
@@ -114,7 +115,7 @@ extension ProjectSession {
             throw .user("This is already an audio track. Choose what to do with its sound.")
         }
         let file = try mediaFile(old.asset), end = try await soundEnd(file), usable = Self.usable(old, end: end)
-        var track = Self.copy(old, id: id, asset: asset)
+        var track = old.copy(id: id, asset: asset)
         let parts: [SoundPart]
         var peakRange: ClosedRange<Double>?
         if let range = options.range {
@@ -122,6 +123,7 @@ extension ProjectSession {
             track.offset = options.at ?? old.offset + range.lowerBound
             track.trimIn = nil
             track.trimOut = nil
+            track.origin = nil
         } else {
             // The whole recording, so the clip can still be trimmed longer.
             parts = Self.part(file, 0...end, end: end)
@@ -237,26 +239,12 @@ extension ProjectSession {
             pieces.append(left)
         }
         if high < usable.upperBound - 0.001 {
-            var right = copy(track, id: pieces.isEmpty ? track.id : UUID(), asset: track.asset)
+            var right = track.copy(id: pieces.isEmpty ? track.id : UUID())
             right.trimIn = high
             right.fades?.fadeIn = 0
             pieces.append(right)
         }
         return pieces
-    }
-
-    private static func copy(_ track: ProjectAudioTrack, id: UUID, asset: String) -> ProjectAudioTrack {
-        var copy = ProjectAudioTrack(id: id, name: track.name, asset: asset, referenceSource: track.referenceSource, offset: track.offset)
-        copy.platforms = track.platforms
-        copy.licensedPlatforms = track.licensedPlatforms
-        copy.attribution = track.attribution
-        copy.sourceDuration = track.sourceDuration
-        copy.fades = track.fades
-        copy.trimIn = track.trimIn
-        copy.trimOut = track.trimOut
-        copy.lane = track.lane
-        copy.level = track.level
-        return copy
     }
 
     /// Platforms every recording may go to. Nil = no limit.

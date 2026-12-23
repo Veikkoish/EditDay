@@ -101,7 +101,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         switch error {
         case .notFound(let p): "not found: \(p)"
         case .alreadyExists(let p): "already exists: \(p)"
-        case .decode(let p, let m): "cannot decode \(p): \(m)"
+        case .decode(let p, let m): "cannot read \(p): \(m)"
         case .unsupportedSchemaVersion(let v): "unsupported schema version \(v)"
         case .conflict(let e, let f): "version conflict (expected \(e), found \(f)); retry"
         case .lockNotHeld(let p): "the project lock at \(p) was lost; nothing was changed, try again"

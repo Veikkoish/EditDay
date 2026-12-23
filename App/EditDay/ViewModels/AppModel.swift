@@ -16,6 +16,8 @@ final class AppModel {
     let work = WorkTracker()
     var errorMessage: String?
     var showNewProject = false
+    /// A damaged project the user tried to open; asks whether to restore it.
+    var restoreTarget: ProjectListing?
     var showShortcuts = false
     /// The user's ⌘0 choice for the library; nil = the default, open without a project and collapsed with one.
     private(set) var libraryPreference: Bool?
@@ -126,7 +128,13 @@ final class AppModel {
         if project?.directory.path == dir.path {
             openGeneration += 1  // cancels an open of another project that is still loading
             opening = false
-            if let project { Task { _ = await project.session.reload(); await project.sync() } }
+            if let project {
+                Task {
+                    let read = await project.session.reload()
+                    await project.sync()
+                    if !read { restoreTarget = await Task.detached { ProjectLibrary.damaged(dir) }.value }
+                }
+            }
             return
         }
         openGeneration += 1
@@ -156,9 +164,25 @@ final class AppModel {
                 await refreshLibrary()
             } catch {
                 guard mine == openGeneration else { return }
+                let damaged = await Task.detached { ProjectLibrary.damaged(dir) }.value
+                guard mine == openGeneration else { return }
                 opening = false
-                errorMessage = error.message
+                if let damaged { restoreTarget = damaged } else { errorMessage = error.message }
             }
+        }
+    }
+
+    /// Brings a damaged project back from its history and opens it.
+    func restore(_ entry: ProjectListing) {
+        let directory = URL(fileURLWithPath: entry.path, isDirectory: true)
+        Task {
+            let failure = await Task.detached { () -> PipelineError? in
+                do throws(PipelineError) {
+                    try HistoryService(projectDir: directory).restoreDamaged(to: entry.restorable)
+                    return nil
+                } catch { return error }
+            }.value
+            if let failure { errorMessage = failure.message } else { open(directory) }
         }
     }
 

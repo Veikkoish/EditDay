@@ -33,7 +33,7 @@ struct ShortcutSheet: View {
                             Spacer(minLength: 8)
                             Text(item.keys).font(.system(.callout, design: .monospaced))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+                                .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
                         }
                     }
                 }

@@ -80,10 +80,44 @@ struct AgentEditsTests {
 
         await #expect(throws: PipelineError.self) { try await edits.camera(id, preset: "spin") }
         await #expect(throws: PipelineError.self) { try await edits.camera(id, stops: [["time": 9]]) }
+        // A number in quotes used to count as the default, so the edit landed somewhere else without a word.
+        await #expect(throws: PipelineError.user("x must be a number")) { try await edits.camera(id, stops: [["time": 1.5, "x": "0.2"]]) }
+        await #expect(throws: PipelineError.user("scale must be a number")) { try await edits.keyframes(id, keys: [["time": 1.5, "scale": "2"]]) }
+        #expect(try await edits.highlights(id, marks: [], adding: true).lines.contains { $0.hasPrefix("no marks added") })
         await #expect(throws: PipelineError.self) {
             try await edits.highlights(id, marks: [["x": 0.1, "y": 0.1, "w": 0.1, "h": 0.1, "time": 1.6, "colour": "#FF0000"]], adding: true)
         }
         await #expect(throws: PipelineError.self) { try await edits.extractAudio(from: "nothing", options: .init()) }
+    }
+
+    /// These were saved in silence: a sound nobody hears, and a mix that stopped every later render.
+    @Test(.enabled(if: hasFFmpeg)) func soundThatCannotPlayIsRefused() async throws {
+        let f = try SessionFixture(video: true), edits = AgentEdits(projectDir: f.dir)
+        let sound = f.dir.appendingPathComponent("media/a.mp4"), before = try f.store.load()
+        let end = try await TimelineReport.load(projectDir: f.dir).duration
+        for time in [-1, end, end + 100, .nan, 1e300] {
+            await #expect(throws: PipelineError.self) { try await edits.importAudio(sound, reference: nil, at: time) }
+        }
+        await #expect(throws: PipelineError.self) { try await edits.frame(at: end + 1) }
+        #expect(try f.store.load() == before)
+        _ = try await edits.importAudio(sound, reference: nil, at: 0.5)
+        let mix = try await edits.mix(), track = try #require(mix.tracks.first)
+        for asset in ["", "/etc/hosts", "../x.wav", "assets/gone.wav", "assets"] {
+            var bad = mix
+            var moved = ProjectAudioTrack(id: track.id, name: track.name, asset: asset, referenceSource: nil, offset: track.offset)
+            moved.sourceDuration = track.sourceDuration
+            bad.tracks = [moved]
+            await #expect(throws: PipelineError.self) { try await edits.setMix(JSONValue(encoding: bad)) }
+        }
+        var twice = mix
+        twice.tracks.append(track)
+        await #expect(throws: PipelineError.self) { try await edits.setMix(JSONValue(encoding: twice)) }
+        // A sound that went missing by itself does not stop other changes.
+        try FileManager.default.removeItem(at: f.dir.appendingPathComponent(track.asset))
+        var quieter = mix
+        quieter.tracks[0].level.gainDB = -6
+        _ = try await edits.setMix(JSONValue(encoding: quieter))
+        #expect(try f.store.load().audioMix?.tracks.first?.level.gainDB == -6)
     }
 
     @Test func setChangesManyThingsInOneUndoStep() async throws {
@@ -236,4 +270,8 @@ struct AgentEditsTests {
         try state.save(paths: paths)
         #expect(try await HereReport.load(paths: paths) == nil)
     }
+}
+
+private extension JSONValue {
+    init(encoding value: some Encodable) throws { self = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value)) }
 }

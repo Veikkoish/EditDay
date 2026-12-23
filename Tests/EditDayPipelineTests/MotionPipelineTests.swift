@@ -84,6 +84,37 @@ final class FakeMotionRenderer: MotionRendering {
         #expect(renderer.count == 0)
     }
 
+    /// The bundled templates left these out, drew them black or fell back to their own timing, without a word.
+    @Test func whatATemplateCannotShowIsRefused() async throws {
+        let bundled = MotionPipeline(renderer: renderer, templatesDirectory: MotionRenderers.templatesDirectory)
+        func add(_ template: String, _ values: String, cues: [String] = []) async throws {
+            _ = try await bundled.add(request(values: values, cues: cues, template: template), paths: f.sb.paths, projectDir: f.dir)
+        }
+        let before = try f.store.load()
+        for (template, values, cues) in [("labeled-diagram", #"{"labels":["1","2","3","4","5"]}"#, []), ("equation-build", #"{"terms":[]}"#, []),
+                                         ("text-card", #"{"text":"Hi","color":"banana"}"#, []), ("counter", #"{"to":5}"#, ["yaers=4"])] {
+            await #expect(throws: PipelineError.self) { try await add(template, values, cues: cues) }
+        }
+        #expect(try f.store.load() == before)
+        try await add("labeled-diagram", #"{"labels":["1","2","3","4"]}"#, cues: ["label3=5"])
+        try await add("text-card", ##"{"text":"Hi","color":"#FFD60A"}"##)
+        // One from before the limits still renders.
+        let folder = try #require(MotionRenderers.templatesDirectory)
+        let schema = try #require(try MotionTemplates.schema(for: "labeled-diagram", in: folder))
+        #expect(MotionTemplates.problems(["labels": ["1", "2", "3", "4", "5"]], schema: schema).isEmpty)
+    }
+
+    /// Every cue a page reads is listed, and nothing else.
+    @Test func bundledTemplatesListTheirCues() throws {
+        let folder = try #require(MotionRenderers.templatesDirectory)
+        for info in MotionTemplates.list(in: folder) {
+            let page = try String(contentsOf: folder.appendingPathComponent("\(info.name).html"), encoding: .utf8)
+            let read = Set(page.matches(of: /[^=] ?cue\('([a-zA-Z]+)'/).map { String($0.output.1) })
+            let listed = Set((try #require(info.cues)).map { $0.trimmingCharacters(in: .decimalDigits) })
+            #expect(listed == read, "\(info.name)")
+        }
+    }
+
     @Test func renderFailureIsTypedAndLeavesNoCutawayOrPage() async throws {
         let failing = MotionPipeline(renderer: FakeMotionRenderer(failure: .timeout(frame: 7)), templatesDirectory: templates)
         let page = f.sb.root.appendingPathComponent("outside.html")

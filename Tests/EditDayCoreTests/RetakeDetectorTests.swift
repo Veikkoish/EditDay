@@ -27,6 +27,12 @@ import Testing
         // With a linked script the transcript takes the script's full stops.
         ("The hard part is the alignment. If the | The hard part is the alignment. If the coils are apart, you lose half.",
          "The hard part is the alignment. If the coils are apart, you lose half."),
+        ("The hard part is the alignment. If the | hard part is the alignment, if the coils are apart, you lose half.",
+         "the hard part is the alignment, if the coils are apart, you lose half."),
+        ("The hard part is the alignment, if the | The hard part is the alignment. | coils are apart.",
+         "The hard part is the alignment. | coils are apart."),
+        ("The hard part is the alignment. If the | The hard part is the alignment. | coils are apart.",
+         "The hard part is the alignment. | coils are apart."),
         // A false pause inside the repeat.
         ("When you put electricity through the first | When | you put electricity through the first coil, it makes a field.",
          "When | you put electricity through the first coil, it makes a field."),
@@ -35,9 +41,19 @@ import Testing
         ("It gets hot. Um, the reason is. | The reason is that the coils are not lined up.",
          "It gets hot. The reason is that the coils are not lined up."),
         ("The reason is. | The reason is that the coils are not lined up.", "The reason is that the coils are not lined up."),
+        ("They hate being empty. | They love being. | They love being somewhere in the middle.",
+         "They hate being empty. | They love being somewhere in the middle."),
         ("we need to mak | we need to make a second coil here", "we need to make a second coil here"),
         ("it charges with the | it charges with a ring of magnets", "it charges with a ring of magnets"),
         ("It has two coils... | It has two coils of copper wire.", "It has two coils of copper wire."),
+        // Restarts in the middle of a sentence, and run-on speech without punctuation.
+        ("Then I opened the back of the | the back of the phone with a knife.", "Then I opened the back of the phone with a knife."),
+        ("Then I took a knife and opened... | and opened the back of the phone.", "Then I took a knife and opened... | and opened the back of the phone."),
+        ("it was hot app edits carry the digest they were | app edits carry the digest they were made against",
+         "it was hot app edits carry the digest they were made against"),
+        // The repeat stops too: said twice on purpose.
+        ("And then you have to keep going | you have to keep going | until it works.",
+         "And then you have to keep going | you have to keep going | until it works."),
     ]) func abandonedAttemptsAreDropped(line: String, wanted: String) {
         #expect(Self.kept(line) == wanted.replacingOccurrences(of: "| ", with: ""))
     }
@@ -54,6 +70,8 @@ import Testing
         "I tried it once | I tried it twice I did not try it two hundred thousand times",
         "one is for the left | one is for the right and that is all there is",
         "Here it is. | Here it is again.",
+        "This is the best phone ever. I mean it. | This is the best phone ever. | Really.",
+        "The human being. | The human being with a phone.",
         "Again and again and again we tried.",
         "Wait for it... | It works.",
     ]) func deliberateRepetitionIsKept(line: String) {

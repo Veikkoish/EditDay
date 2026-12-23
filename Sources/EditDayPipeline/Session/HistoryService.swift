@@ -132,6 +132,20 @@ public struct HistoryService: Sendable {
         }
     }
 
+    /// Brings a damaged `project.json` back as it was in `version`, or in the newest readable one.
+    @discardableResult
+    public func restoreDamaged(to version: Int? = nil) throws(PipelineError) -> Project {
+        let store = self.store
+        let project = try wrapStore { () throws(StoreError) in
+            var version = version
+            if version == nil { version = try store.lastReadableVersion() }
+            guard let version else { throw .notFound(path: "a readable version in \(store.historyDir.path)") }
+            return try store.restoreDamaged(to: version)
+        }
+        _ = try? ManualTextSync.reconcile(projectDir: projectDir)
+        return project
+    }
+
     private func restore(expectedVersion: Int?, expectedDigest: String?, command: String,
                          target pick: (HistoryState) throws(PipelineError) -> Int) throws(PipelineError) -> ProjectSnapshot {
         let store = self.store
@@ -211,5 +225,13 @@ public struct HistoryService: Sendable {
     static func command(ofFile name: String) -> String {
         guard let dash = name.firstIndex(of: "-") else { return name }
         return String(name[name.index(after: dash)...].dropLast(".json".count))
+    }
+}
+
+extension PipelineError {
+    /// `project.json` has content that cannot be read, so a version from its history may help.
+    public var isDamagedProject: Bool {
+        guard case .store(.decode(let path, _)) = self else { return false }
+        return path.hasSuffix("/project.json")
     }
 }

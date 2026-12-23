@@ -66,10 +66,7 @@ public enum Exporter {
         var mastered: AudioPass.Mastered?
         if !built.audioTracks.isEmpty {
             let frames = Int((duration.seconds * AudioPass.sampleRate).rounded())
-            var raw = try await AudioPass.read(built, frames: frames)
-            // De-click every cut before gain + limiter.
-            AudioPass.applyJoinFades(&raw, channels: built.audioChannels,
-                                     ranges: built.joinRanges.map { $0.start.seconds..<$0.end.seconds })
+            let raw = try await AudioPass.readFaded(built, frames: frames)
             mastered = AudioPass.master(raw, channels: built.audioChannels, target: audio, using: mastering)
         }
         try Task.checkCancellation(or: .cancelled)

@@ -255,7 +255,7 @@ final class TimelineModel {
     func saveTrackState() {
         guard let project else { return }
         do { try trackState.save(directory: project.directory) }
-        catch { project.errorMessage = "Could not save track settings: \(error)" }
+        catch { project.errorMessage = "Could not save track settings: \(error.localizedDescription)" }
     }
 
     func toggleTrackLock(_ lane: Int) {

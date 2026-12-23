@@ -6,7 +6,9 @@ import Testing
 @testable import EditDayPipeline
 
 @Suite struct CutawayUseCaseTests {
-    static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(repeating: 1, count: 64)
+    static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("EditDayMediaTests/Fixtures")
+    static let png = (try? Data(contentsOf: fixtures.appendingPathComponent("still64.png"))) ?? Data()
 
     func outsideFile(_ f: SessionFixture, _ name: String) throws -> URL {
         let url = f.sb.root.appendingPathComponent(name)
@@ -39,7 +41,7 @@ import Testing
         let f = try SessionFixture()
         let inbox = f.dir.appendingPathComponent("assets/inbox", isDirectory: true)
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        try Data("x".utf8).write(to: inbox.appendingPathComponent("clip.mp4"))
+        try FileManager.default.copyItem(at: Self.fixtures.appendingPathComponent("rotated.mp4"), to: inbox.appendingPathComponent("clip.mp4"))
         let added = try CutawayEdit(paths: f.sb.paths).add(
             .init(startWord: 3, endWord: 6, asset: "assets/inbox/clip.mp4", assetIn: 2), projectDir: f.dir)
         #expect(!added.copied && added.asset == "assets/inbox/clip.mp4")
@@ -78,6 +80,28 @@ import Testing
         #expect(throws: PipelineError.self) { _ = try edit.remove(id: "nope", projectDir: f.dir) }
         #expect(try f.store.load().version == before)
         #expect(!FileManager.default.fileExists(atPath: f.dir.appendingPathComponent("assets/photo/desk.png").path))
+    }
+
+    /// They used to be added and then left out of the video, with a note only in the render's output.
+    @Test func filesThatDoNotOpenAreRefused() async throws {
+        let f = try SessionFixture()
+        let before = try f.store.load()
+        for name in ["text.png", "text.mp4", "cut.png"] {
+            let file = f.sb.root.appendingPathComponent(name)
+            try (name == "cut.png" ? Self.png.prefix(60) : Data("hello".utf8)).write(to: file)
+            #expect(throws: PipelineError.self) {
+                _ = try CutawayEdit(paths: f.sb.paths).add(.init(startWord: 0, endWord: 2, asset: file.path), projectDir: f.dir)
+            }
+            #expect(throws: PipelineError.self) { _ = try CutawayEdit(paths: f.sb.paths).importAsset(file, kind: nil, projectDir: f.dir) }
+            #expect(!FileManager.default.fileExists(atPath: f.dir.appendingPathComponent("assets/photo/\(name)").path))
+        }
+        #expect(try f.store.load() == before)
+        // One that breaks later, or was added by an older version, is found before export.
+        let good = try outsideFile(f, "desk.png")
+        let added = try CutawayEdit(paths: f.sb.paths).add(.init(startWord: 0, endWord: 2, asset: good.path), projectDir: f.dir)
+        #expect(try !ExportChecks.run(projectDir: f.dir).issues.contains { $0.kind == .unreadableFile })
+        try Data("hello".utf8).write(to: f.dir.appendingPathComponent(#require(added.asset)))
+        #expect(try ExportChecks.run(projectDir: f.dir).issues.contains { $0.kind == .unreadableFile })
     }
 
     @Test func addReportsDroppedAndTruncatedCutaways() throws {

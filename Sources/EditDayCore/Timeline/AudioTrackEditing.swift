@@ -33,17 +33,9 @@ public enum AudioTrackEditing {
         var left = track
         left.trimOut = time
         left.fades = track.fades?.halves.left
-        var right = ProjectAudioTrack(id: UUID(), name: track.name, asset: track.asset,
-                                      referenceSource: track.referenceSource, offset: track.offset)
-        right.platforms = track.platforms
-        right.licensedPlatforms = track.licensedPlatforms
-        right.attribution = track.attribution
-        right.sourceDuration = track.sourceDuration
+        var right = track.copy(id: UUID())
         right.fades = track.fades?.halves.right
-        right.level = track.level
-        right.lane = track.lane
         right.trimIn = time
-        right.trimOut = track.trimOut
         return (left, right)
     }
 }

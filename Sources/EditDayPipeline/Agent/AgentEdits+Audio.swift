@@ -4,6 +4,12 @@ import Foundation
 extension AgentEdits {
     public func importAudio(_ file: URL, reference: String?, at time: Double?) async throws(PipelineError) -> AgentEditResult {
         try await perform { o throws(PipelineError) in
+            if let time {
+                let end = o.content.duration
+                guard time.isFinite, time >= 0, end <= 0 || time < end else {
+                    throw .user("--at must be on the timeline (0–\(Format.number(end, 2)) s); the sound would not be heard")
+                }
+            }
             let saved = try await o.session.importAudio(file: file, referenceSource: reference, expected: o.base, startOffset: time)
             let id = saved.project.audioMix?.tracks.last?.id.uuidString
             return (saved, id, "added audio \(file.lastPathComponent) as \(id ?? "a track")")
@@ -15,9 +21,22 @@ extension AgentEdits {
     public func setMix(_ value: JSONValue) async throws(PipelineError) -> AgentEditResult {
         let mix: ProjectAudio
         do { mix = try JSONDecoder().decode(ProjectAudio.self, from: JSONEncoder().encode(value)) }
-        catch { throw .user("Invalid audio mix: " + error.localizedDescription) }
+        catch { throw .user("Invalid audio mix: " + ReadableDecoding.message(error)) }
         return try await perform { o throws(PipelineError) in
-            (try await o.session.setAudioMix(mix, expected: o.base), nil, "updated the audio mix")
+            try Self.checkTracks(mix, before: o.project.audioMix, projectDir: projectDir)
+            return (try await o.session.setAudioMix(mix, expected: o.base), nil, "updated the audio mix")
+        }
+    }
+
+    /// A track whose sound is not in the project would stop every later render.
+    private static func checkTracks(_ mix: ProjectAudio, before: ProjectAudio?, projectDir: URL) throws(PipelineError) {
+        guard Set(mix.tracks.map(\.id)).count == mix.tracks.count else { throw .user("Invalid audio mix: two tracks have the same id") }
+        let known = Set(before?.tracks.map(\.asset) ?? [])
+        for track in mix.tracks where !known.contains(track.asset) {
+            var folder: ObjCBool = false
+            guard !track.asset.isEmpty, !RenderInputs.isOutside(asset: track.asset, projectDir: projectDir),
+                  FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(track.asset).path, isDirectory: &folder), !folder.boolValue
+            else { throw .user("Invalid audio mix: no sound '\(track.asset)' in the project; add it with eday audio add") }
         }
     }
 

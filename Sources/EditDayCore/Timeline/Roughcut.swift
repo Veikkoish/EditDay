@@ -71,8 +71,9 @@ public enum Roughcut {
             if let firstDropped = between.first, let lastDropped = between.last {
                 let aEnd = end(a), bStart = start(b), gap = bStart - aEnd
                 let scale = gap < options.keepGap ? max(gap, 0) / options.keepGap : 1
-                let s = min(aEnd + keepAfter * scale, start(firstDropped))
-                let e = max(bStart - keepBefore * scale, end(lastDropped))
+                // Where word times overlap, the kept word wins.
+                let s = max(min(aEnd + keepAfter * scale, start(firstDropped)), words[a].end)
+                let e = max(bStart - keepBefore * scale, min(end(lastDropped), words[b].start))
                 if e - s > mergeTolerance { removals.append(.init(start: s, end: e, reason: .retake)) }
             } else if gap > options.maxGap,
                       sortedSilences.map({ coverage(aEnd...bStart, by: $0) >= options.silenceCoverage }) ?? true {

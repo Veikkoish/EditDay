@@ -81,6 +81,11 @@ public struct PlanRoughcut: Sendable {
             throw .user("The timeline also plays \(other.source), but only \(src.id) was transcribed. "
                 + "Run eday transcribe --timeline first, then rough cut everything together.")
         }
+        // New cuts play the camera sound again, on top of the sound that was taken out of it.
+        guard !ExtractedSound.isUsed(in: project) else {
+            throw .user("A clip's sound is on its own track, and a new rough cut would play it twice. "
+                + "Run eday transcribe --timeline first, then rough cut the timeline as it is.")
+        }
         let silences = try await silences(of: src, projectDir: projectDir)
 
         let result = EditDayCore.Roughcut.plan(

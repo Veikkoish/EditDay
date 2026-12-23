@@ -39,7 +39,7 @@ extension Eval {
         } else {
             let faces: FacePresence.Result
             do { faces = try await FacePresence.ranges(url: edit, fps: 5) } catch {
-                notes.append("cannot detect faces in \(edit.path) (\(error)); cutaway timing skipped")
+                notes.append("cannot detect faces in \(edit.path) (\(error.localizedDescription)); cutaway timing skipped")
                 return nil
             }
             ref = CutawaysReference(fps: 5, minDuration: 0.5, duration: (faces.duration * 100).rounded() / 100,
@@ -99,7 +99,7 @@ extension Eval {
                              words: face ? [] : await FrameText.words(image, excluding: 0.55...0.85))
             }
         } catch {
-            throw .user("cannot sample \(edit.path): \(error)")
+            throw .user("cannot sample \(edit.path): \(error.localizedDescription)")
         }
         let nonFace = sampled.samples.filter { !$0.value.face }.map(\.value)
         return Self.scoreBroll(edit: edit.lastPathComponent, index: file, frames: sampled.samples.count,

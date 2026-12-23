@@ -188,7 +188,7 @@ final class ProjectModel {
             activity += fresh
             historyState = await session.historyState
         case .reloadFailed(let error):
-            reloadError = error.message
+            reloadError = error.message + (error.isDamagedProject ? ". Click the project in the library to restore it." : "")
         }
     }
 

@@ -41,7 +41,7 @@ public struct ActiveProject: Codable, Sendable, Equatable {
         do {
             return try JSONDecoder().decode(ActiveProject.self, from: data)
         } catch {
-            throw .decode(path: url.path, message: String(describing: error))
+            throw .decode(path: url.path, message: ReadableDecoding.message(error))
         }
     }
 

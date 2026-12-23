@@ -57,6 +57,15 @@ import Testing
         #expect(s.terms == ["API", "iPhone", "Node.js", "Ki", "C3PO"])
     }
 
+    /// "The" as a term put a capital in the middle of every sentence, and "NOT" in every "not".
+    @Test func ordinaryWordsAreNotTerms() {
+        let script = """
+            They said "It never works." The coil gets hot (really hot!) And that is NOT the plan, and it does not help.
+            I asked Will about the SIMs, the IT team and the US price.
+            """
+        #expect(ScriptParser.parse(script).terms == ["Will", "SIMs", "US"])
+    }
+
     @Test func simScriptTerms() throws {
         let url = TestFiles.repoRoot.appendingPathComponent("refs/sim/script.md")
         let s = ScriptParser.parse(try String(contentsOf: url, encoding: .utf8))

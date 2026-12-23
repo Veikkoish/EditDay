@@ -14,7 +14,7 @@ struct CutawayLane: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.04))
+            RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.04))
                 .contentShape(Rectangle())
                 .onTapGesture { model.timeline.select(nil) }
             ForEach(model.timeline.blocks.filter { model.timeline.lane($0.id) == lane }) { block in

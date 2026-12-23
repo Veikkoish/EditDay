@@ -25,6 +25,10 @@ public struct MatteReport: Sendable, Equatable {
     /// Size of the mask Vision returned (upright), before it was resampled to the source frame.
     public var maskWidth: Int
     public var maskHeight: Int
+    /// The largest share of a sampled frame that is a person, 0–1.
+    public var largestCoverage: Double
+    /// Nobody is in the picture, so a cutout would show only its background.
+    public var isEmpty: Bool { largestCoverage < 0.003 }
 }
 
 /// Produces a person matte for a whole source: a muted video file in the source's own geometry (same coded size,

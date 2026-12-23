@@ -7,6 +7,10 @@ extension CompositionBuilder {
         var levels: [CMPersistentTrackID: Float] = [:]
         var channels = 1
         var ramps: [CMPersistentTrackID: [AudioRamp]] = [:]
+        /// Tracks that follow the cuts of their camera clip.
+        var linked: Set<CMPersistentTrackID> = []
+        /// Where a track that begins or ends in the middle of its recording plays.
+        var trimmed: [CMPersistentTrackID: CMTimeRange] = [:]
     }
 
     struct AudioRamp {
@@ -95,6 +99,10 @@ extension CompositionBuilder {
                 }
                 result.tracks.append(dst)
                 result.levels[dst.trackID] = clip.level.volume
+                if clip.referenceSource == nil, usableStart > range.start.seconds || usableEnd < range.end.seconds {
+                    result.trimmed[dst.trackID] = try await dst.load(.segments).filter { !$0.isEmpty }.last?.timeMapping.target
+                }
+                if clip.referenceSource != nil { result.linked.insert(dst.trackID) }
                 if !ramps.isEmpty { result.ramps[dst.trackID] = ramps }
             } catch {
                 throw .reader("Cannot place audio " + clip.name + ": " + error.localizedDescription)
@@ -113,16 +121,17 @@ extension CompositionBuilder {
                                                             preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw RenderError.invalidTimeline("Cannot add video clip audio") }
         do {
-            var inserted = false
+            var played: CMTimeRange?
             for mapping in mappings {
                 let start = max(mapping.source.start, available.start)
                 let end = min(mapping.source.end, available.end)
                 guard end > start else { continue }
                 let at = mapping.target.start + start - mapping.source.start
                 try destination.insertTimeRange(CMTimeRange(start: start, end: end), of: source, at: at)
-                inserted = true
+                let piece = CMTimeRange(start: at, duration: end - start)
+                played = played?.union(piece) ?? piece
             }
-            guard inserted else {
+            guard let played else {
                 composition.removeTrack(destination)
                 return AdditionalAudio()
             }
@@ -131,7 +140,7 @@ extension CompositionBuilder {
                let info = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                 channels = Int(info.pointee.mChannelsPerFrame)
             }
-            return AdditionalAudio(tracks: [destination], channels: channels)
+            return AdditionalAudio(tracks: [destination], channels: channels, trimmed: [destination.trackID: played])
         } catch {
             composition.removeTrack(destination)
             throw error

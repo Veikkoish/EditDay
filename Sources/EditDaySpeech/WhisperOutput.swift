@@ -139,15 +139,23 @@ enum WhisperParser {
     /// Rounds to whole milliseconds (keeps JSON free of float noise).
     static func millis(_ seconds: Double) -> Double { (seconds * 1000).rounded() / 1000 }
 
-    /// `--prompt` text from vocabulary terms (trimmed, de-duplicated, order kept), or nil when empty.
-    static func prompt(for vocabulary: Vocabulary) -> String? {
+    /// `--prompt` text. Whisper goes on in the style of its prompt: a bare list of words gives a transcript without full stops,
+    /// and full sentences give one with them, also on recordings where it would leave them out by itself.
+    static func prompt(for vocabulary: Vocabulary) -> String {
         var seen = Set<String>()
-        var terms: [String] = []
-        for term in vocabulary.terms {
-            let t = term.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !t.isEmpty, seen.insert(t).inserted else { continue }
-            terms.append(t)
+        let terms = vocabulary.terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        let topic = terms.isEmpty ? "This is my new video." : "This video is about \(terms.joined(separator: ", "))."
+        return "Hello. \(topic) Let's start."
+    }
+
+    /// Without speech in a recording Whisper can say its prompt back. Nothing was heard when that is the whole transcript.
+    static func withoutEcho(_ words: [Word], of prompt: String) -> [Word] {
+        func sentences(_ text: String) -> [String] {
+            text.split(whereSeparator: { ".?!".contains($0) }).map { part in
+                part.split(separator: " ").map { TextNormalizer.normalize(String($0)) }.filter { !$0.isEmpty }.joined(separator: " ")
+            }.filter { !$0.isEmpty }
         }
-        return terms.isEmpty ? nil : terms.joined(separator: ", ")
+        let said = sentences(words.map(\.text).joined(separator: " ")), hint = Set(sentences(prompt))
+        return said.allSatisfy(hint.contains) ? [] : words
     }
 }

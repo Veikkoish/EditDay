@@ -1,9 +1,10 @@
 import EditDayCore
+import EditDayMedia
 import Foundation
 
 /// Something worth a look before the video goes out. Nothing here stops an export.
 public struct ExportIssue: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case missingFile, notShown, blackGap, fastCaption, coveredCaption, noSound, license }
+    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
     public var kind: Kind
     public var message: String
     /// Where on the timeline (seconds); nil when it is about the whole video.
@@ -32,7 +33,7 @@ public enum ExportChecks {
     /// Blocking file checks: call off the cooperative pool.
     public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
         let issues = missingFiles(content, projectDir: projectDir, platform: platform) + notShown(content)
-            + sound(content, platform: platform) + gaps(content.timeline) + fastCaptions(content.captions)
+            + sound(content, platform: platform) + doubledVoice(content, platform: platform) + gaps(content.timeline) + fastCaptions(content.captions)
             + licenses(content, projectDir: projectDir)
         return ExportCheckReport(issues: issues)
     }
@@ -66,14 +67,26 @@ public enum ExportChecks {
         for c in content.timeline.cutaways where c.kind != "motion" && !exists(content.inputs.cutawayAssets[c.id]) {
             out.append(ExportIssue(kind: .missingFile, message: "\(title(c.id, content)) is missing and will not show.", time: c.outputStart))
         }
+        var opens: [URL: Bool] = [:]
+        for c in content.timeline.cutaways where c.kind != "motion" {
+            guard let url = content.inputs.cutawayAssets[c.id], exists(url) else { continue }
+            let ok = opens[url] ?? (c.kind == "photo" ? MediaCheck.opensAsPhoto(url) : MediaCheck.opensAsVideo(url))
+            opens[url] = ok
+            if !ok { out.append(ExportIssue(kind: .unreadableFile, message: "\(title(c.id, content)) cannot be opened and will not show.", time: c.outputStart)) }
+        }
         let mix = platform.map { content.inputs.project.audioMix?.forPlatform($0) } ?? content.inputs.project.audioMix
         for t in mix?.tracks ?? [] where !t.level.muted && !exists(projectDir.appendingPathComponent(t.asset)) {
             out.append(ExportIssue(kind: .missingFile, message: "The sound \(t.name) is missing.", time: nil))
         }
         let project = content.inputs.project
-        if project.layout == .cutout, let background = project.typedBackground, background.knownKind != .motion,
-           BackgroundResolver.existing(project, projectDir: projectDir).background == nil {
-            out.append(ExportIssue(kind: .missingFile, message: "The background is missing, so the plain video shows instead.", time: nil))
+        if project.layout == .cutout, let background = project.typedBackground, background.knownKind != .motion {
+            if let found = BackgroundResolver.existing(project, projectDir: projectDir).background {
+                if !(found.kind == .image ? MediaCheck.opensAsPhoto(found.url) : MediaCheck.opensAsVideo(found.url)) {
+                    out.append(ExportIssue(kind: .unreadableFile, message: "The background cannot be opened and will be black.", time: nil))
+                }
+            } else {
+                out.append(ExportIssue(kind: .missingFile, message: "The background is missing, so the plain video shows instead.", time: nil))
+            }
         }
         return out
     }
@@ -135,6 +148,21 @@ public enum ExportChecks {
         let overlays = content.timeline.cutaways.contains { $0.includeAudio == true }
         guard !content.timeline.segments.isEmpty, !camera, !overlays, mix?.tracks.contains(where: { !$0.level.muted }) != true else { return [] }
         return [ExportIssue(kind: .noSound, message: "The video has no sound.", time: nil)]
+    }
+
+    /// A microphone lined up with a camera whose own sound still plays: the voice is heard twice and sounds hollow.
+    private static func doubledVoice(_ content: SessionContent, platform: String?) -> [ExportIssue] {
+        let project = content.inputs.project
+        guard let mix = platform.map({ project.audioMix?.forPlatform($0) }) ?? project.audioMix, !mix.camera.muted else { return [] }
+        for track in mix.tracks where !track.level.muted {
+            // Room sound kept far below the microphone is a choice.
+            guard let id = track.referenceSource, mix.camera.gainDB > track.level.gainDB - 15,
+                  project.sources.first(where: { $0.id == id })?.hasAudio != false,
+                  let clip = content.timeline.segments.first(where: { $0.sourceId == id && $0.includeAudio != false }) else { continue }
+            return [ExportIssue(kind: .doubledVoice, message: "The voice plays twice, from the camera and from \(track.name). Mute the camera in the mixer.",
+                                time: clip.outputStart)]
+        }
+        return []
     }
 
     /// Pictures from a search whose license is unknown or asks for a credit.

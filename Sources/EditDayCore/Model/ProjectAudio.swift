@@ -26,6 +26,8 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     public var trimOut: Double?
     /// Timeline row (0 = A2). Nil = placed automatically, see `AudioLanes`.
     public var lane: Int?
+    /// Set on sound extracted from a camera clip, so word cuts can follow it. See `ExtractedSound`.
+    public var origin: SoundOrigin?
     public var level = TrackLevel()
 
     /// End in output time for an independent recording, after trimming.
@@ -46,6 +48,22 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
         self.asset = asset
         self.referenceSource = referenceSource
         self.offset = offset
+    }
+
+    /// The same track under another id, and with another recording if one is given.
+    public func copy(id: UUID, asset: String? = nil) -> Self {
+        var copy = Self(id: id, name: name, asset: asset ?? self.asset, referenceSource: referenceSource, offset: offset)
+        copy.platforms = platforms
+        copy.licensedPlatforms = licensedPlatforms
+        copy.attribution = attribution
+        copy.sourceDuration = sourceDuration
+        copy.fades = fades
+        copy.trimIn = trimIn
+        copy.trimOut = trimOut
+        copy.lane = lane
+        copy.origin = origin
+        copy.level = level
+        return copy
     }
 }
 

@@ -43,10 +43,13 @@ struct AudioPanel: View {
         let base = model.base
         addingAudio = true
         Task {
-            _ = await model.commit { session throws(PipelineError) in
+            let added = await model.commit { session throws(PipelineError) in
                 try await session.importAudio(file: file, referenceSource: reference, expected: base)
             }
             addingAudio = false
+            if added, reference != nil, model.content.inputs.project.audioMix?.camera.muted == false {
+                model.statusLine = "Mic lined up. Mute the camera in the Mixer, or the voice plays twice."
+            }
         }
     }
 }
