@@ -231,6 +231,30 @@ extension PrecisionPicture {
         project.remapSections(from: before)
     }
 
+    /// One recording in its own order at its own speed, without gaps: only then can `replaceCuts` follow the footage.
+    public static func playsInOrder(_ project: Project) -> Bool {
+        let clips = TimelineMap(cuts: TimelineBuilder.effectiveCuts(project)).entries
+        return zip(clips, clips.dropFirst()).allSatisfy { $0.sourceOut <= $1.sourceIn + 1e-9 && abs($0.outputEnd - $1.outputStart) < 1e-6 }
+            && clips.allSatisfy { $0.speed == 1 && $0.sourceId == clips.first?.sourceId } && clips.first?.outputStart == 0
+    }
+
+    /// Puts a new cut list of one recording, `duration` seconds long, in place of the old one. What was placed on the footage moves
+    /// along: first as if all of the recording were back, then for what the new cuts leave out.
+    public static func replaceCuts(_ project: inout Project, with cuts: [Cut], duration: Double) {
+        var before = project
+        guard playsInOrder(project), let source = cuts.first?.source else {
+            project.cuts = cuts
+            project.remapSections(from: before)
+            return
+        }
+        let end = TimelineBuilder.effectiveCuts(project).map(\.out).max() ?? 0
+        project.cuts = [Cut(id: "all", source: source, in: 0, out: max(duration, end))]
+        rippleTranscript(&project, from: before)
+        before = project
+        project.cuts = cuts
+        rippleTranscript(&project, from: before)
+    }
+
     /// What is left of one clip after a cut, for footage that plays in several places. A clip's first piece keeps its id
     /// and the others, with new ids, follow it.
     private static func pieces(of entry: TimelineMap.Entry, on old: TimelineMap, among new: TimelineMap) -> [ClosedRange<Double>] {

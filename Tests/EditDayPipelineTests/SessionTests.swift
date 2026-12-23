@@ -318,4 +318,27 @@ final class ProgressBox: @unchecked Sendable {
     private var stored: [Double] = []
     func add(_ v: Double) { lock.withLock { stored.append(v) } }
     var values: [Double] { lock.withLock { stored } }
+
+    /// Only Undo brought a hidden caption back: it was in no list.
+    @Test func aHiddenCaptionIsListedAndCanComeBack() async throws {
+        let f = try SessionFixture()
+        let session = try await ProjectSession.open(f.dir, watch: false)
+        let shown = await session.content.captions
+        try #require(shown.count > 1)
+        #expect(await session.content.hiddenCaptions.isEmpty)
+        for empty in ["", " \n"] {
+            _ = try await session.setCaptionText(card: shown[0].card, text: empty)
+            let content = await session.content
+            #expect(content.captions.map(\.text) == shown.dropFirst().map(\.text))
+            #expect(content.hiddenCaptions == [HiddenCaption(card: shown[0].card, text: shown[0].text, outputStart: shown[0].outputStart)])
+            _ = try await session.setCaptionText(card: shown[0].card, text: nil)
+            #expect(await session.content.captions == shown)
+            #expect(await session.content.hiddenCaptions.isEmpty)
+        }
+        // With its words cut there is nothing to bring back.
+        _ = try await session.setCaptionText(card: shown[0].card, text: "")
+        let card = await session.content.inputs.detailed.cards[shown[0].card]
+        _ = try await session.removeWords(try #require(card.firstWord)...(try #require(card.lastWord)))
+        #expect(await session.content.hiddenCaptions.isEmpty)
+    }
 }

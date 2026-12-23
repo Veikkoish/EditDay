@@ -32,6 +32,8 @@ enum SnapshotKind: String, CaseIterable {
     case audio
     /// The Review tab at its narrowest (`--select <width>` for another), and what it says when there is nothing left.
     case review, reviewEmpty = "review-empty"
+    /// The list of captions, hidden ones too.
+    case captions
     /// The Images tab with results, one of them chosen, and offline.
     case images, imagesOffline = "images-offline"
     case timelineAudio = "timeline-audio"
@@ -117,6 +119,8 @@ enum SnapshotKind: String, CaseIterable {
             }
             return AnyView(WorkPanel(panel: .text, model: model, scrollable: false)
                 .frame(width: select.flatMap(Double.init) ?? 280, height: 480).background(Surface.panel))
+        case .captions:
+            return AnyView(CaptionListView(model: model, scrollable: false).frame(width: select.flatMap(Double.init) ?? 280, height: 240).background(Surface.panel))
         case .images, .imagesOffline:
             return AnyView(Self.imagePanel(model, offline: self == .imagesOffline, width: select.flatMap(Double.init) ?? 280))
         case .phoneText:

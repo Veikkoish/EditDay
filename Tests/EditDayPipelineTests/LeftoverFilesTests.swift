@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import EditDayPipeline
 
@@ -45,6 +46,29 @@ import Testing
         #expect(LeftoverFiles.sweep(projectDir: dir).isEmpty)
         try open.close()
         #expect(LeftoverFiles.sweep(projectDir: dir) == [name])
+    }
+
+    /// While its program opened and closed other files, a file in use was sometimes taken for left over, and deleted.
+    @Test func aFileInUseIsSeenWhileOthersComeAndGo() async throws {
+        let dir = try project(["a.mp4": 0]), file = dir.appendingPathComponent("a.mp4"), other = dir.appendingPathComponent("b")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("y".utf8).write(to: other)
+        let handle = try FileHandle(forUpdating: file)
+        let busy = Mutex(true)
+        let threads = (0..<4).map { _ in
+            Thread {
+                while busy.withLock({ $0 }) {
+                    let files = (0..<40).map { _ in open(other.path, O_RDONLY) }
+                    for fd in files where fd >= 0 { close(fd) }
+                }
+            }
+        }
+        for thread in threads { thread.start() }
+        let missed = (0..<150).filter { _ in !OpenFiles.contains(file) }.count
+        busy.withLock { $0 = false }
+        #expect(missed == 0)
+        try handle.close()
+        #expect(!OpenFiles.contains(file) && !OpenFiles.contains(dir.appendingPathComponent("none")))
     }
 
     @Test func linkedFoldersAreNotTouched() throws {

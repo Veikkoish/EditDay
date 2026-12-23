@@ -17,6 +17,8 @@ public struct RoughcutSummary: Codable, Sendable, Equatable {
     public var version: Int?
     /// The silence detector found nothing despite long word gaps; word timing decided the gap cuts.
     public var silenceDetectorUnreliable: Bool
+    /// Names of the overlays that sat on removed footage and went with it.
+    public var removedOverlays: [String] = []
 
     public var humanLines: [String] {
         let reasons = ["head", "silence", "retake", "tail"].compactMap { r in
@@ -29,11 +31,24 @@ public struct RoughcutSummary: Codable, Sendable, Equatable {
             "retakes dropped: \(retakes)",
         ]
         lines += retakeTexts.map { "  \"\($0)\"" }
+        if let note = Self.overlayNote(removedOverlays) { lines.append(note) }
         if silenceDetectorUnreliable {
             lines.append("warning: silence detector found no silences despite long word gaps; gaps cut by word timing")
         }
         if let version { lines.append("wrote cuts to project.json (v\(version))") } else if !dryRun { lines.append("nothing to cut") }
         return lines
+    }
+
+    /// Says what went with the footage; nil when nothing did.
+    static func overlayNote(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? "\(first) was on removed footage and goes too"
+            : "\(names.count) overlays were on removed footage and go too: " + names.prefix(5).joined(separator: ", ") + (names.count > 5 ? ", …" : "")
+    }
+
+    static func overlays(of before: Project, missingIn after: Project) -> [String] {
+        let left = Set(after.cutaways.map(\.id))
+        return before.cutaways.filter { !left.contains($0.id) }.map(\.title)
     }
 }
 
@@ -86,6 +101,10 @@ public struct PlanRoughcut: Sendable {
             throw .user("A clip's sound is on its own track, and a new rough cut would play it twice. "
                 + "Run eday transcribe --timeline first, then rough cut the timeline as it is.")
         }
+        guard PrecisionPicture.playsInOrder(project) || project.timelineCleared == true || (project.captions.manual.isEmpty && !project.cutaways.contains { $0.manualRange != nil }) else {
+            throw .user("The clips were rearranged or sped up, so a new rough cut would leave titles, pictures and captions over the wrong words. "
+                + "Run eday transcribe --timeline first, then rough cut the timeline as it is.")
+        }
         let silences = try await silences(of: src, projectDir: projectDir)
 
         let result = EditDayCore.Roughcut.plan(
@@ -97,18 +116,17 @@ public struct PlanRoughcut: Sendable {
                 .joined(separator: " ")
             return text.count > 70 ? String(text.prefix(67)) + "..." : text
         }
-        var version: Int?
+        var version: Int?, planned = project
+        PrecisionPicture.replaceCuts(&planned, with: result.cuts, duration: src.duration)
         if !dryRun {
             let cuts = result.cuts
             let updated = try wrapStore { () throws(StoreError) in
                 try store.mutate(command: "roughcut") { p in
-                    let previous = p
                     guard p == project, (expected == nil || (try? store.loadSnapshot()).map(EditBase.init) == expected), initialProject == nil ||
                         (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
                         throw PipelineError.user("Project changed while cutting. Reload and retry.")
                     }
-                    p.cuts = cuts
-                    p.remapSections(from: previous)
+                    PrecisionPicture.replaceCuts(&p, with: cuts, duration: src.duration)
                     return "\(counted(cuts.count, "cut")), kept \(Format.number(result.keptDuration, 1)) s"
                 }
             }
@@ -117,7 +135,8 @@ public struct PlanRoughcut: Sendable {
         return RoughcutSummary(
             source: src.id, keptSeconds: result.keptDuration, removedSeconds: result.removedDuration,
             removedByReason: byReason, cuts: result.cuts.count, retakes: result.retakes.count, retakeTexts: texts,
-            dryRun: dryRun, version: version, silenceDetectorUnreliable: result.silenceDetectorUnreliable)
+            dryRun: dryRun, version: version, silenceDetectorUnreliable: result.silenceDetectorUnreliable,
+            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: planned))
     }
 }
 
@@ -163,7 +182,8 @@ extension PlanRoughcut {
             source: "timeline", keptSeconds: TimelineMap(cuts: cuts).duration - removedSeconds, removedSeconds: removedSeconds,
             removedByReason: Dictionary(plan.removed.map { ($0.reason.rawValue, $0.duration) }, uniquingKeysWith: +),
             cuts: updated.cuts.count, retakes: plan.retakes.count, retakeTexts: texts, dryRun: dryRun, version: version,
-            silenceDetectorUnreliable: plan.silenceDetectorUnreliable)
+            silenceDetectorUnreliable: plan.silenceDetectorUnreliable,
+            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: updated))
     }
 }
 

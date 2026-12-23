@@ -31,6 +31,16 @@ public struct CaptionItem: Sendable, Equatable, Identifiable {
     public var outputEnd: Double
 }
 
+/// A generated caption whose text was emptied, so it does not show. `setCaptionText(card:text: nil…)` brings it back.
+public struct HiddenCaption: Sendable, Equatable, Identifiable {
+    public var id: Int { card }
+    /// Grouped-card index.
+    public var card: Int
+    /// The generated text it would show.
+    public var text: String
+    public var outputStart: Double
+}
+
 /// Derived view of one project version: render inputs plus per-word and per-card output times.
 public struct SessionContent: Sendable, Equatable {
     public var inputs: RenderInputs
@@ -40,6 +50,8 @@ public struct SessionContent: Sendable, Equatable {
     public var sourceId: String
     public var transcript: [TranscriptWord]
     public var captions: [CaptionItem]
+    /// In output order; without those whose words are cut.
+    public var hiddenCaptions: [HiddenCaption] = []
     /// Gain the last final render applied (`derived/render.json`), 0 if none.
     public var renderGainDB: Double
 
@@ -79,26 +91,29 @@ public struct SessionContent: Sendable, Equatable {
             let (caption, card) = pair
             return CaptionItem(id: i, card: card, text: caption.text,
                                originalText: overrides[card] != nil
-                                   ? generated[card] ?? (cards.indices.contains(card) ? cards[card].text : caption.text)
+                                   ? generated[card]?.text ?? (cards.indices.contains(card) ? cards[card].text : caption.text)
                                    : caption.text,
                                overridden: overrides[card] != nil, outputStart: caption.start, outputEnd: caption.end)
         }
+        let hidden = overrides.compactMap { card, text in
+            text.isEmpty ? generated[card].map { HiddenCaption(card: card, text: $0.text, outputStart: $0.start) } : nil
+        }.sorted { $0.outputStart < $1.outputStart }
         let record = try? TranscriptFiles.read(RenderRecord.self, projectDir.appendingPathComponent(RenderProject.recordFile))
         return SessionContent(inputs: inputs, wordsDigest: digest, sourceId: sourceId, transcript: transcript,
-                              captions: captions, renderGainDB: record?.report.gainDB ?? 0)
+                              captions: captions, hiddenCaptions: hidden, renderGainDB: record?.report.gainDB ?? 0)
     }
 
-    /// The text each card shows without overrides, from the current word texts (a frozen captions.json keeps the
+    /// The text each card shows without overrides and when it first shows, from the current word texts (a frozen captions.json keeps the
     /// text from before a word edit).
-    static func generatedTexts(inputs: RenderInputs) -> [Int: String] {
+    static func generatedTexts(inputs: RenderInputs) -> [Int: (text: String, start: Double)] {
         guard let words = inputs.words else { return [:] }
         var plain = inputs.project
         plain.captions.overrides = []
         plain.cutaways = []
         let built = TimelineBuilder.buildDetailed(project: plain, words: words, captions: inputs.cards, style: inputs.style)
-        var out: [Int: String] = [:]
+        var out: [Int: (text: String, start: Double)] = [:]
         for (caption, card) in zip(built.timeline.captions, built.captionCards) {
-            out[card] = out[card].map { $0 + " " + caption.text } ?? caption.text
+            out[card] = out[card].map { ($0.text + " " + caption.text, $0.start) } ?? (caption.text, caption.start)
         }
         return out
     }

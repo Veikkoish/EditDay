@@ -60,6 +60,7 @@ final class Sandbox: @unchecked Sendable {
         for error in errors {
             #expect(!error.localizedDescription.contains("couldn’t be completed") && !error.localizedDescription.contains("EditDay"))
         }
+        #expect(MediaError.noSound(path: "/a/x.mp4").localizedDescription == "there is no sound in x.mp4")
         #expect(MediaError.noTracks(path: "x.txt").localizedDescription == "no audio or video tracks in x.txt")
     }
 

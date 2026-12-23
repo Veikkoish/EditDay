@@ -15,8 +15,8 @@ struct ExportCheckList: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(issues.prefix(Self.limit).enumerated()), id: \.offset) { _, issue in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Label(issue.message, systemImage: issue.kind == .license ? "info.circle" : "exclamationmark.triangle")
-                            .foregroundStyle(issue.kind == .license ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                        Label(issue.message, systemImage: issue.isNote ? "info.circle" : "exclamationmark.triangle")
+                            .foregroundStyle(issue.isNote ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if let time = issue.time {

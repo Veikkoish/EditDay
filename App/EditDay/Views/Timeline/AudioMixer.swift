@@ -138,7 +138,6 @@ struct ImportedAudioLane: View {
     }
 
     /// A stretch of the track on the output timeline and the track time at its left end.
-    private struct Span { var range: Range<Double>; var audioAt: Double }
 
     /// The track as it would be after the running drag.
     private var shown: ProjectAudioTrack {
@@ -212,7 +211,7 @@ struct ImportedAudioLane: View {
     }
 
     /// Move gesture over the whole span, trim grips at its true ends (not where the view or the video clips it).
-    private func grips(_ span: Span, left: Double, right: Double) -> some View {
+    private func grips(_ span: WaveformSpan, left: Double, right: Double) -> some View {
         let t = shown
         let trueStart = t.offset + (t.trimIn ?? 0)
         let trueEnd = t.offset + min(knownDuration, t.trimOut ?? knownDuration)
@@ -340,21 +339,18 @@ struct ImportedAudioLane: View {
     }
 
     /// Peak lines for one span, drawn in the span's own coordinates (the rounded rectangle is offset to `left`).
-    private func waveform(_ span: Span, left: Double, right: Double, height: Double) -> some View {
+    private func waveform(_ span: WaveformSpan, left: Double, right: Double, height: Double) -> some View {
         let dim = track.level.muted
         let scale = viewport.pixelsPerSecond
         let origin = viewport.x(at: span.range.lowerBound)
-        let rate = Double(LinkedWaveform.rate)
         let peaks = peaks.isEmpty ? Self.preloaded[track.asset]?.peaks ?? [] : peaks
         return Canvas { context, size in
             guard !peaks.isEmpty, scale > 0 else { return }
             let mid = size.height / 2
             var path = Path()
             for x in stride(from: 0, to: size.width, by: 2) {
-                let t = span.audioAt + (left + x - origin) / scale
-                let a = max(0, Int(t * rate))
-                let b = min(peaks.count, Int(ceil(t * rate + 2 / scale * rate)))
-                guard a < b, let peak = peaks[a..<b].max() else { continue }
+                let t = span.range.lowerBound + (left + x - origin) / scale
+                guard let peak = span.peak(peaks, from: t, to: t + 2 / scale) else { continue }
                 let h = max(0.5, sqrt(Double(peak) / 255) * mid)
                 path.move(to: CGPoint(x: x, y: mid - h))
                 path.addLine(to: CGPoint(x: x, y: mid + h))
@@ -364,20 +360,7 @@ struct ImportedAudioLane: View {
         .allowsHitTesting(false)
     }
 
-    private var spans: [Span] {
-        let duration = knownDuration
-        guard duration > 0 else { return [] }
-        let track = shown
-        let start = track.offset, end = start + duration
-        guard let source = track.referenceSource else {
-            let lo = max(0, start + (track.trimIn ?? 0)), hi = start + min(duration, track.trimOut ?? duration)
-            return lo < hi ? [Span(range: lo..<hi, audioAt: lo - start)] : []
-        }
-        return model.content.map.entries.compactMap { clip in
-            guard clip.sourceId == source else { return nil }
-            let lo = max(start, clip.sourceIn), hi = min(end, clip.sourceOut)
-            let shift = clip.outputStart - clip.sourceIn
-            return lo < hi ? Span(range: (lo + shift)..<(hi + shift), audioAt: lo - start) : nil
-        }
+    private var spans: [WaveformSpan] {
+        WaveformSpan.spans(of: shown, duration: knownDuration, entries: model.content.map.entries)
     }
 }

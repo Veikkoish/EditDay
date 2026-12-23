@@ -14,14 +14,14 @@ public struct AudioExtractor: Sendable {
     /// If `to` already exists and is newer than `from`, nothing is extracted and its duration is returned.
     @discardableResult
     public static func extract(from source: URL, to destination: URL) async throws(MediaError) -> Double {
-        if let cached = cachedDuration(source: source, destination: destination) { return cached }
+        if let cached = cachedDuration(source: source, destination: destination), await !lacksLead(cached, source: source) { return cached }
 
         let path = source.path
         let asset = AVURLAsset(url: source)
         let track: AVAssetTrack
         do {
             guard let first = try await asset.loadTracks(withMediaType: .audio).first else {
-                throw MediaError.noTracks(path: path)
+                throw MediaError.noSound(path: path)
             }
             track = first
         } catch let error as MediaError {
@@ -51,6 +51,14 @@ public struct AudioExtractor: Sendable {
             throw MediaError.io(path: destination.path, message: error.localizedDescription)
         }
         return Double(dataBytes) / Double(sampleRate * bytesPerSample)
+    }
+
+    /// Whether a WAV this long is one from before the silence ahead of late-starting sound was kept: its words would all be early.
+    private static func lacksLead(_ duration: Double, source: URL) async -> Bool {
+        guard let track = try? await AVURLAsset(url: source).loadTracks(withMediaType: .audio).first,
+              let (range, segments) = try? await track.load(.timeRange, .segments),
+              let start = segments.first(where: { !$0.isEmpty })?.timeMapping.target.start.seconds, start > 0.04 else { return false }
+        return abs(duration - (range.end.seconds - start)) < abs(duration - range.end.seconds)
     }
 
     /// Duration of an existing extracted WAV if it is newer than the source, else nil.

@@ -29,22 +29,10 @@ enum LeftoverFiles {
                 jobs[id] = (job.files + [file], max(job.newest, changed))
             }
             // An export that slept with the Mac is old, but not left over.
-            for job in jobs.values where now.timeIntervalSince(job.newest) > age && !job.files.contains(where: isOpen) {
+            for job in jobs.values where now.timeIntervalSince(job.newest) > age && !job.files.contains(where: OpenFiles.contains) {
                 for file in job.files where (try? fm.removeItem(at: file)) != nil { removed.append(name + "/" + file.lastPathComponent) }
             }
         }
         return removed.sorted()
-    }
-
-    /// Whether a program of this user has the file open. The lookup fails when some other program ends in the middle of it; if it
-    /// keeps failing the file counts as open, and a later sweep takes it.
-    private static func isOpen(_ file: URL) -> Bool {
-        var pids = [pid_t](repeating: 0, count: 64)
-        let size = Int32(pids.count * MemoryLayout<pid_t>.stride)
-        for _ in 0..<20 {
-            let found = proc_listpidspath(UInt32(PROC_ALL_PIDS), 0, file.path, 0, &pids, size)
-            if found >= 0 { return found > 0 }
-        }
-        return true
     }
 }

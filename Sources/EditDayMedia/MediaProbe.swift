@@ -1,10 +1,12 @@
 import AVFoundation
 import EditDayCore
 import Foundation
+import UniformTypeIdentifiers
 
 public enum MediaError: Error, Equatable, Sendable {
     case unreadable(path: String, message: String)
     case noTracks(path: String)
+    case noSound(path: String)
     case io(path: String, message: String)
 }
 
@@ -51,8 +53,22 @@ public struct MediaProbe: Sendable {
         } catch let error as MediaError {
             throw error
         } catch {
-            throw MediaError.unreadable(path: path, message: foreignFormat(url) ?? error.localizedDescription)
+            throw MediaError.unreadable(path: path, message: notFootage(url) ?? foreignFormat(url) ?? reason(error))
         }
+    }
+
+    /// AVFoundation's own text for both is "Cannot Open".
+    private static func reason(_ error: any Error) -> String {
+        switch (error as? AVError)?.code {
+        case .fileFormatNotRecognized: "macOS does not know this kind of file. If it is a video, its name must end in .mp4 or .mov"
+        case .fileFailedToParse: "the file is damaged or was not copied completely"
+        default: error.localizedDescription
+        }
+    }
+
+    private static func notFootage(_ url: URL) -> String? {
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true else { return nil }
+        return "it is a picture, not footage. Put it over footage instead: drag it to the timeline, or use eday cutaway add"
     }
 
     /// What to do about a common format macOS has no reader for. AVFoundation only says "Cannot Open".

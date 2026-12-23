@@ -8,7 +8,7 @@ struct CaptionListView: View {
     var scrollable = true
 
     var body: some View {
-        if model.content.captions.isEmpty {
+        if model.content.captions.isEmpty, model.content.hiddenCaptions.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 EmptyHint(text: "No captions yet.")
                 if let progress = model.workflowProgress {
@@ -42,10 +42,43 @@ struct CaptionListView: View {
         }
     }
 
-    private var rows: some View {
-        ForEach(model.content.captions) { caption in
-            CaptionRow(model: model, caption: caption).id(caption.id)
+    /// A hidden caption stands where it would show.
+    @ViewBuilder private var rows: some View {
+        let captions = model.content.captions, hidden = model.content.hiddenCaptions
+        if hidden.isEmpty {
+            ForEach(captions) { CaptionRow(model: model, caption: $0).id($0.id) }
+        } else {
+            ForEach(captions) { caption in
+                let previous = caption.id > 0 ? captions[caption.id - 1].outputStart : -1
+                ForEach(hidden.filter { previous <= $0.outputStart && $0.outputStart < caption.outputStart }) { HiddenCaptionRow(model: model, caption: $0) }
+                CaptionRow(model: model, caption: caption).id(caption.id)
+            }
+            ForEach(hidden.filter { $0.outputStart >= captions.last?.outputStart ?? -1 }) { HiddenCaptionRow(model: model, caption: $0) }
         }
+    }
+}
+
+private struct HiddenCaptionRow: View {
+    let model: ProjectModel
+    let caption: HiddenCaption
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(TimeLabel.format(caption.outputStart))
+                .font(.system(size: 11).monospacedDigit())
+                .frame(width: 52, alignment: .trailing)
+            Text(caption.text).font(.system(size: 13)).lineLimit(2)
+            Image(systemName: "eye.slash").imageScale(.small).accessibilityLabel("Hidden")
+            Spacer(minLength: 0)
+            Button("Show") { model.showCaption(caption) }
+                .controlSize(.small)
+                .help("Show this caption again, with its generated text")
+                .accessibilityIdentifier("caption-show-\(caption.card)")
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { model.playback.seek(to: caption.outputStart) }
     }
 }
 

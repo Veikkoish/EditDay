@@ -50,6 +50,11 @@ private func runFFmpeg(_ args: [String]) throws {
         let samples = try #require(buffer.floatChannelData)[0]
         let first = try #require((0..<Int(buffer.frameLength)).first { abs(samples[$0]) > 0.02 })
         #expect(abs(Double(first) / 16_000 - 0.7) < 0.03)
+
+        // Older versions left out the silence before the sound, so every word came too early. Such a file is not used again.
+        let old = AudioExtractor.wavHeader(dataBytes: 32_000) + Data(count: 32_000)
+        try old.write(to: out)
+        #expect(abs(try await AudioExtractor.extract(from: src, to: out) - 1.7) < 0.03)
     }
 
     @Test(.enabled(if: testFFmpeg != nil))

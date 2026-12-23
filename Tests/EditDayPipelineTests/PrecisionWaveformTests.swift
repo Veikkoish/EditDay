@@ -1,3 +1,4 @@
+import EditDayCore
 import Foundation
 import Testing
 @testable import EditDayPipeline
@@ -11,5 +12,35 @@ import Testing
         #expect((tone.max() ?? 0) > 10)
         let silent = await LinkedWaveform.decode(fixtures.appendingPathComponent("alpha64.mov"))
         #expect(silent.isEmpty)
+    }
+
+    /// Peaks that count the seconds of the file.
+    private let seconds = (0..<20 * LinkedWaveform.rate).map { UInt8($0 / LinkedWaveform.rate) }
+
+    /// A clip at double speed showed the sound of its first half, stretched over all of it.
+    @Test func waveformsFollowTheSpeedOfTheirClip() throws {
+        var segment = RenderTimeline.Segment(sourceId: "a", sourceIn: 4, sourceOut: 10, outputStart: 1)
+        segment.speed = 2
+        let span = try #require(WaveformSpan(segment))
+        #expect(span.range == 1..<4)
+        #expect(span.peak(seconds, from: 1, to: 1.1) == 4)
+        #expect(span.peak(seconds, from: 3.8, to: 3.9) == 9)
+        #expect(span.peak(seconds, from: 3.99, to: 9) == 9)
+        segment.includeAudio = false
+        #expect(WaveformSpan(segment) == nil)
+    }
+
+    @Test func linkedSoundIsDrawnWhereItPlays() {
+        var track = ProjectAudioTrack(id: UUID(), name: "mic", asset: "assets/audio/m.wav", referenceSource: "a", offset: 1)
+        var entry = TimelineMap(cuts: [Cut(id: "c", source: "a", in: 4, out: 10)]).entries[0]
+        entry.speed = 2
+        let spans = WaveformSpan.spans(of: track, duration: 8, entries: [entry])
+        // The recording ends at 9 s of the camera's time, 2.5 s into the clip.
+        #expect(spans == [WaveformSpan(range: 0..<2.5, audioAt: 3, speed: 2)])
+        track.trimIn = 5
+        #expect(WaveformSpan.spans(of: track, duration: 8, entries: [entry]) == [WaveformSpan(range: 1..<2.5, audioAt: 5, speed: 2)])
+        track.referenceSource = nil
+        track.trimIn = 2
+        #expect(WaveformSpan.spans(of: track, duration: 8, entries: [entry]) == [WaveformSpan(range: 3..<9, audioAt: 2)])
     }
 }

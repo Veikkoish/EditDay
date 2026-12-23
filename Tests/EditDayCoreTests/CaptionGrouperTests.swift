@@ -70,6 +70,16 @@ import Testing
         #expect(CaptionGrouper.group([]).isEmpty)
     }
 
+    /// A lone "&" at the start of a card was left out of the video.
+    @Test func spokenSymbolsAreWords() {
+        let words = Self.words("this is research & development + 5 % 👍"), cuts = [Cut(id: "c", source: "a", in: 0, out: 10)]
+        let cards = CaptionGrouper.group(words)
+        #expect(cards.map(\.text) == ["this is", "research &", "development +", "5 % 👍"])
+        let shown = TimelineBuilder.mapCards(cards, words: words, map: TimelineMap(cuts: cuts), sourceId: "a", lowercase: false)
+        #expect(shown.map(\.caption.text) == cards.map(\.text))
+        #expect(CaptionGrouper.group(Self.words("& then")).map(\.text) == ["& then"])
+    }
+
     @Test func punctuationOnlyWordsAttachToPreviousCard() {
         var w = Self.words("so - the sim … is -")
         let cards = CaptionGrouper.group(w)

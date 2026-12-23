@@ -23,12 +23,19 @@ public struct HistoryReport: Codable, Sendable, Equatable {
         let redo = state.redoTarget.map { "v\($0)" } ?? "none"
         lines.append("history: \(total) versions, head v\(state.head); undo → \(undo), redo → \(redo)")
         for e in entries.prefix(27) {
-            let time = e.time.map { String($0.prefix(16)).replacingOccurrences(of: "T", with: " ") } ?? "-"
+            let time = e.time.map { Self.clock($0) } ?? "-"
             let summary = e.summary.count > 60 ? String(e.summary.prefix(57)) + "..." : e.summary
             lines.append("  v\(e.version)  \(time)  \(e.command)  \(summary)")
         }
         if total > entries.count { lines.append("  … \(total - entries.count) older") }
         return Array(lines.prefix(30))
+    }
+
+    /// Saved times are UTC; people read their own clock.
+    static func clock(_ saved: String, in zone: TimeZone = .current) -> String {
+        guard let date = try? Date(saved, strategy: .iso8601) else { return saved }
+        return date.formatted(Date.ISO8601FormatStyle(dateTimeSeparator: .space, timeZone: zone).year().month().day().time(includingFractionalSeconds: false))
+            .prefix(16).description
     }
 }
 

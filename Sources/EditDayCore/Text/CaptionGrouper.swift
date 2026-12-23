@@ -47,7 +47,7 @@ public enum CaptionGrouper {
         for (i, word) in words.enumerated() {
             let text = word.text.trimmingCharacters(in: .whitespaces)
             if text.isEmpty { continue }
-            if TextNormalizer.normalize(text).isEmpty {
+            if TextNormalizer.normalize(text).isEmpty, TimelineBuilder.isPunctuationOnly(text) {
                 // From another clip: it says nothing about the card before it.
                 if let before = current.last ?? cards.last?.lastWord,
                    word.source != words[before].source || word.start < words[before].start { flush(); continue }

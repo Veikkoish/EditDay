@@ -54,4 +54,12 @@ private let simPath = URL(fileURLWithPath: #filePath)
         #expect(MediaProbe.rotationDegrees(CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)) == 90)
         #expect(MediaProbe.rotationDegrees(CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)) == 180)
     }
+
+    @Test(arguments: [("cut.mp4", "not copied completely"), ("clip", "must end in .mp4")])
+    func filesThatDoNotOpenSayWhy(name: String, wanted: String) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + name)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("not a video".utf8).write(to: file)
+        await #expect { _ = try await MediaProbe.probe(file) } throws: { String(describing: $0).contains(wanted) }
+    }
 }

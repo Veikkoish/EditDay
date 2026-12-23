@@ -10,12 +10,18 @@ final class CancelFlag: Sendable {
 }
 
 /// Runs synchronous, blocking AVFoundation/Vision work (`copyNextSampleBuffer` loops, `VNImageRequestHandler.perform`)
-/// on a private concurrent dispatch queue, outside Swift's cooperative pool. Blocking a cooperative thread while
+/// on a private queue, a few at a time, outside Swift's cooperative pool. Blocking a cooperative thread while
 /// AVFoundation's own threads wait for work can park every pool thread and deadlock the process (seen with many
-/// parallel tests). Task cancellation sets the `CancelFlag` passed to `body`, which the loop must poll.
+/// parallel tests), and so can blocking all 64 threads the system hands out: hence the limit. A body must not wait for another
+/// one. Task cancellation sets the `CancelFlag` passed to `body`, which the loop must poll.
 enum BlockingIO {
-    private static let queue = DispatchQueue(label: "editday.media.blocking-io", qos: .userInitiated,
-                                             attributes: .concurrent)
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "editday.media.blocking-io"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 12
+        return queue
+    }()
 
     static func run<T: Sendable, E: Error>(_ body: @escaping @Sendable (CancelFlag) throws(E) -> T)
         async throws(E) -> T
@@ -23,7 +29,7 @@ enum BlockingIO {
         let flag = CancelFlag()
         let result: Result<T, E> = await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Result<T, E>, Never>) in
-                queue.async {
+                queue.addOperation {
                     c.resume(returning: Result { () throws(E) -> T in try body(flag) })
                 }
             }

@@ -1,4 +1,6 @@
 import EditDayCore
+import EditDayGraphics
+import EditDayMedia
 import EditDayServices
 import Foundation
 import Testing
@@ -6,6 +8,42 @@ import Testing
 
 @Suite struct ExportChecksTests {
     private func kinds(_ f: SessionFixture) throws -> [ExportIssue.Kind] { try ExportChecks.run(projectDir: f.dir).issues.map(\.kind) }
+
+    /// The export draws graphics again, so what the preview shows can differ.
+    @Test func graphicsThatWillLookDifferentAreNamed() throws {
+        let f = try SessionFixture(), store = f.store
+        func issues(_ change: (inout Cutaway) -> Void) throws -> [ExportIssue] {
+            _ = try store.mutate(command: "t") { p in
+                var c = Cutaway(id: "g1", start: .t(0), end: .t(1), kind: .motion,
+                                params: TextCardPreset.all[0].params(text: "Hi"))
+                c.manualRange = 0...1
+                change(&c)
+                p.cutaways = [c]
+                return "t"
+            }
+            return try ExportChecks.run(projectDir: f.dir).issues.filter { [.redrawn, .notShown].contains($0.kind) }
+        }
+        #expect(try issues { _ in }.map(\.kind) == [.redrawn])
+        let project = try store.load(), content = try SessionContent.load(project: project, projectDir: f.dir)
+        let piece = try MotionPieces.resolve(project.cutaways[0], inputs: content.inputs, projectDir: f.dir,
+                                             templates: MotionRenderers.templatesDirectory, backend: MotionRenderers.defaultBackend)
+        let file = f.dir.appendingPathComponent(piece.asset)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("movie".utf8).write(to: file)
+        #expect(try issues { _ in }.isEmpty)
+        #expect(try issues { $0.params = TextCardPreset.all[0].params(text: "Bye"); $0.asset = piece.asset }.map(\.kind) == [.redrawn])
+        #expect(try issues { $0.params = .object(["template": .string("gone")]) }.map(\.kind) == [.notShown])
+        _ = try store.mutate(command: "t") { p in
+            p.cutaways = ["One", "Two"].enumerated().map { i, text in
+                var c = Cutaway(id: "g\(i)", start: .t(0), end: .t(1), kind: .motion, params: TextCardPreset.all[0].params(text: text))
+                c.manualRange = Double(1 - i)...Double(2 - i)
+                return c
+            }
+            return "t"
+        }
+        let both = try ExportChecks.run(projectDir: f.dir).issues.filter { $0.kind == .redrawn }
+        #expect(both.count == 1 && both.first?.message.hasPrefix("2 graphics are out of date") == true, "\(both)")
+    }
 
     @Test(.enabled(if: hasFFmpeg)) func aPlainProjectHasNothingToFix() throws {
         let f = try SessionFixture(video: true)
@@ -39,6 +77,23 @@ import Testing
         #expect(gaps(OverlayTransform(x: 0.11, scale: 1.2)) == 1 && gaps(OverlayTransform(scale: 1.2, opacity: 0.5)) == 1)
         timeline.cutaways[0].kind = "motion"
         #expect(ExportChecks.gaps(timeline).isEmpty)
+    }
+
+    @Test(.enabled(if: hasFFmpeg)) func aVideoShorterThanItsWordsIsFound() throws {
+        let f = try SessionFixture(video: true)
+        func check(_ edit: (inout Cutaway) -> Void) throws -> [ExportIssue] {
+            var c = Cutaway(id: "k", start: .t(1), end: .t(4), kind: .video, asset: "media/a.mp4")
+            edit(&c)
+            let made = c
+            try f.store.mutate(command: "t") { $0.cutaways = [made]; return "t" }
+            return try ExportChecks.run(projectDir: f.dir).issues.filter { [.endsEarly, .notShown].contains($0.kind) }
+        }
+        let end = try #require(MediaCheck.pictureEnd(f.dir.appendingPathComponent("media/a.mp4")))
+        #expect(try check { _ in }.isEmpty)
+        let early = try check { $0.params = .object(["in": .number(end - 1)]) }
+        #expect(early.map(\.kind) == [.endsEarly] && abs((early.first?.time ?? 0) - 2) < 0.05, "\(early)")
+        #expect(try check { $0.params = .object(["in": .number(end + 1)]) }.map(\.kind) == [.notShown])
+        #expect(try check { $0.params = .object(["in": .number(end - 1)]); $0.manualRange = 1...4 }.isEmpty)
     }
 
     @Test(.enabled(if: hasFFmpeg)) func footageWhosePictureEndsEarlyIsFound() throws {

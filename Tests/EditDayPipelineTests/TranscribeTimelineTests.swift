@@ -124,6 +124,22 @@ import Testing
         #expect(Set(try f.store.load().cuts.map(\.source)) == ["a", "b"])
     }
 
+    /// Titles can only follow footage that still plays in its own order at its own speed.
+    @Test func aRoughCutNeverMisplacesTitles() async throws {
+        let f = try SessionFixture(), rough = PlanRoughcut(paths: f.sb.paths)
+        _ = try f.store.mutate(command: "t") { p in
+            p.cuts = TimelineBuilder.effectiveCuts(p)
+            p.cuts[0].speed = 2
+            var c = Cutaway(id: "title", start: .t(0), end: .t(1), kind: .motion, params: TextCardPreset.all[0].params(text: "Hi"))
+            c.manualRange = 0...1
+            p.cutaways = [c]
+            return "t"
+        }
+        let before = try f.store.load()
+        await #expect { _ = try await rough.run(projectDir: f.dir) } throws: { String(describing: $0).contains("over the wrong words") }
+        #expect(try f.store.load() == before)
+    }
+
     /// New cuts for the recording play its camera sound again, on top of the sound taken out of a clip.
     @Test func aRoughCutNeverDoublesExtractedSound() async throws {
         let f = try SessionFixture(), rough = PlanRoughcut(paths: f.sb.paths)

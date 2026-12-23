@@ -97,4 +97,19 @@ struct MotionTemplateTests {
             #expect(try shown(to) == text)
         }
     }
+
+    /// A long counter of kilowatt-hours opened with "try a key, wrong → try another".
+    @Test func onlyCountersAboutGuessingOpenWithGuesses() throws {
+        let page = try String(contentsOf: #require(MotionRenderers.templatesDirectory).appendingPathComponent("counter.html"), encoding: .utf8)
+        let start = try #require(page.range(of: "const GUESSES ="))
+        let end = try #require(page.range(of: "const END_VALUE ="))
+        let script = page[start.lowerBound..<end.lowerBound]
+        for (values, guesses) in [("{}", true), ("{ to: 5e9 }", true), ("{ unit: 'years' }", true), ("{ unit: 'kWh' }", false), ("{ unit: '' }", false),
+                                  ("{ unit: 'days', tryLabel: 'try a code' }", true)] {
+            let js = try #require(JSContext())
+            let value = js.evaluateScript("(() => { const V = \(values), cue = () => 5.25; \(script); return T0 > 0.8; })()")
+            #expect(js.exception == nil)
+            #expect(value?.toBool() == guesses, "\(values)")
+        }
+    }
 }

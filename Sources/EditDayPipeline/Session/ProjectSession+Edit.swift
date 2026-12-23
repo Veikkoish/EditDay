@@ -60,10 +60,12 @@ extension ProjectSession {
             guard abs(cards[card].start - start) < 1e-6, abs(cards[card].end - end) < 1e-6 else {
                 throw Self.captionsChanged
             }
-            if let text {
+            if var text {
+                // A caption of only spaces would be an invisible one that is still there.
+                if text.allSatisfy(\.isWhitespace) { text = "" }
                 project.captions.overrides = CaptionOverrides.setting(text, card: card, in: project.captions.overrides,
                                                                       cards: cards) ?? project.captions.overrides
-                return "caption \(card): \"\(text)\""
+                return text.isEmpty ? "caption \(card): hidden" : "caption \(card): \"\(text)\""
             }
             project.captions.overrides = CaptionOverrides.clearing(card: card, in: project.captions.overrides, cards: cards)
             return "caption \(card): reset"

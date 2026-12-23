@@ -33,18 +33,15 @@ struct LinkedWaveformView: View {
             let scale = viewport?.pixelsPerSecond ?? size.width / timeline.duration
             let origin = viewport?.origin ?? 0
             let mid = size.height / 2
-            let rate = Double(LinkedWaveform.rate)
             var path = Path()
             for segment in timeline.segments {
-                guard let peaks = sources[segment.sourceId], !peaks.isEmpty else { continue }
-                let left = max(0, (segment.outputStart - origin) * scale)
-                let right = min(size.width, (segment.outputEnd - origin) * scale)
+                guard let peaks = sources[segment.sourceId], !peaks.isEmpty, let span = WaveformSpan(segment) else { continue }
+                let left = max(0, (span.range.lowerBound - origin) * scale)
+                let right = min(size.width, (span.range.upperBound - origin) * scale)
                 guard left < right else { continue }
                 for x in stride(from: left, to: right, by: 2) {
-                    let t = segment.sourceIn + (origin + x / scale - segment.outputStart)
-                    let a = max(0, Int(t * rate))
-                    let b = min(peaks.count, Int(ceil(min(segment.sourceOut, t + 2 / scale) * rate)))
-                    guard a < b, let peak = peaks[a..<b].max() else { continue }
+                    let t = origin + x / scale
+                    guard let peak = span.peak(peaks, from: t, to: t + 2 / scale) else { continue }
                     let h = sqrt(Double(peak) / 255) * mid
                     path.move(to: CGPoint(x: x, y: mid - h))
                     path.addLine(to: CGPoint(x: x, y: mid + h))

@@ -75,6 +75,13 @@ extension ProjectModel {
         return CaptionTarget(card: card, base: base, wordsDigest: content.wordsDigest, start: cards[card].start, end: cards[card].end)
     }
 
+    func showCaption(_ hidden: HiddenCaption) {
+        let cards = content.inputs.detailed.cards
+        guard cards.indices.contains(hidden.card) else { return }
+        let card = cards[hidden.card]
+        setCaption(CaptionTarget(card: hidden.card, base: base, wordsDigest: content.wordsDigest, start: card.start, end: card.end), text: nil)
+    }
+
     func setCaption(_ target: CaptionTarget?, text: String?) {
         editingCaption = nil
         guard let target else {
@@ -175,18 +182,19 @@ extension ProjectModel {
         let job = work.begin(transcribe ? "Transcribing" : "Planning rough cut", fraction: transcribe ? 0 : nil)
         let report = work.reporter(job)
         Task {
-            let failure = await Task.detached { () -> String? in
+            let (failure, gone) = await Task.detached { () -> (String?, Int) in
                 do throws(PipelineError) {
+                    var gone = 0
                     if transcribe, timeline {
                         _ = try await Transcribe(paths: paths).runTimeline(engine: "whisper", projectDir: dir, progress: report)
                     } else if transcribe {
                         _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project, progress: report)
                     } else {
-                        _ = try await PlanRoughcut(paths: paths).run(
-                            projectDir: dir, initialProject: project, wordsDigest: digest)
+                        gone = try await PlanRoughcut(paths: paths).run(
+                            projectDir: dir, initialProject: project, wordsDigest: digest).removedOverlays.count
                     }
-                    return nil
-                } catch { return error.message }
+                    return (nil, gone)
+                } catch { return (error.message, 0) }
             }.value
             _ = await session.reload()
             await sync()
@@ -195,7 +203,7 @@ extension ProjectModel {
             if let failure {
                 errorMessage = failure
             } else if !transcribe {
-                statusLine = base == before ? "No pauses or retakes to cut." : "Pauses and retakes cut. ⌘Z undoes it."
+                statusLine = base == before ? "No pauses or retakes to cut." : "Pauses and retakes cut\(gone == 0 ? "" : ", with \(counted(gone, "overlay")) on them"). ⌘Z undoes it."
             }
         }
     }

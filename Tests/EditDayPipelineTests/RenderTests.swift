@@ -41,11 +41,23 @@ private struct RenderFixture {
 @Suite struct RenderTests {
     @Test(.enabled(if: hasFFmpeg)) func roughcutMutatesCuts() async throws {
         let fx = try RenderFixture()
-        let before = try fx.store.load().version
         let dry = try await PlanRoughcut(paths: fx.sb.paths).run(dryRun: true, projectDir: fx.dir)
         #expect(dry.dryRun && dry.version == nil && dry.cuts >= 2)
         #expect(try fx.store.load().cuts.isEmpty)
 
+        // A title in the pause goes with it, and the dry run says so.
+        let gap = try #require(dry.removedByReason["silence"])
+        #expect(gap > 0.5 && dry.removedOverlays.isEmpty)
+        _ = try fx.store.mutate(command: "title") { p in
+            var c = Cutaway(id: "t1", start: .t(0), end: .t(1), kind: .motion, params: TextCardPreset.all[0].params(text: "Gone"))
+            c.manualRange = 1.55...1.85
+            p.cutaways.append(c)
+            return "title"
+        }
+        #expect(try await PlanRoughcut(paths: fx.sb.paths).run(dryRun: true, projectDir: fx.dir).humanLines
+            .contains("Gone was on removed footage and goes too"))
+        #expect(try fx.store.load().cutaways.contains { $0.id == "t1" })
+        let before = try fx.store.load().version
         let s = try await PlanRoughcut(paths: fx.sb.paths).run(projectDir: fx.dir)
         let project = try fx.store.load()
         #expect(project.version == before + 1 && s.version == project.version)

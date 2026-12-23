@@ -40,6 +40,7 @@ public enum PipelineError: Error, Equatable, Sendable {
         case .store(let e): Self.describe(e)
         case .media(.unreadable(let path, let m)): "cannot read media \(path): \(m)"
         case .media(.noTracks(let path)): "no audio or video tracks in \(path)"
+        case .media(.noSound(let path)): "there is no sound in \(URL(fileURLWithPath: path).lastPathComponent)"
         case .media(.io(let path, let m)): "cannot read \(path): \(m)"
         case .mediaStore(.sourceMissing(let path)): "file not found: \(path)"
         case .mediaStore(.io(let path, let m)): "cannot import \(path): \(m)"

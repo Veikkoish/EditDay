@@ -20,7 +20,10 @@ import Foundation
 /// - **Restart after a full stop**: speech recognition also ends an abandoned sentence with a full stop. When the later copy
 ///   repeats the whole attempt after a pause and goes straight on, the attempt is dropped if it has ≥ 5 tokens, or ≥ 3 and ends
 ///   in a word no sentence ends in ("the", "of", …). "Never give up. Never give up on your dreams." stays.
+/// - **Restart with more words**: as above, but up to three words were added on the way; needs ≥ 6 tokens (`saysMoreInstead`).
+/// - **Announced**: "Let me do that again" right before the later copy (`RetakeCue`).
 /// - **Parallel lines** ("I tried it once. I tried it twice.") differ in their last word and only pause in between: both stay.
+/// - **Lists** ("one is for the old phones, one is for the new phones") stay when nobody paused.
 /// - **Restart inside a sentence** ("I opened the back of the | the back of the phone"), also when recognition wrote no punctuation:
 ///   ≥ 4 words (3 when they leave it hanging) said again exactly, right after a pause, and then going straight on.
 /// The earlier attempt is dropped from its first token (with an "um" right before it) to just before the later copy; scanning resumes
@@ -33,18 +36,26 @@ enum RetakeDetector {
     static let dangling: Set<String> = ["the", "a", "an", "of", "and", "or", "but", "if", "because", "with", "from", "into", "my", "your",
                                         "our", "their", "its", "every", "than", "as", "when", "while", "which", "whose"]
 
+    /// Small words that people say twice while thinking.
+    private static let stuttered: Set<String> = ["the", "a", "an", "to", "of", "in", "on", "and", "i", "it", "is", "we", "my"]
+
     struct Tok { var word: Int; var norm: String }
 
     static func detect(_ words: [Word], options: RoughcutOptions) -> [RetakeInfo] {
-        let toks: [Tok] = words.indices.compactMap { i in
+        var toks: [Tok] = []
+        for i in words.indices {
             let n = TextNormalizer.normalize(words[i].text)
-            return n.isEmpty ? nil : Tok(word: i, norm: n)
+            if n.isEmpty { continue }
+            // "The the field" is "the field" with a stutter. After a pause it is a restart.
+            if stuttered.contains(n), let last = toks.last, last.norm == n, last.word == i - 1, words[i].start - words[i - 1].end <= 0.1,
+               words[i - 1].text.last?.isPunctuation == false { continue }
+            toks.append(Tok(word: i, norm: n))
         }
         var found: [RetakeInfo] = []
         var p = 0
         while p < toks.count {
             let copy = isClauseStart(p, toks: toks, words: words, options: options)
-                ? laterCopy(of: p, toks: toks, words: words, options: options)
+                ? laterCopy(of: p, toks: toks, words: words, options: options) ?? announced(p, toks: toks, words: words, options: options)
                 : restartInside(p, toks: toks, words: words, options: options)
             if let (q, m) = copy {
                 var from = p
@@ -83,14 +94,16 @@ enum RetakeDetector {
             let shortMatch = m >= 2 && attemptLen <= 8 && bagOverlap(p, q, toks: toks) >= 0.7
             guard longMatch || shortMatch else { continue }
             if restartsAfterStop(p, q, matched: m, toks: toks, words: words, options: options)
-                || saysSentenceAgain(p, q, matched: m, toks: toks, words: words, options: options) { return (q, m) }
+                || saysSentenceAgain(p, q, matched: m, toks: toks, words: words, options: options)
+                || saysMoreInstead(p, q, matched: m, toks: toks, words: words, options: options) { return (q, m) }
             guard !hasSentenceEnd(from: toks[p].word, to: toks[q].word - 1, words: words),
                   isIncomplete(p, q, matched: m, toks: toks, words: words, options: options) else { continue }
             if p + m == q {
                 if longMatch { return (q, m) }
                 continue
             }
-            guard attemptLen - m <= 12, !isParallel(p, q, matched: m, toks: toks, words: words), breaksOff(before: q, toks: toks, words: words, options: options) else { continue }
+            guard attemptLen - m <= 12, !isParallel(p, q, matched: m, toks: toks, words: words),
+                  !isList(p, q, matched: m, toks: toks, words: words, options: options), breaksOff(before: q, toks: toks, words: words, options: options) else { continue }
             return (q, m)
         }
         return nil
@@ -139,6 +152,24 @@ enum RetakeDetector {
             && words[toks[q].word].start - words[toks[q - 1].word].end > options.retakePause
     }
 
+    /// "That is why the back of the. | That is why the whole back of the phone gets warm.": every word of an attempt that stopped
+    /// inside a phrase, again in the same order after a pause, with up to three more in between, and then going straight on.
+    static func saysMoreInstead(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
+        let last = words[toks[q - 1].word].text
+        guard m >= 3, q - p >= 6, hangs(p, q, toks: toks), last.hasSuffix(".") || breaks(last), !hasSentenceEnd(from: toks[p].word, to: toks[q - 1].word - 1, words: words),
+              words[toks[q].word].start - words[toks[q - 1].word].end > options.retakePause else { return false }
+        var k = q
+        for attempt in p..<q {
+            while k < toks.count, toks[k].norm != toks[attempt].norm {
+                guard !endsSentence(words[toks[k].word].text) else { return false }
+                k += 1
+            }
+            k += 1
+            guard k < toks.count, k - q <= attempt - p + 4, !endsSentence(words[toks[k - 1].word].text) else { return false }
+        }
+        return words[toks[k].word].start - words[toks[k - 1].word].end <= options.retakePause
+    }
+
     /// The attempt [p, q) ends in a word that needs more after it. "The reason is" does, "here it is" does not.
     static func hangs(_ p: Int, _ q: Int, toks: [Tok]) -> Bool {
         let last = toks[q - 1].norm
@@ -154,6 +185,13 @@ enum RetakeDetector {
               !breaks(words[toks[q - 1].word].text), !breaks(words[toks[q].word - 1].text) else { return false }
         // "We need to mak … we need to make": a word broken off.
         return !toks[q + m].norm.hasPrefix(toks[q - 1].norm) && !hangs(p, q, toks: toks)
+    }
+
+    /// "One coil is for the old phones, one coil is for the new phones, and …": finished clauses with a comma, said without stopping.
+    static func isList(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
+        let last = words[toks[q - 1].word]
+        return last.text.hasSuffix(",") && words[toks[q].word].start - last.end <= options.retakePause && m >= 3
+            && !fillers.contains(toks[q - 1].norm) && !hangs(p, q, toks: toks)
     }
 
     /// Ends in a comma, a dash or trailing dots ("..." is how Whisper writes them).
@@ -182,6 +220,8 @@ enum RetakeDetector {
         guard attemptLen < laterLen else { return false }
         if laterLen >= attemptLen + 2 { return true }
         let last = toks[q - 1]
+        // All of it again, word for word, then the missing word and the full stop that the attempt did not get.
+        if m >= 5, p + m == q, words[toks[q].word].start - words[last.word].end > 0.15, words[last.word].text.last?.isPunctuation == false, endsSentence(words[toks[q + laterLen - 1].word].text) { return true }
         if fillers.contains(last.norm) { return true }
         return breaks(words[last.word].text) || breaks(words[toks[q].word - 1].text)
     }

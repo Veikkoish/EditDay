@@ -1,14 +1,18 @@
 import EditDayCore
+import EditDayGraphics
 import EditDayMedia
 import Foundation
 
 /// Something worth a look before the video goes out. Nothing here stops an export.
 public struct ExportIssue: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
+    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, redrawn, endsEarly, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
     public var kind: Kind
     public var message: String
     /// Where on the timeline (seconds); nil when it is about the whole video.
     public var time: Double?
+
+    /// Good to know, but nothing is wrong.
+    public var isNote: Bool { kind == .license || kind == .redrawn }
 
     public init(kind: Kind, message: String, time: Double?) {
         self.kind = kind; self.message = message; self.time = time
@@ -32,10 +36,11 @@ public enum ExportChecks {
 
     /// Blocking file checks: call off the cooperative pool.
     public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
-        let (pictureEnds, noPicture) = footage(content)
-        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content)
+        let (pictureEnds, noPicture) = footage(content), (shown, tooShort) = shortVideos(content)
+        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
+            + graphics(content, projectDir: projectDir)
             + sound(content, platform: platform) + doubledVoice(content, platform: platform)
-            + gaps(content.timeline, pictureEnds: pictureEnds) + fastCaptions(content.captions)
+            + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.captions)
             + licenses(content, projectDir: projectDir)
         return ExportCheckReport(issues: issues)
     }
@@ -113,7 +118,7 @@ public enum ExportChecks {
     }
 
     private static func notShown(_ content: SessionContent) -> [ExportIssue] {
-        content.inputs.detailed.droppedCutaways.map { dropped in
+        content.inputs.detailed.droppedCutaways.filter { !undrawn(content).contains($0.id) }.map { dropped in
             let why = switch dropped.reason {
             case .fullyCut: "its words were cut"
             case .tooShort: "it has no time left"
@@ -123,6 +128,51 @@ public enum ExportChecks {
             }
             return ExportIssue(kind: .notShown, message: "\(title(dropped.id, content)) will not show: \(why).", time: nil)
         }
+    }
+
+    /// Motion graphics are drawn again on export with their current settings and template; the preview may show an older drawing.
+    private static func graphics(_ content: SessionContent, projectDir: URL) -> [ExportIssue] {
+        let starts = Dictionary(content.timeline.cutaways.map { ($0.id, $0.outputStart) }, uniquingKeysWith: { a, _ in a }), waiting = undrawn(content)
+        var issues: [ExportIssue] = [], redrawn: [Cutaway] = []
+        for cutaway in content.inputs.project.cutaways where cutaway.kind == .motion && (starts[cutaway.id] != nil || waiting.contains(cutaway.id)) {
+            do throws(PipelineError) {
+                let piece = try MotionPieces.resolve(cutaway, inputs: content.inputs, projectDir: projectDir,
+                                                     templates: MotionRenderers.templatesDirectory, backend: MotionRenderers.defaultBackend)
+                if !FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(piece.asset).path) { redrawn.append(cutaway) }
+            } catch {
+                issues.append(ExportIssue(kind: .notShown, message: "\(title(cutaway.id, content)) will not show: \(error.message)", time: starts[cutaway.id]))
+            }
+        }
+        redrawn.sort { (starts[$0.id] ?? 0) < (starts[$1.id] ?? 0) }
+        if let first = redrawn.first {
+            let name = title(first.id, content)
+            let what = redrawn.count == 1 ? "\(name) is" : "\(redrawn.count) graphics are"
+            issues.append(ExportIssue(kind: .redrawn, message: "\(what) out of date in the preview\(redrawn.count == 1 ? "" : ", first \(name)"). "
+                + "The export draws \(redrawn.count == 1 ? "it" : "them") again and may look different.", time: starts[first.id]))
+        }
+        return issues
+    }
+
+    /// Graphics that have no file yet; the export draws them first.
+    private static func undrawn(_ content: SessionContent) -> Set<String> {
+        let motion = Set(content.inputs.project.cutaways.filter { $0.kind == .motion && $0.asset == nil }.map(\.id))
+        return motion.intersection(content.inputs.detailed.droppedCutaways.filter { $0.reason == .missingAsset }.map(\.id))
+    }
+
+    /// Videos over words that last longer than the file: they stop, and what is under them comes back. (Videos placed by hand
+    /// start over instead.) `shown`: the timeline with their real ends.
+    private static func shortVideos(_ content: SessionContent) -> (shown: RenderTimeline, issues: [ExportIssue]) {
+        var shown = content.timeline, issues: [ExportIssue] = []
+        for (i, c) in shown.cutaways.enumerated() where c.kind == "video" && !c.isManual {
+            guard let url = content.inputs.cutawayAssets[c.id], let end = MediaCheck.pictureEnd(url) else { continue }
+            let length = c.outputEnd - c.outputStart, left = end - max(c.assetIn, 0) - max(c.mediaOffset, 0)
+            guard left < length - 0.1 else { continue }
+            shown.cutaways[i].outputEnd = c.outputStart + max(0, left)
+            let message = left > 0 ? "\(title(c.id, content)) is \(Format.number(length - left, 1)) s shorter than its words and stops early."
+                : "\(title(c.id, content)) will not show: it starts past the end of its file."
+            issues.append(ExportIssue(kind: left > 0 ? .endsEarly : .notShown, message: message, time: c.outputStart + max(0, left)))
+        }
+        return (shown, issues)
     }
 
     /// Stretches where neither the main track nor a full-screen picture draws anything. A motion graphic counts as a picture:

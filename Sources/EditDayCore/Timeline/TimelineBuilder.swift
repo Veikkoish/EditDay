@@ -238,9 +238,13 @@ public enum TimelineBuilder {
 
     static let trailingPunctuation: Set<Character> = [".", ",", "?", "!", "…", ";", ":"]
 
+    /// Nothing that is said: "-", "…". A lone "&", "+" or "%" is a word, and an emoji is meant to be seen.
     static func isPunctuationOnly(_ s: String) -> Bool {
-        !s.contains { $0.isLetter || $0.isNumber }
+        !s.contains { $0.isLetter || $0.isNumber || spokenSymbols.contains($0) || $0.isCurrencySymbol
+            || $0.unicodeScalars.first?.properties.isEmojiPresentation == true }
     }
+
+    private static let spokenSymbols: Set<Character> = ["&", "+", "=", "%", "@", "#", "°", "×", "÷", "±"]
 
     /// Joins word texts, drops punctuation-only words at the start, strips trailing sentence punctuation.
     static func cardText(_ texts: [String], lowercase: Bool) -> String {

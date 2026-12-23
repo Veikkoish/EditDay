@@ -111,7 +111,9 @@ extension Transcribe {
             }
             guard var params = picture.params?.objectValue, var cues = params["cues"]?.objectValue else { continue }
             for (name, cue) in cues {
-                guard var value = cue.objectValue, let word = value["word"]?.doubleValue.map({ Int($0) }), let now = next(word, \.start) else { continue }
+                guard var value = cue.objectValue, let word = value["word"]?.doubleValue.map({ Int($0) }) else { continue }
+                // A word of a recording that is no longer in the list: the template's own timing beats a random word.
+                guard let now = next(word, \.start) else { cues[name] = nil; continue }
                 value["word"] = .int(Int64(now))
                 cues[name] = .object(value)
             }

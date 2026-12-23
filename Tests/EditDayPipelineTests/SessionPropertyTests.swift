@@ -91,4 +91,97 @@ import Testing
         let reopened = try await ProjectSession.open(env.dir, watch: false)
         #expect(await reopened.content.timeline == session.content.timeline)
     }
+
+    /// The edits `edit` leaves out: between tracks, several at once, captions, animation, suggestions.
+    static func otherEdit(_ session: ProjectSession, _ r: inout Seeded) async throws {
+        let state = await session.state()
+        let content = state.content, base = state.base, fps = state.content.timeline.fps
+        let entry = content.map.entries.randomElement(using: &r)
+        let overlay = content.timeline.cutaways.randomElement(using: &r)
+        let frame = Int.random(in: 0...max(1, Int(content.duration * fps)), using: &r)
+        let cards = content.inputs.detailed.cards, digest = content.wordsDigest
+        let card = cards.isEmpty ? 0 : Int.random(in: cards.indices, using: &r)
+        let targets = Set((content.map.entries.map { PrecisionTarget.picture($0.cutID) } + content.timeline.cutaways.map { .graphic($0.id) })
+            .shuffled(using: &r).prefix(2))
+        switch Int.random(in: 0..<15, using: &r) {
+        case 0: if let entry { _ = try await session.applyPrecision(.pictureToVideo(entry.cutID, startFrame: frame, lane: -1), base: base) }
+        case 1: if let overlay { _ = try await session.applyPrecision(.videoToPicture(overlay.id, startFrame: frame), base: base) }
+        case 2: _ = try await session.applyPrecision(.deleteMany(targets), base: base)
+        case 3: _ = try await session.applyPrecision(.moveMany(targets, by: Double(Int.random(in: -60...60, using: &r)) / fps), base: base)
+        case 4: if let overlay { _ = try await session.applyPrecision(.duplicateGraphic(overlay.id, startFrame: frame), base: base) }
+        case 5: if let overlay { _ = try await session.applyPrecision(.trim(.graphic(overlay.id), .start, Int(overlay.outputStart * fps) + 5), base: base) }
+        case 6: if let overlay { _ = try await session.applyPrecision(.trim(.graphic(overlay.id), .end, Int(overlay.outputEnd * fps) + 12), base: base) }
+        case 7: if !cards.isEmpty {
+            _ = try await session.setCaptionText(card: card, text: ["", "new words", nil].randomElement(using: &r)!, wordsDigest: digest,
+                                                 start: cards[card].start, end: cards[card].end, expected: base)
+        }
+        case 8: if !cards.isEmpty, let first = cards[card].firstWord {
+            _ = try await session.splitCaption(card: card, beforeWord: first + 1, wordsDigest: digest, expected: base)
+        }
+        case 9: if !cards.isEmpty {
+            _ = try await session.mergeCaption(card: card, wordsDigest: digest, expected: base)
+        }
+        case 10: if let overlay {
+            let keys = [OverlayKeyframe(time: 0, transform: .init(scale: 0.5)), OverlayKeyframe(time: 0.5, transform: .init(x: 0.1))]
+            _ = try await session.setOverlayKeyframes(id: overlay.id, keys: keys, expected: base)
+        }
+        case 11: if let overlay { _ = try await session.setOverlayFades(id: overlay.id, fades: ClipFades(fadeIn: 0.2, fadeOut: 0.2), expected: base) }
+        case 12: if let one = EditorSuggestions.list(content).randomElement(using: &r) {
+            _ = one.canAccept ? try await session.acceptSuggestion(id: one.id, expected: base, wordsDigest: digest ?? "")
+                : try await session.dismissSuggestion(id: one.id, expected: base, wordsDigest: digest ?? "")
+        }
+        case 13: _ = try await session.applyPrecision(.joinPictures(Set(content.map.entries.prefix(2).map(\.cutID))), base: base)
+        default: _ = try await session.setWordText(Int.random(in: 0..<56, using: &r), text: "word", wordsDigest: digest, expected: base)
+        }
+    }
+
+    /// What must hold for any timeline an edit leaves behind.
+    static func problems(_ content: SessionContent) -> [String] {
+        var out: [String] = []
+        let project = content.inputs.project, frame = 1 / content.timeline.fps
+        let lengths = Dictionary(project.sources.map { ($0.id, $0.duration) }, uniquingKeysWith: { a, _ in a })
+        for cut in project.cuts where !(cut.in >= 0 && cut.out > cut.in && cut.out <= (lengths[cut.source] ?? 0) + frame) {
+            out.append("clip \(cut.id) uses \(cut.in)–\(cut.out)")
+        }
+        func overlaps(_ what: String, _ ranges: [(String, Double, Double)]) {
+            let sorted = ranges.sorted { $0.1 < $1.1 }
+            for r in sorted where !(r.1 >= -1e-6 && r.2 > r.1) { out.append("\(what) \(r.0) lasts \(r.1)–\(r.2)") }
+            for (a, b) in zip(sorted, sorted.dropFirst()) where b.1 < a.2 - 1e-3 {
+                out.append("\(what)s \(a.0) (\(a.1)–\(a.2)) and \(b.0) (\(b.1)–\(b.2)) overlap")
+            }
+        }
+        overlaps("clip", content.map.entries.map { ($0.cutID, $0.outputStart, $0.outputEnd) })
+        overlaps("caption", content.captions.map { ($0.text, $0.outputStart, $0.outputEnd) })
+        for lane in Set(content.timeline.cutaways.map(\.lane)) {
+            overlaps("lane \(lane) overlay", content.timeline.cutaways.filter { $0.lane == lane }.map { ($0.id, $0.outputStart, $0.outputEnd) })
+        }
+        for ids in [project.cuts.map(\.id), project.cutaways.map(\.id)] where Set(ids).count != ids.count { out.append("ids repeat: \(ids)") }
+        return out
+    }
+
+    @Test(arguments: 0..<seeds) func anyEditLeavesAValidTimeline(seed: Int) async throws {
+        let env = try TimelineE2EProject.make(ignoreEnvironment: true)
+        defer { withExtendedLifetime(env) {} }
+        var r = Seeded(state: UInt64(seed) &* 15_485_863 &+ 3)
+        let session = try await ProjectSession.open(env.dir, watch: false)
+        try #require(Self.problems(await session.content).isEmpty)
+        var states = [await session.snapshot.project]
+        for _ in 0..<12 {
+            let before = await session.snapshot
+            do {
+                if Bool.random(using: &r) { try await Self.otherEdit(session, &r) } else { try await Self.edit(session, &r) }
+            } catch {
+                #expect(await session.snapshot == before, "a refused edit changed the project: \(error)")
+                continue
+            }
+            guard await session.snapshot.version != before.version else { continue }
+            states.append(await session.snapshot.project)
+            let problems = Self.problems(await session.content)
+            let last = try await session.history(limit: 1).first
+            #expect(problems.isEmpty, "after \(last.map { "\($0)" } ?? "")")
+            guard problems.isEmpty else { return }
+        }
+        for expected in states.dropLast().reversed() { #expect(Self.plain(try await session.undo().project) == Self.plain(expected)) }
+        for expected in states.dropFirst() { #expect(Self.plain(try await session.redo().project) == Self.plain(expected)) }
+    }
 }

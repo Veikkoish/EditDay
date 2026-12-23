@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- EditDay motion template "counter" (contract: README.md). Self-contained on purpose: the render cache hashes this file only.
-     A calm brute-force spinner, then a big number that counts up on a log scale and lands on `to` at cue `years`, and holds.
+     A calm brute-force spinner (years only, or with tryLabel/wrongLabel), then a big number that counts up on a log scale and lands on `to` at cue `years`, and holds.
      Below a million the number is written out; above, it keeps up to two decimals (1.25 million). Numbers under 1 count
      evenly from 0. Cue: years. Value `to` is a number (default 5e12). -->
 <html><head><meta charset="utf-8"><style>
@@ -34,7 +34,9 @@ const ICON = {
   person: '<circle class="l" cx="0" cy="-60" r="58"/><path class="l" d="M-115 125 C-110 -25 110 -25 115 125"/>'
 };
 
-const YE = Math.max(.8, cue('years', .75)), T0 = Math.max(0, YE - 2.2);
+// Guessing keys only leads up to a number of years, or when its labels are given. Anything else counts from the start.
+const GUESSES = V.unit == null || V.unit === 'years' || !!(V.tryLabel || V.wrongLabel);
+const YE = Math.max(.8, cue('years', .75)), T0 = GUESSES ? Math.max(0, YE - 2.2) : 0;
 const END_VALUE = typeof V.to === 'number' ? V.to : 5e12;
 // Counts the size of the number; the sign is written in front.
 const TO = Math.abs(END_VALUE), SIGN = END_VALUE < 0 ? '−' : '';
