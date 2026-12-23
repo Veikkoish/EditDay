@@ -26,9 +26,9 @@ struct CameraCommand: AsyncParsableCommand {
 
 struct MarksCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "marks", abstract: "Draw marks on a photo or video overlay; they follow its camera. Change one with eday set.")
+        commandName: "marks", abstract: "Draw marks at a place in a clip's picture. To mark a thing that moves, use eday mask. Change one with eday set.")
     @OptionGroup var options: EditOptions
-    @Argument(help: "Overlay id.") var id: String
+    @Argument(help: "Clip id: an overlay, or V1:c3.") var id: String
     @Option(help: "JSON (or @file) to add: [{shape: ellipse|box|underline|spotlight, x, y, w, h (picture fractions, top-left), time, until, draw, color, width}].") var add: String?
     @Option(help: "The same JSON, replacing every mark.") var replace: String?
     @Option(help: "Remove this mark.") var remove: String?

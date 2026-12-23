@@ -168,6 +168,13 @@ public enum StillFrame {
     /// Frame at output time `time` (clamped into the timeline), rendered at `size` through the compositor.
     public static func image(content: SessionContent, atOutput time: Double,
                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
+        guard let image = try await images(content: content, atOutput: [time], size: size).first else { throw .user("nothing to show") }
+        return image
+    }
+
+    /// Several frames from one build of the timeline.
+    public static func images(content: SessionContent, atOutput times: [Double],
+                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> [CGImage] {
         let timeline = content.timeline
         guard !timeline.segments.isEmpty else { throw .user("nothing to show: the timeline is empty") }
         let cutout = CutoutPreview(content.inputs)
@@ -186,13 +193,16 @@ public enum StillFrame {
         generator.requestedTimeToleranceAfter = .zero
         generator.maximumSize = size
         let frame = 1 / max(timeline.fps, 1)
-        let t = min(max(time, 0), max(timeline.duration - frame, 0))
-        do {
-            let (image, _) = try await generator.image(at: CMTime(seconds: t, preferredTimescale: 30_000))
-            return image
-        } catch {
-            throw .render(.reader("still frame at \(t) s: \(error.localizedDescription)"))
+        var out: [CGImage] = []
+        for time in times {
+            let t = min(max(time, 0), max(timeline.duration - frame, 0))
+            do {
+                out.append(try await generator.image(at: CMTime(seconds: t, preferredTimescale: 30_000)).image)
+            } catch {
+                throw .render(.reader("still frame at \(t) s: \(error.localizedDescription)"))
+            }
         }
+        return out
     }
 }
 

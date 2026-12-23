@@ -27,7 +27,7 @@ public struct BlenderUse: Sendable, Equatable {
         }
         for cut in project.cuts where cut.source == source.id {
             uses.append(BlenderUse(range: cut.in...max(cut.in, cut.out), loops: false,
-                                   firstKey: cut.zoomKeyframes?.map(\.sourceTime).min()))
+                                   firstKey: ((cut.zoomKeyframes ?? []).map(\.sourceTime) + (cut.highlights ?? []).map(\.start)).min()))
         }
         return uses
     }
@@ -78,14 +78,7 @@ extension Cutaway {
                 CameraKeyframe.value(at: at, keys: keys).map { CameraKeyframe(time: 0, view: $0) }
             }
         }
-        c.highlights = highlights?.compactMap { mark in
-            var mark = mark
-            mark.end = mark.end.map { $0 + moved }
-            if let end = mark.end, end <= 0 { return nil }
-            mark.start += moved
-            if mark.start < 0 { mark.draw = max(0, mark.draw + mark.start); mark.start = 0 }
-            return mark
-        }
+        c.highlights = highlights?.compactMap { $0.moved(by: moved) }
         return c
     }
 }
@@ -98,6 +91,7 @@ extension Cut {
         var c = self
         c.in = max(0, self.in - shift)
         c.out -= shift
+        c.highlights = highlights?.compactMap { $0.moved(by: -shift) }
         c.zoomKeyframes = zoomKeyframes.map { keys in
             KeyframeCurve.shifted(keys, by: -shift, time: \.sourceTime) { ZoomKeyframe(sourceTime: 0, scale: ZoomKeyframe.scale(at: $0, keys: keys)) }
         }

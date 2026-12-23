@@ -192,7 +192,8 @@ extension CompositionBuilder {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
                     }, cutID: segment?.cutID, grades: grades,
                     zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
-                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1, colors: colors))
+                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1,
+                    highlights: segment?.highlights ?? [], colors: colors))
             }
         }
         var cursor = CMTime.zero

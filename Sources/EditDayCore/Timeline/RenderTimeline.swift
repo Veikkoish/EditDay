@@ -22,6 +22,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// The cut it shows, so a preview can regrade it while it plays.
         public var cutID: String?
         public var zoomKeyframes: [ZoomKeyframe]?
+        /// Valid marks on the picture, in source seconds; nil when there are none.
+        public var highlights: [PictureHighlight]?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)

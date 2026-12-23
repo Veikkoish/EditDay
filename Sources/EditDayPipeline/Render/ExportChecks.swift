@@ -5,7 +5,7 @@ import Foundation
 
 /// Something worth a look before the video goes out. Nothing here stops an export.
 public struct ExportIssue: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, redrawn, endsEarly, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
+    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, markStops, redrawn, endsEarly, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
     public var kind: Kind
     public var message: String
     /// Where on the timeline (seconds); nil when it is about the whole video.
@@ -38,7 +38,7 @@ public enum ExportChecks {
     public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
         let (pictureEnds, noPicture) = footage(content), (shown, tooShort) = shortVideos(content)
         let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
-            + graphics(content, projectDir: projectDir)
+            + graphics(content, projectDir: projectDir) + marks(content)
             + sound(content, platform: platform) + doubledVoice(content, platform: platform)
             + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.captions)
             + licenses(content, projectDir: projectDir)
@@ -149,6 +149,25 @@ public enum ExportChecks {
             let what = redrawn.count == 1 ? "\(name) is" : "\(redrawn.count) graphics are"
             issues.append(ExportIssue(kind: .redrawn, message: "\(what) out of date in the preview\(redrawn.count == 1 ? "" : ", first \(name)"). "
                 + "The export draws \(redrawn.count == 1 ? "it" : "them") again and may look different.", time: starts[first.id]))
+        }
+        return issues
+    }
+
+    /// A followed mark knows its way only as far as it was followed; a clip trimmed longer than that shows without it.
+    private static func marks(_ content: SessionContent) -> [ExportIssue] {
+        let ids = content.timeline.segments.compactMap { $0.highlights == nil ? nil : "V1:" + ($0.cutID ?? "") }
+            + content.timeline.cutaways.compactMap { $0.highlights == nil ? nil : $0.id }
+        var issues: [ExportIssue] = []
+        for id in ids {
+            guard let clip = try? MarkClip.find(id, in: content) else { continue }
+            for mark in clip.marks(in: content.inputs.project) {
+                guard let keys = mark.path?.keys, let first = keys.first, let last = keys.last else { continue }
+                let from = max(clip.shown.lowerBound, mark.start), to = min(clip.shown.upperBound, mark.end ?? .infinity)
+                guard to > from, first.time - from > 0.3 || to - last.time > 0.3 else { continue }
+                let time = first.time - from > 0.3 ? from : last.time
+                issues.append(ExportIssue(kind: .markStops, message: "The mark \(mark.title) covers only part of its clip. Follow it again (eday mask track \(id) \(mark.id)).",
+                                          time: clip.output(max(from, time))))
+            }
         }
         return issues
     }

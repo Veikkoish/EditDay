@@ -86,7 +86,6 @@ import Testing
         let settings: [(inout Cutaway) -> Void] = [
             { $0.camera = [CameraKeyframe(time: 0, view: CameraView(zoom: 2))] },
             { $0.transformKeyframes = [OverlayKeyframe(time: 0, transform: .init(x: 0.2))] },
-            { $0.highlights = [PictureHighlight(id: "m", rect: NormalizedRect(x: 0, y: 0, width: 0.5, height: 0.5))] },
         ]
         for set in settings {
             var q = fixture()

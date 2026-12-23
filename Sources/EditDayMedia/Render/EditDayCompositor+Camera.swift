@@ -54,12 +54,29 @@ extension EditDayCompositor {
             placement = PicturePlacement(box: box, pictureSize: size, view: CameraView(zoom: cutaway.scale(at: time)))
             image = plain
         }
-        let local = cutaway.localTime(at: time)
-        let shown = cutaway.highlights.compactMap { mark in mark.state(at: local).map { (mark, $0) } }
+        return drawMarks(cutaway.highlights, at: cutaway.localTime(at: time), on: image, box: box, placement: placement,
+                         renderID: renderID, clip: cutaway.id, canvas: canvas)
+    }
+
+    /// Marks of a V1 clip, under graphics and captions. `zoom` is the clip's own zoom about the middle of the canvas.
+    func clipMarks(_ instruction: EditDayInstruction, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize) -> CIImage {
+        guard !instruction.highlights.isEmpty, let cut = instruction.cutID else { return image }
+        let bounds = CGRect(origin: .zero, size: canvas)
+        let upright = CGRect(origin: .zero, size: instruction.naturalSize).applying(instruction.preferredTransform).size
+        let placement = PicturePlacement(box: bounds, pictureSize: upright, view: CameraView(zoom: zoom))
+        return drawMarks(instruction.highlights, at: instruction.sourceTime(at: time), on: image, box: bounds, placement: placement,
+                         renderID: instruction.renderID, clip: GradeSet.key(cut: cut), canvas: canvas)
+    }
+
+    /// `marks` over a picture that `placement` puts on the canvas. `local` is the time on the marks' own clock.
+    private func drawMarks(_ marks: [PictureHighlight], at local: Double, on picture: CIImage, box: CGRect, placement: PicturePlacement,
+                           renderID: UUID, clip: String, canvas: CGSize) -> CIImage {
+        var image = picture
+        let shown = marks.compactMap { mark in mark.state(at: local).map { (mark, $0) } }
         // Spotlights first: they dim the picture, never another mark's stroke.
         for (mark, state) in shown.filter({ $0.0.shape == .spotlight }) + shown.filter({ $0.0.shape != .spotlight }) {
-            let key = MarkKey(renderID: renderID, cutaway: cutaway.id, mark: mark.id)
-            guard let layer = markLayer(mark, state: state, key: key, placement: placement, canvas: canvas)
+            let key = MarkKey(renderID: renderID, clip: clip, mark: mark.id)
+            guard let layer = markLayer(mark, state: state, map: mark.map(at: local), key: key, placement: placement, canvas: canvas)
             else { continue }
             // Atop: a spotlight leaves the see-through parts of an alpha video alone.
             image = mark.shape == .spotlight

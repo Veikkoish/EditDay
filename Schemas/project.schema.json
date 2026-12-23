@@ -262,6 +262,42 @@
       "required": ["mode"],
       "properties": { "mode": { "type": "string" }, "params": {} }
     },
+    "highlight": {
+      "type": "object",
+      "description": "A mark on a picture, in fractions of the upright, cropped picture (top-left origin).",
+      "required": ["rect"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "What it marks." },
+        "shape": { "enum": ["ellipse", "box", "underline", "spotlight"] },
+        "rect": { "type": "object", "required": ["x", "y", "width", "height"] },
+        "points": { "type": "array", "description": "Corners of the outline as [x, y]; replaces rect.", "items": { "type": "array" } },
+        "round": { "type": "boolean", "description": "An oval spotlight." },
+        "soft": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "Softness of a spotlight's edge, part of the canvas width." },
+        "dim": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much a spotlight darkens the rest. Absent = 0.55." },
+        "grow": { "type": "number", "minimum": 0.2, "maximum": 5, "description": "Tighter or bigger around its own middle. Absent = 1." },
+        "start": { "type": "number", "minimum": 0 },
+        "end": { "type": "number", "minimum": 0 },
+        "draw": { "type": "number", "minimum": 0, "maximum": 30 },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "width": { "type": "number", "minimum": 0.001, "maximum": 0.1 },
+        "path": {
+          "type": "object",
+          "description": "How it follows its subject. Absent = it stays where it is in the picture.",
+          "required": ["seeds", "keys"],
+          "properties": {
+            "seeds": {
+              "type": "array", "description": "Where the subject was pointed out.",
+              "items": { "type": "object", "required": ["time", "rect"] }
+            },
+            "keys": {
+              "type": "array", "description": "One line per moment: time, a b c d tx ty (moves the first seed's outline), 1 = seen.",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "cut": {
       "type": "object",
       "additionalProperties": true,
@@ -274,6 +310,11 @@
         "outputStart": { "type": "number", "minimum": 0 },
         "includeAudio": { "type": "boolean" },
         "speed": { "type": "number", "minimum": 0.5, "maximum": 20, "description": "Playback speed multiplier; absent = 1." },
+        "highlights": {
+          "type": "array",
+          "description": "Marks drawn on the picture, under graphics and captions. Times are source seconds.",
+          "items": { "$ref": "#/$defs/highlight" }
+        },
         "zoomKeyframes": {
           "type": "array",
           "items": {
@@ -405,21 +446,8 @@
         },
         "highlights": {
           "type": "array",
-          "description": "Marks drawn on a photo or video, in fractions of the picture.",
-          "items": {
-            "type": "object",
-            "required": ["rect"],
-            "properties": {
-              "id": { "type": "string" },
-              "shape": { "enum": ["ellipse", "box", "underline", "spotlight"] },
-              "rect": { "type": "object", "required": ["x", "y", "width", "height"] },
-              "start": { "type": "number", "minimum": 0 },
-              "end": { "type": "number", "minimum": 0 },
-              "draw": { "type": "number", "minimum": 0, "maximum": 30 },
-              "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
-              "width": { "type": "number", "minimum": 0.001, "maximum": 0.1 }
-            }
-          }
+          "description": "Marks drawn on a photo or video. Times are overlay-local seconds.",
+          "items": { "$ref": "#/$defs/highlight" }
         },
         "transform": {
           "type": "object",

@@ -49,6 +49,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var videoGrade: Bool?
     /// Optional zoom animation in source time.
     public var zoomKeyframes: [ZoomKeyframe]?
+    /// Marks on the picture. Their times are source time, so both halves of a split clip keep them.
+    public var highlights: [PictureHighlight]?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid.
@@ -59,6 +61,7 @@ public struct Cut: Codable, Sendable, Equatable {
         crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
+            && highlights ?? [] == other.highlights ?? []
     }
 
     public init(
@@ -80,7 +83,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights
     }
 
     public init(from decoder: any Decoder) throws {
@@ -96,6 +99,7 @@ public struct Cut: Codable, Sendable, Equatable {
         adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
         videoGrade = try c.decodeIfPresent(Bool.self, forKey: .videoGrade)
         zoomKeyframes = try c.decodeIfPresent([ZoomKeyframe].self, forKey: .zoomKeyframes)
+        highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -112,6 +116,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(adjust, forKey: .adjust)
         try c.encodeIfPresent(videoGrade, forKey: .videoGrade)
         try c.encodeIfPresent(zoomKeyframes, forKey: .zoomKeyframes)
+        try c.encodeIfPresent(highlights, forKey: .highlights)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

@@ -110,22 +110,29 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let cutID: String?
     let grades: GradeSet
     let zoomKeyframes: [ZoomKeyframe]
+    /// Marks on the clip's picture, in source seconds.
+    let highlights: [PictureHighlight]
     let zoomSourceIn: Double
     let zoomOutputStart: Double
     let zoomSpeed: Double
     /// Tracks that were not recorded in Rec.709.
     let colors: [CMPersistentTrackID: RecordedColor]
 
+    /// The second of the source shown at `time`.
+    func sourceTime(at time: CMTime) -> Double { zoomSourceIn + (time.seconds - zoomOutputStart) * zoomSpeed }
+
     func zoom(at time: CMTime) -> Double {
-        ZoomKeyframe.scale(at: zoomSourceIn + (time.seconds - zoomOutputStart) * zoomSpeed, keys: zoomKeyframes)
+        ZoomKeyframe.scale(at: sourceTime(at: time), keys: zoomKeyframes)
     }
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
          cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, grades: GradeSet = GradeSet(),
          zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1,
+         highlights: [PictureHighlight] = [],
          colors: [CMPersistentTrackID: RecordedColor] = [:]) {
         self.colors = colors
+        self.highlights = highlights
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform

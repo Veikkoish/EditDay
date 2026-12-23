@@ -22,6 +22,23 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
     public var color: String
     /// Stroke width as a fraction of the canvas width; it does not grow with the camera's zoom.
     public var width: Double
+    /// What it marks, e.g. "trackpad".
+    public var name: String?
+    /// Corners of the outline, in order around the thing; nil = the shape in `rect`.
+    public var points: [PicturePoint]?
+    /// An oval spotlight instead of a rounded box.
+    public var round: Bool?
+    /// How soft a spotlight's edge is, as a fraction of the canvas width (nil = sharp).
+    public var soft: Double?
+    /// How much a spotlight darkens the rest, 0…1 (nil = `defaultDim`).
+    public var dim: Double?
+    /// Tighter (below 1) or bigger (above 1) around its own middle.
+    public var grow: Double?
+    /// How it follows its subject; nil = it stays where it is in the picture.
+    public var path: MarkPath?
+
+    public static let defaultDim = 0.55
+    public static let growRange = 0.2...5.0
 
     public init(id: String, shape: Shape = .ellipse, rect: NormalizedRect, start: Double = 0, end: Double? = nil,
                 draw: Double = 0.5, color: String = PictureHighlight.defaultColor, width: Double = 0.01) {
@@ -29,7 +46,7 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
         self.draw = draw; self.color = color; self.width = width
     }
 
-    enum CodingKeys: String, CodingKey { case id, shape, rect, start, end, draw, color, width }
+    enum CodingKeys: String, CodingKey { case id, shape, rect, start, end, draw, color, width, name, points, round, soft, dim, grow, path }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -41,6 +58,13 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
         draw = try c.decodeIfPresent(Double.self, forKey: .draw) ?? 0.5
         color = try c.decodeIfPresent(String.self, forKey: .color) ?? Self.defaultColor
         width = try c.decodeIfPresent(Double.self, forKey: .width) ?? 0.01
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        points = try c.decodeIfPresent([PicturePoint].self, forKey: .points)
+        round = try c.decodeIfPresent(Bool.self, forKey: .round)
+        soft = try c.decodeIfPresent(Double.self, forKey: .soft)
+        dim = try c.decodeIfPresent(Double.self, forKey: .dim)
+        grow = try c.decodeIfPresent(Double.self, forKey: .grow)
+        path = try c.decodeIfPresent(MarkPath.self, forKey: .path)
     }
 
     public var isValid: Bool {
@@ -48,6 +72,9 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
             && rect.width > 0 && rect.height > 0 && rect.x > -1 && rect.y > -1 && rect.maxX < 2 && rect.maxY < 2
             && start >= 0 && (0...30).contains(draw) && (0.001...0.1).contains(width)
             && (end.map { $0.isFinite && $0 > start } ?? true) && rgb != nil && !id.isEmpty
+            && (points.map { (3...400).contains($0.count) && $0.allSatisfy { abs($0.x) < 3 && abs($0.y) < 3 } } ?? true)
+            && (soft.map { (0...0.3).contains($0) } ?? true) && (dim.map { (0...1).contains($0) } ?? true)
+            && (grow.map(Self.growRange.contains) ?? true) && (path?.isValid ?? true)
     }
 
     /// Red, green and blue in 0…1.
@@ -63,6 +90,33 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
         // Fast off the mark, settling at the end, like a pen.
         let drawn = 1 - pow(1 - linear, 2)
         let opacity = end.map { min(1, max(0, ($0 - time) / Self.fadeOut)) } ?? 1
-        return (drawn, opacity)
+        let seen = path?.opacity(at: time) ?? 1
+        return seen > 0 ? (drawn, opacity * seen) : nil
+    }
+
+    /// How the outline (in picture fractions) is moved at `time`: made tighter or bigger first, then along its path.
+    public func map(at time: Double) -> AffineMap {
+        let follow = path?.map(at: time) ?? .identity
+        guard let grow, grow != 1 else { return follow }
+        let box = points.map(NormalizedRect.around) ?? rect, x = box.x + box.width / 2, y = box.y + box.height / 2
+        return AffineMap(a: grow, d: grow, tx: x * (1 - grow), ty: y * (1 - grow)).then(follow)
+    }
+
+    /// The box around the mark at `time`, in picture fractions.
+    public func box(at time: Double) -> NormalizedRect {
+        let map = map(at: time)
+        return .around((points ?? rect.corners).map(map.apply))
+    }
+
+    /// The same mark on a clock that shows `delta` seconds more. Nil when it would be over before zero; one that would
+    /// begin before zero is already partly drawn there.
+    public func moved(by delta: Double) -> Self? {
+        var mark = self
+        mark.end = end.map { $0 + delta }
+        if let end = mark.end, end <= 0 { return nil }
+        mark.start += delta
+        if mark.start < 0 { mark.draw = max(0, mark.draw + mark.start); mark.start = 0 }
+        mark.path = path?.shifted(by: delta)
+        return mark
     }
 }

@@ -62,6 +62,8 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday text "<text>" --at S [--preset P]` | Editable text card: Title, Lower third, Big word, Subtitle, Quote, Stat or Name tag. |
 | `eday camera <id> --preset P \| --stops JSON \| --clear` | Camera move over a photo or video. |
 | `eday marks <id> --add JSON \| --replace JSON \| --remove h2 \| --clear` | Ellipse, box, underline or spotlight drawn on a photo or video. |
+| `eday look <clip> --at S [--region x,y,w,h]` | A clip's own picture with a grid of picture fractions, to find where something is. |
+| `eday mask add\|fix\|check\|track\|remove <clip> …` | Highlight or ring a thing; the mark stays on it while it moves. See "Highlight a thing". |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday blender find\|inspect\|still\|add\|render\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
@@ -180,8 +182,21 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
   fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10. V2+ videos: `sound=on`. Graphics: `backdrop`.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.
-- Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `color` (#RRGGBB), `shape`, `x`, `y`, `w`, `h`,
+- Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `name`, `color` (#RRGGBB), `shape`, `grow`, `x`, `y`, `w`, `h`,
   `draw`, `start`, `until`.
+
+## Highlight a thing
+"Highlight the trackpad", "just the ring around it": find it yourself; never ask for coordinates or have them draw.
+1. `eday timeline` for the clip (overlay id, or `V1:c3` for the main footage), then `eday look <clip> --at S` and view the PNG. Small
+   thing: look again with `--region`. Pick a moment where all of it is clear and nothing covers it.
+2. `eday mask add <clip> --name trackpad --at S --box x,y,w,h` (tight; negative or over 1 when it leaves the frame). Seen at an angle:
+   `--points "x,y x,y x,y x,y"`; an exact outline only if asked, with up to 40 points. Default dims everything else softly;
+   "ring" = `--style ring`; `--round` for round things; `--from`/`--until` for part of the clip.
+3. `eday mask check <clip>` and view the sheet. Off somewhere: `eday look` there and `eday mask fix <clip> h1 --at S --box …`, then check
+   again. Something in front of it: end or start the mark there (`h1.until`, `h1.start`) if it looks wrong. Say it is done only after that.
+Follow-ups with `eday set <clip>`: tighter or bigger `h1.grow=0.9`/`1.2`, `h1.color=#FFFFFF`, only a ring `h1.shape=box` (`ellipse` = round),
+`h1.dim=0.4`, `h1.soft=0.05`, only from here `h1.start=12.4`. Remove: `eday mask remove <clip> h1`. All on this Mac, no paid service.
+It cannot follow things that change shape, and cannot hide or blur yet.
 
 ## Overlays, camera, sound
 Lanes: G2 is drawn over G1; V2, V3… sit between the talking head and the graphics. Overlays are silent until `sound=on`.

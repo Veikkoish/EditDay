@@ -14,20 +14,19 @@ extension ProjectSession {
         }
     }
 
-    /// Replaces the marks drawn on the picture. Command `overlay-highlights`.
+    /// Replaces the marks drawn on a photo or video, or on a V1 clip (`V1:<cut>`). Command `overlay-highlights`.
     @discardableResult
     public func setHighlights(id: String, highlights: [PictureHighlight], expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         guard highlights.allSatisfy(\.isValid), Set(highlights.map(\.id)).count == highlights.count else {
             throw .user("Invalid highlight.")
         }
         return try await edit(command: "overlay-highlights", expected: expected) { project, _ throws(PipelineError) in
-            let index = try Self.pictureOverlay(id, in: project)
-            project.cutaways[index].highlights = highlights.isEmpty ? nil : highlights
+            try MarkClip.set(highlights, on: id, in: &project)
             return highlights.isEmpty ? "Cleared highlights" : "Updated highlights"
         }
     }
 
-    private static func pictureOverlay(_ id: String, in project: Project) throws(PipelineError) -> Int {
+    static func pictureOverlay(_ id: String, in project: Project) throws(PipelineError) -> Int {
         let index = try cutawayIndex(id, in: project)
         guard project.cutaways[index].kind == .photo || project.cutaways[index].kind == .video else {
             throw .user("Camera moves and highlights work on photos and videos.")

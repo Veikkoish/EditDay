@@ -67,9 +67,11 @@ extension ReverseClip {
         return (0..<8).map { sample(next.keyTime * Double($0) / 8, .linear) } + rest
     }
 
-    private static func mirrored(_ mark: PictureHighlight, shown: ClosedRange<Double>, shift: Double,
+    static func mirrored(_ mark: PictureHighlight, shown: ClosedRange<Double>, shift: Double,
                                  around sum: Double) -> PictureHighlight? {
         var out = mark
+        // The path belongs to the picture, so it always runs backwards with it.
+        out.path = mark.path?.mirrored(around: sum)
         let fromStart = mark.start <= shown.lowerBound + 1e-6
         let toEnd = mark.end.map { $0 >= shown.upperBound - 1e-6 } ?? true
         if fromStart && toEnd {

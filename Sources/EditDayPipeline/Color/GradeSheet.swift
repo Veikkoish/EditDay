@@ -14,9 +14,9 @@ enum GradeSheet {
 
     static let maxPairs = 8
 
-    static func write(_ tiles: [Tile], to url: URL) throws(PipelineError) {
+    static func write(_ tiles: [Tile], to url: URL, width: Double = 150) throws(PipelineError) {
         guard let first = tiles.first?.images.first else { throw .user("No frame to show.") }
-        let cell = CGSize(width: 150, height: 150 * Double(first.height) / Double(first.width)), gap = 8.0, label = 18.0
+        let cell = CGSize(width: width, height: width * Double(first.height) / Double(first.width)), gap = 8.0, label = 18.0
         let across = tiles.map(\.images.count).max() ?? 1
         let perRow = min(tiles.count, max(1, across == 1 ? 5 : 4)), rows = (tiles.count + perRow - 1) / perRow
         let tileWidth = cell.width * Double(across) + gap, tileHeight = cell.height + label + gap

@@ -11,10 +11,15 @@ public struct TimelineItem: Codable, Sendable, Equatable {
         /// Timeline seconds; `until` nil = to the end of the clip.
         public var start: Double
         public var until: Double?
+        /// What it marks, how much bigger than pointed out, and whether it moves with its subject.
+        public var name: String?
+        public var grow: Double?
+        public var follows: Bool?
 
         var line: String {
             let look = shape == "spotlight" ? "" : " width=\(TimelineItem.number(width)) color=\(color)"
-            return "mark \(id): \(shape)\(look) start=\(Format.number(start, 2)) until=\(until.map { Format.number($0, 2) } ?? "clip end")"
+            let extra = (name.map { " \"\(TimelineItem.short($0))\"" } ?? "", (grow.map { " grow=\(TimelineItem.number($0))" } ?? "") + (follows == true ? " (follows it)" : ""))
+            return "mark \(id):\(extra.0) \(shape)\(look)\(extra.1) start=\(Format.number(start, 2)) until=\(until.map { Format.number($0, 2) } ?? "clip end")"
         }
     }
 
@@ -83,11 +88,11 @@ public struct TimelineReport: Codable, Sendable, Equatable {
     static func make(content: SessionContent, version: Int, projectDir: URL) -> TimelineReport {
         let project = content.inputs.project
         let shown = Dictionary(content.timeline.cutaways.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var items = project.cutaways.sorted { $0.lane > $1.lane }.map { overlay($0, clip: shown[$0.id], projectDir: projectDir) }
+        var items = project.cutaways.sorted { $0.lane > $1.lane }.map { overlay($0, clip: shown[$0.id], content: content, projectDir: projectDir) }
         items += content.map.entries.map { e in
             let file = project.sources.first { $0.id == e.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
             return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
-                                settings: [:], marks: [])
+                                settings: [:], marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
@@ -97,7 +102,15 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         return TimelineReport(title: project.title, version: version, duration: content.duration, items: items)
     }
 
-    private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, projectDir: URL) -> TimelineItem {
+    private static func marks(_ id: String, _ content: SessionContent) -> [TimelineItem.Mark] {
+        guard let clip = try? MarkClip.find(id, in: content) else { return [] }
+        return clip.marks(in: content.inputs.project).map {
+            TimelineItem.Mark(id: $0.id, shape: $0.shape.rawValue, width: $0.width, color: $0.color, start: clip.output($0.start),
+                              until: $0.end.map(clip.output), name: $0.name, grow: $0.grow, follows: $0.path == nil ? nil : true)
+        }
+    }
+
+    private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, content: SessionContent, projectDir: URL) -> TimelineItem {
         var settings: [String: JSONValue] = [:]
         if let t = c.transform {
             settings["x"] = .number(t.x); settings["y"] = .number(t.y)
@@ -112,13 +125,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
             }
             for (name, value) in values.objectValue ?? [:] { settings["values." + name] = value }
         }
-        let marks = clip.map { clip in
-            (c.highlights ?? []).map {
-                TimelineItem.Mark(id: $0.id, shape: $0.shape.rawValue, width: $0.width, color: $0.color,
-                                  start: AgentTime.output($0.start, in: clip), until: $0.end.map { AgentTime.output($0, in: clip) })
-            }
-        } ?? []
         return TimelineItem(kind: c.kind.rawValue, id: c.id, name: c.title, lane: Cutaway.laneName(c.lane),
-                            start: clip?.outputStart, end: clip?.outputEnd, settings: settings, marks: marks)
+                            start: clip?.outputStart, end: clip?.outputEnd, settings: settings, marks: marks(c.id, content))
     }
 }

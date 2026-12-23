@@ -129,6 +129,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             } else {
                 image = Self.zoom(person, scale: zoom, canvas: canvas).composited(over: image)
             }
+            image = clipMarks(instruction, on: image, time: request.compositionTime, zoom: zoom, canvas: canvas)
         }
         if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
         FrameTap.take(image, renderID: instruction.renderID, canvas: canvas)

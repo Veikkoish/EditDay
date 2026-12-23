@@ -39,8 +39,8 @@ extension AgentEdits {
     public func highlights(_ id: String, marks: JSONValue, adding: Bool) async throws(PipelineError) -> AgentEditResult {
         guard let list = marks.arrayValue else { throw .user("marks must be a JSON list") }
         return try await perform { o throws(PipelineError) in
-            let clip = try AgentTime.overlay(id, o.content)
-            var out = adding ? o.project.cutaways.first { $0.id == id }?.highlights ?? [] : []
+            let clip = try MarkClip.find(id, in: o.content)
+            var out = adding ? clip.marks(in: o.project) : []
             var made: [String] = []
             for item in list {
                 let f = try Self.fields(item, ["shape", "x", "y", "w", "h", "time", "until", "draw", "color", "width"])
@@ -48,11 +48,9 @@ extension AgentEdits {
                       let shape = PictureHighlight.Shape(rawValue: try Self.string(f, "shape") ?? "ellipse") else {
                     throw .user("Each mark needs x, y, w, h and a shape: ellipse, box, underline or spotlight")
                 }
-                var n = 1
-                while out.contains(where: { $0.id == "h\(n)" }) { n += 1 }
-                let until: Double? = f["until"] == nil ? nil : try Self.time(f["until"], in: clip)
-                let mark = PictureHighlight(id: "h\(n)", shape: shape, rect: .init(x: x, y: y, width: w, height: h),
-                    start: try Self.time(f["time"], in: clip), end: until, draw: try Self.number(f, "draw") ?? 0.5,
+                let until: Double? = f["until"] == nil ? nil : try clip.local(Self.time(f["until"]))
+                let mark = PictureHighlight(id: MarkClip.freshID(out), shape: shape, rect: .init(x: x, y: y, width: w, height: h),
+                    start: try clip.local(Self.time(f["time"])), end: until, draw: try Self.number(f, "draw") ?? 0.5,
                     color: try Self.string(f, "color") ?? PictureHighlight.defaultColor, width: try Self.number(f, "width") ?? 0.01)
                 guard mark.isValid else {
                     throw .user("Invalid mark \(made.count + 1): x, y, w and h are parts of the picture (0–1), w and h above 0, "
@@ -68,8 +66,8 @@ extension AgentEdits {
 
     public func removeHighlight(_ id: String, mark: String) async throws(PipelineError) -> AgentEditResult {
         try await perform { o throws(PipelineError) in
-            let marks = o.project.cutaways.first { $0.id == id }?.highlights ?? []
-            guard marks.contains(where: { $0.id == mark }) else { throw .user("no mark '\(mark)' on \(id)") }
+            let marks = try MarkClip.find(id, in: o.content).marks(in: o.project)
+            _ = try Self.mark(mark, in: marks, clip: id)
             let saved = try await o.session.setHighlights(id: id, highlights: marks.filter { $0.id != mark }, expected: o.base)
             return (saved, id, "removed mark \(mark) from \(id)")
         }
@@ -131,7 +129,11 @@ extension AgentEdits {
     }
 
     private static func time(_ value: JSONValue?, in clip: RenderTimeline.Cutaway) throws(PipelineError) -> Double {
+        try AgentTime.local(time(value), in: clip)
+    }
+
+    private static func time(_ value: JSONValue?) throws(PipelineError) -> Double {
         guard let time = value?.doubleValue else { throw .user("Missing time (timeline seconds)") }
-        return try AgentTime.local(time, in: clip)
+        return time
     }
 }

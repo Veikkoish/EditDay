@@ -54,16 +54,8 @@ public struct AgentField: Sendable, Equatable {
             guard project.cutaways[index].kind == .photo || project.cutaways[index].kind == .video else {
                 throw .user("\(id) is a graphic, not a picture with marks; its own settings are values.<setting>")
             }
-            var list = project.cutaways[index].highlights ?? []
-            for (scope, name, field) in marks {
-                let targets = list.indices.filter { scope == "marks" || list[$0].id == scope }
-                guard !targets.isEmpty else {
-                    throw .user("no mark '\(scope)' on \(id)" + (list.isEmpty ? " (it has none)" : " (marks: \(list.map(\.id).joined(separator: ", ")))"))
-                }
-                for i in targets { try field.change(&list[i], name, clip: id, content: content) }
-            }
-            if let bad = list.first(where: { !$0.isValid }) { throw .user("mark \(bad.id): value out of range") }
-            project.cutaways[index].highlights = list
+            project.cutaways[index].highlights = try Self.marks(marks.map(\.field), on: MarkClip.find(id, in: content),
+                                                                project.cutaways[index].highlights ?? [])
         }
         try applyClip(clipFields, id: id, index: index, project: &project, content: content)
         let values = dotted.filter { $0.scope == "values" }
@@ -84,6 +76,26 @@ public struct AgentField: Sendable, Equatable {
         }
         params["values"] = .object(own)
         project.cutaways[index].params = .object(params)
+    }
+
+    /// `list` with `fields` (`h2.width=…`, `marks.color=…`) applied.
+    static func marks(_ fields: [AgentField], on clip: MarkClip, _ marks: [PictureHighlight]) throws(PipelineError) -> [PictureHighlight] {
+        guard !fields.isEmpty else { throw .user("nothing to change; give key=value") }
+        guard Set(fields.map(\.key)).count == fields.count else { throw .user("a key is given twice") }
+        var list = marks
+        for field in fields {
+            guard let dot = field.key.firstIndex(of: "."), !field.key.hasPrefix("values.") else {
+                throw .user("\(clip.id) takes <mark>.<field> here (its colors: eday grade)")
+            }
+            let scope = String(field.key[..<dot]), name = String(field.key[field.key.index(after: dot)...])
+            let targets = list.indices.filter { scope == "marks" || list[$0].id == scope }
+            guard !targets.isEmpty else {
+                throw .user("no mark '\(scope)' on \(clip.id)" + (list.isEmpty ? " (it has none)" : " (marks: \(list.map(\.id).joined(separator: ", ")))"))
+            }
+            for i in targets { try field.change(&list[i], name, clip: clip) }
+        }
+        if let bad = list.first(where: { !$0.isValid }) { throw .user("mark \(bad.id): value out of range") }
+        return list
     }
 
     private static func applyClip(_ fields: [AgentField], id: String, index: Int, project: inout Project,
@@ -148,8 +160,10 @@ public struct AgentField: Sendable, Equatable {
         }
     }
 
-    private func change(_ mark: inout PictureHighlight, _ name: String, clip: String,
-                        content: SessionContent) throws(PipelineError) {
+    private func change(_ mark: inout PictureHighlight, _ name: String, clip: MarkClip) throws(PipelineError) {
+        if ["x", "y", "w", "h"].contains(name), mark.path != nil || mark.points != nil {
+            throw .user("\(mark.id) has its own outline; make it tighter or bigger with \(mark.id).grow=1.2, or point at it again with eday mask fix")
+        }
         switch name {
         case "width": mark.width = try number()
         case "color": mark.color = value
@@ -162,10 +176,17 @@ public struct AgentField: Sendable, Equatable {
         case "y": mark.rect.y = try number()
         case "w": mark.rect.width = try number()
         case "h": mark.rect.height = try number()
+        case "name": mark.name = Cutaway.cleanName(value)
+        case "grow": mark.grow = try number()
+        case "soft": mark.soft = try number()
+        case "dim": mark.dim = try number()
+        case "round":
+            guard let on = Self.flag(value) else { throw .user("round must be on or off") }
+            mark.round = on ? true : nil
         case "draw": mark.draw = try number()
-        case "start": mark.start = try AgentTime.local(number(), in: AgentTime.overlay(clip, content))
-        case "until": mark.end = value.isEmpty || value == "none" ? nil : try AgentTime.local(number(), in: AgentTime.overlay(clip, content))
-        default: throw .user("unknown mark field '\(name)' (width, color, shape, x, y, w, h, draw, start, until)")
+        case "start": mark.start = try clip.local(number())
+        case "until": mark.end = value.isEmpty || value == "none" ? nil : try clip.local(number())
+        default: throw .user("unknown mark field '\(name)' (name, width, color, shape, grow, soft, dim, round, x, y, w, h, draw, start, until)")
         }
     }
 }

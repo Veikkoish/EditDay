@@ -47,6 +47,8 @@ extension PrecisionPicture {
         video.includeAudio = cut.includeAudio ?? true
         video.adjust = cut.adjust
         video.videoGrade = cut.videoGrade
+        // Marks count from `params.in` on an overlay, from the start of the file on V1.
+        video.highlights = cut.highlights?.compactMap { $0.moved(by: -cut.in) }
         for n in cuts.indices { cuts[n].outputStart = map.entries[n].outputStart }
         cuts.remove(at: i)
         pinOverlays(&project, to: timeline)
@@ -63,8 +65,8 @@ extension PrecisionPicture {
             throw Failure("Video no longer available.")
         }
         guard item.crop == nil, item.transform == nil, item.fades == nil, item.motion == nil,
-              item.transformKeyframes?.isEmpty != false, item.camera == nil, item.highlights == nil else {
-            throw Failure("Remove this clip's transform, fades, camera moves and highlights before moving it to V1.")
+              item.transformKeyframes?.isEmpty != false, item.camera == nil else {
+            throw Failure("Remove this clip's transform, fades and camera moves before moving it to V1.")
         }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration
@@ -96,6 +98,7 @@ extension PrecisionPicture {
                       out: sourceIn + item.duration, outputStart: start, includeAudio: item.includeAudio ?? false)
         cut.adjust = item.adjust
         cut.videoGrade = item.videoGrade
+        cut.highlights = item.highlights?.compactMap { $0.moved(by: item.assetIn) }
         result.append(cut)
         pinOverlays(&project, to: timeline)
         project.cutaways.removeAll { $0.id == id }

@@ -14,6 +14,7 @@ public struct AgentEdits: Sendable {
     public let projectDir: URL
     public var atVersion: Int?
     var motion = MotionPipeline()
+    var follower = MarkFollower()
 
     public init(projectDir: URL, atVersion: Int? = nil) {
         self.projectDir = projectDir
@@ -49,6 +50,7 @@ public struct AgentEdits: Sendable {
     /// new picture land together.
     public func set(_ id: String, _ fields: [AgentField]) async throws(PipelineError) -> AgentEditResult {
         let opened = try await open(), dir = projectDir
+        if id.hasPrefix("V1:") { return try await setMarks(id, fields, opened) }
         let index = try ProjectSession.cutawayIndex(id, in: opened.project)
         let original = opened.project.cutaways[index]
         var project = opened.project
@@ -78,6 +80,18 @@ public struct AgentEdits: Sendable {
         }
         let what = fields.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
         return AgentEditResult(version: saved.version, id: id, lines: ["set \(id) \(what) (v\(saved.version))"] + note)
+    }
+
+    /// A V1 clip takes only the fields of its marks here.
+    private func setMarks(_ id: String, _ fields: [AgentField], _ opened: Opened) async throws(PipelineError) -> AgentEditResult {
+        let clip = try MarkClip.find(id, in: opened.content), before = clip.marks(in: opened.project)
+        let marks = try AgentField.marks(fields, on: clip, before)
+        guard marks != before else {
+            return AgentEditResult(version: opened.base.version, id: id, lines: ["\(id) already has those values; nothing changed"])
+        }
+        let what = fields.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        let saved = try await opened.session.setHighlights(id: id, highlights: marks, expected: opened.base)
+        return AgentEditResult(version: saved.version, id: id, lines: ["set \(id) \(what) (v\(saved.version))"])
     }
 
     // MARK: - Adding

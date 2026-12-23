@@ -1,3 +1,4 @@
+import AVFoundation
 import EditDayCore
 import Foundation
 import Testing
@@ -86,5 +87,69 @@ import Testing
         // Half way through its fade it has settled three quarters.
         let half = try await Self.frame(Self.mark(.spotlight, start: 0.3, draw: 0.4))
         #expect(half.isNear(22, 74, [150, 150, 150], 4), "\(half.at(22, 74))")
+    }
+
+    /// Moves the test rect 0.2 of the picture to the right in one second.
+    static func moving(_ shape: PictureHighlight.Shape) -> PictureHighlight {
+        var mark = mark(shape)
+        mark.path = MarkPath(seeds: [MarkSeed(time: 0, rect: rect)],
+                             keys: [.init(time: 0, map: .identity), .init(time: 1, map: AffineMap(tx: 0.2))])
+        return mark
+    }
+
+    @Test func followedMarkMovesWithItsPathUnderTheCamera() async throws {
+        // Half way: 0.1 of 400 px at 1.2 px each is 48 px to the right.
+        let f = try await Self.frame(Self.moving(.spotlight))
+        #expect(f.isNear(128, 162, Rig.white) && f.isNear(60, 162, [115, 115, 115], 3), "\(f.at(60, 162))")
+        var turned = Self.mark(.underline)
+        turned.path = MarkPath(seeds: [MarkSeed(time: 0, rect: Self.rect)],
+                               keys: [.init(time: 0, map: AffineMap(a: 1, d: 1, ty: -0.2))])
+        let raised = try await Self.frame(turned, at: 0.05)
+        #expect(raised.isNear(80, 126, Rig.orange), "\(raised.at(80, 126))")
+    }
+
+    @Test func softRoundSpotlightAndItsStrength() async throws {
+        var mark = Self.mark(.spotlight)
+        mark.round = true; mark.soft = 0.1; mark.dim = 0.8
+        let f = try await Self.frame(mark)
+        #expect(f.isNear(80, 162, Rig.white, 12) && f.isNear(25, 80, [51, 51, 51], 6), "\(f.at(80, 162)) \(f.at(25, 80))")
+        // The corner of the box is outside the oval, and the edge has values between.
+        #expect(!f.isNear(36, 130, Rig.white, 40) && !f.isNear(128, 162, Rig.white, 20) && !f.isNear(128, 162, [51, 51, 51], 20))
+        mark.points = [.init(x: 0.4, y: 0.4), .init(x: 0.6, y: 0.4), .init(x: 0.5, y: 0.6)]
+        mark.round = nil; mark.soft = nil
+        let triangle = try await Self.frame(mark)
+        #expect(triangle.isNear(80, 150, Rig.white) && triangle.isNear(45, 190, [51, 51, 51], 6))
+    }
+
+    /// A V1 clip that starts 2 s into its file, at double speed: marks count file seconds.
+    @Test func marksOnV1AreUnderTheClipsClockAndZoom() async throws {
+        let source = try CutawayRenderTests.fixture("rotated", "mp4")
+        func frame(_ marks: [PictureHighlight]?, zoom: Double? = nil) async throws -> Rig.Frame {
+            var segment = RenderTimeline.Segment(sourceId: "a", sourceIn: 0.2, sourceOut: 1, outputStart: 0)
+            segment.cutID = "c1"
+            segment.highlights = marks
+            segment.zoomKeyframes = zoom.map { [ZoomKeyframe(sourceTime: 0, scale: $0)] }
+            let timeline = RenderTimeline(width: 200, height: 360, fps: 30, segments: [segment], captions: [])
+            let id = UUID()
+            OverlayRegistry.register(RedCaptionProvider(stills: [:]), for: id)
+            defer { OverlayRegistry.unregister(id) }
+            let built = try await CompositionBuilder.build(timeline: timeline, sources: ["a": source], renderID: id)
+            let generator = AVAssetImageGenerator(asset: built.composition)
+            generator.videoComposition = built.videoComposition
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let image = try await generator.image(at: CMTime(seconds: 0.3, preferredTimescale: 600)).image
+            let (pixels, width, _) = RenderTestSupport.rgba(try #require(image.copy(colorSpace: CGColorSpaceCreateDeviceRGB())))
+            return Rig.Frame(pixels: pixels, width: width)
+        }
+        var mark = PictureHighlight(id: "h", shape: .spotlight, rect: .init(x: 0.4, y: 0.4, width: 0.2, height: 0.2), start: 0.45, draw: 0)
+        mark.dim = 1
+        let plain = try await frame(nil), lit = try await frame([mark])
+        #expect(lit.at(100, 180) == plain.at(100, 180) && lit.isNear(20, 20, [0, 0, 0]) && lit.isNear(100, 120, [0, 0, 0]))
+        // Zoomed in twice, the lit part is twice as tall: 36 px to each side becomes 72.
+        let zoomed = try await frame([mark], zoom: 2)
+        #expect(!zoomed.isNear(100, 120, [0, 0, 0]) && zoomed.isNear(100, 90, [0, 0, 0]), "\(zoomed.at(100, 120))")
+        mark.start = 0.6
+        #expect(try await frame([mark]).pixels == plain.pixels)
     }
 }
