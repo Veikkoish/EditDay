@@ -40,8 +40,9 @@ public struct DetectedSound: Codable, Sendable, Equatable, Identifiable {
 extension ProjectSession {
     /// Puts a clip's or file's sound on its own audio track (first free row), as one undo step. Command `extract-audio`.
     ///
-    /// A clip is silenced afterwards, so nothing is heard twice. For a V1 clip whose camera sound is muted, the
-    /// recording linked to it is taken instead. An existing independent track is replaced in place, keeping its id.
+    /// A clip is silenced afterwards, so nothing is heard twice. Where the camera of a V1 clip is not heard, because a separate
+    /// recording plays, the new track starts muted and the recording is left alone; only a picked range copies that recording.
+    /// An existing independent track is replaced in place, keeping its id.
     @discardableResult
     public func extractAudio(from source: AudioExtractionSource, options: AudioExtractionOptions = .init(),
                              expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, trackID: UUID) {

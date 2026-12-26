@@ -120,6 +120,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let sections: [CompositionSection]
     /// The cut shown, and the grades this render started with (a preview may replace them, see `LiveGrades`).
     let cutID: String?
+    let pictureHidden: Bool
     let grades: GradeSet
     let zoomKeyframes: [ZoomKeyframe]
     /// Marks on the clip's picture, in source seconds.
@@ -140,7 +141,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
 
     init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
-         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, grades: GradeSet = GradeSet(),
+         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, pictureHidden: Bool = false, grades: GradeSet = GradeSet(),
          zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1,
          highlights: [PictureHighlight] = [], steady: SteadySet = SteadySet(),
          colors: [CMPersistentTrackID: RecordedColor] = [:]) {
@@ -157,6 +158,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         self.cutout = cutout
         self.sections = sections
         self.cutID = cutID
+        self.pictureHidden = pictureHidden
         self.grades = grades
         self.zoomKeyframes = ZoomKeyframe.ordered(zoomKeyframes)
         self.zoomSourceIn = zoomSourceIn

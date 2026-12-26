@@ -8,8 +8,14 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
     public var muted: Set<Int> = []
     /// Graphics rows the user deleted. A row comes back when something is placed on it.
     public var closedGraphics: Set<Int> = []
+    /// The user stopped the cutout: the editor makes it again only when asked to. An export still makes what it needs.
+    public var cutoutPaused = false
 
-    enum CodingKeys: String, CodingKey { case addedVideoTracks, locked, hidden, muted, closedGraphics }
+    /// The V1 row and the caption row are switched off.
+    public var pictureHidden = false
+    public var captionsHidden = false
+
+    enum CodingKeys: String, CodingKey { case pictureHidden, captionsHidden, addedVideoTracks, locked, hidden, muted, closedGraphics, cutoutPaused }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -18,12 +24,16 @@ public struct EditorTrackState: Codable, Equatable, Sendable {
         hidden = try c.decodeIfPresent(Set<Int>.self, forKey: .hidden) ?? []
         muted = try c.decodeIfPresent(Set<Int>.self, forKey: .muted) ?? []
         closedGraphics = try c.decodeIfPresent(Set<Int>.self, forKey: .closedGraphics) ?? []
+        cutoutPaused = try c.decodeIfPresent(Bool.self, forKey: .cutoutPaused) ?? false
+        pictureHidden = try c.decodeIfPresent(Bool.self, forKey: .pictureHidden) ?? false
+        captionsHidden = try c.decodeIfPresent(Bool.self, forKey: .captionsHidden) ?? false
     }
     /// Only preferences that change picture/sound participate in render freshness.
     public var renderSignature: String {
-        guard !hidden.isEmpty || !muted.isEmpty else { return "" }
+        let rows = (pictureHidden ? ";v" : "") + (captionsHidden ? ";c" : "")
+        guard !hidden.isEmpty || !muted.isEmpty else { return rows }
         return "h:" + hidden.sorted().map(String.init).joined(separator: ",")
-            + ";m:" + muted.sorted().map(String.init).joined(separator: ",")
+            + ";m:" + muted.sorted().map(String.init).joined(separator: ",") + rows
     }
     public init() {}
 

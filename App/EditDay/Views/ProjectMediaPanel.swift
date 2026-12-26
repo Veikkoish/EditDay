@@ -43,7 +43,7 @@ struct ProjectMediaPanel: View {
                 if let request = timeline.extractRequest(media: item.path) { timeline.extractAudio(request) }
             } label: { Label("Extract Audio", systemImage: "waveform") }
                 .disabled(timeline.extractingAudio)
-            Button("Extract Audio…") { timeline.extractRequest = timeline.extractRequest(media: item.path) }
+            Button("Extract One Sound…") { timeline.extractRequest = timeline.extractRequest(media: item.path) }
                 .disabled(timeline.extractingAudio)
         }
     }

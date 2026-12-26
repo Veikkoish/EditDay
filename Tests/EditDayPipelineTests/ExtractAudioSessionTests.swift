@@ -153,21 +153,42 @@ import Testing
         #expect(difference(sound, try await heard(session), joins: [1, 3]) < 0.005)
     }
 
-    /// The camera is muted and a recording plays instead: that is what is taken, and it must not play twice.
-    @Test(.enabled(if: hasFFmpeg)) func linkedRecordingIsTakenAndSkipsTheClip() async throws {
+    /// The camera is muted and a separately recorded mic plays instead. Taking the clip's sound must leave that recording whole:
+    /// it used to be cut out of its track, with the copy in the hole, so trimming the copy silenced the mic.
+    @Test(.enabled(if: hasFFmpeg)) func extractingLeavesTheLinkedRecordingAlone() async throws {
         let (f, session) = try await fixture { link(&$0) }
         defer { withExtendedLifetime(f) {} }
         let before = await session.snapshot, sound = try await heard(session)
         let (after, id) = try await session.extractAudio(from: .clip(.picture("c2")), expected: EditBase(before))
-        let tracks = after.project.audioMix?.tracks ?? []
-        let track = try #require(tracks.first { $0.id == id })
-        #expect(track.name == "Mic sound" && track.offset == 1 && track.level.gainDB == -6)
-        let linked = tracks.filter { $0.referenceSource == "a" }
-        #expect(linked.map(\.trimOut) == [3.5, nil] && linked.map(\.trimIn) == [nil, 5.5])
-        #expect(linked.first?.id == mic && Set(tracks.map(\.id)).count == 3)
+        let mix = try #require(after.project.audioMix), track = try #require(mix.tracks.first { $0.id == id })
+        var linked = mix.tracks.filter { $0.referenceSource == "a" }
+        for i in linked.indices { linked[i].lane = nil }
+        #expect(linked == before.project.audioMix?.tracks)
+        // The camera's own sound, on a row of its own, as silent as the camera is.
+        #expect(track.name == "a sound" && track.offset == 1 && track.level.muted)
+        let map = TimelineMap(cuts: TimelineBuilder.effectiveCuts(after.project))
+        #expect(AudioLanes.rows(mix.tracks, map: map) == [[mic], [id]])
         #expect(loudest(sound) > 0.05)
-        #expect(difference(sound, try await heard(session), joins: [1, 3]) < 0.005)
+        #expect(difference(sound, try await heard(session), joins: []) < 0.005)
+        // Losing the copy loses nothing of the mic.
+        var without = mix
+        without.tracks.removeAll { $0.id == id }
+        _ = try await session.setAudioMix(without, expected: EditBase(after))
+        #expect(difference(sound, try await heard(session), joins: []) < 0.005)
+        _ = try await session.undo()
         #expect(try await session.undo().project.sameContent(as: before.project))
+    }
+
+    /// Also where the recording has a gap that the sound would fit in.
+    @Test(.enabled(if: hasFFmpeg)) func extractedSoundNeverSharesARowWithALinkedRecording() async throws {
+        let (f, session) = try await fixture { p in
+            link(&p)
+            p.audioMix?.tracks[0].trimOut = 2
+        }
+        defer { withExtendedLifetime(f) {} }
+        let (after, id) = try await session.extractAudio(from: .clip(.picture("c2")), expected: EditBase(await session.snapshot))
+        let map = TimelineMap(cuts: TimelineBuilder.effectiveCuts(after.project))
+        #expect(AudioLanes.rows(after.project.audioMix?.tracks ?? [], map: map) == [[mic], [id]])
     }
 
     /// Picking one sound out of a clip must not take the rest of its sound, such as the voice, with it.
@@ -190,17 +211,6 @@ import Testing
                                                    expected: EditBase(part.snapshot))
         #expect(whole.snapshot.project.cuts != before.cuts)
         #expect(whole.snapshot.project.compositionSections == before.compositionSections)
-    }
-
-    @Test(.enabled(if: hasFFmpeg)) func linkedSoundSharedWithAnotherClipIsRefused() async throws {
-        let (f, session) = try await fixture { p in
-            link(&p)
-            p.cuts.append(Cut(id: "c4", source: "a", in: 4, out: 4.5))
-        }
-        defer { withExtendedLifetime(f) {} }
-        let base = EditBase(await session.snapshot)
-        await #expect(throws: PipelineError.self) { try await session.extractAudio(from: .clip(.picture("c2")), expected: base) }
-        #expect(EditBase(await session.snapshot) == base)
     }
 
     @Test(.enabled(if: hasFFmpeg)) func existingTrackIsProcessedInPlace() async throws {

@@ -19,4 +19,12 @@ struct EditorTrackStateTests {
         #expect(emptyRemoval)
         #expect(state.addedVideoTracks == 1 && state.locked.isEmpty)
     }
+
+    /// A stopped cutout stays stopped at the next launch; files from before this say nothing about it.
+    @Test func aStoppedCutoutIsRemembered() throws {
+        #expect(try !JSONDecoder().decode(EditorTrackState.self, from: Data("{}".utf8)).cutoutPaused)
+        var state = EditorTrackState()
+        state.cutoutPaused = true
+        #expect(try JSONDecoder().decode(EditorTrackState.self, from: JSONEncoder().encode(state)).cutoutPaused)
+    }
 }

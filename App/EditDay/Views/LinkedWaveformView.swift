@@ -33,9 +33,13 @@ struct LinkedWaveformView: View {
             let scale = viewport?.pixelsPerSecond ?? size.width / timeline.duration
             let origin = viewport?.origin ?? 0
             let mid = size.height / 2
-            var path = Path()
+            // A clip without its camera sound keeps a faint waveform, so it can be switched on again.
+            var path = Path(), faint = Path()
             for segment in timeline.segments {
-                guard let peaks = sources[segment.sourceId], !peaks.isEmpty, let span = WaveformSpan(segment) else { continue }
+                var heard = segment
+                heard.includeAudio = nil
+                let off = segment.includeAudio == false
+                guard let peaks = sources[segment.sourceId], !peaks.isEmpty, let span = WaveformSpan(heard) else { continue }
                 let left = max(0, (span.range.lowerBound - origin) * scale)
                 let right = min(size.width, (span.range.upperBound - origin) * scale)
                 guard left < right else { continue }
@@ -43,11 +47,15 @@ struct LinkedWaveformView: View {
                     let t = origin + x / scale
                     guard let peak = span.peak(peaks, from: t, to: t + 2 / scale) else { continue }
                     let h = sqrt(Double(peak) / 255) * mid
-                    path.move(to: CGPoint(x: x, y: mid - h))
-                    path.addLine(to: CGPoint(x: x, y: mid + h))
+                    if off {
+                        faint.move(to: CGPoint(x: x, y: mid - h)); faint.addLine(to: CGPoint(x: x, y: mid + h))
+                    } else {
+                        path.move(to: CGPoint(x: x, y: mid - h)); path.addLine(to: CGPoint(x: x, y: mid + h))
+                    }
                 }
             }
             context.stroke(path, with: .color(Lane.audio), lineWidth: 1.3)
+            context.stroke(faint, with: .color(Lane.audio.opacity(0.2)), lineWidth: 1.3)
         }
         .allowsHitTesting(false)
         .task(id: request) {

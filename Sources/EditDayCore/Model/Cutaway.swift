@@ -37,6 +37,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var adjust: ColorAdjust?
     /// Whether the grade of the whole video is drawn on it (nil = on a video yes, on a photo no; never on motion graphics).
     public var videoGrade: Bool?
+    /// True = left out of the video but kept on the timeline (nil = shown).
+    public var hidden: Bool?
     public var extras: [String: JSONValue]
 
     public init(
@@ -50,7 +52,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade, stabilize
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade, stabilize, hidden
     }
 
     public init(from decoder: any Decoder) throws {
@@ -77,6 +79,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
         videoGrade = try c.decodeIfPresent(Bool.self, forKey: .videoGrade)
         stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -104,6 +107,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(adjust, forKey: .adjust)
         try c.encodeIfPresent(videoGrade, forKey: .videoGrade)
         try c.encodeIfPresent(stabilize, forKey: .stabilize)
+        try c.encodeIfPresent(hidden, forKey: .hidden)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

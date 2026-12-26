@@ -13,7 +13,7 @@ extension ProjectModel {
     }
 
     func caption(at t: Double) -> CaptionItem? {
-        content.captions.first { t >= $0.outputStart && t < $0.outputEnd }
+        content.shownCaptions.first { t >= $0.outputStart && t < $0.outputEnd }
     }
 
     var currentCaptionRect: NormalizedRect? {

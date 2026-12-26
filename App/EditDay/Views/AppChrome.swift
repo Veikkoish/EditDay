@@ -40,7 +40,7 @@ struct AppHeader: View {
                 ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
             }
             WorkIndicator(items: working, compact: !labels) { item in
-                if project?.work.cancel(item.id) != true { BlenderJobsModel.shared.cancel(item.id) }
+                if project?.cancelWork(item.id) != true, app?.work.cancel(item.id) != true { BlenderJobsModel.shared.cancel(item.id) }
             }
             if let project {
                 if working.isEmpty, let status = project.statusLine {

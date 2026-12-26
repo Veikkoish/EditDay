@@ -25,7 +25,7 @@ final class QuitGuard: NSObject, NSApplicationDelegate {
     weak var app: AppModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let project = app?.project, let warning = project.quitWarning else { return .terminateNow }
+        guard let warning = app?.quitWarning else { return .terminateNow }
         // Closing the window quits too; bring it back, since the way to keep the work is in it.
         sender.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
         let alert = NSAlert()

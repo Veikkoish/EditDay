@@ -41,6 +41,7 @@ struct SectionEditor: View {
             } else {
                 Text("Import footage to edit a section.")
             }
+            CutoutStatus(model: model)
         }
         .controlSize(.small)
         .padding(12)
@@ -125,9 +126,6 @@ struct SectionEditor: View {
                 model.clearSection(startMs: value.startMs, endMs: value.endMs)
             }
             .disabled(value.startMs < 0 || value.endMs > duration || value.endMs <= value.startMs)
-            Spacer()
-            Text("Applies automatically").font(.caption).foregroundStyle(.secondary)
-            Button("Cancel") { pending?.cancel(); draft = nil }.disabled(draft == nil)
         }
     }
 
@@ -149,12 +147,29 @@ struct CutoutWholeVideoButton: View {
         VStack(alignment: .leading, spacing: 8) {
             Button("Apply Cutout to Whole Video") { model.cutoutWholeVideo() }
                 .disabled(model.content.duration == 0 || model.preparingSectionMattes)
-            if model.preparingSectionMattes {
-                HStack { ProgressView().controlSize(.small); Text("Preparing cutout…") }
+        }
+    }
+}
+
+/// How the cutout is coming along, with a way to stop it or to start it again.
+struct CutoutStatus: View {
+    let model: ProjectModel
+
+    var body: some View {
+        if model.preparingSectionMattes {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Preparing cutout…")
+                Spacer(minLength: 0)
+                Button("Cancel") { model.stopCutout() }.uiTestID("cutout-cancel")
             }
-            if let message = model.sectionMatteError {
-                Text(message).foregroundStyle(.red).textSelection(.enabled)
-            }
+        } else if model.cutoutPaused {
+            Text("The cutout is not prepared, so the preview shows the whole picture. An export prepares it.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Prepare Cutout") { model.prepareCutout() }.uiTestID("cutout-prepare")
+        }
+        if let message = model.sectionMatteError {
+            Text(message).font(.caption).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

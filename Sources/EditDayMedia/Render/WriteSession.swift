@@ -175,11 +175,11 @@ final class WriteSession: @unchecked Sendable {
         if cancelled.load(ordering: .acquiring) || Task.isCancelled {
             // Both pumps are done (group notified), so nothing is appending any more.
             reader.cancelReading()
-            writer.cancelWriting()
+            writer.abandon()
             throw .cancelled
         }
         if reader.status == .failed {
-            writer.cancelWriting()
+            writer.abandon()
             throw .reader("video composition failed: \(reader.error?.localizedDescription ?? "?")")
         }
         if writer.status == .failed {

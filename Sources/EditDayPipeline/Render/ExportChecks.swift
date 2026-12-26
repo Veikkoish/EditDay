@@ -40,7 +40,7 @@ public enum ExportChecks {
         let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
             + graphics(content, projectDir: projectDir) + marks(content)
             + sound(content, platform: platform) + doubledVoice(content, platform: platform)
-            + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.captions)
+            + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.shownCaptions)
             + licenses(content, projectDir: projectDir)
         return ExportCheckReport(issues: issues)
     }
@@ -55,7 +55,7 @@ public enum ExportChecks {
         let wanted: Platform.ID? = platform == "youtube" ? .shorts : platform == "instagram" ? .instagram : platform == "tiktok" ? .tiktok : nil
         let bounds = CaptionBounds.normalized(content: content)
         for p in platforms where wanted == nil || p.id == wanted {
-            let covered = CaptionSafeZoneNavigation.violations(captions: content.captions, bounds: bounds, platform: p)
+            let covered = CaptionSafeZoneNavigation.violations(captions: content.shownCaptions, bounds: bounds, platform: p)
             guard let first = covered.first else { continue }
             report.issues.append(ExportIssue(kind: .coveredCaption, message: "\(counted(covered.count, "caption")) may be covered by \(p.name)'s controls.",
                                              time: first.outputStart))

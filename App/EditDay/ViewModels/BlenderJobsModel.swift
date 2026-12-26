@@ -21,6 +21,9 @@ final class BlenderJobsModel {
 
     func isRendering(in directory: URL) -> Bool { rendering.contains(directory.path) || jobs.contains { $0.project == directory.path } }
 
+    /// Renders this app started; those of an agent's `eday` go on without it.
+    var isRenderingHere: Bool { !rendering.isEmpty }
+
     /// Keeps `directory` marked as rendering while `body` runs.
     func render<T>(in directory: URL, _ body: () async throws(PipelineError) -> T) async throws(PipelineError) -> T {
         rendering.insert(directory.path)

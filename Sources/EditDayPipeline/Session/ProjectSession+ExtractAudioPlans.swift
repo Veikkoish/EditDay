@@ -58,7 +58,9 @@ extension ProjectSession {
         let whole = Self.takesAll(options, of: cut.in...cut.out)
         guard cut.effectiveSpeed == 1 else { throw .user("Set the clip's speed back to 1× before extracting its sound.") }
         let (range, at) = try Self.placed(options, visible: cut.in...cut.out, outputStart: clip.outputStart)
-        let linked = try await linkedSound(of: clip, project: project)
+        // All of the clip's sound is the camera's own. A recording linked to the clip stays whole on its own track: cutting a piece out
+        // of it would lose that piece with the next trim of the copy.
+        let linked = whole ? [] : try await linkedSound(of: clip, project: project)
         var cuts = TimelineBuilder.effectiveCuts(project), next = project
         var track = ProjectAudioTrack(id: UUID(), name: Self.soundName(linked.first?.track.name ?? clip.source.path),
                                       asset: asset, referenceSource: nil, offset: at)
@@ -66,11 +68,11 @@ extension ProjectSession {
         if linked.isEmpty {
             let file = try mediaFile(clip.source.path)
             parts = Self.part(file, range, end: try await soundEnd(file))
-            if let camera = project.audioMix?.camera, !camera.muted { track.level.gainDB = camera.gainDB }
+            let camera = project.audioMix?.camera ?? TrackLevel()
+            if !camera.muted { track.level.gainDB = camera.gainDB }
+            // Not heard before, not heard now: a mic or an earlier extraction plays there instead.
+            track.level.muted = whole && (camera.muted || cut.includeAudio == false)
         } else {
-            guard !whole || !cuts.contains(where: { $0.id != id && $0.source == cut.source && $0.in < cut.out - 1e-6 && $0.out > cut.in + 1e-6 }) else {
-                throw .user("Another clip plays the same part of this recording, so its sound cannot be moved from this clip alone.")
-            }
             for sound in linked {
                 var part = SoundPart(file: try mediaFile(sound.track.asset), start: range.lowerBound - sound.track.offset,
                                      duration: range.upperBound - range.lowerBound, usable: sound.usable, fades: sound.track.fades)
@@ -83,11 +85,6 @@ extension ProjectSession {
             track.licensedPlatforms = Self.shared(linked.map(\.track.licensedPlatforms))
             let credits = linked.compactMap(\.track.attribution)
             track.attribution = credits.isEmpty ? nil : credits.joined(separator: "\n")
-            // `includeAudio` only reaches the camera's own sound, so the linked recordings skip this clip instead.
-            let ends = Dictionary(linked.map { ($0.track.id, $0.usable) }, uniquingKeysWith: { first, _ in first })
-            if whole { next.audioMix?.tracks = (project.audioMix?.tracks ?? []).flatMap { track in
-                ends[track.id].map { Self.removing(cut.in...cut.out, from: track, usable: $0) } ?? [track]
-            } }
         }
         if options.normalize { track.level.gainDB = 0 }
         if whole, options.at == nil { track.origin = SoundOrigin(source: cut.source, start: range.lowerBound) }
@@ -138,7 +135,7 @@ extension ProjectSession {
         return ExtractionPlan(parts: parts, duration: track.sourceDuration ?? 0, peakRange: peakRange, track: track, project: next)
     }
 
-    /// Adds the new track on the first row that is free where it plays.
+    /// Adds the new track on the first row of free sound that has room where it plays.
     private static func plan(_ parts: [SoundPart], track: ProjectAudioTrack, project: Project) -> ExtractionPlan {
         var track = track, next = project
         let duration = parts.map { $0.at + $0.duration }.max() ?? 0
@@ -147,7 +144,9 @@ extension ProjectSession {
         let map = TimelineMap(cuts: TimelineBuilder.effectiveCuts(project)), rows = AudioLanes.rows(mix.tracks, map: map)
         let mine = AudioLanes.spans(track, map: map)
         let free = rows.firstIndex { row in
-            !mix.tracks.filter { row.contains($0.id) }.flatMap { AudioLanes.spans($0, map: map) }.contains { other in
+            // A gap in a linked recording is not a place for something else: it would look like part of it.
+            !mix.tracks.contains { row.contains($0.id) && $0.referenceSource != nil }
+                && !mix.tracks.filter { row.contains($0.id) }.flatMap { AudioLanes.spans($0, map: map) }.contains { other in
                 mine.contains { $0.lowerBound < other.upperBound - 1e-6 && other.lowerBound < $0.upperBound - 1e-6 }
             }
         }
@@ -225,26 +224,6 @@ extension ProjectSession {
     static func usable(_ track: ProjectAudioTrack, end: Double) -> ClosedRange<Double> {
         let low = max(0, track.trimIn ?? 0)
         return low...max(low, min(end, track.trimOut ?? end))
-    }
-
-    /// The track without `range` (its clip's seconds): up to two pieces around it, playing exactly where they did.
-    private static func removing(_ range: ClosedRange<Double>, from track: ProjectAudioTrack,
-                                 usable: ClosedRange<Double>) -> [ProjectAudioTrack] {
-        let low = range.lowerBound - track.offset, high = range.upperBound - track.offset
-        var pieces: [ProjectAudioTrack] = []
-        if low > usable.lowerBound + 0.001 {
-            var left = track
-            left.trimOut = low
-            left.fades?.fadeOut = 0
-            pieces.append(left)
-        }
-        if high < usable.upperBound - 0.001 {
-            var right = track.copy(id: pieces.isEmpty ? track.id : UUID())
-            right.trimIn = high
-            right.fades?.fadeIn = 0
-            pieces.append(right)
-        }
-        return pieces
     }
 
     /// Platforms every recording may go to. Nil = no limit.

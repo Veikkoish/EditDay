@@ -189,7 +189,7 @@ public enum MediaReverser {
             let reader = try reader(source.asset, output: output, from: low, to: high, path: path)
             var frames: [(start: Double, pixels: CVPixelBuffer)] = []
             while let buffer = output.copyNextSampleBuffer() {
-                if flag.isCancelled { reader.cancelReading(); writer.cancelWriting(); throw .io(path: path, message: "cancelled") }
+                if flag.isCancelled { reader.cancelReading(); writer.abandon(); throw .io(path: path, message: "cancelled") }
                 let start = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
                 // A frame that began in the previous chunk is written with that chunk.
                 guard start >= low - 1e-4 || low <= range.lowerBound, start < high - 1e-4,
@@ -204,7 +204,7 @@ public enum MediaReverser {
                 var at = time(range.upperBound - until)
                 if at <= last { at = CMTime(value: last.value + 1, timescale: 90_000) }
                 while !video.isReadyForMoreMediaData {
-                    if flag.isCancelled { writer.cancelWriting(); throw .io(path: path, message: "cancelled") }
+                    if flag.isCancelled { writer.abandon(); throw .io(path: path, message: "cancelled") }
                     guard writer.status == .writing else { throw failure() }
                     try feedSound()
                     usleep(1_000)
@@ -217,7 +217,7 @@ public enum MediaReverser {
             }
             high = low
         }
-        guard written > 0 else { writer.cancelWriting(); throw .unreadable(path: path, message: "no frames to reverse") }
+        guard written > 0 else { writer.abandon(); throw .unreadable(path: path, message: "no frames to reverse") }
         video.markAsFinished()
         while sound != nil, fed != .max {
             guard writer.status == .writing, !flag.isCancelled else { throw failure() }

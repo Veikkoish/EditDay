@@ -84,15 +84,33 @@ extension ProjectModel {
             // Graphics and cutouts are made before the first exported frame; show those while they run.
             let preparing = renderProgress == 0 && !renderCancelling && work.items.contains { $0.id == renderWork }
             if !preparing {
-                out.append(WorkItem(id: "render", title: renderCancelling ? "Cancelling export" : "Exporting", fraction: renderProgress))
+                out.append(WorkItem(id: Self.renderID, title: renderCancelling ? "Cancelling export" : "Exporting", fraction: renderProgress,
+                                    cancelTitle: canCancelRender ? "Cancel Export" : nil))
             }
         }
         return out + uploads + work.items
     }
 
+    private static var renderID: String { "render" }
+    var isExporting: Bool { renderProgress != nil && !renderCancelling }
+    var isUploading: Bool { !uploads.isEmpty }
     private var uploads: [WorkItem] { [youtubePublish.work, instagramPublish.work, tiktokPublish.work].compactMap(\.self) }
 
+    /// Stops the work with this id, whatever it is. False when it is not work of this project.
+    func cancelWork(_ id: String) -> Bool {
+        if id == Self.renderID { cancelRender(); return true }
+        return work.cancel(id)
+    }
+}
+
+extension AppModel {
     var quitWarning: QuitWarning? {
-        QuitWarning.make(voice: voice, exporting: renderProgress != nil && !renderCancelling, uploading: !uploads.isEmpty)
+        var working = work.items.map(\.title)
+        if let project {
+            working += project.work.items.map(\.title)
+            if BlenderJobsModel.shared.isRenderingHere { working.append("Blender render") }
+            if project.agent.working { working.append("The agent’s answer") }
+        }
+        return QuitWarning.make(voice: project?.voice, exporting: project?.isExporting ?? false, uploading: project?.isUploading ?? false, working: working)
     }
 }

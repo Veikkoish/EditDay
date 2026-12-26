@@ -165,7 +165,7 @@ public struct RenderProject: Sendable {
         let project = inputs.project, contentKey = RenderRecord.contentKey(inputs.project, projectDir: projectDir)
         let style = (caption: inputs.style, audio: inputs.audio)
         var timeline = inputs.timeline
-        let subtitleText = subtitles ? Subtitles.srt(timeline.captions) : nil
+        let subtitleText = subtitles ? Subtitles.srt(timeline.shownCaptions) : nil
         if !captions { timeline.captions = [] }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         let sources = inputs.sources

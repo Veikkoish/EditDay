@@ -79,7 +79,7 @@ struct MatteJob: @unchecked Sendable {
         let total = max(range.duration.seconds, 0.001)
         while let sample = readerOutput.copyNextSampleBuffer() {
             if cancelled.isSet {
-                reader.cancelReading(); writer.cancelWriting()
+                reader.cancelReading(); writer.abandon()
                 return .failure(.failed(message: "matte cancelled"))
             }
             guard let frame = CMSampleBufferGetImageBuffer(sample) else { continue }
@@ -88,7 +88,7 @@ struct MatteJob: @unchecked Sendable {
             let upright: CIImage?
             switch personMask(frame, orientation: orientation) {
             case .success(let m): upright = m
-            case .failure(let e): reader.cancelReading(); writer.cancelWriting(); return .failure(e)
+            case .failure(let e): reader.cancelReading(); writer.abandon(); return .failure(e)
             }
             if let upright {
                 maskSize = (Int(upright.extent.width), Int(upright.extent.height))
@@ -97,16 +97,20 @@ struct MatteJob: @unchecked Sendable {
             let gray = Self.gray(upright.map { PersonMatte.toBufferGeometry($0, transform: transform, natural: natural) },
                                  width: width, height: height)
             while !input.isReadyForMoreMediaData {
-                if writer.status == .failed { break }
+                if writer.status == .failed || cancelled.isSet { break }
                 usleep(1000)
             }
+            if cancelled.isSet {
+                reader.cancelReading(); writer.abandon()
+                return .failure(.failed(message: "matte cancelled"))
+            }
             guard let pool = adaptor.pixelBufferPool else {
-                reader.cancelReading(); writer.cancelWriting()
+                reader.cancelReading(); writer.abandon()
                 return .failure(.failed(message: "matte writer: \(writer.error?.localizedDescription ?? "no buffer pool")"))
             }
             var out: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out)
-            guard let out else { reader.cancelReading(); writer.cancelWriting(); return .failure(.failed(message: "no matte buffer")) }
+            guard let out else { reader.cancelReading(); writer.abandon(); return .failure(.failed(message: "no matte buffer")) }
             Self.context.render(gray, to: out, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
             guard adaptor.append(out, withPresentationTime: pts) else {
                 reader.cancelReading()
@@ -117,10 +121,10 @@ struct MatteJob: @unchecked Sendable {
             progress?(min(max((pts - range.start).seconds / total, 0), 1))
         }
         guard reader.status == .completed else {
-            writer.cancelWriting()
+            writer.abandon()
             return .failure(.unreadable(path: asset.url.path, message: reader.error?.localizedDescription ?? "read failed"))
         }
-        guard frames > 0 else { writer.cancelWriting(); return .failure(.failed(message: "source has no frames")) }
+        guard frames > 0 else { writer.abandon(); return .failure(.failed(message: "source has no frames")) }
         input.markAsFinished()
         // The source track's end, so the last frame lasts as long as A's (a reader's last sample often has no duration).
         writer.endSession(atSourceTime: max(end, range.end))

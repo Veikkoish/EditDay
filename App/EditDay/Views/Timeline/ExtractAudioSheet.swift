@@ -4,7 +4,7 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// "Extract Audio…": pick one of the sounds found in the clip, or type a range, and put it on its own track.
+/// "Extract One Sound…": pick one of the sounds found in the clip, or type a range, and put it on its own track.
 struct ExtractAudioSheet: View {
     let timeline: TimelineModel
     let request: AudioExtractRequest
@@ -41,7 +41,7 @@ struct ExtractAudioSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Extract Audio").font(.headline)
+                Text("Extract One Sound").font(.headline)
                 Text(request.title).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             list

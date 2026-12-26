@@ -1,3 +1,4 @@
+import AppKit
 import EditDayCore
 import EditDayPipeline
 import EditDayServices
@@ -21,6 +22,8 @@ extension ProjectModel {
 
     func place(_ candidate: AssetCandidate, _ place: PicturePlace) {
         guard !refusesLocked(place) else { return }
+        // The search field gives up the keyboard, so Space plays instead of typing.
+        NSApp?.keyWindow?.makeFirstResponder(nil)
         images.download(candidate) { [weak self] result in
             switch result {
             case .success(let file): await self?.put(file, place)

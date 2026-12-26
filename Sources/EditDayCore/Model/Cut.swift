@@ -53,6 +53,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var highlights: [PictureHighlight]?
     /// Steadies a shaky picture (nil = as recorded).
     public var stabilize: Stabilization?
+    /// True = its picture is not shown; the sound plays on (nil = shown).
+    public var hidden: Bool?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid.
@@ -63,7 +65,7 @@ public struct Cut: Codable, Sendable, Equatable {
         crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
-            && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize
+            && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize && hidden ?? false == other.hidden ?? false
     }
 
     public init(
@@ -85,7 +87,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, hidden
     }
 
     public init(from decoder: any Decoder) throws {
@@ -103,6 +105,7 @@ public struct Cut: Codable, Sendable, Equatable {
         zoomKeyframes = try c.decodeIfPresent([ZoomKeyframe].self, forKey: .zoomKeyframes)
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -121,6 +124,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(zoomKeyframes, forKey: .zoomKeyframes)
         try c.encodeIfPresent(highlights, forKey: .highlights)
         try c.encodeIfPresent(stabilize, forKey: .stabilize)
+        try c.encodeIfPresent(hidden, forKey: .hidden)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

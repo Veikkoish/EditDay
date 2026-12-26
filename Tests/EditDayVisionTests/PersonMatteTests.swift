@@ -45,6 +45,24 @@ import Testing
         #expect(value(4, 4) < 5)      // bottom-left
     }
 
+    /// A cutout the user stops must end at once and leave nothing behind.
+    @Test(.timeLimit(.minutes(1))) func cancellingStopsAtOnceAndLeavesNothing() async throws {
+        let source = try await MovingPicture.write(frames: 60) { _ in MovingPicture.move(x: 0, y: 0) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("matte-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: dir) }
+        let (reports, report) = AsyncStream.makeStream(of: Double.self)
+        let task = Task {
+            try await PersonMatte.generate(source: source, to: dir.appendingPathComponent("matte.mov"),
+                                           mask: { _, _ in usleep(50_000); return nil }, progress: { report.yield($0) })
+        }
+        for await _ in reports { break }
+        let stopped = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: VisionError.self) { _ = try await task.value }
+        #expect(ContinuousClock.now - stopped < .seconds(1.5))  // all 60 frames take 3 s
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) == [])
+    }
+
     /// The SIM spike: `EDITDAY_MATTE_SPIKE=<source> [EDITDAY_MATTE_LEVEL=accurate] swift test --filter matteSpike`.
     /// Writes the matte next to `EDITDAY_MATTE_OUT` and prints time, size and decode determinism.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EDITDAY_MATTE_SPIKE"] != nil))

@@ -91,11 +91,13 @@ public struct RenderInputs: Sendable, Equatable {
         }
         let trackState = EditorTrackState.load(directory: projectDir)
         let hidden = trackState.hidden
-        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) || hidden.contains($0.lane) }
+        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) || hidden.contains($0.lane) || $0.hidden == true }
         for i in renderable.cutaways.indices where trackState.muted.contains(renderable.cutaways[i].lane) {
             renderable.cutaways[i].includeAudio = false
         }
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
+        if trackState.captionsHidden { detailed.timeline.captionsHidden = true }
+        if trackState.pictureHidden { for i in detailed.timeline.segments.indices { detailed.timeline.segments[i].hidden = true } }
         var sectionEnd = 0
         for section in detailed.timeline.compositionSections {
             guard section.startMs >= sectionEnd,

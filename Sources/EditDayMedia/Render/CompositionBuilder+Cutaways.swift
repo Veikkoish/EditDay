@@ -170,7 +170,7 @@ extension CompositionBuilder {
                                  cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
                                  cutouts: [String: CutoutLayer] = [:], steady: SteadySet = SteadySet(),
                                  colors: [CMPersistentTrackID: RecordedColor] = [:]) -> [EditDayInstruction] {
-        let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
+        let spans = timeline.shownCaptions.enumerated().compactMap { i, c -> CaptionSpan? in
             let s = time(c.start), e = time(c.end)
             return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
         }
@@ -192,7 +192,7 @@ extension CompositionBuilder {
                     cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
                     sections: timeline.compositionSections.filter {
                         Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
-                    }, cutID: segment?.cutID, grades: grades,
+                    }, cutID: segment?.cutID, pictureHidden: segment?.hidden == true, grades: grades,
                     zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
                     zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1,
                     highlights: segment?.highlights ?? [], steady: steady, colors: colors))

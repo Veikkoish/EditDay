@@ -73,7 +73,7 @@ private struct HiddenCaptionRow: View {
             Button("Show") { model.showCaption(caption) }
                 .controlSize(.small)
                 .help("Show this caption again, with its generated text")
-                .accessibilityIdentifier("caption-show-\(caption.card)")
+                .accessibilityIdentifier("caption-show-\(caption.manualID ?? String(caption.card))")
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 6).padding(.vertical, 4)

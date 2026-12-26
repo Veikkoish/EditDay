@@ -11,7 +11,7 @@ extension ProjectModel {
         guard !previewProxyBusy, let original = content.inputs.sources[source.id] else { return }
         let proxies = PreviewProxies(projectDir: directory)
         previewProxyBusy = true
-        let job = work.begin("Creating preview proxy", fraction: 0)
+        let job = work.begin("Creating preview proxy", fraction: 0) { [weak self] in self?.cancelPreviewProxy() }
         let report = work.reporter(job)
         previewProxyTask = Task { [weak self] in
             defer {

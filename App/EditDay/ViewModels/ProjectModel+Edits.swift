@@ -76,6 +76,10 @@ extension ProjectModel {
     }
 
     func showCaption(_ hidden: HiddenCaption) {
+        if let id = hidden.manualID {
+            timeline.setOff([.manualCaption(id)], off: false, name: "a caption")
+            return
+        }
         let cards = content.inputs.detailed.cards
         guard cards.indices.contains(hidden.card) else { return }
         let card = cards[hidden.card]
@@ -179,29 +183,34 @@ extension ProjectModel {
         let paths = paths, dir = directory, project = content.inputs.project, digest = content.wordsDigest
         let timeline = transcribesTimeline, before = base
         workflowProgress = !transcribe ? "Planning rough cut…" : timeline ? "Transcribing the timeline…" : "Transcribing locally…"
-        let job = work.begin(transcribe ? "Transcribing" : "Planning rough cut", fraction: transcribe ? 0 : nil)
+        var stop: (() -> Void)?
+        var stopped = false
+        let job = work.begin(transcribe ? "Transcribing" : "Planning rough cut", fraction: transcribe ? 0 : nil,
+                             cancel: transcribe ? { stopped = true; stop?() } : nil)
         let report = work.reporter(job)
+        let worker = Task.detached { () -> (String?, Int) in
+            do throws(PipelineError) {
+                var gone = 0
+                if transcribe, timeline {
+                    _ = try await Transcribe(paths: paths).runTimeline(engine: "whisper", projectDir: dir, progress: report)
+                } else if transcribe {
+                    _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project, progress: report)
+                } else {
+                    gone = try await PlanRoughcut(paths: paths).run(
+                        projectDir: dir, initialProject: project, wordsDigest: digest).removedOverlays.count
+                }
+                return (nil, gone)
+            } catch { return (error.message, 0) }
+        }
+        stop = { worker.cancel() }
         Task {
-            let (failure, gone) = await Task.detached { () -> (String?, Int) in
-                do throws(PipelineError) {
-                    var gone = 0
-                    if transcribe, timeline {
-                        _ = try await Transcribe(paths: paths).runTimeline(engine: "whisper", projectDir: dir, progress: report)
-                    } else if transcribe {
-                        _ = try await Transcribe(paths: paths).run(projectDir: dir, initialProject: project, progress: report)
-                    } else {
-                        gone = try await PlanRoughcut(paths: paths).run(
-                            projectDir: dir, initialProject: project, wordsDigest: digest).removedOverlays.count
-                    }
-                    return (nil, gone)
-                } catch { return (error.message, 0) }
-            }.value
+            let (failure, gone) = await worker.value
             _ = await session.reload()
             await sync()
             workflowProgress = nil
             work.end(job)
             if let failure {
-                errorMessage = failure
+                if stopped { statusLine = "Transcription cancelled" } else { errorMessage = failure }
             } else if !transcribe {
                 statusLine = base == before ? "No pauses or retakes to cut." : "Pauses and retakes cut\(gone == 0 ? "" : ", with \(counted(gone, "overlay")) on them"). ⌘Z undoes it."
             }

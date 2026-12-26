@@ -3,7 +3,7 @@ import EditDayPipeline
 import Foundation
 import Synchronization
 
-/// What the "Extract Audio…" sheet works on.
+/// What the "Extract One Sound…" sheet works on.
 struct AudioExtractRequest: Identifiable {
     let id = UUID()
     let source: AudioExtractionSource
@@ -79,7 +79,8 @@ extension TimelineModel {
             project.work.end(job)
             guard ok, let id = made.withLock({ $0 }) else { return }
             select(.audio(id))
-            project.statusLine = done + " ⌘Z undoes it."
+            let muted = project.content.inputs.project.audioMix?.tracks.first { $0.id == id }?.level.muted == true
+            project.statusLine = muted ? "The camera sound is on its own track, muted like the camera. Unmute it to hear it." : done + " ⌘Z undoes it."
         }
     }
 }

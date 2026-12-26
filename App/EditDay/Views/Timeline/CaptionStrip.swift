@@ -16,6 +16,17 @@ struct CaptionStrip: View {
                     block(caption, target: .caption(model.content.timeline.captions[caption.id].id))
                 }
             }
+            ForEach(model.content.hiddenCaptions) { caption in
+                if caption.outputEnd >= viewport.origin {
+                    RoundedRectangle(cornerRadius: 4).fill(Lane.caption.opacity(0.22))
+                        .overlay(alignment: .leading) { Text(caption.text).font(.system(size: 9)).lineLimit(1).padding(.horizontal, 4) }
+                        .modifier(SwitchedOff(off: true))
+                        .frame(width: max(1, (caption.outputEnd - caption.outputStart) * viewport.pixelsPerSecond - 0.5))
+                        .contextMenu { Button("Show Caption") { model.showCaption(caption) } }
+                        .help("Hidden: \(caption.text)")
+                        .offset(x: viewport.x(at: caption.outputStart))
+                }
+            }
             DragPreview(drag: model.timeline.drag, lane: TimelineModel.captionLane, viewport: viewport)
         }
     }
@@ -52,5 +63,20 @@ struct CaptionStrip: View {
             }
             .help(caption.text)
             .offset(x: x)
+    }
+}
+
+/// How an item that is switched off looks: faded, with a crossed eye.
+struct SwitchedOff: ViewModifier {
+    let off: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(off ? 0.35 : 1)
+            .overlay(alignment: .trailing) {
+                if off {
+                    Image(systemName: "eye.slash").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                        .padding(.trailing, 10).allowsHitTesting(false).accessibilityLabel("Hidden")
+                }
+            }
     }
 }

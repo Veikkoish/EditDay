@@ -54,6 +54,7 @@ public enum TimelineBuilder {
             segment.cutID = cut.id
             segment.highlights = cut.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }
             segment.videoGrade = cut.videoGrade
+            segment.hidden = cut.hidden
             segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
             return segment
         }
@@ -89,7 +90,7 @@ public enum TimelineBuilder {
         }
         let hidden = Set(project.captions.suppressed)
         out.removeAll { hidden.contains($0.caption.origin ?? "") }
-        for var caption in project.captions.manual where caption.start < map.duration {
+        for var caption in project.captions.manual where caption.start < map.duration && caption.hidden != true {
             caption.end = min(caption.end, map.duration)
             out.append(Mapped(caption: caption, card: keys.firstIndex { $0 == caption.origin } ?? -1))
         }

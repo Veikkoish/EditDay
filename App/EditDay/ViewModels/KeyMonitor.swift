@@ -1,6 +1,6 @@
 import AppKit
 
-/// Single-key editing shortcuts (space, J/K/L, N, Z, ?, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
+/// Single-key editing shortcuts (space, J/K/L, H, N, Z, ?, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
 /// is being edited or a sheet/alert is up, so they never steal typing.
 @MainActor
 final class KeyMonitor {
@@ -125,6 +125,7 @@ final class KeyMonitor {
         case "k": project.playback.pause()
         case "l": project.playback.forward()
         case "n": if !event.isARepeat { timeline.snap.toggle() }
+        case "h": if !event.isARepeat { timeline.toggleItemUnderPointer() }
         case "z": if !event.isARepeat { timeline.fit() }
         default: return false
         }

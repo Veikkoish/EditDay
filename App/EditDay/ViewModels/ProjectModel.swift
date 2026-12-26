@@ -89,6 +89,7 @@ final class ProjectModel {
     var sectionMatteError: String?
     var sectionPreparationEnabled = false
     var sectionPreparationBase: EditBase?
+    @ObservationIgnored var sectionPreparation: Task<Void, Never>?
     var pendingWordEdits = 0
     /// A caption style edit is in flight (Inspector → Style ignores clicks meanwhile).
     var captionStyleBusy = false
@@ -179,6 +180,7 @@ final class ProjectModel {
         eventTask?.cancel()
         highlightTask?.cancel()
         sectionPreparationEnabled = false
+        sectionPreparation?.cancel()
         playback.shutdown()
         timeline.close()
         color.close()
@@ -343,7 +345,7 @@ final class ProjectModel {
                 if value > 0, let job = self.renderWork { self.work.end(job); self.renderWork = nil }
             }
         }
-        let job = work.begin("Preparing export")
+        let job = work.begin("Preparing export") { [weak self] in self?.cancelRender() }
         renderWork = job
         let step = work.stepReporter(job)
         let worker = Task.detached { () -> Result<RenderSummary, PipelineError> in

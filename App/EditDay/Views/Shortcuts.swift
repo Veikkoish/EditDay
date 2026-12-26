@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ShortcutAction: String, CaseIterable {
     case playPause, reverse, pause, forward, stepBack, stepForward
-    case split, delete, join, trimStart, trimEnd, restoreWords, duplicate
+    case split, delete, join, trimStart, trimEnd, hide, restoreWords, duplicate
     case selectAll, extendSelection
     case snap, zoomIn, zoomOut, fit, zoomSelection
     case undo, redo, export, shortcutSheet, toggleLibrary
@@ -45,6 +45,7 @@ enum Shortcuts {
               equivalent: .init("[", modifiers: .option)),
         .init(action: .trimEnd, group: .editing, title: "Trim End to Playhead", keys: "⌥]",
               equivalent: .init("]", modifiers: .option)),
+        .init(action: .hide, group: .editing, title: "Hide / Show What Is Under the Pointer", keys: "H"),
         .init(action: .duplicate, group: .editing, title: "Duplicate Selected Graphic", keys: "⌘D",
               equivalent: .init("d", modifiers: .command)),
         .init(action: .restoreWords, group: .editing, title: "Restore Selected Words", keys: "⇧⌘R"),
@@ -125,6 +126,7 @@ enum Shortcuts {
         case .extendSelection: break
         case .trimStart: timeline.trim(.start)
         case .trimEnd: timeline.trim(.end)
+        case .hide: timeline.toggleItemUnderPointer()
         case .restoreWords: project.restoreSelection()
         case .snap: timeline.snap.toggle()
         case .zoomIn: timeline.zoomStep(1.75)

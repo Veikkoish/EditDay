@@ -11,7 +11,7 @@ public enum SubtitleExport {
     /// `out` nil: `renders/<id>-v<version>.srt`, beside the video of the same version.
     public static func run(projectDir: URL, out: URL? = nil) throws(PipelineError) -> SubtitleSummary {
         let inputs = try RenderInputs.load(projectDir: projectDir)
-        guard let text = Subtitles.srt(inputs.timeline.captions) else { throw .user("The project has no captions. Run eday transcribe and eday captions first.") }
+        guard let text = Subtitles.srt(inputs.timeline.shownCaptions) else { throw .user("The project has no captions to show. Run eday transcribe and eday captions first.") }
         let file = out ?? RenderProject.outputURL(project: inputs.project, preview: false, projectDir: projectDir)
             .deletingPathExtension().appendingPathExtension("srt")
         try write(text, to: file)

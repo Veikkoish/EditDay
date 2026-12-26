@@ -29,6 +29,8 @@ final class TimelineModel {
     var marqueeState: MarqueeState?
     @ObservationIgnored var marqueeScrollTask: Task<Void, Never>?
     @ObservationIgnored var marqueePointer: CGPoint?
+    /// The mouse over the lane stack, for H.
+    @ObservationIgnored var pointer: CGPoint?
     /// Every selected item across all lanes; the logic lives in Core.
     var selection = TimelineSelection()
     /// The primary selection, which the inspector and single-item verbs act on. Setting it replaces the selection.
@@ -66,7 +68,7 @@ final class TimelineModel {
     var reversing = false
     /// Sound is being taken out of a clip or file.
     var extractingAudio = false
-    /// The open "Extract Audio…" sheet.
+    /// The open "Extract One Sound…" sheet.
     var extractRequest: AudioExtractRequest?
     private(set) var rendering: Set<String> = []
     private(set) var motionStatus: [String: MotionStatus] = [:]
@@ -331,7 +333,7 @@ final class TimelineModel {
         let token = UUID()
         let dir = project.directory
         rendering.insert(id)
-        let job = project.work.begin("Rendering graphic", fraction: 0)
+        let job = project.work.begin("Rendering graphic", fraction: 0) { [weak self] in self?.renderTasks[id]?.task.cancel() }
         let report = project.work.reporter(job)
         let task = Task { [weak self, work = project.work] in
             defer { work.end(job) }

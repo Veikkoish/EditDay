@@ -48,10 +48,12 @@ extension TimelineModel {
         reversing = true
         project.playback.pause()
         project.statusLine = nil
-        let job = project.work.begin(clips.count == 1 ? "Reversing clip" : "Reversing \(clips.count) clips", fraction: 0)
+        var task: Task<Void, Never>?
+        let job = project.work.begin(clips.count == 1 ? "Reversing clip" : "Reversing \(clips.count) clips", fraction: 0) { task?.cancel() }
         let report = project.work.reporter(job)
-        Task {
+        task = Task {
             let ok = await project.commit { session throws(PipelineError) in try await session.reverseClips(clips, progress: report) }
+            if Task.isCancelled, !ok { project.errorMessage = nil }
             reversing = false
             project.work.end(job)
             project.statusLine = ok ? "Reversed. ⌘Z undoes it." : nil

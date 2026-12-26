@@ -151,6 +151,8 @@ private final class FakeConnection: AgentConnection {
             if case .say = message { claude.say(#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#) }
         }
         #expect(login?.contains("Open Terminal") == true)
+        let expired = AgentTurn.plain("API Error: OAuth session expired and could not be refreshed")
+        #expect(expired == "Your Claude Code login has expired. Open Terminal and run `claude auth login`, then send the message again.")
         let crash = try await problem { claude, message in if case .say = message { claude.say(Self.hello); claude.end(9) } }
         #expect(crash == "Claude Code stopped unexpectedly (9).")
         let option = try await problem { claude, message in if case .say = message { claude.end(1, "bad option") } }

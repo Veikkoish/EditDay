@@ -29,7 +29,7 @@ struct TimelinePanel: View {
             let contentHeight = max(area.size.height, 20 + Double(count) * trackHeight + Double(count + 1) * 3)
             laneScroll {
             HStack(alignment: .top, spacing: 5) {
-                labels(trackHeight: trackHeight)
+                TimelineRowNames(timeline: timeline, trackHeight: trackHeight)
                 GeometryReader { geo in
                 let width = Double(geo.size.width)
                 let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width * 0.85, 1))
@@ -47,6 +47,7 @@ struct TimelinePanel: View {
                             timeline.seekFrame(frame)
                         })
                     CaptionStrip(model: model, viewport: v).frame(height: trackHeight)
+                        .opacity(timeline.isOff(.captions) ? 0.35 : 1)
                     ForEach(timeline.cutawayLanes, id: \.self) { lane in
                         CutawayLane(model: model, viewport: v, lane: lane, acceptsDrops: still == nil && !timeline.trackState.locked.contains(lane)).frame(height: trackHeight)
                             .allowsHitTesting(!timeline.trackState.locked.contains(lane))
@@ -58,6 +59,7 @@ struct TimelinePanel: View {
                             })
                     }
                     CutLane(model: model, viewport: v).frame(height: trackHeight)
+                        .opacity(timeline.isOff(.picture) ? 0.35 : 1)
                         .modifier(LaneDrop(enabled: still == nil) { urls, x in
                             guard let file = urls.first(where: \.isFileURL) else { return false }
                             timeline.insertPicture(file, at: v.time(at: x))
@@ -66,6 +68,7 @@ struct TimelinePanel: View {
                     LinkedWaveformView(timeline: model.content.timeline, projectDir: model.directory, viewport: v)
                         .frame(height: trackHeight)
                         .background(Lane.audio.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        .opacity(timeline.isOff(.cameraSound) ? 0.35 : 1)
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
                             timeline.seekFrame(timeline.frames.frame(at: v.time(at: $0.location.x)))
@@ -76,12 +79,16 @@ struct TimelinePanel: View {
                             ForEach(tracks) { ImportedAudioLane(model: model, track: $0, viewport: v, row: row) }
                         }
                         .frame(height: trackHeight)
+                        .opacity(timeline.isOff(.audio(row)) ? 0.6 : 1)
                         .zIndex(timeline.draggedAudio.map { id in tracks.contains { $0.id == id } } == true ? 1 : 0)
                     }
                     Spacer(minLength: 0)
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
                 .coordinateSpace(name: "timelineLanes")
+                .onContinuousHover(coordinateSpace: .local) { phase in
+                    if case .active(let point) = phase { timeline.pointer = point } else { timeline.pointer = nil }
+                }
                 .overlay(alignment: .topLeading) {
                     if let r = timeline.marqueeRect {
                         Rectangle().fill(Surface.accent.opacity(0.15))
@@ -168,57 +175,6 @@ struct TimelinePanel: View {
         return (CGFloat(h.min), CGFloat(h.ideal), CGFloat(h.max))
     }
 
-    private func labels(trackHeight: Double) -> some View {
-        VStack(spacing: 3) {
-            Button { model.timeline.addVideoTrack() } label: { Image(systemName: "plus.square") }
-                .buttonStyle(.plain).frame(height: 20).help("Add a video track")
-            Text("CC").frame(height: trackHeight).foregroundStyle(Lane.caption)
-            ForEach(model.timeline.cutawayLanes, id: \.self) { lane in
-                Text(TimelineModel.laneName(lane)).frame(maxWidth: .infinity).frame(height: trackHeight).contentShape(Rectangle())
-                    .foregroundStyle(model.timeline.trackState.locked.contains(lane) ? Color.orange : Color.secondary)
-                    .contextMenu {
-                        Button("Paste Overlays Here") { model.timeline.pasteOverlays(lane: lane) }
-                            .disabled(!model.timeline.canPasteOverlays || model.timeline.trackState.locked.contains(lane))
-                        Divider()
-                        Button(model.timeline.trackState.locked.contains(lane) ? "Unlock Track" : "Lock Track") {
-                            model.timeline.toggleTrackLock(lane)
-                        }
-                        Button(model.timeline.trackState.hidden.contains(lane) ? "Show Track" : "Hide Track") {
-                            model.timeline.toggleTrackHidden(lane)
-                        }
-                        if lane < 0 {
-                            Button(model.timeline.trackState.muted.contains(lane) ? "Unmute Track" : "Mute Track") {
-                                model.timeline.toggleTrackMuted(lane)
-                            }
-                        }
-                        Divider()
-                        Button("Delete Track", role: .destructive) { model.timeline.deleteTrack(lane) }
-                            .disabled(model.timeline.trackState.locked.contains(lane))
-                    }
-                    .foregroundStyle(lane < 0 ? Lane.video : .secondary)
-                    .help(lane == 1 ? "Front graphics" : lane == 0 ? "Back graphics" : "Video track")
-            }
-            Text("V1").frame(height: trackHeight).foregroundStyle(Lane.picture)
-            Image(systemName: "waveform").frame(height: trackHeight).foregroundStyle(Lane.audio).help("Audio linked to picture")
-            ForEach(Array(model.timeline.audioRows.enumerated()), id: \.offset) { row, _ in
-                Text("A\(row + 2)").frame(maxWidth: .infinity).frame(height: trackHeight).contentShape(Rectangle())
-                    .contextMenu {
-                        Button("Delete Track", role: .destructive) { model.timeline.deleteAudioRow(row) }
-                    }
-                    .help("Audio track. Right-click to delete it.")
-            }
-            Spacer(minLength: 0)
-        }
-        .contextMenu {
-            Button("Add Video Track") { model.timeline.addVideoTrack() }
-            if !model.timeline.trackState.closedGraphics.isEmpty {
-                Button("Show Graphics Tracks") { model.timeline.showGraphicsTracks() }
-            }
-        }
-        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-        .frame(width: 19)
-    }
-
     private var overview: some View {
         let timeline = model.timeline
         let v = timeline.currentViewport
@@ -242,7 +198,7 @@ struct TimelinePanel: View {
             })
             .help("Full video • drag to navigate")
         }
-        .frame(height: 14).padding(.leading, 34).padding(.trailing, 10)
+        .frame(height: 14).padding(.leading, TimelineRowNames.width + 15).padding(.trailing, 10)
     }
 
     @ViewBuilder private func playhead(_ v: TimelineViewport, width: Double) -> some View {

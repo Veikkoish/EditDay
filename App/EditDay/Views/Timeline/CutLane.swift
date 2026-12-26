@@ -32,6 +32,7 @@ struct CutLane: View {
                                 .font(.system(size: 10, weight: .medium)).shadow(color: Color(nsColor: .textBackgroundColor), radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
+                    .modifier(SwitchedOff(off: model.content.timeline.segments.first { $0.cutID == entry.cutID }?.hidden == true && !model.timeline.trackState.pictureHidden))
                     .modifier(TrimHandles(timeline: model.timeline, target: target, width: width))
                     .frame(width: max(width - 0.5, 1))
                     .contentShape(Rectangle())
@@ -167,7 +168,7 @@ struct ClipMenu: View {
         if !group, let request = timeline.extractRequest(for: target) {
             Button { timeline.extractAudio(request) } label: { Label("Extract Audio", systemImage: "waveform") }
                 .disabled(timeline.extractingAudio || timeline.isLocked(target))
-            Button("Extract Audio…") { timeline.extractRequest = request }
+            Button("Extract One Sound…") { timeline.extractRequest = request }
                 .disabled(timeline.extractingAudio || timeline.isLocked(target))
         }
         if case .audio(let id) = target {

@@ -330,7 +330,7 @@ final class ProgressBox: @unchecked Sendable {
             _ = try await session.setCaptionText(card: shown[0].card, text: empty)
             let content = await session.content
             #expect(content.captions.map(\.text) == shown.dropFirst().map(\.text))
-            #expect(content.hiddenCaptions == [HiddenCaption(card: shown[0].card, text: shown[0].text, outputStart: shown[0].outputStart)])
+            #expect(content.hiddenCaptions == [HiddenCaption(card: shown[0].card, text: shown[0].text, outputStart: shown[0].outputStart, outputEnd: shown[0].outputEnd)])
             _ = try await session.setCaptionText(card: shown[0].card, text: nil)
             #expect(await session.content.captions == shown)
             #expect(await session.content.hiddenCaptions.isEmpty)

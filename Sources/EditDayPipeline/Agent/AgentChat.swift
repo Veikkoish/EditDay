@@ -254,8 +254,10 @@ public final class AgentTurn: Sendable {
 
     /// The commonest trouble in words that help.
     static func plain(_ problem: String) -> String {
-        if problem.contains("Not logged in") || problem.contains("/login") || problem.contains("Failed to authenticate") {
-            return "Claude Code is not logged in. Open Terminal, run `claude`, log in, then send the message again."
+        let words = problem.lowercased()
+        if ["not logged in", "/login", "failed to authenticate", "oauth session", "oauth token"].contains(where: words.contains) {
+            let expired = words.contains("expired") ? "Your Claude Code login has expired." : "Claude Code is not logged in."
+            return "\(expired) Open Terminal and run `claude auth login`, then send the message again."
         }
         return String(problem.prefix(600))
     }

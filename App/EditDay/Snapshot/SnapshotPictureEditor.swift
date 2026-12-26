@@ -3,7 +3,7 @@ import EditDayPipeline
 import SwiftUI
 
 /// `picture-editor`: the inspector of a photo or video overlay with a camera move and marks, its clip on the timeline,
-/// and the "Extract Audio…" sheet. The edits go through the session, on a scratch copy.
+/// and the "Extract One Sound…" sheet. The edits go through the session, on a scratch copy.
 extension SnapshotKind {
     @MainActor
     static func pictureEditor(_ model: ProjectModel, select: String?) async throws -> AnyView {

@@ -75,6 +75,7 @@ struct CutawayBlockView: View {
             .overlay(RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(selected ? Color.primary : color,
                               style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: block.shown == nil ? [4, 3] : [])))
+            .modifier(SwitchedOff(off: c.hidden == true))
             .modifier(TrimHandles(timeline: model.timeline, target: .graphic(c.id), width: width))
             .frame(width: width)
             .contentShape(Rectangle())

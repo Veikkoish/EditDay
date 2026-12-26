@@ -107,7 +107,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             image = Self.sectionBackground(section, bounds: bounds)
             if behind { for graphic in graphics { image = graphic.composited(over: image) } }
         }
-        if section?.mode != .hidden, instruction.trackID != kCMPersistentTrackID_Invalid,
+        if section?.mode != .hidden, !instruction.pictureHidden, instruction.trackID != kCMPersistentTrackID_Invalid,
            let frame = picture(instruction.trackID, request) {
             let moved = steady.map(cut: instruction.cutID, at: instruction.sourceTime(at: request.compositionTime))
             var person = Self.fill(frame, transform: instruction.preferredTransform,

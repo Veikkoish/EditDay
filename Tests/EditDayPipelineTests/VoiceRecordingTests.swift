@@ -78,6 +78,15 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         #expect(QuitWarning.make(voice: nil, exporting: true, uploading: true)?.title == "Quit during an upload?")
     }
 
+    /// The cutout used to be quit in the middle without a word.
+    @Test func quittingWarnsAboutAnyRunningWork() {
+        func message(_ working: [String]) -> String? { QuitWarning.make(voice: nil, exporting: false, uploading: false, working: working)?.message }
+        #expect(message([]) == nil)
+        #expect(message(["Cutting out person"]) == "“Cutting out person” is not finished. Quitting stops it.")
+        #expect(message(["Cutting out person", "Transcribing", "Reversing clip"])
+            == "“Cutting out person” and 2 other tasks are not finished. Quitting stops them.")
+    }
+
     @Test func missingSelectedInputFallsBackToDefault() {
         let r = VoiceRecording(capture: FakeCapture(), devices: { [] })
         r.selectedDeviceID = "gone"

@@ -25,6 +25,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Valid marks on the picture, in source seconds; nil when there are none.
         public var highlights: [PictureHighlight]?
         public var stabilize: Stabilization?
+        /// The picture is not drawn; the sound plays on.
+        public var hidden: Bool?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
@@ -52,10 +54,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         var identity: String?
         var manual: Bool?
         public var id: String { identity ?? "caption-\(start)" }
+        /// Kept on the timeline, not drawn (manual cards only; a generated one is hidden with an empty text).
+        public var hidden: Bool?
         public var isManual: Bool { manual == true }
         // Equality describes the rendered subtitle, independent of editing metadata.
         public static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.text == rhs.text && lhs.start == rhs.start && lhs.end == rhs.end
+            lhs.text == rhs.text && lhs.hidden ?? false == rhs.hidden ?? false && lhs.start == rhs.start && lhs.end == rhs.end
         }
         public var text: String
         public var start: Double
@@ -153,6 +157,9 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var sequenceEnd: Double?
     /// Grade of the whole video: the clips where `takesVideoGrade` holds.
     public var grade: ColorAdjust?
+    /// The whole caption row is off: its cards keep their places, and nothing is drawn or written as subtitles.
+    public var captionsHidden: Bool?
+    public var shownCaptions: [Caption] { captionsHidden == true ? [] : captions }
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
                 cutaways: [Cutaway] = [], background: Background? = nil,
@@ -163,7 +170,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade
+        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade, captionsHidden
     }
 
     public init(from decoder: any Decoder) throws {
@@ -178,6 +185,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         background = try c.decodeIfPresent(Background.self, forKey: .background)
         sequenceEnd = try c.decodeIfPresent(Double.self, forKey: .sequenceEnd)
         grade = try c.decodeIfPresent(ColorAdjust.self, forKey: .grade)
+        captionsHidden = try c.decodeIfPresent(Bool.self, forKey: .captionsHidden)
     }
 
     public var duration: Double { max(segments.last?.outputEnd ?? 0, sequenceEnd ?? 0) }
