@@ -98,7 +98,8 @@ enum Shortcuts {
         if action == .toggleLibrary { app.toggleLibrary(); return }
         guard let project = app.project else { return }
         let timeline = project.timeline
-        if item(action).equivalent != nil, KeyMonitor.isEditingText { return }
+        // The chat has the focus while it is open; its key must still close it.
+        if item(action).equivalent != nil, action != .showAgent, KeyMonitor.isEditingText { return }
         if action == .selectAll, KeyMonitor.isEditingText {
             NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
             return

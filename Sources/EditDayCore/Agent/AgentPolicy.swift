@@ -93,7 +93,7 @@ public struct AgentPolicy: Sendable {
     ]
 
     private static let reasons = [
-        "publish": "Publishing always asks.", "open": "It wants to open another project.", "new": "It wants to make a new project.",
+        "inbox": "It wants to use your server.", "publish": "Publishing always asks.", "open": "It wants to open another project.", "new": "It wants to make a new project.",
         "motion gc": "Deleting files always asks.", "blender gc": "Deleting files always asks.",
         "blender make": "It wants to run its own script in Blender.", "blender edit": "It wants to run its own script in Blender.",
     ]

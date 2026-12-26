@@ -103,9 +103,17 @@ final class AlphaVideoWriter {
         }
     }
 
-    /// Stops writing (if still writing) and deletes the file.
+    /// Stops writing (if still writing) and deletes the file. `cancelWriting` waits for the system's encoder, which under load
+    /// has been seen to never answer: the window must not wait with it.
     func cancel() {
-        if writer.status == .writing { writer.cancelWriting() }
+        if writer.status == .writing {
+            let open = Unfinished(writer: writer)
+            DispatchQueue.global(qos: .utility).async { open.writer.cancelWriting() }
+        }
+        // Open or not, the name is gone at once.
         try? FileManager.default.removeItem(at: url)
     }
+
+    /// Handed over once, by `cancel()`; nobody appends afterwards.
+    private struct Unfinished: @unchecked Sendable { let writer: AVAssetWriter }
 }

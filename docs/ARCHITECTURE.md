@@ -31,9 +31,13 @@ editday/                          ← its own git repo (ignored by the parent Co
 │   ├── EditDayPipeline/          use-case orchestration: Ingest, Transcribe, ScriptMatch, Analyze, Roughcut, Cutaways, Render, Publish (jobs)
 │   │   └── Resources/            project-CLAUDE.md template
 │   ├── EditDayEval/              metrics + report writer
+│   ├── EditDayInboxKit/          messages, address rules and sending for the home server; Foundation only, macOS and iOS
 │   └── eday/                     CLI (swift-argument-parser): parse args → call Pipeline → print summary
 ├── App/
-│   └── EditDay/                  SwiftUI app: Views/, ViewModels/, Resources/ (thin; logic lives in the kit)
+│   ├── EditDay/                  SwiftUI app: Views/, ViewModels/, Resources/ (thin; logic lives in the kit)
+│   ├── EditDayPhone/             iPhone app that sends media to the home server (ADR 0037)
+│   └── EditDayPhoneShare/        its share extension
+├── server/                       home server that takes media from the phone: Python, standard library only (ADR 0037)
 ├── Schemas/
 │   └── project.schema.json       JSON Schema of project.json (generated from or checked against the models in tests)
 ├── Tests/
@@ -56,7 +60,7 @@ eday, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in ed
 ```
 - `EditDayCore` imports Foundation only, so it is fast to test.
 - SwiftPM bundles resources only from inside a target's own directory, so resources live in `Sources/<Target>/Resources/` and are accessed via `Bundle.module` in that target.
-- Network code lives only in `EditDayServices`. Media frameworks only in Media/Vision/Graphics/Speech.
+- Network code lives only in `EditDayServices`, and in `EditDayInboxKit`, which the iPhone app shares. Media frameworks only in Media/Vision/Graphics/Speech.
 - Every external dependency sits behind a protocol, with a fake for tests.
 
 ## 2. Tooling

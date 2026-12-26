@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.fridaybuilds
   deploymentTarget:
     macOS: "26.0"
+    iOS: "26.0"
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -35,6 +36,8 @@ targets:
         product: EditDayCore
       - package: EditDayKit
         product: EditDayPipeline
+      - package: EditDayKit
+        product: EditDayInboxKit
       - package: EditDayKit
         product: EditDayServices
       # The agent chat runs the same version of eday as the app. Beside the app's own program, so it finds the same resources.
@@ -87,7 +90,71 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
+  # Sends photos and videos to the server at home (ADR 0037).
+  EditDayPhone:
+    type: application
+    platform: iOS
+    sources:
+      - App/EditDayPhone
+    dependencies:
+      - package: EditDayKit
+        product: EditDayInboxKit
+      - target: EditDayPhoneShare
+    info:
+      path: App/EditDayPhone/Info.plist
+      properties:
+        CFBundleDisplayName: EditDay
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Only for a server on this same device; the address rules refuse http to anything else.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    entitlements:
+      path: App/EditDayPhone/EditDayPhone.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.fridaybuilds.EditDayPhone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDayPhone
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        # Without a signature, even an ad-hoc one, there is no app group. A real phone needs the owner's team here.
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: YES
+  EditDayPhoneShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - App/EditDayPhoneShare
+    dependencies:
+      - package: EditDayKit
+        product: EditDayInboxKit
+    info:
+      path: App/EditDayPhoneShare/Info.plist
+      properties:
+        CFBundleDisplayName: EditDay
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 50
+              NSExtensionActivationSupportsMovieWithMaxCount: 50
+    entitlements:
+      path: App/EditDayPhoneShare/EditDayPhoneShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.fridaybuilds.EditDayPhone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDayPhone.Share
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: YES
 schemes:
+  EditDayPhone:
+    build:
+      targets:
+        EditDayPhone: all
   EditDay:
     build:
       targets:

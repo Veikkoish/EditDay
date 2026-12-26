@@ -1,0 +1,29 @@
+# Example, not tried on Linux yet. Code in /opt/editday-inbox (owned by root), data in /var/lib/editday-inbox.
+[Unit]
+Description=EditDay inbox
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -B -m editday_inbox --data /var/lib/editday-inbox serve --port 8790
+WorkingDirectory=/opt/editday-inbox
+User=editday-inbox
+StateDirectory=editday-inbox
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

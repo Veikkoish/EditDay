@@ -20,6 +20,7 @@ struct Eday: AsyncParsableCommand {
             LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self, CheckCommand.self, SubtitlesCommand.self,
             HereCommand.self, TimelineCommand.self, SetCommand.self, TextCommand.self, WordsCommand.self, UndoCommand.self,
             FrameCommand.self, CameraCommand.self, MarksCommand.self, LookCommand.self, MaskCommand.self, StabilizeCommand.self, KeyframesCommand.self, AudioCommand.self, BlenderCommand.self,
+            InboxCommand.self,
         ]
     )
 }

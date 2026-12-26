@@ -31,6 +31,8 @@ enum SnapshotKind: String, CaseIterable {
     case colors, windowColors = "window-colors"
     /// The chat with a sample conversation (`--select empty` or `working`, or a width), and the window with it open.
     case agent, windowAgent = "window-agent"
+    /// Media from the phone (`--select connect`, `empty` or `fetching`).
+    case inbox
     case audio
     /// The Review tab at its narrowest (`--select <width>` for another), and what it says when there is nothing left.
     case review, reviewEmpty = "review-empty"
@@ -203,6 +205,7 @@ enum SnapshotKind: String, CaseIterable {
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: false, tall: false, time: at)
         case .agent, .windowAgent:
             return try await agent(model, paths: paths, time: time, select: select)
+        case .inbox: return Self.inbox(select)
         case .windowFull:
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: true, tall: false, time: time)
         case .timelineTall:

@@ -14,6 +14,7 @@ final class AppModel {
     private(set) var importing = false
     /// Heavy work that belongs to no open project yet (importing).
     let work = WorkTracker()
+    @ObservationIgnored private(set) lazy var inbox = InboxModel(paths: paths)
     var errorMessage: String?
     var showNewProject = false
     /// A damaged project the user tried to open; asks whether to restore it.

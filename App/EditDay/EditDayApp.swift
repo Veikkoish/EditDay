@@ -71,6 +71,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
             Button("Open Project…") { app.openProjectPicker() }.keyboardShortcut("o")
             Button("Import Footage…") { app.importFootagePicker() }.keyboardShortcut("i")
+            Button("Media from Phone…") { app.inbox.show = true }
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") {
@@ -127,6 +128,7 @@ struct AppCommands: Commands {
             item(.showAudio)
             item(.showText)
             item(.showColors)
+            item(.showAgent)
             item(.bypassGrades)
         }
         CommandGroup(replacing: .help) {

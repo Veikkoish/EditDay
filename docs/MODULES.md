@@ -49,6 +49,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
 | What `eday here` sees (selection, playhead) | Core `Persistence/EditorUIState`, App `ViewModels/UIStatePublisher` | Pipeline `Agent/HereReport` |
 | Chat with Claude (panel) | Core `Agent/` (`AgentPolicy` = what runs without asking, `AgentEvent`/`AgentMessage` wire format, `ChatLog`) | Services `ClaudeCode/` (the program); Pipeline `Agent/AgentChat` (one message); App `AgentModel`, `Views/AgentPanel`; `project.yml` target `EdayTool`; snapshots `agent`, `window-agent` |
+| Media from the phone (`eday inbox`, Media from Phone…) | `server/` (Python, its own tests), `EditDayInboxKit` (messages, address rules, parts, sending; macOS and iOS) | Services `Inbox/InboxDownload`; Pipeline `Inbox/`; App `InboxModel`, `Views/InboxSheet`; snapshot `inbox`; iPhone: `App/EditDayPhone` (scheme `EditDayPhone`, `--show <screen>` in debug builds), `App/EditDayPhoneShare` (share sheet, only copies files); `server/tests/messages.json` is read by both sides |
 | Settings of a motion graphic (`eday set`, inspector) | Pipeline `Motion/MotionSettings` | App `Views/Timeline/MotionInspector` |
 | New CLI command | `eday` | Pipeline `UseCases/` |
 

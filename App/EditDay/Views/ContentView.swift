@@ -49,6 +49,7 @@ struct ContentView: View {
         .task {
             keys.install(app: app)
             await app.start()
+            app.inbox.start()
         }
         .onDisappear { keys.remove() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -71,6 +72,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $app.showShortcuts) { ShortcutSheet { app.showShortcuts = false } }
         .sheet(isPresented: $showSetup) { SetupDefaultsView() }
+        .sheet(isPresented: Bindable(app.inbox).show) { InboxSheet(inbox: app.inbox, projects: app.projects) }
         .overlay(alignment: .topLeading) {
             if !guideRead {
                 QuickStartGuide(dismiss: { guideRead = true }, setup: {
