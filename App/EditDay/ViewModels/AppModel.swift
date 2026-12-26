@@ -292,6 +292,13 @@ extension AppModel {
             case .duplicate: break
             }
         }
+        if project?.directory.path == entry.path, project?.agent.working == true {
+            switch action {
+            case .rename: errorMessage = "Stop Claude before renaming this project."; return
+            case .delete: errorMessage = "Stop Claude before deleting this project."; return
+            case .duplicate: break
+            }
+        }
         creating = true
         let paths = paths
         let directory = URL(fileURLWithPath: entry.path, isDirectory: true)

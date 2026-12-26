@@ -48,6 +48,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
 | What `eday here` sees (selection, playhead) | Core `Persistence/EditorUIState`, App `ViewModels/UIStatePublisher` | Pipeline `Agent/HereReport` |
+| Chat with Claude (panel) | Core `Agent/` (`AgentPolicy` = what runs without asking, `AgentEvent`/`AgentMessage` wire format, `ChatLog`) | Services `ClaudeCode/` (the program); Pipeline `Agent/AgentChat` (one message); App `AgentModel`, `Views/AgentPanel`; `project.yml` target `EdayTool`; snapshots `agent`, `window-agent` |
 | Settings of a motion graphic (`eday set`, inspector) | Pipeline `Motion/MotionSettings` | App `Views/Timeline/MotionInspector` |
 | New CLI command | `eday` | Pipeline `UseCases/` |
 

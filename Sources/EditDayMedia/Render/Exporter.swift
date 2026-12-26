@@ -51,6 +51,11 @@ public enum Exporter {
 
         try Task.checkCancellation(or: .cancelled)
         let fm = FileManager.default
+        // Replacing a folder with the video would delete everything in it.
+        var folder: ObjCBool = false
+        if fm.fileExists(atPath: url.path, isDirectory: &folder), folder.boolValue {
+            throw .writer(path: url.path, message: "This is a folder. Give the name of a file.")
+        }
         do {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let available = try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])

@@ -35,12 +35,18 @@ final class UIStatePublisher {
     }
 
     private func current() -> EditorUIState? {
-        guard let project = app?.project else { return nil }
-        let selection = project.timeline.selection
+        app?.project?.uiState
+    }
+}
+
+extension ProjectModel {
+    /// What the user points at right now.
+    var uiState: EditorUIState {
+        let selection = timeline.selection
         let primary = selection.primary.map { EditorUIState.Item($0) }
         let others = selection.targets.map { EditorUIState.Item($0) }.filter { $0 != primary }.sorted { $0.id < $1.id }
-        return EditorUIState(project: project.directory.path, time: project.playback.time, playing: project.playback.isPlaying,
-                             selected: [primary].compactMap { $0 } + others, mark: project.timeline.openMark, words: project.selection,
-                             grading: project.panels.isOpen(.colors) ? project.color.targets.map(\.id) : nil)
+        return EditorUIState(project: directory.path, time: playback.time, playing: playback.isPlaying,
+                             selected: [primary].compactMap { $0 } + others, mark: timeline.openMark, words: self.selection,
+                             grading: panels.isOpen(.colors) ? color.targets.map(\.id) : nil)
     }
 }

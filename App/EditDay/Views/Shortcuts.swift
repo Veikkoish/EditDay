@@ -6,7 +6,7 @@ enum ShortcutAction: String, CaseIterable {
     case selectAll, extendSelection
     case snap, zoomIn, zoomOut, fit, zoomSelection
     case undo, redo, export, shortcutSheet, toggleLibrary
-    case showTranscript, showCaptions, showMedia, showAudio, showText, showColors, bypassGrades
+    case showTranscript, showCaptions, showMedia, showAudio, showText, showColors, bypassGrades, showAgent
 }
 
 enum ShortcutGroup: String, CaseIterable {
@@ -76,6 +76,8 @@ enum Shortcuts {
               equivalent: .init("6", modifiers: .command)),
         .init(action: .bypassGrades, group: .general, title: "Show Without Grades", keys: "⇧⌘D",
               equivalent: .init("d", modifiers: [.command, .shift])),
+        .init(action: .showAgent, group: .general, title: "Show / Hide Claude", keys: "⌘7",
+              equivalent: .init("7", modifiers: .command)),
         .init(action: .shortcutSheet, group: .general, title: "Keyboard Shortcuts", keys: "⌘/  or  ?",
               equivalent: .init("/", modifiers: .command)),
     ]
@@ -138,6 +140,7 @@ enum Shortcuts {
         case .showText: project.bottomTab = .text
         case .showColors: project.panels.toggle(.colors)
         case .bypassGrades: project.panels.show(.colors); project.color.bypass.toggle()
+        case .showAgent: project.panels.toggle(.agent)
         case .shortcutSheet, .toggleLibrary: break
         }
     }

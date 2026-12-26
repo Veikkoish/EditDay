@@ -29,6 +29,8 @@ enum SnapshotKind: String, CaseIterable {
     case timelineTall = "timeline-tall"
     /// The Colors panel alone (`--select <width>`, with `video`, `footage` or `ungraded` after a comma), and the window with it open.
     case colors, windowColors = "window-colors"
+    /// The chat with a sample conversation (`--select empty` or `working`, or a width), and the window with it open.
+    case agent, windowAgent = "window-agent"
     case audio
     /// The Review tab at its narrowest (`--select <width>` for another), and what it says when there is nothing left.
     case review, reviewEmpty = "review-empty"
@@ -199,6 +201,8 @@ enum SnapshotKind: String, CaseIterable {
                     .frame(width: options.lazy.compactMap(Double.init).first ?? 320, height: 1440).background(Surface.panel))
             }
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: false, tall: false, time: at)
+        case .agent, .windowAgent:
+            return try await agent(model, paths: paths, time: time, select: select)
         case .windowFull:
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: true, tall: false, time: time)
         case .timelineTall:
@@ -299,7 +303,7 @@ enum SnapshotKind: String, CaseIterable {
     /// The whole window drawn from `EditorLayout` with still panels (ImageRenderer cannot draw HSplitView or
     /// ScrollView). The same constants size the live window in `ContentView`.
     @MainActor
-    private func window(_ model: ProjectModel, paths: EditDayPaths, size: (width: Double, height: Double),
+    func window(_ model: ProjectModel, paths: EditDayPaths, size: (width: Double, height: Double),
                         libraryOpen: Bool, tall: Bool, time: Double?) async throws -> AnyView {
         let listed = try await Task.detached { try ProjectLibrary.list(paths: paths) }.value
         let phone = try await phoneContent(model, .reels, time: time)

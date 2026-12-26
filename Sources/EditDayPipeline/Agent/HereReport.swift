@@ -59,7 +59,7 @@ public struct HereReport: Codable, Sendable, Equatable {
         return make(state: state, content: opened.content, version: opened.base.version, projectDir: dir)
     }
 
-    static func make(state: EditorUIState, content: SessionContent, version: Int, projectDir: URL) -> HereReport {
+    public static func make(state: EditorUIState, content: SessionContent, version: Int, projectDir: URL) -> HereReport {
         let all = TimelineReport.make(content: content, version: version, projectDir: projectDir)
         let captions = content.timeline.captions.map { c in
             TimelineItem(kind: "caption", id: c.id, name: c.text, lane: "captions", start: c.start, end: c.end, settings: [:], marks: [])

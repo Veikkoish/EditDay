@@ -7,6 +7,7 @@ extension EditorPanel {
         case .text: "Text"
         case .sources: "Sources"
         case .colors: "Colors"
+        case .agent: "Claude"
         }
     }
 
@@ -15,6 +16,7 @@ extension EditorPanel {
         case .text: "text.alignleft"
         case .sources: "photo.on.rectangle"
         case .colors: "camera.filters"
+        case .agent: "bubble.left.and.text.bubble.right"
         }
     }
 
@@ -23,6 +25,7 @@ extension EditorPanel {
         case .text: "Transcript, captions and text cards (⌘1)"
         case .sources: "Media, audio and pictures from the web (⌘3)"
         case .colors: "Color grading (⌘6)"
+        case .agent: "Ask Claude to edit this project (⌘7)"
         }
     }
 }
@@ -85,6 +88,7 @@ struct WorkPanel: View {
         case .text: BottomPanel(model: model, scrollable: scrollable, tabs: [.transcript, .captions, .text, .review])
         case .sources: BottomPanel(model: model, scrollable: scrollable, tabs: [.media, .audio, .images], usesMediaTab: true)
         case .colors: ColorPanel(project: model, color: model.color, scrollable: scrollable)
+        case .agent: AgentPanel(project: model, agent: model.agent, still: !scrollable)
         }
     }
 }

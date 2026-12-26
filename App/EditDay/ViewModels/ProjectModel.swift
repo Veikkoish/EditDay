@@ -111,6 +111,7 @@ final class ProjectModel {
     var panels = PanelsModel.shared
     let color = ColorModel()
     let stabilizer = StabilizeModel()
+    let agent: AgentModel
     /// Lives here so results survive switching tabs.
     var images: ImageSearch
     var inspectorTab: InspectorTab = .style
@@ -141,6 +142,7 @@ final class ProjectModel {
         model.timeline.project = model
         model.color.attach(to: model)
         model.stabilizer.project = model
+        model.agent.project = model
         model.playback.installed = { [weak model] in
             model?.color.previewReplaced()
             model?.stabilizer.previewReplaced()
@@ -166,6 +168,7 @@ final class ProjectModel {
         images = ImageSearch(projectDir: session.directory, paths: paths)
         self.directory = session.directory
         self.paths = paths
+        agent = AgentModel(directory: session.directory, paths: paths)
         self.content = content
         historyState = history
         platforms = (try? PlatformLoader.loadAll()) ?? []
@@ -180,6 +183,7 @@ final class ProjectModel {
         timeline.close()
         color.close()
         stabilizer.close()
+        agent.close()
         images.close()
         let session = session
         Task { await session.close() }
@@ -216,6 +220,7 @@ final class ProjectModel {
         await youtubePublish.finishDraftSaves()
         await instagramPublish.finishDraftSaves()
         await tiktokPublish.finishDraftSaves()
+        await agent.finishSaves()
     }
 
     func sync() async {

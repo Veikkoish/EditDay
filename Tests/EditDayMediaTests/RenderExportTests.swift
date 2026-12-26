@@ -128,6 +128,10 @@ struct RedCaptionProvider: LayerProvider {
         #expect(built.renderSize == CGSize(width: 180, height: 320))
         #expect(built.audioChannels == 1)
         let out = dir.appendingPathComponent("out.mp4")
+        await #expect(throws: RenderError.self, "a folder is never replaced by the video") {
+            _ = try await Exporter.export(built: built, timeline: timeline, to: dir, preset: .preview, audio: .default, progress: nil)
+        }
+        #expect(FileManager.default.fileExists(atPath: source.path))
         let report = try await Exporter.export(built: built, timeline: timeline, to: out, preset: .preview,
                                                audio: .default, progress: nil)
 

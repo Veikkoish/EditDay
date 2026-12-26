@@ -7,23 +7,23 @@ public enum RunningTools {
     private static let running = Mutex<Set<pid_t>>([])
     private static let interrupts = Mutex<[any DispatchSourceSignal]>([])
 
-    static func add(_ process: Process) {
+    public static func add(_ process: Process) {
         let id = process.processIdentifier
         running.withLock { _ = $0.insert(id) }
         // It may have ended before it was added.
         if !process.isRunning { remove(process) }
     }
 
-    static func remove(_ process: Process) {
+    public static func remove(_ process: Process) {
         let id = process.processIdentifier
         running.withLock { _ = $0.remove(id) }
     }
 
     static func contains(_ id: pid_t) -> Bool { running.withLock { $0.contains(id) } }
 
-    /// Asks every one of them to stop. Call it right before exiting.
+    /// Asks every one of them, and what they started, to stop. Call it right before exiting.
     public static func stopAll() {
-        running.withLock { for id in $0 where id > 0 { kill(id, SIGTERM) } }
+        running.withLock { for id in $0 where id > 0 { for one in ProcessFamily.descendants(of: id) + [id] { kill(one, SIGTERM) } } }
     }
 
     /// For a command-line tool: Ctrl-C, `kill` or closing the terminal stops the tools too, then ends this process as usual.

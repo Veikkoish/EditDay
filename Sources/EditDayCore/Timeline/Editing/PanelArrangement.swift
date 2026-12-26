@@ -1,16 +1,17 @@
 import Foundation
 
 /// A view the user opens from the top bar into the work area left of the preview.
-/// To add one (an agent view, say): a case here, its `home`, and its view in the app's `WorkPanel`.
+/// To add one: a case here, its `home`, and its view in the app's `WorkPanel`.
 public enum EditorPanel: String, Codable, CaseIterable, Sendable, Identifiable {
-    case text, sources, colors
+    case text, sources, colors, agent
     public var id: String { rawValue }
 
     /// The slot it takes when both are in use. Text and Colors share one, so footage stays at hand in both.
     public var home: PanelArrangement.Slot {
         switch self {
         case .text, .colors: .leading
-        case .sources: .trailing
+        // The transcript stays beside the chat: that is what one talks about.
+        case .sources, .agent: .trailing
         }
     }
 }

@@ -268,6 +268,16 @@ final class EditDayUITests: EditorTestCase {
         shot("group-moved")
     }
 
+    // MARK: - Claude
+
+    /// Only opens it: a test never sends a message.
+    func testClaudePanelOpensBesideTheTranscript() throws {
+        app.buttons["panel-agent"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["agent-message"].firstMatch.waitForExistence(timeout: 5), "no message field")
+        app.buttons["panel-agent"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["agent-message"].firstMatch.waitForNonExistence(timeout: 5), "the panel stays open")
+    }
+
     // MARK: - Colors
 
     /// The base class puts the transcript back for the next test.

@@ -26,6 +26,10 @@ targets:
     platform: macOS
     sources:
       - App/EditDay
+      # The guides the chat gives to Claude.
+      - path: integrations/claude-code/skills
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: EditDayKit
         product: EditDayCore
