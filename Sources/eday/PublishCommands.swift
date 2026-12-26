@@ -64,15 +64,16 @@ struct YouTubeDisconnectCommand: AsyncParsableCommand {
     }
 }
 
-extension YouTubePrivacy: ExpressibleByArgument {}
-
 struct YouTubeUploadCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "upload", abstract: "Upload the final render of the current version. Resumable.")
     @OptionGroup var global: GlobalOptions
     @Option(help: "Video title, 1-100 characters (default: the saved draft).") var title: String?
     @Option(help: "Video description (default: the saved draft).") var description: String?
     @Option(name: .customLong("description-file"), help: "Read the description from a file.") var descriptionFile: String?
-    @Option(help: "private, unlisted or public.") var privacy: YouTubePrivacy = .private
+    @Option(help: "private, unlisted or public.", transform: {
+        guard let value = YouTubePrivacy(rawValue: $0) else { throw ValidationError("choose private, unlisted or public") }
+        return value
+    }) var privacy: YouTubePrivacy = .private
     @Flag(help: "Upload another copy even if this project was already published.") var again = false
     @Flag(name: .customLong("dry-run"), help: "Resolve and validate, print the plan, send nothing.") var dryRun = false
 

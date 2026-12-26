@@ -40,6 +40,7 @@ public enum ReverseClip {
                 ZoomKeyframe(sourceTime: max(0, end - key.sourceTime + time), scale: key.scale, interpolation: interpolation)
             }
         }
+        out.stabilize?.hold = cut.stabilize?.hold.map { max(0, end - $0) }
         // On V1 marks count file seconds, so the clip shows `in…out` of that clock before and after.
         out.highlights = cut.highlights?.compactMap {
             mirrored($0, shown: cut.in...max(cut.in, cut.out), shift: out.in - cut.in, around: end)

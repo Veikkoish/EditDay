@@ -212,7 +212,11 @@ final class Sandbox: @unchecked Sendable {
 
     @Test func noActiveProjectError() throws {
         let sb = try Sandbox()
-        #expect(throws: PipelineError.noActiveProject) { try ProjectResolver.resolve(explicit: nil, paths: sb.paths) }
+        #expect(throws: PipelineError.noActiveProject) { try ProjectResolver.resolve(explicit: nil, paths: sb.paths, environment: [:]) }
+        // A pinned project beats the one open in the app; naming one beats both.
+        let pinned = ["EDITDAY_PROJECT": "/tmp/pinned"]
+        #expect(try ProjectResolver.resolve(explicit: nil, paths: sb.paths, environment: pinned).path == "/tmp/pinned")
+        #expect(try ProjectResolver.resolve(explicit: "/tmp/named", paths: sb.paths, environment: pinned).path == "/tmp/named")
         #expect(PipelineError.noActiveProject.message == "no active project; run eday new or eday open")
     }
 }

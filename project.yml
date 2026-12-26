@@ -17,6 +17,9 @@ settings:
 packages:
   EditDayKit:
     path: .
+  ArgumentParser:
+    url: https://github.com/apple/swift-argument-parser
+    from: 1.5.0
 targets:
   EditDay:
     type: application
@@ -30,6 +33,12 @@ targets:
         product: EditDayPipeline
       - package: EditDayKit
         product: EditDayServices
+      # The agent chat runs the same version of eday as the app. Beside the app's own program, so it finds the same resources.
+      - target: EdayTool
+        embed: true
+        codeSign: false
+        copy:
+          destination: executables
     info:
       path: App/EditDay/Info.plist
       properties:
@@ -41,6 +50,22 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDITDAY_BUNDLE_ID)
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  EdayTool:
+    type: tool
+    platform: macOS
+    sources:
+      - Sources/eday
+    dependencies:
+      - package: EditDayKit
+        product: EditDayCore
+      - package: EditDayKit
+        product: EditDayPipeline
+      - package: ArgumentParser
+    settings:
+      base:
+        PRODUCT_NAME: eday
+        PRODUCT_MODULE_NAME: eday
+        SKIP_INSTALL: YES
   EditDayUITests:
     type: bundle.ui-testing
     platform: macOS

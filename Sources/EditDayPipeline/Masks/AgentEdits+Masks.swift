@@ -54,14 +54,16 @@ extension AgentEdits {
         let clip = try MarkClip.find(id, in: try await open().content)
         guard let file = clip.url else { throw .user("the file of \(id) is missing") }
         let at = time ?? (clip.start + clip.end) / 2, local = try clip.local(at)
+        if !clip.isPhoto { try await MarkFollower.checkLength(clip, file) }
         let region = region ?? .full
         guard region.width > 0.01, region.height > 0.01, region.x >= 0, region.y >= 0, region.maxX <= 1.0001, region.maxY <= 1.0001 else {
             throw .user("--region is x,y,width,height inside 0–1")
         }
         let whole: CGImage
         do throws(MediaError) {
-            whole = try await SourceStill.image(file, time: clip.isPhoto ? nil : local + clip.fileOffset,
-                                                maxSize: LookPicture.longSide / min(region.width, region.height, clip.crop.width, clip.crop.height, 0.6))
+            // Enough pixels for the part that is shown.
+            let part = min(region.width, region.height, clip.crop.width, clip.crop.height, 0.6)
+            whole = try await SourceStill.image(file, time: clip.isPhoto ? nil : local + clip.fileOffset, maxSize: LookPicture.longSide / part)
         } catch { throw .media(error) }
         let w = Double(whole.width), h = Double(whole.height), crop = clip.crop
         guard let picture = crop == .full ? whole

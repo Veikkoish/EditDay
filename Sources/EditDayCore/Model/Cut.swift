@@ -51,6 +51,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var zoomKeyframes: [ZoomKeyframe]?
     /// Marks on the picture. Their times are source time, so both halves of a split clip keep them.
     public var highlights: [PictureHighlight]?
+    /// Steadies a shaky picture (nil = as recorded).
+    public var stabilize: Stabilization?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid.
@@ -61,7 +63,7 @@ public struct Cut: Codable, Sendable, Equatable {
         crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
-            && highlights ?? [] == other.highlights ?? []
+            && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize
     }
 
     public init(
@@ -83,7 +85,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize
     }
 
     public init(from decoder: any Decoder) throws {
@@ -100,6 +102,7 @@ public struct Cut: Codable, Sendable, Equatable {
         videoGrade = try c.decodeIfPresent(Bool.self, forKey: .videoGrade)
         zoomKeyframes = try c.decodeIfPresent([ZoomKeyframe].self, forKey: .zoomKeyframes)
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
+        stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -117,6 +120,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(videoGrade, forKey: .videoGrade)
         try c.encodeIfPresent(zoomKeyframes, forKey: .zoomKeyframes)
         try c.encodeIfPresent(highlights, forKey: .highlights)
+        try c.encodeIfPresent(stabilize, forKey: .stabilize)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

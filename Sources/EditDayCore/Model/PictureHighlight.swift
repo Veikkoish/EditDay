@@ -36,6 +36,8 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
     public var grow: Double?
     /// How it follows its subject; nil = it stays where it is in the picture.
     public var path: MarkPath?
+    /// Unknown JSON fields, kept.
+    public var extras: [String: JSONValue] = [:]
 
     public static let defaultDim = 0.55
     public static let growRange = 0.2...5.0
@@ -46,7 +48,9 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
         self.draw = draw; self.color = color; self.width = width
     }
 
-    enum CodingKeys: String, CodingKey { case id, shape, rect, start, end, draw, color, width, name, points, round, soft, dim, grow, path }
+    enum CodingKeys: String, ExtrasCodingKeys {
+        case id, shape, rect, start, end, draw, color, width, name, points, round, soft, dim, grow, path
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -65,6 +69,27 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
         dim = try c.decodeIfPresent(Double.self, forKey: .dim)
         grow = try c.decodeIfPresent(Double.self, forKey: .grow)
         path = try c.decodeIfPresent(MarkPath.self, forKey: .path)
+        extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(shape, forKey: .shape)
+        try c.encode(rect, forKey: .rect)
+        try c.encode(start, forKey: .start)
+        try c.encodeIfPresent(end, forKey: .end)
+        try c.encode(draw, forKey: .draw)
+        try c.encode(color, forKey: .color)
+        try c.encode(width, forKey: .width)
+        try c.encodeIfPresent(name, forKey: .name)
+        try c.encodeIfPresent(points, forKey: .points)
+        try c.encodeIfPresent(round, forKey: .round)
+        try c.encodeIfPresent(soft, forKey: .soft)
+        try c.encodeIfPresent(dim, forKey: .dim)
+        try c.encodeIfPresent(grow, forKey: .grow)
+        try c.encodeIfPresent(path, forKey: .path)
+        try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 
     public var isValid: Bool {

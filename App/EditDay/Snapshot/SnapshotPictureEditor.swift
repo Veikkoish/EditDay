@@ -12,11 +12,15 @@ extension SnapshotKind {
               let context = model.cameraContext(id: clip.id, now: clip.outputStart), let range = context.editing.visibleRange
         else { throw PipelineError.user("picture-editor: no photo or video overlay") }
         let keys = CameraPreset.tabletop.keys(over: range), t0 = range.lowerBound
+        var followed = PictureHighlight(id: "c", shape: .spotlight, rect: NormalizedRect(x: 0.6, y: 0.7, width: 0.3, height: 0.2), start: t0)
+        followed.name = "earbuds case with a long name"
+        followed.path = MarkPath(seeds: [MarkSeed(time: t0, rect: followed.rect)], keys: [
+            .init(time: t0, map: AffineMap(tx: -0.1)), .init(time: range.upperBound, map: .identity)])
         let marks = [
+            followed,
             PictureHighlight(id: "a", rect: NormalizedRect(x: 0.3, y: 0.3, width: 0.3, height: 0.2), start: t0),
             PictureHighlight(id: "b", shape: .underline, rect: NormalizedRect(x: 0.2, y: 0.6, width: 0.4, height: 0.05),
                              start: t0 + 0.3, end: range.upperBound, color: "#0A84FF"),
-            PictureHighlight(id: "c", shape: .spotlight, rect: NormalizedRect(x: 0.6, y: 0.7, width: 0.3, height: 0.2), start: t0),
         ]
         let id = clip.id
         for step in 0..<2 {

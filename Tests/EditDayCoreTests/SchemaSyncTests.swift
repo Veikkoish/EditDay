@@ -27,6 +27,7 @@ import Testing
         check(defs?["source"], known: Source.CodingKeys.allCases.map(\.rawValue), name: "source")
         check(defs?["blenderRecipe"], known: BlenderRecipe.CodingKeys.allCases.map(\.rawValue), name: "blenderRecipe")
         check(defs?["cut"], known: Cut.CodingKeys.allCases.map(\.rawValue), name: "cut")
+        check(defs?["stabilization"], known: Stabilization.CodingKeys.allCases.map(\.rawValue), name: "stabilization")
         check(defs?["cutaway"], known: Cutaway.CodingKeys.allCases.map(\.rawValue), name: "cutaway")
         check(defs?["format"], known: Format.CodingKeys.allCases.map(\.rawValue), name: "format")
         check(defs?["pixelSize"], known: PixelSize.CodingKeys.allCases.map(\.rawValue), name: "pixelSize")

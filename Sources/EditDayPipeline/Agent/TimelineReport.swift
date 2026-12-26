@@ -92,7 +92,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         items += content.map.entries.map { e in
             let file = project.sources.first { $0.id == e.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
             return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
-                                settings: [:], marks: marks("V1:" + e.cutID, content))
+                                settings: stabilization("V1:" + e.cutID, content), marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
@@ -110,8 +110,14 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         }
     }
 
+    /// As words: `eday stabilize` changes it, not `eday set`.
+    private static func stabilization(_ id: String, _ content: SessionContent) -> [String: JSONValue] {
+        guard let clip = try? MarkClip.find(id, in: content), let s = clip.stabilization(in: content.inputs.project) else { return [:] }
+        return ["stabilize": .string("\(TimelineItem.number(s.strength))" + (s.hold == nil ? "" : ", held still"))]
+    }
+
     private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, content: SessionContent, projectDir: URL) -> TimelineItem {
-        var settings: [String: JSONValue] = [:]
+        var settings = stabilization(c.id, content)
         if let t = c.transform {
             settings["x"] = .number(t.x); settings["y"] = .number(t.y)
             settings["scale"] = .number(t.scale); settings["opacity"] = .number(t.opacity)

@@ -11,6 +11,24 @@ enum RobustFit {
         var error: Double
     }
 
+    /// The same movement from its surest points only: one that slid along an edge by a pixel is close enough to belong, but
+    /// where few points are far apart it turns the whole picture a little.
+    static func sharpened(_ fit: Result, _ from: [PicturePoint], _ to: [PicturePoint]) -> Result {
+        var out = fit
+        for _ in 0..<4 {
+            func distance(_ i: Int) -> Double {
+                let q = out.map.apply(from[i])
+                return hypot(q.x - to[i].x, q.y - to[i].y)
+            }
+            let far = fit.inliers.map(distance), middle = far.sorted()[far.count / 2], limit = max(0.12, middle * 2)
+            let kept = zip(fit.inliers, far).filter { $0.1 <= limit }.map(\.0)
+            guard kept.count >= max(6, fit.inliers.count / 2),
+                  let map = AffineMap.fit(kept.map { from[$0] }, kept.map { to[$0] }) else { break }
+            out.map = map
+        }
+        return out
+    }
+
     /// `affine` also allows a different scale per direction and shear, where that explains the points clearly better.
     static func fit(_ from: [PicturePoint], _ to: [PicturePoint], within limit: Double = 1.5, affine: Bool = false) -> Result? {
         let n = from.count

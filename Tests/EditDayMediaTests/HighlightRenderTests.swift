@@ -124,12 +124,13 @@ import Testing
     /// A V1 clip that starts 2 s into its file, at double speed: marks count file seconds.
     @Test func marksOnV1AreUnderTheClipsClockAndZoom() async throws {
         let source = try CutawayRenderTests.fixture("rotated", "mp4")
-        func frame(_ marks: [PictureHighlight]?, zoom: Double? = nil) async throws -> Rig.Frame {
+        func frame(_ marks: [PictureHighlight]?, zoom: Double? = nil, section: CompositionSection? = nil) async throws -> Rig.Frame {
             var segment = RenderTimeline.Segment(sourceId: "a", sourceIn: 0.2, sourceOut: 1, outputStart: 0)
             segment.cutID = "c1"
             segment.highlights = marks
             segment.zoomKeyframes = zoom.map { [ZoomKeyframe(sourceTime: 0, scale: $0)] }
-            let timeline = RenderTimeline(width: 200, height: 360, fps: 30, segments: [segment], captions: [])
+            var timeline = RenderTimeline(width: 200, height: 360, fps: 30, segments: [segment], captions: [])
+            timeline.compositionSections = section.map { [$0] } ?? []
             let id = UUID()
             OverlayRegistry.register(RedCaptionProvider(stills: [:]), for: id)
             defer { OverlayRegistry.unregister(id) }
@@ -149,6 +150,10 @@ import Testing
         // Zoomed in twice, the lit part is twice as tall: 36 px to each side becomes 72.
         let zoomed = try await frame([mark], zoom: 2)
         #expect(!zoomed.isNear(100, 120, [0, 0, 0]) && zoomed.isNear(100, 90, [0, 0, 0]), "\(zoomed.at(100, 120))")
+        // At half size in the lower half, the mark is on the small picture and the ground around it stays as it is.
+        let small = try await frame([mark], section: CompositionSection(startMs: 0, endMs: 1000, mode: .video, centerX: 0.5, centerY: 0.75,
+                                                                        scale: 0.5, colorHex: "#FFFFFF"))
+        #expect(small.isNear(100, 60, Rig.white) && small.isNear(60, 200, [0, 0, 0]) && !small.isNear(100, 270, [0, 0, 0]) && !small.isNear(100, 270, Rig.white))
         mark.start = 0.6
         #expect(try await frame([mark]).pixels == plain.pixels)
     }

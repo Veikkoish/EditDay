@@ -69,7 +69,7 @@ struct SelectionInspector: View {
                 .padding(12)
             } else { hint }
         case .picture(let id):
-            PictureInspector(model: model, cutID: id).id(id)
+            PictureInspector(model: model, cutID: id, still: still, now: now).id(id)
         case nil:
             hint
         }
@@ -132,6 +132,10 @@ struct CutawayInspector: View {
                 Divider()
                 CropEditor(model: model, cutaway: c, still: still)
                 Divider()
+                if c.kind == .video {
+                    StabilizeSection(model: model, id: c.id, setting: c.stabilize, still: still)
+                    Divider()
+                }
                 ClipColorRow(model: model, grade: c.adjust)
                 Divider()
                 HStack(spacing: 16) {

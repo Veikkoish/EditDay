@@ -7,6 +7,9 @@ import SwiftUI
 struct PictureInspector: View {
     let model: ProjectModel
     let cutID: String
+    var still = false
+    /// Fixed playhead, for snapshots.
+    var now: Double?
 
     private var ids: [String] {
         let selected = model.timeline.selection.pictureIDs
@@ -24,8 +27,14 @@ struct PictureInspector: View {
                 Divider()
                 ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID)
                 Divider()
+                StabilizeSection(model: model, id: "V1:" + cutID, setting: cut.stabilize, still: still)
+                Divider()
                 ClipColorRow(model: model, grade: cut.adjust)
                 Divider()
+                if let marks = cut.highlights, !marks.isEmpty {
+                    ClipHighlights(model: model, cutID: cutID, marks: marks, still: still, now: now).id("marks-" + cutID)
+                    Divider()
+                }
                 CutoutWholeVideoButton(model: model)
             }
             .padding(12)

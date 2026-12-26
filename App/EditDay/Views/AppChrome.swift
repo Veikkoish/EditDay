@@ -39,7 +39,9 @@ struct AppHeader: View {
                     .labelStyle(.iconOnly).help("Open Project… (⌘O)")
                 ImportFootageButton().labelStyle(.iconOnly).help("Import Footage… (⌘I)")
             }
-            WorkIndicator(items: working, compact: !labels) { BlenderJobsModel.shared.cancel($0.id) }
+            WorkIndicator(items: working, compact: !labels) { item in
+                if project?.work.cancel(item.id) != true { BlenderJobsModel.shared.cancel(item.id) }
+            }
             if let project {
                 if working.isEmpty, let status = project.statusLine {
                     Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)

@@ -54,6 +54,7 @@ public enum TimelineBuilder {
             segment.cutID = cut.id
             segment.highlights = cut.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }
             segment.videoGrade = cut.videoGrade
+            segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
             return segment
         }
         let speechSource = words?.source ?? talentSource(project)?.id ?? cuts.first?.source ?? ""

@@ -50,7 +50,8 @@ struct PictureEditor: View {
                         PictureMap(picture: picture, view: (camera?.view ?? context.view).clamped(pictureAspect: aspect, frameAspect: context.frameAspect),
                                    frameAspect: context.frameAspect,
                                    stops: CameraKeyframeEditing.stops(context.editing.visible(context.keys)),
-                                   localTime: context.localTime, canLook: context.canLook, marks: shown, selectedMark: $selectedMark,
+                                   localTime: context.localTime, canLook: context.canLook, marks: shown,
+                                   marksTime: context.editing.clip.offset, selectedMark: $selectedMark,
                                    seek: { seek(toLocal: $0, context: context) },
                                    look: { look(by: $0, context: context, aspect: aspect) }, endLook: finishCamera,
                                    moveMark: { edit($0, context: context, $1) }, endMark: finishMarks)
@@ -60,7 +61,7 @@ struct PictureEditor: View {
                     cameraControls(context, aspect: aspect)
                 }
                 Divider()
-                HighlightList(context: context, marks: shown, selected: $selectedMark, still: still,
+                HighlightList(clock: MarkClock(localTime: context.localTime, outputTime: context.editing.outputTime), marks: shown, selected: $selectedMark, still: still,
                               add: { add($0, context: context, aspect: aspect) },
                               change: { edit($0, context: context, $1) }, commit: finishMarks,
                               delete: { id in

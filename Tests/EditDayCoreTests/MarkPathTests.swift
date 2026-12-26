@@ -69,6 +69,12 @@ import Testing
         #expect(!String(decoding: plain, as: UTF8.self).contains("highlights"))
     }
 
+    @Test func fieldsOfANewerAppSurvive() throws {
+        let data = Data(#"{"id":"h1","rect":{"x":0.1,"y":0.1,"width":0.2,"height":0.2},"glow":3}"#.utf8)
+        let mark = try JSONDecoder().decode(PictureHighlight.self, from: data)
+        #expect(String(decoding: try JSONEncoder().encode(mark), as: UTF8.self).contains("\"glow\":3"))
+    }
+
     @Test func brokenPathIsNotDrawn() {
         var mark = Self.mark(Self.path())
         #expect(mark.isValid)

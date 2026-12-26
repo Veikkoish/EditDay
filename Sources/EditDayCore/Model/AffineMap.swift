@@ -57,6 +57,12 @@ public struct AffineMap: Sendable, Equatable {
         return Self(a: m(p.a, q.a), b: m(p.b, q.b), c: m(p.c, q.c), d: m(p.d, q.d), tx: m(p.tx, q.tx), ty: m(p.ty, q.ty))
     }
 
+    /// The same movement for points given as fractions of `part` instead of the whole picture.
+    public func within(_ part: NormalizedRect) -> Self {
+        let whole = Self(a: part.width, d: part.height, tx: part.x, ty: part.y)
+        return whole.inverse.map { whole.then(self).then($0) } ?? self
+    }
+
     public var isFinite: Bool { [a, b, c, d, tx, ty].allSatisfy(\.isFinite) }
 
     /// The best similarity (move, turn, even scale) or, with `affine`, the best full map between two lists of points.

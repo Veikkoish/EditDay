@@ -60,7 +60,7 @@ extension CompositionBuilder {
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
                                                   mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
                                                   camera: c.kind == "motion" ? [] : c.camera ?? [],
-                                                  highlights: c.kind == "motion" ? [] : c.highlights ?? []))
+                                                  highlights: c.kind == "motion" ? [] : c.highlights ?? [], footage: loaded.footage))
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
                 if c.kind == "video", c.lane < 0, c.includeAudio == true {
@@ -96,6 +96,7 @@ extension CompositionBuilder {
         let track: AVMutableCompositionTrack
         let source: CutawayLayer.Source
         let end: CMTime
+        let footage: CutawayLayer.Footage
     }
 
     private static func loadVideo(_ c: RenderTimeline.Cutaway, url: URL, start: CMTime, end: CMTime,
@@ -148,7 +149,8 @@ extension CompositionBuilder {
         return LoadedVideo(asset: asset, track: track,
                            source: .video(trackID: track.trackID, preferredTransform: transform, naturalSize: natural,
                                           alpha: alpha),
-                           end: start + duration)
+                           end: start + duration,
+                           footage: .init(from: base.seconds, phase: phase.seconds, period: period.seconds))
     }
 
     /// Alpha mode of a video format: `.none` unless the description says it carries alpha; HEVC alpha without an
@@ -166,7 +168,7 @@ extension CompositionBuilder {
     /// cutaway bounds so that a cutaway covers whole instructions.
     static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
                                  cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
-                                 cutouts: [String: CutoutLayer] = [:],
+                                 cutouts: [String: CutoutLayer] = [:], steady: SteadySet = SteadySet(),
                                  colors: [CMPersistentTrackID: RecordedColor] = [:]) -> [EditDayInstruction] {
         let spans = timeline.captions.enumerated().compactMap { i, c -> CaptionSpan? in
             let s = time(c.start), e = time(c.end)
@@ -193,7 +195,7 @@ extension CompositionBuilder {
                     }, cutID: segment?.cutID, grades: grades,
                     zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
                     zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1,
-                    highlights: segment?.highlights ?? [], colors: colors))
+                    highlights: segment?.highlights ?? [], steady: steady, colors: colors))
             }
         }
         var cursor = CMTime.zero

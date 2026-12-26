@@ -3,8 +3,9 @@ import Foundation
 
 /// Points that can be recognised again: places where the picture changes in two directions.
 enum CornerPoints {
-    /// The strongest corners for which `inside` holds, at least `spacing` pixels apart, strongest first.
-    static func find(in level: GrayFrame.Level, count: Int, spacing: Int, inside: (Double, Double) -> Bool) -> [PicturePoint] {
+    /// The strongest corners for which `inside` holds, at least `spacing` pixels apart, strongest first. `roundness` above 0
+    /// leaves out points on a straight edge, which can slide along it (weaker over stronger direction).
+    static func find(in level: GrayFrame.Level, count: Int, spacing: Int, roundness: Float = 0, inside: (Double, Double) -> Bool) -> [PicturePoint] {
         let w = level.width, h = level.height, margin = 6, window = 2
         guard w > 2 * margin + 2, h > 2 * margin + 2, count > 0 else { return [] }
         // Sums of gradient products as running totals, so each window is four look-ups.
@@ -30,7 +31,7 @@ enum CornerPoints {
                 }
                 // The weaker of the two directions.
                 let score = (a + c) / 2 - (((a - c) / 2) * ((a - c) / 2) + b * b).squareRoot()
-                if score > 60 { found.append(Candidate(x: x, y: y, score: score)) }
+                if score > 60, score >= roundness * (a + c - score) { found.append(Candidate(x: x, y: y, score: score)) }
             }
         }
         guard let best = found.map(\.score).max() else { return [] }

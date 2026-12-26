@@ -111,6 +111,7 @@ extension TimelineBuilder {
                 highlights: c.kind == .motion ? nil : c.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 })
             item.adjust = c.kind == .motion ? nil : c.adjust
             item.videoGrade = c.videoGrade
+            item.stabilize = c.kind == .video ? c.stabilize.flatMap { $0.isValid ? $0 : nil } : nil
             mapped.append(item)
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.

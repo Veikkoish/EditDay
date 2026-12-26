@@ -68,4 +68,16 @@ import Testing
             _ = try await RegionTracker().track(url: url, range: 0...0.1, seeds: [RegionSeed(time: 0, corners: rect.corners)])
         }
     }
+
+    @Test func cornersMayBeCountedFromAnywhere() async throws {
+        let c = rect.corners, moved = c.map { PicturePoint(x: $0.x + 0.1, y: $0.y - 0.05) }
+        for order in [[0, 1, 2, 3], [2, 3, 0, 1], [1, 2, 3, 0], [3, 2, 1, 0], [0, 3, 2, 1]] {
+            #expect(RegionTracker.matched(order.map { moved[$0] }, to: c) == moved)
+        }
+        let url = try await MovingPicture.write(frames: 20) { _ in MovingPicture.move(x: 0, y: 0) }
+        defer { try? FileManager.default.removeItem(at: url) }
+        let track = try await RegionTracker().track(url: url, range: 0...0.6, seeds: [
+            RegionSeed(time: 0, corners: c), RegionSeed(time: 0.6, corners: [c[2], c[3], c[0], c[1]])])
+        #expect(error(track, seedFrame: 0) { _ in MovingPicture.move(x: 0, y: 0) } < 0.004)
+    }
 }

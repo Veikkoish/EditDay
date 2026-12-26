@@ -62,7 +62,6 @@ final class ColorModel {
 
     func attach(to project: ProjectModel) {
         self.project = project
-        project.playback.installed = { [weak self] in self?.previewReplaced() }
         contentChanged()
     }
 
@@ -206,7 +205,7 @@ final class ColorModel {
 
     // MARK: - Showing it
 
-    private func previewReplaced() {
+    func previewReplaced() {
         // It was built from the grades of a moment ago.
         preview()
         tapScopes()

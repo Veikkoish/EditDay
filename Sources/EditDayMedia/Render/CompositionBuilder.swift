@@ -129,7 +129,7 @@ public enum CompositionBuilder {
     /// `cutout` (layout C) adds a matte track per source and a background; nil (every other layout) adds nothing.
     public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
                              renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil,
-                             audio: ProjectAudio? = nil, projectDir: URL? = nil) async throws(RenderError)
+                             steady: SteadySet = SteadySet(), audio: ProjectAudio? = nil, projectDir: URL? = nil) async throws(RenderError)
         -> BuiltComposition
     {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
@@ -184,7 +184,7 @@ public enum CompositionBuilder {
         }
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
                                             cutaways: cutaways.layers, total: total, renderID: renderID,
-                                            cutouts: cut.layers, colors: RecordedColor.relabel(composition))
+                                            cutouts: cut.layers, steady: steady, colors: RecordedColor.relabel(composition))
         let config = AVVideoComposition.Configuration(
             colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
             colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,

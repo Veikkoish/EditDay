@@ -64,6 +64,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday marks <id> --add JSON \| --replace JSON \| --remove h2 \| --clear` | Ellipse, box, underline or spotlight drawn on a photo or video. |
 | `eday look <clip> --at S [--region x,y,w,h]` | A clip's own picture with a grid of picture fractions, to find where something is. |
 | `eday mask add\|fix\|check\|track\|remove <clip> …` | Highlight or ring a thing; the mark stays on it while it moves. See "Highlight a thing". |
+| `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday blender find\|inspect\|still\|add\|render\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |

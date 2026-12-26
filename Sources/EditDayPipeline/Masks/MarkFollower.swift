@@ -1,4 +1,5 @@
 import EditDayCore
+import EditDayMedia
 import EditDayVision
 import Foundation
 
@@ -17,6 +18,7 @@ struct MarkFollower: Sendable {
     func follow(_ seeds: [MarkSeed], on clip: MarkClip) async throws(PipelineError) -> Result {
         guard !clip.isPhoto else { throw .user("a photo does not move; its marks need no following") }
         guard let url = clip.url else { throw .user("the file of \(clip.id) is missing") }
+        try await Self.checkLength(clip, url)
         let seeds = seeds.sorted { $0.time < $1.time }
         let toFile = clip.uncrop
         guard let back = toFile.inverse else { throw .user("\(clip.id) is cropped to nothing") }
@@ -28,6 +30,14 @@ struct MarkFollower: Sendable {
         }
         let keys = track.samples.map { MarkPath.Key(time: $0.time - clip.fileOffset, map: toFile.then($0.map).then(back), seen: $0.seen) }
         return Result(path: MarkPath(seeds: seeds, keys: keys).thinned(), notes: Self.notes(track, clip))
+    }
+
+    /// The marks' clock does not start over with the file, so past its end a mark would be nowhere.
+    static func checkLength(_ clip: MarkClip, _ url: URL) async throws(PipelineError) {
+        guard clip.startsOver, let end = await BlockingIO.run({ _ in MediaCheck.pictureEnd(url) }),
+              clip.shown.upperBound + clip.fileOffset > end + 0.1 else { return }
+        throw .user("\(clip.id) lasts longer than its file and starts over; a mark cannot follow that. End the clip by "
+            + "\(Format.number(clip.output(end - clip.fileOffset), 1)) s first (eday set \(clip.id) end=…)")
     }
 
     static func describe(_ error: VisionError) -> String {

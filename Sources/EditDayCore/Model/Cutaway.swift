@@ -30,6 +30,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var camera: [CameraKeyframe]?
     /// Marks drawn on a photo or video.
     public var highlights: [PictureHighlight]?
+    /// Steadies a shaky video (nil = as recorded).
+    public var stabilize: Stabilization?
     public var fades: ClipFades?
     /// Colour grade of a photo or video (nil = untouched).
     public var adjust: ColorAdjust?
@@ -48,7 +50,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade, stabilize
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,6 +76,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         adjust = try c.decodeIfPresent(ColorAdjust.self, forKey: .adjust)
         videoGrade = try c.decodeIfPresent(Bool.self, forKey: .videoGrade)
+        stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -100,6 +103,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(highlights, forKey: .highlights)
         try c.encodeIfPresent(adjust, forKey: .adjust)
         try c.encodeIfPresent(videoGrade, forKey: .videoGrade)
+        try c.encodeIfPresent(stabilize, forKey: .stabilize)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

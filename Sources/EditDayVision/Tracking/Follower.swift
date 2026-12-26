@@ -22,10 +22,13 @@ struct Follower: Sendable {
     private let renew: @Sendable (GrayFrame, AffineMap) -> [PicturePoint]
     /// Points that merely left the picture are replaced too (a camera that pans on and on).
     private let renewsWhenFew: Bool
+    /// Allows shear and uneven scale, for a flat thing seen from another angle.
+    private let affine: Bool
 
-    init(start: GrayFrame, points: [PicturePoint], renewsWhenFew: Bool, renew: @escaping @Sendable (GrayFrame, AffineMap) -> [PicturePoint]) {
+    init(start: GrayFrame, points: [PicturePoint], renewsWhenFew: Bool, affine: Bool = true,
+         renew: @escaping @Sendable (GrayFrame, AffineMap) -> [PicturePoint]) {
         reference = start; last = start
-        self.points = points; self.renew = renew; self.renewsWhenFew = renewsWhenFew
+        self.points = points; self.renew = renew; self.renewsWhenFew = renewsWhenFew; self.affine = affine
     }
 
     /// Finds the points in `frame`. `expected` are places to look first, best one first; `accepts` can refuse a find.
@@ -35,7 +38,8 @@ struct Follower: Sendable {
         let fewest = max(4, min(8, points.count / 2))
         func look(_ guess: AffineMap, startLevel: Int) -> (Fit, AffineMap)? {
             let found = PatchMatcher.match(points, from: reference, to: frame, guess: back.then(guess), startLevel: startLevel)
-            guard let fit = RobustFit.fit(found.map { points[$0.index] }, found.map(\.position), affine: true),
+            let from = found.map { points[$0.index] }, to = found.map(\.position)
+            guard let fit = RobustFit.fit(from, to, affine: affine).map({ affine ? $0 : RobustFit.sharpened($0, from, to) }),
                   fit.inliers.count >= fewest, Double(fit.inliers.count) >= 0.12 * Double(points.count),
                   (0.1...10).contains(fit.map.determinant) else { return nil }
             let out = Fit(map: referenceMap.then(fit.map), confidence: Double(fit.inliers.count) / Double(points.count))

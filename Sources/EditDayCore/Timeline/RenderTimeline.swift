@@ -24,6 +24,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var zoomKeyframes: [ZoomKeyframe]?
         /// Valid marks on the picture, in source seconds; nil when there are none.
         public var highlights: [PictureHighlight]?
+        public var stabilize: Stabilization?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
@@ -92,6 +93,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Valid, ordered camera keys and valid highlights (photo/video only); nil when there are none.
         public var camera: [CameraKeyframe]?
         public var highlights: [PictureHighlight]?
+        /// Video only.
+        public var stabilize: Stabilization?
         public var fades: ClipFades?
         /// Photo and video only.
         public var adjust: ColorAdjust?

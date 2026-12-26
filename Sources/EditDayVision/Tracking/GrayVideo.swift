@@ -44,15 +44,16 @@ struct GrayVideo: Sendable {
 
     /// Calls `body` with each frame of `range` in order until it returns false. Blocking work off the shared pool.
     func read(_ range: ClosedRange<Double>, info: Info, body: @escaping @Sendable (GrayFrame) -> Bool) async throws(VisionError) {
-        let url = url
+        let url = url, cancelled = CancelFlag()
         let failure: VisionError?? = await withTaskCancellationHandler {
             let asset = AVURLAsset(url: url)
             guard let track = try? await asset.loadTracks(withMediaType: .video).first else {
                 return VisionError.unreadable(path: url.path, message: "no video track")
             }
             let box = TrackBox(asset: asset, track: track)
-            return await BlockingIO.run { Self.decode(box, range, info: info, body: body) }
-        } onCancel: {}
+            // The queue's threads belong to no task, so only the flag tells them.
+            return await BlockingIO.run { Self.decode(box, range, info: info) { !cancelled.isSet && body($0) } }
+        } onCancel: { cancelled.set() }
         if Task.isCancelled { throw .failed(message: "cancelled") }
         if let error = failure ?? nil { throw error }
     }

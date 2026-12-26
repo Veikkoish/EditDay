@@ -91,6 +91,7 @@ import Testing
 
     @Test func aRegularAppKeepsItsActivationPolicy() {
         #expect(WebFrameCapture.shouldProhibit(current: .regular) == false)
+        #expect(WebFrameCapture.shouldProhibit(current: .regular, process: "eday"))
         #expect(WebFrameCapture.shouldProhibit(current: .accessory))
         #expect(WebFrameCapture.shouldProhibit(current: .prohibited))
     }

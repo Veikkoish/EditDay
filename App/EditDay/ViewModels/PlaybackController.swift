@@ -38,6 +38,11 @@ final class PlaybackController {
         item?.regrade(grades)
         redrawIfPaused()
     }
+    /// Steadies with `steady` from now on, without rebuilding; nil goes back to the edit's own.
+    func resteady(_ steady: SteadySet?) {
+        item?.resteady(steady)
+        redrawIfPaused()
+    }
     /// Copies of the frames shown, for the scopes.
     func tapFrames(_ send: (@Sendable (FrameTap.Frame) -> Void)?) {
         item?.tapFrames(send)

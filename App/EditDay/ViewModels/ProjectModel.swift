@@ -110,6 +110,7 @@ final class ProjectModel {
     var mediaTab: BottomTab = .media { didSet { panels.show(.sources) } }
     var panels = PanelsModel.shared
     let color = ColorModel()
+    let stabilizer = StabilizeModel()
     /// Lives here so results survive switching tabs.
     var images: ImageSearch
     var inspectorTab: InspectorTab = .style
@@ -139,10 +140,16 @@ final class ProjectModel {
         model.previewMode = PreviewMode(rawValue: UserDefaults.standard.string(forKey: "defaultPreviewMode") ?? "reels") ?? .reels
         model.timeline.project = model
         model.color.attach(to: model)
+        model.stabilizer.project = model
+        model.playback.installed = { [weak model] in
+            model?.color.previewReplaced()
+            model?.stabilizer.previewReplaced()
+        }
         model.timeline.contentChanged(state.content)
         model.activity = await session.activity
         model.sectionPreparationEnabled = live
         model.prepareSectionMattesIfNeeded()
+        model.stabilizer.measureMissing()
         if let events {
             model.listen(to: events)
             model.playback.rebuild(session: session, debounce: false)
@@ -172,6 +179,7 @@ final class ProjectModel {
         playback.shutdown()
         timeline.close()
         color.close()
+        stabilizer.close()
         images.close()
         let session = session
         Task { await session.close() }
@@ -222,7 +230,10 @@ final class ProjectModel {
             editingWord = nil
             statusLine = "Transcript changed outside the app; word edit cancelled"
         }
-        defer { prepareSectionMattesIfNeeded() }
+        defer {
+            prepareSectionMattesIfNeeded()
+            stabilizer.measureMissing()
+        }
         guard new != old else { return }
         content = new
         suggestions = EditorSuggestions.list(new)

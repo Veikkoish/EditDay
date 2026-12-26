@@ -15,6 +15,8 @@ public struct MarkClip: Sendable, Equatable {
     let fileOffset: Double
     /// Marks are placed in this part of the upright frame.
     let crop: NormalizedRect
+    /// A video placed by hand starts over when it lasts longer than its file.
+    var startsOver = false
 
     public var id: String { target.id }
 
@@ -29,7 +31,8 @@ public struct MarkClip: Sendable, Equatable {
         let c = try AgentTime.overlay(id, content)
         guard c.kind == "photo" || c.kind == "video" else { throw .user("\(id) is a graphic, not a picture with marks") }
         return MarkClip(target: .overlay(id), url: content.inputs.cutawayAssets[id], isPhoto: c.kind == "photo", start: c.outputStart,
-                        end: c.outputEnd, clockIn: c.mediaOffset, speed: 1, fileOffset: c.assetIn, crop: c.validCrop ?? .full)
+                        end: c.outputEnd, clockIn: c.mediaOffset, speed: 1, fileOffset: c.assetIn, crop: c.validCrop ?? .full,
+                        startsOver: c.isManual && c.kind == "video")
     }
 
     /// Timeline seconds to the marks' clock. Up to a frame outside the clip is pulled in; more is an error.

@@ -44,6 +44,7 @@ extension ProjectSession {
             c.asset = asset.relative
             c.mediaOffset = 0
             c.motionRange = nil
+            c.stabilize = nil
             if asset.kind != "photo" { c.motion = nil }
             if var params = c.params?.objectValue {
                 params["crop"] = nil

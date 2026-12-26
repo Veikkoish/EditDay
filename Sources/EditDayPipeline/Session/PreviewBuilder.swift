@@ -36,11 +36,17 @@ public final class PreviewItem {
 
     deinit {
         LiveGrades.remove(layers.renderID)
+        LiveSteady.remove(layers.renderID)
         FrameTap.remove(layers.renderID)
     }
 
     /// Draws with `grades` from the next frame on. Nothing is rebuilt; a paused player also needs `redraw`.
     @MainActor public func regrade(_ grades: GradeSet) { LiveGrades.set(grades, for: layers.renderID) }
+
+    /// Steadies with `steady` from the next frame on, like `regrade`; nil goes back to how it was built.
+    @MainActor public func resteady(_ steady: SteadySet?) {
+        if let steady { LiveSteady.set(steady, for: layers.renderID) } else { LiveSteady.remove(layers.renderID) }
+    }
 
     /// A paused player only draws again for a video composition it has not seen.
     @MainActor public func redraw() {
@@ -83,6 +89,7 @@ public enum PreviewBuilder {
         }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
+        let steady = await SteadySet.load(content.inputs)
         let built: BuiltComposition
         do {
             let sources: [String: URL]
@@ -95,7 +102,8 @@ public enum PreviewBuilder {
             built = try await CompositionBuilder.build(timeline: timeline, sources: sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: renderSize, renderID: layers.renderID,
-                                                       cutout: cutout.input, audio: content.inputs.project.audioMix, projectDir: content.inputs.projectDir)
+                                                       cutout: cutout.input, steady: steady, audio: content.inputs.project.audioMix,
+                                                       projectDir: content.inputs.projectDir)
         } catch {
             layers.unregister()
             throw .render(error)
@@ -180,12 +188,14 @@ public enum StillFrame {
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         defer { layers.unregister() }  // also keeps the registration alive until the frame is generated
+        let steady = await SteadySet.load(content.inputs)
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: size, renderID: layers.renderID,
-                                                       cutout: cutout.input, audio: content.inputs.project.audioMix, projectDir: content.inputs.projectDir)
+                                                       cutout: cutout.input, steady: steady, audio: content.inputs.project.audioMix,
+                                                       projectDir: content.inputs.projectDir)
         } catch { throw .render(error) }
         let generator = AVAssetImageGenerator(asset: built.composition)
         generator.videoComposition = built.videoComposition
@@ -229,5 +239,13 @@ struct CutoutPreview {
             notes = resolved.notes + (resolved.background != nil && mattes.isEmpty
                 ? ["cutout: no matte yet (eday render makes it); showing plain A"] : [])
         }
+    }
+}
+
+extension SteadySet {
+    /// What is measured already, read off the main thread.
+    static func load(_ inputs: RenderInputs) async -> SteadySet {
+        guard !StabilizationCache.wanted(inputs).isEmpty else { return SteadySet() }
+        return await Task.detached { StabilizationCache.existing(inputs) }.value
     }
 }

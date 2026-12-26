@@ -26,8 +26,11 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
     static let drawsBackgroundSelectors = ["setDrawsBackground:", "_setDrawsBackground:"]
 
     /// Only a host that is not a regular app (`eday`, tests) gives up its Dock icon; inside EditDay.app (`.regular`)
-    /// the policy stays, or the app would lose its Dock icon and menu bar (D6).
-    nonisolated static func shouldProhibit(current: NSApplication.ActivationPolicy) -> Bool { current != .regular }
+    /// the policy stays, or the app would lose its Dock icon and menu bar (D6). The `eday` inside EditDay.app counts as a
+    /// regular app by its bundle, but is not one.
+    nonisolated static func shouldProhibit(current: NSApplication.ActivationPolicy, process: String = ProcessInfo.processInfo.processName) -> Bool {
+        current != .regular || process == "eday"
+    }
 
     let width: Int
     let height: Int

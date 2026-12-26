@@ -37,6 +37,16 @@ struct TimelineTranscriptTests {
         #expect(abs(TimelineMap(cuts: back).duration - 6) < 1e-6)
     }
 
+    /// Rejoining used to drop what was set on the second half.
+    @Test func restoredWordsDoNotSwallowMarksOfTheNextClip() {
+        var removed = CutEditor.removeWords(5...6, words: words, cuts: cuts, sourceId: "")
+        let last = removed.lastIndex { $0.source == "a" }!
+        removed[last].highlights = [PictureHighlight(id: "h1", rect: .init(x: 0.1, y: 0.1, width: 0.2, height: 0.2))]
+        let back = CutEditor.restoreWords(5...6, words: words, cuts: removed, sourceId: "", durations: ["a": 10, "b": 10])
+        #expect(back.map(\.source) == ["b", "a", "a", "b"] && back[1].highlights == nil && back[2].highlights?.count == 1)
+        #expect(back[1].out == back[2].in && abs(TimelineMap(cuts: back).duration - 6) < 1e-6)
+    }
+
     @Test func aWholeRemovedClipReturnsToItsPlace() {
         let removed = CutEditor.removeWords(4...7, words: words, cuts: cuts, sourceId: "")
         #expect(removed.map(\.id) == ["c1", "c3"])

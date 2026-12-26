@@ -30,45 +30,16 @@ public func prepareSectionMattes(projectDir: URL, progress: (@Sendable (Double) 
     try inputs.timeline.requireMattes(result.mattes, notes: result.notes)
 }
 
-/// A simultaneous preview and render can share Vision work. Cancel the writer only
-/// when its last consumer goes away. A later subscriber gets a fresh job.
-actor MatteJobs {
+/// A simultaneous preview and render can share Vision work.
+struct MatteJobs {
     static let shared = MatteJobs()
-    private struct Job {
-        var consumers: Set<UUID>
-        let task: Task<Result<MatteReport, VisionError>, Never>
-    }
-    private var jobs: [URL: Job] = [:]
+    private let jobs = SharedJobs<MatteReport, VisionError>()
 
     func generate(source: URL, to url: URL, progress: (@Sendable (Double) -> Void)?) async throws(VisionError) -> MatteReport {
-        let id = UUID()
-        let key = url.standardizedFileURL
-        let task: Task<Result<MatteReport, VisionError>, Never>
-        if let existing = jobs[key] {
-            task = existing.task
-            jobs[key]?.consumers.insert(id)
-        } else {
-            task = Task {
-                do throws(VisionError) {
-                    return .success(try await PersonMatte.generate(source: source, to: url,
-                                                                   level: MatteCache.level, progress: progress))
-                } catch { return .failure(error) }
-            }
-            jobs[key] = Job(consumers: [id], task: task)
-        }
-        let result = await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            Task { await self.release(key, id) }
-        }
-        release(key, id)
-        return try result.get()
-    }
-
-    private func release(_ key: URL, _ id: UUID) {
-        guard jobs[key]?.consumers.remove(id) != nil else { return }
-        if jobs[key]?.consumers.isEmpty == true {
-            jobs.removeValue(forKey: key)?.task.cancel()
+        try await jobs.run(url, cancelled: .failed(message: "cancelled"), progress: progress) { report in
+            do throws(VisionError) {
+                return .success(try await PersonMatte.generate(source: source, to: url, level: MatteCache.level, progress: report))
+            } catch { return .failure(error) }
         }
     }
 }

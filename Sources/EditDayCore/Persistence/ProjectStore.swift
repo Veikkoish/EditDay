@@ -31,10 +31,15 @@ public struct ProjectStore: Sendable {
         public var command: String
         public var summary: String
         public var version: Int
+        /// Who made it, when that was said: a message of the chat in the app. Absent for everything else.
+        public var by: String?
 
-        public init(time: String, command: String, summary: String, version: Int) {
-            self.time = time; self.command = command; self.summary = summary; self.version = version
+        public init(time: String, command: String, summary: String, version: Int, by: String? = nil) {
+            self.time = time; self.command = command; self.summary = summary; self.version = version; self.by = by
         }
+
+        /// The environment variable that says it.
+        public static let author = "EDITDAY_BY"
     }
 
     // MARK: - Create / load
@@ -226,7 +231,8 @@ public struct ProjectStore: Sendable {
         try writeHistorySnapshot(data, version: project.version, command: command)
         try FileIO.writeAtomically(data, to: projectFile)
         let entry = Activity(
-            time: Date().formatted(.iso8601), command: command, summary: summary, version: project.version)
+            time: Date().formatted(.iso8601), command: command, summary: summary, version: project.version,
+            by: ProcessInfo.processInfo.environment[Activity.author])
         // best-effort: the commit already happened; a failed activity append must not report failure.
         if let line = try? ProjectCoding.encodeLine(entry) {
             try? FileIO.appendLine(line, to: activityFile)

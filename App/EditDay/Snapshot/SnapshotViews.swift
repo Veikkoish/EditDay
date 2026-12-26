@@ -224,6 +224,11 @@ enum SnapshotKind: String, CaseIterable {
             if n == 0 { model.timeline.selected = target } else { model.timeline.selection.toggle(target) }
         }
         model.inspectorTab = .selection
+        switch model.timeline.selected {
+        case .picture(let id): model.stabilizer.showStill(StabilizationInfo.of("V1:" + id, in: model.content), for: "V1:" + id)
+        case .graphic(let id): model.stabilizer.showStill(StabilizationInfo.of(id, in: model.content), for: id)
+        default: break
+        }
         await model.timeline.loadMotionStatus()
         let t = stillTime(model, time)
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)

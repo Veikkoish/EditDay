@@ -98,8 +98,9 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         let ms = Int((request.compositionTime.seconds * 1000).rounded())
         let section = instruction.sections.first { $0.startMs <= ms && ms < $0.endMs }
         let grades = LiveGrades.current(instruction.renderID) ?? instruction.grades
+        let steady = LiveSteady.current(instruction.renderID) ?? instruction.steady
         let graphics = instruction.cutaways.compactMap {
-            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas, grades: grades)
+            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas, grades: grades, steady: steady)
         }
         let behind = section?.mode == .cutout && section?.graphicsBehind == true
         if let section {
@@ -108,13 +109,16 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         }
         if section?.mode != .hidden, instruction.trackID != kCMPersistentTrackID_Invalid,
            let frame = picture(instruction.trackID, request) {
+            let moved = steady.map(cut: instruction.cutID, at: instruction.sourceTime(at: request.compositionTime))
             var person = Self.fill(frame, transform: instruction.preferredTransform,
-                                   naturalSize: instruction.naturalSize, canvas: canvas)
+                                   naturalSize: instruction.naturalSize, canvas: canvas, steady: moved)
             if let id = instruction.cutID { person = Self.graded(person, by: grades, of: GradeSet.key(cut: id), canvas: canvas) }
             let zoom = instruction.zoom(at: request.compositionTime)
+            let marks = { self.clipMarks(instruction, on: $0, time: request.compositionTime, zoom: zoom, canvas: canvas, steady: moved) }
             if let section {
+                // In a section the picture is moved and scaled, and its marks with it.
                 if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
-                                                request: request, canvas: canvas, zoom: zoom) {
+                                                request: request, canvas: canvas, zoom: zoom, steady: moved, marks: marks) {
                     image = subject.composited(over: image)
                 } else if instruction.cutout != nil {
                     request.finish(with: NSError(domain: "EditDayCompositor", code: 2, userInfo: [
@@ -124,12 +128,11 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
                 }
             } else if let cutout = instruction.cutout, cutout.background != nil,
                let masked = cutoutImage(cutout, person: person, request: request, renderID: instruction.renderID,
-                                        canvas: canvas, zoom: zoom) {
-                image = masked
+                                        canvas: canvas, zoom: zoom, steady: moved) {
+                image = marks(masked)
             } else {
-                image = Self.zoom(person, scale: zoom, canvas: canvas).composited(over: image)
+                image = marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: image))
             }
-            image = clipMarks(instruction, on: image, time: request.compositionTime, zoom: zoom, canvas: canvas)
         }
         if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
         FrameTap.take(image, renderID: instruction.renderID, canvas: canvas)
@@ -170,18 +173,18 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     }
 
     /// Source frame → upright (preferredTransform applied once) → scale-to-fill → center crop to `canvas`.
-    static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, canvas: CGSize)
-        -> CIImage
+    static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, canvas: CGSize,
+                     steady: AffineMap? = nil) -> CIImage
     {
-        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas))
+        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas), steady: steady)
     }
 
     /// Source frame → upright → `crop` (normalized, top-left origin, of the upright frame; nil = all) →
     /// scale-to-fill `rect` (CI space, bottom-left origin) → center crop to `rect`.
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect,
-                     crop: NormalizedRect? = nil) -> CIImage
+                     crop: NormalizedRect? = nil, steady: AffineMap? = nil) -> CIImage
     {
-        var image = upright(frame, transform: t, naturalSize: naturalSize)
+        var image = upright(frame, transform: t, naturalSize: naturalSize, steady: steady)
         if let crop { image = Self.crop(image, to: crop) }
         let w = image.extent.width, h = image.extent.height
         guard w > 0, h > 0 else { return image }
@@ -191,8 +194,9 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         return image.cropped(to: rect)
     }
 
-    /// Source frame without decoder padding, `preferredTransform` applied, extent at the origin.
-    static func upright(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize) -> CIImage {
+    /// Source frame without decoder padding, `preferredTransform` applied, extent at the origin. The one place a picture
+    /// is steadied: inside its own frame, so whatever comes after (crop, fit, camera) works as on any other picture.
+    static func upright(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, steady: AffineMap? = nil) -> CIImage {
         var image = frame
         // Decoders may hand out padded buffers (e.g. 1920×1088 for 1080p HEVC). The padding is at the bottom of the
         // buffer, which is CI y ∈ [0, pad), so keep the top `naturalSize` rows.
@@ -207,7 +211,8 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         // y-flip negates b and c; the translation is dropped and replaced by moving the result's origin to (0, 0).
         let upright = CGAffineTransform(a: t.a, b: -t.b, c: -t.c, d: t.d, tx: 0, ty: 0)
         image = image.transformed(by: upright)
-        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+        return steady.map { Self.steadied(image, by: $0) } ?? image
     }
 
     /// The part `crop` (normalized, top-left origin) of `image` (extent at the origin), moved back to the origin.

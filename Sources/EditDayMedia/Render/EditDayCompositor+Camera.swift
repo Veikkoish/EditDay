@@ -34,12 +34,12 @@ extension EditDayCompositor {
     /// The picture of a cutaway with a camera path or highlights, marks included, not yet cropped to `box`.
     /// Without a path the picture is drawn by `plainPicture`, so highlights alone never change its pixels.
     func markedPicture(_ cutaway: CutawayLayer, box: CGRect, request: AVAsynchronousVideoCompositionRequest,
-                       renderID: UUID, canvas: CGSize, grades: GradeSet) -> CIImage? {
+                       renderID: UUID, canvas: CGSize, grades: GradeSet, steady: AffineMap?) -> CIImage? {
         let time = request.compositionTime
         var image: CIImage
         let placement: PicturePlacement
         if let view = cutaway.cameraView(at: time) {
-            guard let (raw, rect) = rawPicture(cutaway, request: request, renderID: renderID, canvas: canvas),
+            guard let (raw, rect) = rawPicture(cutaway, request: request, renderID: renderID, canvas: canvas, steady: steady),
                   rect.width > 0, rect.height > 0, box.width > 0, box.height > 0 else { return nil }
             placement = PicturePlacement(box: box, pictureSize: rect.size,
                                          view: view.clamped(pictureAspect: rect.width / rect.height,
@@ -48,35 +48,36 @@ extension EditDayCompositor {
             let graded = Self.graded(raw, cutaway, grades, canvas: canvas, scale: scale)
             image = Self.draw(graded, picture: rect, placement: placement, bleed: cutaway.isCroppedVideo ? 2 : 0)
         } else {
-            guard let plain = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades),
+            guard let plain = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: steady),
                   let size = pictureSize(cutaway, plain: plain) else { return nil }
             // The slow push is a zoom about the box center, so the marks stay on their subject.
             placement = PicturePlacement(box: box, pictureSize: size, view: CameraView(zoom: cutaway.scale(at: time)))
             image = plain
         }
         return drawMarks(cutaway.highlights, at: cutaway.localTime(at: time), on: image, box: box, placement: placement,
-                         renderID: renderID, clip: cutaway.id, canvas: canvas)
+                         renderID: renderID, clip: cutaway.id, canvas: canvas, steady: steady.map { $0.within(cutaway.crop ?? .full) })
     }
 
     /// Marks of a V1 clip, under graphics and captions. `zoom` is the clip's own zoom about the middle of the canvas.
-    func clipMarks(_ instruction: EditDayInstruction, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize) -> CIImage {
+    func clipMarks(_ instruction: EditDayInstruction, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize,
+                   steady: AffineMap?) -> CIImage {
         guard !instruction.highlights.isEmpty, let cut = instruction.cutID else { return image }
         let bounds = CGRect(origin: .zero, size: canvas)
         let upright = CGRect(origin: .zero, size: instruction.naturalSize).applying(instruction.preferredTransform).size
         let placement = PicturePlacement(box: bounds, pictureSize: upright, view: CameraView(zoom: zoom))
         return drawMarks(instruction.highlights, at: instruction.sourceTime(at: time), on: image, box: bounds, placement: placement,
-                         renderID: instruction.renderID, clip: GradeSet.key(cut: cut), canvas: canvas)
+                         renderID: instruction.renderID, clip: GradeSet.key(cut: cut), canvas: canvas, steady: steady)
     }
 
     /// `marks` over a picture that `placement` puts on the canvas. `local` is the time on the marks' own clock.
     private func drawMarks(_ marks: [PictureHighlight], at local: Double, on picture: CIImage, box: CGRect, placement: PicturePlacement,
-                           renderID: UUID, clip: String, canvas: CGSize) -> CIImage {
+                           renderID: UUID, clip: String, canvas: CGSize, steady: AffineMap?) -> CIImage {
         var image = picture
         let shown = marks.compactMap { mark in mark.state(at: local).map { (mark, $0) } }
         // Spotlights first: they dim the picture, never another mark's stroke.
         for (mark, state) in shown.filter({ $0.0.shape == .spotlight }) + shown.filter({ $0.0.shape != .spotlight }) {
             let key = MarkKey(renderID: renderID, clip: clip, mark: mark.id)
-            guard let layer = markLayer(mark, state: state, map: mark.map(at: local), key: key, placement: placement, canvas: canvas)
+            guard let layer = markLayer(mark, state: state, map: steady.map(mark.map(at: local).then) ?? mark.map(at: local), key: key, placement: placement, canvas: canvas)
             else { continue }
             // Atop: a spotlight leaves the see-through parts of an alpha video alone.
             image = mark.shape == .spotlight
@@ -89,7 +90,7 @@ extension EditDayCompositor {
 
     /// The upright picture at its own pixels and the (possibly fractional) part of it that is the cropped picture.
     private func rawPicture(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
-                            canvas: CGSize) -> (image: CIImage, rect: CGRect)? {
+                            canvas: CGSize, steady: AffineMap?) -> (image: CIImage, rect: CGRect)? {
         switch cutaway.source {
         case .still:
             guard let still = cachedLayer(.picture(cutaway.id), renderID: renderID, canvas: canvas, placed: false, make: {
@@ -101,7 +102,7 @@ extension EditDayCompositor {
         case .video(let trackID, let transform, let naturalSize, let alpha):
             guard var frame = picture(trackID, request) else { return nil }
             if alpha == .straight { frame = frame.premultiplyingAlpha() }
-            let image = Self.upright(frame, transform: transform, naturalSize: naturalSize)
+            let image = Self.upright(frame, transform: transform, naturalSize: naturalSize, steady: steady)
             let size = image.extent.size, crop = cutaway.crop ?? .full
             return (image, CGRect(x: crop.x * size.width, y: (1 - crop.maxY) * size.height,
                                   width: crop.width * size.width, height: crop.height * size.height))

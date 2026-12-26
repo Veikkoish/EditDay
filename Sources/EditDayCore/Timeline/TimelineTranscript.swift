@@ -122,13 +122,12 @@ extension CutEditor {
                 var end = high
                 let joins = before + 1 < out.count && out[before + 1].source == id && out[before + 1].in - high <= reach
                     && out[before + 1].in >= words[run.lowerBound].start
-                    && out[before + 1].effectiveSpeed == out[before].effectiveSpeed
-                    && out[before + 1].crop == out[before].crop && out[before + 1].adjust == out[before].adjust
-                    && out[before + 1].videoGrade ?? true == out[before].videoGrade ?? true
+                // Two clips with other settings (marks, zoom) meet there, but stay two.
                 if joins { end = out[before + 1].in }
+                let merges = joins && out[before].hasSameSettings(as: out[before + 1])
                 shift(from: before + 1, by: (end - out[before].out) / out[before].effectiveSpeed)
                 out[before].out = end
-                if joins { out[before].out = out[before + 1].out; out.remove(at: before + 1) }
+                if merges { out[before].out = out[before + 1].out; out.remove(at: before + 1) }
             } else if let after, out[after].source == id, out[after].in - high <= reach,
                       out[after].in >= words[run.upperBound].start, low < out[after].in {
                 let added = (out[after].in - low) / out[after].effectiveSpeed

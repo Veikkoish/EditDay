@@ -47,7 +47,7 @@ struct WorkIndicator: View {
                     .frame(width: ToolbarButton<Image>.hitSize.width, height: ToolbarButton<Image>.hitSize.height).contentShape(Rectangle())
             }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Cancel a render…").accessibilityLabel("Cancel a render").uiTestID("work-cancel")
+                .help("Cancel…").accessibilityLabel("Cancel work").uiTestID("work-cancel")
         }
     }
 

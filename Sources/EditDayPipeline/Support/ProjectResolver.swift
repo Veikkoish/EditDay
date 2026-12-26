@@ -3,8 +3,13 @@ import Foundation
 
 /// Resolves which project directory a command operates on.
 public enum ProjectResolver {
-    /// `--project <path>` if given, else the active project; otherwise `.noActiveProject`.
-    public static func resolve(explicit: String?, paths: EditDayPaths) throws(PipelineError) -> URL {
+    /// Set for commands that must stay on one project whatever the user opens meanwhile (the chat in the app).
+    public static let pin = "EDITDAY_PROJECT"
+
+    /// `--project <path>` if given, else `$EDITDAY_PROJECT`, else the active project; otherwise `.noActiveProject`.
+    public static func resolve(explicit: String?, paths: EditDayPaths,
+                               environment: [String: String] = ProcessInfo.processInfo.environment) throws(PipelineError) -> URL {
+        let explicit = explicit.flatMap { $0.isEmpty ? nil : $0 } ?? environment[pin]
         if let explicit, !explicit.isEmpty {
             let url = paths.expand(explicit)
             return URL(fileURLWithPath: url.path, isDirectory: true)

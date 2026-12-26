@@ -57,6 +57,8 @@ public struct RegionTracker: RegionTracking {
             if i + 1 < seeds.count { spans.append((i + 1, seeds[i].time...max(seeds[i].time, end), false)) }
         }
         let total = spans.reduce(0) { $0 + $1.to.upperBound - $1.to.lowerBound }
+        // Corner n of every outline is the same corner of the thing, wherever the agent began to count.
+        var corners = seeds.map(\.corners)
         var done = 0.0, runs: [[RegionTrack.Sample]] = [], surroundings = false
         for span in spans {
             let before = done
@@ -66,7 +68,11 @@ public struct RegionTracker: RegionTracking {
             done += span.to.upperBound - span.to.lowerBound
             surroundings = surroundings || run.widened
             // Seen from the first seed's outline.
-            let start = Self.between(first.corners, seeds[span.from].corners, size: info.size)
+            let start = Self.between(first.corners, corners[span.from])
+            if span.forward, span.from + 1 < seeds.count {
+                let carried = run.samples.last.map { s in corners[span.from].map(s.map.apply) } ?? corners[span.from]
+                corners[span.from + 1] = Self.matched(corners[span.from + 1], to: carried)
+            }
             runs.append(run.samples.map { s in var s = s; s.map = start.then(s.map); return s })
         }
         var samples = runs[0].reversed().map { $0 }
@@ -81,8 +87,27 @@ public struct RegionTracker: RegionTracking {
         return RegionTrack(samples: out, usedSurroundings: surroundings)
     }
 
+    /// `corners` counted from the corner and in the direction that lies closest to `other`, both seen from their middles.
+    static func matched(_ corners: [PicturePoint], to other: [PicturePoint]) -> [PicturePoint] {
+        let n = corners.count
+        guard n == other.count, n > 2 else { return corners }
+        func middle(_ p: [PicturePoint]) -> PicturePoint {
+            PicturePoint(x: p.map(\.x).reduce(0, +) / Double(n), y: p.map(\.y).reduce(0, +) / Double(n))
+        }
+        let c = middle(corners), o = middle(other)
+        var best = corners, least = Double.infinity
+        for list in [corners, corners.reversed()] {
+            for shift in 0..<n {
+                let turned = Array(list[shift...] + list[..<shift])
+                let far = zip(turned, other).reduce(0) { $0 + pow($1.0.x - c.x - $1.1.x + o.x, 2) + pow($1.0.y - c.y - $1.1.y + o.y, 2) }
+                if far < least - 1e-12 { (best, least) = (turned, far) }
+            }
+        }
+        return best
+    }
+
     /// The outline of one seed as a movement of another's. Outlines with other corner counts are compared by their boxes.
-    static func between(_ a: [PicturePoint], _ b: [PicturePoint], size: CGSize) -> AffineMap {
+    static func between(_ a: [PicturePoint], _ b: [PicturePoint]) -> AffineMap {
         guard a != b else { return .identity }
         let (p, q) = a.count == b.count ? (a, b) : (NormalizedRect.around(a).corners, NormalizedRect.around(b).corners)
         return AffineMap.fit(p, q, affine: true) ?? .identity

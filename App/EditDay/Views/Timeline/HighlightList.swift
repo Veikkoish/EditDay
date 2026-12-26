@@ -2,13 +2,21 @@ import AppKit
 import EditDayCore
 import SwiftUI
 
+/// The clock the marks of a clip count in, at a playhead.
+struct MarkClock {
+    /// The playhead in the marks' seconds; nil when it is off the clip.
+    let localTime: Double?
+    let outputTime: (Double) -> Double
+}
+
 /// Marks on a picture: an Add menu and one row each. The selected row opens its settings.
 struct HighlightList: View {
-    let context: CameraContext
+    let clock: MarkClock
     let marks: [PictureHighlight]
     @Binding var selected: String?
     var still = false
-    let add: (PictureHighlight.Shape) -> Void
+    /// Nil where marks are only made by asking for them.
+    let add: ((PictureHighlight.Shape) -> Void)?
     /// Changes a draft of the mark, from how it was when the gesture began.
     let change: (String, (PictureHighlight) -> PictureHighlight) -> Void
     let commit: () -> Void
@@ -20,9 +28,9 @@ struct HighlightList: View {
             HStack {
                 Text("Highlights").font(.headline)
                 Spacer()
-                if still {
+                if add != nil, still {
                     Label("Add", systemImage: "plus").font(.callout)
-                } else {
+                } else if let add {
                     Menu {
                         ForEach(PictureHighlight.Shape.allCases, id: \.self) { shape in
                             Button { add(shape) } label: { Label(shape.title, systemImage: Self.symbol(shape)) }
@@ -39,7 +47,7 @@ struct HighlightList: View {
                 Text("Circle or underline a part of the picture.").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(marks) { mark in
-                HighlightRow(context: context, mark: mark, isOpen: mark.id == selected, still: still,
+                HighlightRow(clock: clock, mark: mark, isOpen: mark.id == selected, still: still,
                              toggle: { selected = selected == mark.id ? nil : mark.id },
                              change: { change(mark.id, $0) }, commit: commit, delete: { delete(mark.id) },
                              setColor: { setColor(mark.id, $0) })
@@ -58,7 +66,7 @@ struct HighlightList: View {
 }
 
 private struct HighlightRow: View {
-    let context: CameraContext
+    let clock: MarkClock
     let mark: PictureHighlight
     let isOpen: Bool
     let still: Bool
@@ -92,15 +100,15 @@ private struct HighlightRow: View {
                 HStack(spacing: 8) {
                     Image(systemName: HighlightList.symbol(mark.shape)).font(.callout)
                         .foregroundStyle(mark.shape == .spotlight ? .primary : mark.swiftUIColor).frame(width: 16)
-                    Text(mark.shape.title).font(.callout)
+                    Text(mark.name ?? mark.shape.title).font(.callout).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
                     Text("\(output(mark.start)) – \(mark.end.map(output) ?? "end")")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).layoutPriority(1)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(mark.shape.title) highlight")
+            .accessibilityLabel("\(mark.name ?? mark.shape.title) highlight")
             .accessibilityValue(isOpen ? "open" : "closed")
             Button(role: .destructive, action: delete) {
                 Image(systemName: "trash").font(.callout).foregroundStyle(.secondary).frame(width: 24, height: 24)
@@ -112,6 +120,13 @@ private struct HighlightRow: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if mark.path != nil {
+                Text("Follows what it marks.").font(.caption).foregroundStyle(.secondary)
+            }
+            if !mark.isPlaced {
+                InspectorSlider(title: "Size", value: log2(mark.grow ?? 1), range: -1...1, text: String(format: "%.0f%%", (mark.grow ?? 1) * 100),
+                                still: still, change: { v in change { var m = $0; m.grow = abs(v) < 0.01 ? nil : pow(2, v); return m } }, end: commit)
+            }
             // A spotlight only dims what is around it: it has no line.
             if mark.shape != .spotlight {
                 colors
@@ -122,13 +137,13 @@ private struct HighlightRow: View {
                             text: String(format: "%.1f s", mark.draw), still: still,
                             change: { v in change { var m = $0; m.draw = v; return m } }, end: commit)
             time("Start", output(mark.start), enabled: canStart, help: "Start at the playhead") {
-                guard let now = context.localTime else { return }
+                guard let now = clock.localTime else { return }
                 change { var m = $0; m.start = now; return m }
                 commit()
             }
             HStack(spacing: 8) {
                 time("End", mark.end.map(output) ?? "Clip end", enabled: canEnd, help: "End at the playhead") {
-                    guard let now = context.localTime else { return }
+                    guard let now = clock.localTime else { return }
                     change { var m = $0; m.end = now; return m }
                     commit()
                 }
@@ -192,8 +207,8 @@ private struct HighlightRow: View {
         }
     }
 
-    private var canStart: Bool { context.localTime.map { now in mark.end.map { now < $0 } ?? true } ?? false }
-    private var canEnd: Bool { context.localTime.map { $0 > mark.start } ?? false }
+    private var canStart: Bool { clock.localTime.map { now in mark.end.map { now < $0 } ?? true } ?? false }
+    private var canEnd: Bool { clock.localTime.map { $0 > mark.start } ?? false }
 
-    private func output(_ local: Double) -> String { TimeLabel.format(context.editing.outputTime(local)) }
+    private func output(_ local: Double) -> String { TimeLabel.format(clock.outputTime(local)) }
 }

@@ -21,15 +21,28 @@ struct WorkItem: Identifiable, Hashable {
 @MainActor @Observable
 final class WorkTracker {
     private(set) var items: [WorkItem] = []
+    @ObservationIgnored private var cancels: [String: () -> Void] = [:]
 
     /// Starts showing an operation; the returned id ends it. Pass `fraction: 0` when progress will follow.
-    func begin(_ title: String, fraction: Double? = nil) -> String {
+    /// `cancel` puts a ✕ beside it.
+    func begin(_ title: String, fraction: Double? = nil, cancel: (() -> Void)? = nil) -> String {
         let id = UUID().uuidString
-        items.append(WorkItem(id: id, title: title, fraction: fraction))
+        items.append(WorkItem(id: id, title: title, fraction: fraction, cancelTitle: cancel == nil ? nil : "Cancel “\(title)”"))
+        cancels[id] = cancel
         return id
     }
 
-    func end(_ id: String) { items.removeAll { $0.id == id } }
+    func end(_ id: String) {
+        items.removeAll { $0.id == id }
+        cancels[id] = nil
+    }
+
+    /// False when `id` is not work of this project.
+    func cancel(_ id: String) -> Bool {
+        guard let stop = cancels.removeValue(forKey: id) else { return false }
+        stop()
+        return true
+    }
 
     /// A thread-safe progress sink for `id`. It passes on whole percents only, however often it is called.
     func reporter(_ id: String) -> @Sendable (Double) -> Void {
@@ -56,7 +69,7 @@ final class WorkTracker {
     private func update(_ id: String, title: String?, percent: Int) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         let value = Double(percent) / 100
-        if let title, title != items[i].title { items[i] = WorkItem(id: id, title: title, fraction: value) } else {
+        if let title, title != items[i].title { items[i] = WorkItem(id: id, title: title, fraction: value, cancelTitle: items[i].cancelTitle) } else {
             // Updates hop to the main actor one by one and may land out of order.
             items[i].fraction = max(items[i].fraction ?? 0, value)
         }

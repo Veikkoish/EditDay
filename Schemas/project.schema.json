@@ -329,7 +329,17 @@
         },
         "adjust": { "$ref": "#/$defs/colorAdjust" },
         "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes." },
+        "stabilize": { "$ref": "#/$defs/stabilization" },
         "crop": { "$ref": "#/$defs/crop" }
+      }
+    },
+    "stabilization": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Steadies a shaky video. How the camera moved is measured into derived/stabilization, never stored here.",
+      "properties": {
+        "strength": { "type": "number", "minimum": 0, "maximum": 1, "description": "Absent = 0.5." },
+        "hold": { "type": "number", "minimum": 0, "description": "Hold the camera still as at this second of the file. Absent = smooth its movement." }
       }
     },
     "captions": {
@@ -444,6 +454,7 @@
             }
           }
         },
+        "stabilize": { "$ref": "#/$defs/stabilization" },
         "highlights": {
           "type": "array",
           "description": "Marks drawn on a photo or video. Times are overlay-local seconds.",

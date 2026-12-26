@@ -10,6 +10,8 @@ struct PictureMap: View {
     let localTime: Double?
     let canLook: Bool
     let marks: [PictureHighlight]
+    /// The moment `picture` shows, on the marks' clock.
+    let marksTime: Double
     @Binding var selectedMark: String?
     let seek: (Double) -> Void
     /// The whole drag so far, in fractions of the picture.
@@ -32,10 +34,10 @@ struct PictureMap: View {
                 Surface.canvas
                 ZStack(alignment: .topLeading) {
                     Image(decorative: picture, scale: 1).resizable().frame(width: size.width, height: size.height)
-                    ForEach(marks) { MarkShape(mark: $0, size: size, selected: $0.id == selectedMark) }
+                    ForEach(marks) { MarkShape(mark: $0, time: marksTime, size: size, selected: $0.id == selectedMark) }
                     path(size)
                     frame(size)
-                    if let mark = marks.first(where: { $0.id == selectedMark }) { handle(mark, size: size) }
+                    if let mark = marks.first(where: { $0.id == selectedMark }), mark.isPlaced { handle(mark, size: size) }
                     dots(size)
                 }
                 .frame(width: size.width, height: size.height)
@@ -162,8 +164,9 @@ struct PictureMap: View {
     /// A click takes the smallest mark under it, or lets go of the selected one.
     private func pick(at point: CGPoint, size: CGSize) {
         selectedMark = marks.filter {
-            CGRect(x: $0.rect.x * size.width, y: $0.rect.y * size.height, width: $0.rect.width * size.width,
-                   height: $0.rect.height * size.height).insetBy(dx: -4, dy: -4).contains(point)
+            let box = $0.box(at: marksTime)
+            return CGRect(x: box.x * size.width, y: box.y * size.height, width: box.width * size.width,
+                          height: box.height * size.height).insetBy(dx: -4, dy: -4).contains(point)
         }
         .min { $0.rect.width * $0.rect.height < $1.rect.width * $1.rect.height }?.id
     }
@@ -176,12 +179,13 @@ struct PictureMap: View {
 /// One mark as the render draws it, but always complete.
 private struct MarkShape: View {
     let mark: PictureHighlight
+    let time: Double
     let size: CGSize
     let selected: Bool
 
     var body: some View {
-        let box = CGRect(x: mark.rect.x * size.width, y: mark.rect.y * size.height,
-                         width: mark.rect.width * size.width, height: mark.rect.height * size.height)
+        let place = mark.box(at: time)
+        let box = CGRect(x: place.x * size.width, y: place.y * size.height, width: place.width * size.width, height: place.height * size.height)
         let r = min(box.width, box.height) * 0.15, corner = CGSize(width: r, height: r)
         ZStack {
             switch mark.shape {
@@ -206,6 +210,10 @@ private struct MarkShape: View {
 }
 
 extension PictureHighlight {
+    /// It stays at its place as a plain box, so it can be dragged. One that follows, or has an outline of its own, only
+    /// changes size here.
+    var isPlaced: Bool { path == nil && points == nil && grow == nil }
+
     /// The mark's color as picked for the video, not a UI color.
     var swiftUIColor: Color {
         let (r, g, b) = rgb ?? (1, 0.62, 0.04)

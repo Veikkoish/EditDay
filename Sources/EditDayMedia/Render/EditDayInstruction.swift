@@ -51,6 +51,18 @@ struct CutawayLayer: Sendable, Equatable {
     var camera: [CameraKeyframe] = []
     /// Marks drawn on the picture, in picture fractions.
     var highlights: [PictureHighlight] = []
+    /// The part of its file a video plays, nil for a still.
+    var footage: Footage? = nil
+
+    /// Playback starts `phase` seconds into `from…from + period` and starts over at its end.
+    struct Footage: Sendable, Equatable {
+        let from: Double, phase: Double, period: Double
+    }
+
+    /// The second of the file shown at `time`.
+    func fileTime(at time: CMTime) -> Double? {
+        footage.map { $0.from + ($0.phase + max(0, (time - start).seconds)).truncatingRemainder(dividingBy: max(1e-3, $0.period)) }
+    }
 
     var trackID: CMPersistentTrackID? {
         if case .video(let id, _, _, _) = source { return id }
@@ -112,6 +124,7 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let zoomKeyframes: [ZoomKeyframe]
     /// Marks on the clip's picture, in source seconds.
     let highlights: [PictureHighlight]
+    let steady: SteadySet
     let zoomSourceIn: Double
     let zoomOutputStart: Double
     let zoomSpeed: Double
@@ -129,10 +142,11 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
          naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
          cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, grades: GradeSet = GradeSet(),
          zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1,
-         highlights: [PictureHighlight] = [],
+         highlights: [PictureHighlight] = [], steady: SteadySet = SteadySet(),
          colors: [CMPersistentTrackID: RecordedColor] = [:]) {
         self.colors = colors
         self.highlights = highlights
+        self.steady = steady
         self.timeRange = timeRange
         self.trackID = trackID
         self.preferredTransform = preferredTransform

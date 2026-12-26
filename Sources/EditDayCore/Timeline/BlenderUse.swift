@@ -64,6 +64,7 @@ extension Cutaway {
         var c = self
         let base = max(0, min(BlenderUse.assetIn(self) - shift, first))
         c.mediaOffset = max(0, first - base)
+        c.stabilize?.hold = stabilize?.hold.map { max(0, $0 - shift) }
         var params = c.params?.objectValue ?? [:]
         params["in"] = base > 1e-9 ? .number(base) : nil
         c.params = params.isEmpty ? nil : .object(params)
@@ -92,6 +93,7 @@ extension Cut {
         c.in = max(0, self.in - shift)
         c.out -= shift
         c.highlights = highlights?.compactMap { $0.moved(by: -shift) }
+        c.stabilize?.hold = stabilize?.hold.map { max(0, $0 - shift) }
         c.zoomKeyframes = zoomKeyframes.map { keys in
             KeyframeCurve.shifted(keys, by: -shift, time: \.sourceTime) { ZoomKeyframe(sourceTime: 0, scale: ZoomKeyframe.scale(at: $0, keys: keys)) }
         }
