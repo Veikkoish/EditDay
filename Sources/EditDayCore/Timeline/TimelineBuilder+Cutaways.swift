@@ -132,6 +132,16 @@ extension TimelineBuilder {
         return (kept.reversed(), dropped)
     }
 
+    /// Places of cutaways that are switched off. Each on its own, so that they neither shorten what is shown nor each other, and
+    /// with room past the end of the video, which may be shorter without them.
+    static func hiddenCutaways(_ cutaways: [Cutaway], words: WordTranscript?, cuts: [Cut], end: Double,
+                               talentSourceId: String) -> [RenderTimeline.Cutaway] {
+        guard !cutaways.isEmpty else { return [] }
+        let last = cutaways.compactMap { $0.manualRange?.upperBound }.filter(\.isFinite).max() ?? 0
+        let map = TimelineMap(cuts: cuts, minimumDuration: max(end, last))
+        return cutaways.flatMap { mapCutaways([$0], words: words, map: map, talentSourceId: talentSourceId).kept }
+    }
+
     /// `params.crop` `{x, y, w, h}` as a rect (unvalidated; see `RenderTimeline.Cutaway.validCrop`), nil if absent
     /// or not four numbers.
     static func crop(_ value: JSONValue?) -> NormalizedRect? {

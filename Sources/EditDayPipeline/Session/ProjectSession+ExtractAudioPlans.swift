@@ -161,8 +161,8 @@ extension ProjectSession {
         guard project.cutaways.contains(where: { $0.id == id && $0.kind == .video && $0.asset != nil }) else {
             throw .user("Choose a video clip to extract its sound.")
         }
-        guard let item = content.timeline.cutaways.first(where: { $0.id == id }) else {
-            throw .user("Show the track before extracting sound from its clip.")
+        guard let item = content.editing.cutaways.first(where: { $0.id == id }) else {
+            throw .user("Its words are cut, so there is no sound to extract.")
         }
         return item
     }

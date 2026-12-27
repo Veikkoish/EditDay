@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import Foundation
+import Synchronization
 import Testing
 @testable import EditDayVision
 
@@ -51,15 +52,20 @@ import Testing
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("matte-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: source); try? FileManager.default.removeItem(at: dir) }
         let (reports, report) = AsyncStream.makeStream(of: Double.self)
+        // The work waits for the cancel, so that a busy Mac cannot finish it first.
+        let cancelled = DispatchSemaphore(value: 0), frames = Mutex(0)
         let task = Task {
             try await PersonMatte.generate(source: source, to: dir.appendingPathComponent("matte.mov"),
-                                           mask: { _, _ in usleep(50_000); return nil }, progress: { report.yield($0) })
+                                           mask: { _, _ in
+                                               if frames.withLock({ $0 += 1; return $0 }) == 5 { cancelled.wait() }
+                                               return nil
+                                           }, progress: { report.yield($0) })
         }
         for await _ in reports { break }
-        let stopped = ContinuousClock.now
         task.cancel()
+        cancelled.signal()
         await #expect(throws: VisionError.self) { _ = try await task.value }
-        #expect(ContinuousClock.now - stopped < .seconds(1.5))  // all 60 frames take 3 s
+        #expect(frames.withLock { $0 } <= 6)
         #expect((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) == [])
     }
 

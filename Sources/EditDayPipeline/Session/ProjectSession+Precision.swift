@@ -7,7 +7,7 @@ extension ProjectSession {
     public func applyPrecision(_ edit: PrecisionEdit, base: EditBase, ripple: PrecisionRipple = .standard) async throws(PipelineError) -> ProjectSnapshot {
         let transferSource: Source?
         if case .videoToPicture(let id, _) = edit {
-            guard let video = content.timeline.cutaways.first(where: { $0.id == id }), video.kind == "video" else {
+            guard let video = content.editing.cutaways.first(where: { $0.id == id }), video.kind == "video" else {
                 throw .user("Video no longer available.")
             }
             if let source = snapshot.project.sources.first(where: { $0.path == video.asset }) {
@@ -34,21 +34,21 @@ extension ProjectSession {
             do {
                 switch edit {
                 case .movePicture(let id, let frame):
-                    try PrecisionPicture.move(id, frame: frame, project: &project, timeline: content.timeline)
+                    try PrecisionPicture.move(id, frame: frame, project: &project, timeline: content.editing)
                     return edit.activity
                 case .pictureToVideo(let id, let frame, let lane):
-                    try PrecisionPicture.toVideo(id, frame: frame, lane: lane, project: &project, timeline: content.timeline)
+                    try PrecisionPicture.toVideo(id, frame: frame, lane: lane, project: &project, timeline: content.editing)
                     return edit.activity
                 case .videoToPicture(let id, let frame):
                     guard let transferSource else { throw PipelineError.user("Video no longer available.") }
                     try PrecisionPicture.fromVideo(id, frame: frame, source: transferSource,
-                                                   project: &project, timeline: content.timeline)
+                                                   project: &project, timeline: content.editing)
                     return edit.activity
                 default: break
                 }
-                if try !PrecisionGroup.apply(edit, project: &project, timeline: content.timeline, ripple: ripple),
-                   try !PrecisionPicture.apply(edit, project: &project, timeline: content.timeline, ripple: ripple) {
-                    try PrecisionOverlay.apply(edit, project: &project, timeline: content.timeline)
+                if try !PrecisionGroup.apply(edit, project: &project, timeline: content.editing, ripple: ripple),
+                   try !PrecisionPicture.apply(edit, project: &project, timeline: content.editing, ripple: ripple) {
+                    try PrecisionOverlay.apply(edit, project: &project, timeline: content.editing)
                 }
                 return edit.activity
             } catch {

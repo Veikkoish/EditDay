@@ -57,12 +57,20 @@ public struct SessionContent: Sendable, Equatable {
     public var shownCaptions: [CaptionItem] { timeline.captionsHidden == true ? [] : captions }
     /// In output order; without those whose words are cut.
     public var hiddenCaptions: [HiddenCaption] = []
-    /// Gain the last final render applied (`derived/render.json`), 0 if none.
+    /// Gain an export applies: from the sound the last final render measured (`derived/render.json`) and the loudness chosen
+    /// now. 0 if there was none.
     public var renderGainDB: Double
 
     public var timeline: RenderTimeline { inputs.timeline }
+    /// `timeline` with hidden overlays in their places: for edits, collisions and what the inspector works on, never for drawing.
+    public var editing: RenderTimeline { inputs.detailed.editing }
     public var map: TimelineMap { inputs.detailed.map }
     public var duration: Double { inputs.timeline.duration }
+
+    /// What shows behind the speaker between two output times (ms).
+    public func background(_ range: Range<Int>) -> PictureBackground {
+        .of(range, in: timeline.compositionSections, cutoutLayout: inputs.project.layout == .cutout)
+    }
 
     /// Index of the word spoken at output time `t` (for highlighting while playing).
     public func wordIndex(atOutput t: Double) -> Int? {
@@ -107,8 +115,10 @@ public struct SessionContent: Sendable, Equatable {
         }
         let hiddenInOrder = hidden.sorted { $0.outputStart < $1.outputStart }
         let record = try? TranscriptFiles.read(RenderRecord.self, projectDir.appendingPathComponent(RenderProject.recordFile))
+        // Not the recorded gain: that export may have had another target.
+        let gain = record.map { $0.report.loudnessIn.map(inputs.audio.gainDB) ?? $0.report.gainDB } ?? 0
         return SessionContent(inputs: inputs, wordsDigest: digest, sourceId: sourceId, transcript: transcript,
-                              captions: captions, hiddenCaptions: hiddenInOrder, renderGainDB: record?.report.gainDB ?? 0)
+                              captions: captions, hiddenCaptions: hiddenInOrder, renderGainDB: gain)
     }
 
     /// The text each card shows without overrides and when it first shows, from the current word texts (a frozen captions.json keeps the

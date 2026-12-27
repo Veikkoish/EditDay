@@ -141,7 +141,7 @@ struct ExportSheet: View {
                 }
             }
             .disabled(busy)
-            if !model.content.captions.isEmpty {
+            if !model.content.shownCaptions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show captions in the video", isOn: $burnsCaptions)
                     Toggle("Save subtitles for YouTube (.srt)", isOn: $savesSubtitles)
@@ -200,7 +200,7 @@ struct ExportSheet: View {
                     showInPreview(first.outputStart)
                 }
                 .disabled(busy)
-            } else if model.content.captions.isEmpty {
+            } else if model.content.shownCaptions.isEmpty {
                 Label("No captions to check", systemImage: "text.bubble")
                     .foregroundStyle(.secondary)
             } else {

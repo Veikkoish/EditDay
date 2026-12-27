@@ -168,7 +168,7 @@ extension BlenderShots {
         var items: [Item] = []
         for source in project.sources {
             guard let old = source.blender, Self.isShown(source, project: project, content: opened.content) else { continue }
-            let uses = BlenderUse.all(of: source, project: project, timeline: opened.content.timeline)
+            let uses = BlenderUse.all(of: source, project: project, timeline: opened.content.editing)
             let name = Self.title(of: source, in: project)
             var recipe = old
             recipe.samples = quality.samples
@@ -204,7 +204,7 @@ extension BlenderShots {
     }
 
     static func isShown(_ source: Source, project: Project, content: SessionContent) -> Bool {
-        project.cuts.contains { $0.source == source.id } || content.timeline.cutaways.contains { $0.asset == source.path }
+        project.cuts.contains { $0.source == source.id } || content.editing.cutaways.contains { $0.asset == source.path }
     }
 
     static func title(of source: Source, in project: Project) -> String {
@@ -278,7 +278,7 @@ extension BlenderShots {
         let opened = try await AgentEdits(projectDir: projectDir).open()
         guard let source = opened.project.sources.first(where: { $0.id == item.source.id }) else { throw .user("it was removed from the project") }
         guard let recipe = source.blender, recipe.isSameShot(as: item.recipe) else { throw .user("the shot was changed meanwhile; run again") }
-        let uses = BlenderUse.all(of: source, project: opened.project, timeline: opened.content.timeline)
+        let uses = BlenderUse.all(of: source, project: opened.project, timeline: opened.content.editing)
         // Taken off the timeline: the library still gets what was planned.
         return (source, uses.isEmpty ? item.range : BlenderUse.frames(for: uses, recipe: recipe, fps: format.fps, handles: 0))
     }

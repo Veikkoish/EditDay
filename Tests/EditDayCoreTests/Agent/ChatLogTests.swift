@@ -79,6 +79,20 @@ import Testing
         #expect((log.recap()?.count ?? 0) < 6200)
     }
 
+    /// A message that failed before anything was asked reports nothing; the total of the session goes on.
+    @Test func aFailedMessageWithoutCostIsNotATotal() {
+        var log = ChatLog()
+        for (subtype, dollars) in [("success", 0.5), ("error_during_execution", 0), ("success", 0.75)] {
+            log.apply(.started(session: "a", model: nil))
+            for event in parse(#"{"type":"result","subtype":"\#(subtype)","is_error":\#(dollars == 0),"duration_ms":10,"total_cost_usd":\#(dollars)}"#) { log.apply(event) }
+        }
+        #expect(log.usage?.dollars == 0.75)
+        #expect(log.entries.compactMap(\.usage).count == 2)
+        // One that failed later was paid for.
+        for event in parse(#"{"type":"result","subtype":"error_max_turns","is_error":true,"duration_ms":10,"total_cost_usd":1}"#) { log.apply(event) }
+        #expect(log.usage?.dollars == 1)
+    }
+
     /// Claude Code reports the total of the session, also after going on with it.
     @Test func aMessageCostsWhatItAdded() {
         func result(_ dollars: Double, _ output: Int, _ ms: Int) -> [AgentEvent] {

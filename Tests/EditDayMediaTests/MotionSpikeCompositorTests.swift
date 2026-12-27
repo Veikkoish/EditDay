@@ -60,8 +60,10 @@ import VideoToolbox
 
     static func writeClip(_ url: URL, codec: AVVideoCodecType, seconds: Double, buffer: CVPixelBuffer) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        var compression: [String: Any] = [AVVideoQualityKey: 0.9]
+        var compression: [String: Any] = [:]
         if codec == .hevcWithAlpha {
+            // Not for H.264: its software encoder knows no quality, and AVFoundation then ends the process.
+            compression[AVVideoQualityKey] = 0.9
             compression[kVTCompressionPropertyKey_AlphaChannelMode as String] = kVTAlphaChannelMode_PremultipliedAlpha
         }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -277,7 +279,9 @@ import VideoToolbox
         print("MotionSpike \(preview ? "c2 540x960" : "c1 1080x1920") (\(env == nil ? "synthetic" : "gradient.html")): \(m)")
         #expect(m.rampMax <= 4 && m.scrimMax <= 4, "\(m)")
         #expect(m.transparentMax <= 2, "\(m)")
-        #expect(m.fringeViolations == 0, "\(m)")
+        // The compositor adds nothing at text edges to what the encoder left there: none from the hardware encoder, 2 levels from the
+        // software one, which macOS falls back to when the other is taken.
+        #expect(m.textMax <= 2 && m.fringeViolations <= m.fringeInExpected && m.fringeWorst <= 2, "\(m)")
         // c3: the caption is drawn above the motion piece (white, not scrim-darkened).
         #expect(m.captionPixel.allSatisfy { $0 >= 250 }, "\(m)")
     }

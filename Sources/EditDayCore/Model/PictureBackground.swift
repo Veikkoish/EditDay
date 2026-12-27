@@ -6,7 +6,8 @@ public enum PictureBackground: Equatable, Sendable {
     /// Parts of the stretch differ.
     case mixed
 
-    public static func of(_ range: Range<Int>, in sections: [CompositionSection]) -> Self {
+    /// `cutoutLayout`: the project cuts the person out wherever no section says otherwise (`layout: cutout`, ADR 0020).
+    public static func of(_ range: Range<Int>, in sections: [CompositionSection], cutoutLayout: Bool = false) -> Self {
         var found: Set<CompositionSection.Mode> = [], covered = 0
         for section in sections {
             let part = section.clamped(to: range)
@@ -14,7 +15,7 @@ public enum PictureBackground: Equatable, Sendable {
             found.insert(section.mode)
             covered += part.count
         }
-        if covered < range.count { found.insert(.video) }
+        if covered < range.count { found.insert(cutoutLayout ? .cutout : .video) }
         guard found.count <= 1 else { return .mixed }
         switch found.first {
         case .cutout: return .cutout
@@ -24,10 +25,12 @@ public enum PictureBackground: Equatable, Sendable {
     }
 
     /// `sections` with the speaker cut out, or not, in `range`. Position, size and color stay as they are. Hidden parts
-    /// stay hidden, unless all of the range is.
-    public static func setting(cutout: Bool, in range: Range<Int>, of sections: [CompositionSection]) -> [CompositionSection] {
+    /// stay hidden, unless all of the range is. Time that already is as asked gets no section.
+    public static func setting(cutout: Bool, in range: Range<Int>, of sections: [CompositionSection],
+                               cutoutLayout: Bool = false) -> [CompositionSection] {
         guard !range.isEmpty else { return sections }
-        let allHidden = of(range, in: sections) == .hidden
+        let allHidden = of(range, in: sections, cutoutLayout: cutoutLayout) == .hidden
+        let wanted: CompositionSection.Mode = cutout ? .cutout : .video, inherited: CompositionSection.Mode = cutoutLayout ? .cutout : .video
         var result: [CompositionSection] = [], cursor = range.lowerBound
         func piece(_ section: CompositionSection, _ part: Range<Int>) -> CompositionSection {
             var piece = section
@@ -35,7 +38,7 @@ public enum PictureBackground: Equatable, Sendable {
             return piece
         }
         func fill(to end: Int) {
-            if cutout, cursor < end { result.append(CompositionSection(startMs: cursor, endMs: end, mode: .cutout)) }
+            if wanted != inherited, cursor < end { result.append(CompositionSection(startMs: cursor, endMs: end, mode: wanted)) }
         }
         for section in sections.sorted(by: { $0.startMs < $1.startMs }) {
             let part = section.clamped(to: range)
@@ -43,10 +46,12 @@ public enum PictureBackground: Equatable, Sendable {
             if section.startMs < part.lowerBound { result.append(piece(section, section.startMs..<part.lowerBound)) }
             fill(to: part.lowerBound)
             var inside = piece(section, part)
-            if inside.mode != .hidden || allHidden { inside.mode = cutout ? .cutout : .video }
+            let changed = inside.mode != wanted && (inside.mode != .hidden || allHidden)
+            if changed { inside.mode = wanted }
             if inside.mode != .cutout { inside.graphicsBehind = false }
-            // A plain picture needs no section.
-            if inside.mode != .video || inside.centerX != 0.5 || inside.centerY != 0.5 || inside.scale != 1 { result.append(inside) }
+            // A plain picture needs no section, nor does a cutout made from one when the whole video is cut out anyway.
+            let placed = inside.centerX != 0.5 || inside.centerY != 0.5 || inside.scale != 1
+            if inside.mode != inherited || placed || (inherited == .cutout && !changed) { result.append(inside) }
             if section.endMs > part.upperBound { result.append(piece(section, part.upperBound..<section.endMs)) }
             cursor = part.upperBound
         }

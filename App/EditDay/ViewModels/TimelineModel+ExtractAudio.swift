@@ -29,7 +29,7 @@ extension TimelineModel {
             return AudioExtractRequest(source: .clip(target), title: file.lastPathComponent, file: file,
                 part: entry.sourceIn...entry.sourceOut)
         case .graphic(let id):
-            guard let clip = content.timeline.cutaways.first(where: { $0.id == id }), clip.kind == "video",
+            guard let clip = content.editing.cutaways.first(where: { $0.id == id }), clip.kind == "video",
                   clip.outputStart < clip.outputEnd else { return nil }
             let file = mediaURL(clip.asset, in: project.directory), start = clip.assetIn + clip.mediaOffset
             return AudioExtractRequest(source: .clip(target), title: file.lastPathComponent, file: file,

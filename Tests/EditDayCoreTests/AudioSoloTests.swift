@@ -32,6 +32,24 @@ import Testing
         #expect(mix.movingRow([c], toGainDB: .nan) == mix)
     }
 
+    /// All the way down and up again.
+    @Test func aRowPulledToTheBottomKeepsItsBalance() {
+        var (mix, a, b, c) = mix()
+        let low = mix.movingRow([a, b], toGainDB: -60)
+        #expect(low.rowGainDB([a, b]) < -50 && low.movingRow([a, b], toGainDB: -60) == low)
+        for (gain, was) in zip(low.movingRow([a, b], toGainDB: -6).tracks.map(\.level.gainDB), [-6.0, -10, 0]) { #expect(abs(gain - was) < 1e-9) }
+        // A clip silenced on purpose does not hold the row, and stays silent.
+        mix.tracks[1].level.gainDB = -60
+        let half = mix.movingRow([a, b], toGainDB: -30)
+        #expect(half.tracks.map(\.level.gainDB) == [-30, -60, 0])
+        #expect(half.movingRow([a, b], toGainDB: -6) == mix)
+        // One clip, or clips that are alike, go down to the bottom and come back together.
+        let one = mix.movingRow([c], toGainDB: -60)
+        #expect(one.tracks[2].level.gainDB == -60 && one.movingRow([c], toGainDB: 0) == mix)
+        mix.tracks[0].level.gainDB = -60
+        #expect(mix.movingRow([a, b], toGainDB: -20).tracks.map(\.level.gainDB) == [-20, -20, 0])
+    }
+
     @Test func mixesFromBeforeLoudnessRoundTrip() throws {
         let old = Data(#"{"camera":{"gainDB":0,"muted":false},"tracks":[]}"#.utf8)
         var mix = try JSONDecoder().decode(ProjectAudio.self, from: old)

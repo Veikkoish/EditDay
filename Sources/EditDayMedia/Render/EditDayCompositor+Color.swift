@@ -7,8 +7,8 @@ import VideoToolbox
 ///
 /// AVFoundation converts frames for a custom compositor only when a track's label differs from the video composition's, and then skips
 /// the first frame of every export or playback and every frame of an `AVAssetImageGenerator` (seen up to macOS 26). So the
-/// composition's tracks are all labelled 709, which makes every frame arrive as recorded, and `Rec709Converter` converts
-/// them with the same engine and result. Everything is composited in 709. ADR 0032.
+/// composition's tracks are all labelled 709, in the file and in the stream (`BitstreamColor`), which makes every frame
+/// arrive as recorded, and `Rec709Converter` converts them with the same engine and result. Everything is composited in 709. ADR 0032.
 struct RecordedColor: Sendable, Equatable {
     var primaries: String
     var transfer: String
@@ -19,7 +19,7 @@ struct RecordedColor: Sendable, Equatable {
         var out: [CMPersistentTrackID: RecordedColor] = [:]
         for track in composition.tracks(withMediaType: .video) {
             for case let format as CMFormatDescription in track.formatDescriptions {
-                guard let color = RecordedColor(format), let plain = labelled709(format) else { continue }
+                guard let color = RecordedColor(format), let plain = color.labelled709(format) else { continue }
                 out[track.trackID] = color
                 track.replaceFormatDescription(format, with: plain)
             }
@@ -28,7 +28,7 @@ struct RecordedColor: Sendable, Equatable {
     }
 
     /// Nil for footage that is 709 or does not say what it is.
-    private init?(_ format: CMFormatDescription) {
+    init?(_ format: CMFormatDescription) {
         func tag(_ key: CFString) -> String? { CMFormatDescriptionGetExtension(format, extensionKey: key) as? String }
         let plain = (kCVImageBufferColorPrimaries_ITU_R_709_2 as String, kCVImageBufferTransferFunction_ITU_R_709_2 as String,
                      kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
@@ -39,7 +39,7 @@ struct RecordedColor: Sendable, Equatable {
     }
 
     /// The same format in 709. Its matrix stays: frames are decoded to RGB with it.
-    private static func labelled709(_ format: CMFormatDescription) -> CMFormatDescription? {
+    func labelled709(_ format: CMFormatDescription) -> CMFormatDescription? {
         var extensions = CMFormatDescriptionGetExtensions(format) as? [String: Any] ?? [:]
         extensions[kCMFormatDescriptionExtension_ColorPrimaries as String] = kCMFormatDescriptionColorPrimaries_ITU_R_709_2
         extensions[kCMFormatDescriptionExtension_TransferFunction as String] = kCMFormatDescriptionTransferFunction_ITU_R_709_2
@@ -49,6 +49,9 @@ struct RecordedColor: Sendable, Equatable {
         let key = kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String
         if var atoms = extensions[key] as? [String: Any] {
             for name in ["dvcC", "dvvC", "dvwC", "amve"] { atoms[name] = nil }
+            if let atom = atoms["hvcC"] as? Data, let plain = BitstreamColor.labelled709(hvcC: atom, code: BitstreamColor.code(self)) {
+                atoms["hvcC"] = plain
+            }
             extensions[key] = atoms
         }
         extensions[kCMFormatDescriptionExtension_VerbatimSampleDescription as String] = nil

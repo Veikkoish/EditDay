@@ -7,6 +7,8 @@ import VideoToolbox
 /// Rec.709 primaries/transfer/matrix tags (values pass through unchanged, like the talent), no audio track.
 ///
 /// A class (it owns AVAssetWriter state), isolated to the main actor like the WebKit capture that feeds it.
+/// macOS encodes in software when the hardware encoder is taken: the same picture, but not the same bytes or ringing. `software` asks
+/// for that one, for tests that compare two clips.
 /// Back-pressure waits with `Task.sleep`, never a blocking wait. `cancel()` stops writing and deletes the file;
 /// the renderer writes to a temporary name and moves it into place only after `finish()` succeeds.
 @MainActor
@@ -24,7 +26,7 @@ final class AlphaVideoWriter {
     private let height: Int
 
     init(url: URL, width: Int, height: Int, fps: Double, quality: Double = defaultQuality,
-         transparent: Bool = true) throws(MotionError) {
+         transparent: Bool = true, software: Bool = false) throws(MotionError) {
         guard width > 0, height > 0, fps > 0 else { throw .writer("bad size \(width)x\(height) @ \(fps)") }
         try? FileManager.default.removeItem(at: url)
         let writer: AVAssetWriter
@@ -35,7 +37,7 @@ final class AlphaVideoWriter {
         if transparent {
             compression[kVTCompressionPropertyKey_AlphaChannelMode as String] = kVTAlphaChannelMode_PremultipliedAlpha
         }
-        let settings: [String: Any] = [
+        var settings: [String: Any] = [
             AVVideoCodecKey: transparent ? AVVideoCodecType.hevcWithAlpha : .hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoColorPropertiesKey: [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
@@ -44,6 +46,9 @@ final class AlphaVideoWriter {
             ],
             AVVideoCompressionPropertiesKey: compression,
         ]
+        if software {
+            settings[AVVideoEncoderSpecificationKey] = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: false]
+        }
         // Never fall back to straight alpha: the frames are premultiplied, so a different mode would be wrong.
         guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
             throw .unavailable("HEVC\(transparent ? " with premultiplied alpha" : "") is not supported for \(width)x\(height)")

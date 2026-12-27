@@ -38,7 +38,8 @@ extension ProjectSession {
         try await edit(command: "background", expected: expected) { project, content throws(PipelineError) in
             let end = min(endMs, Int((content.duration * 1000).rounded()))
             guard startMs >= 0, startMs < end else { throw .user("Import footage first.") }
-            let sections = PictureBackground.setting(cutout: cutout, in: startMs..<end, of: content.timeline.compositionSections)
+            let sections = PictureBackground.setting(cutout: cutout, in: startMs..<end, of: content.timeline.compositionSections,
+                                                     cutoutLayout: project.layout == .cutout)
             project.compositionSections = sections.isEmpty ? nil : sections
             return "Background \(startMs)–\(end) ms: \(cutout ? "cutout" : "as recorded")"
         }

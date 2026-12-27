@@ -144,6 +144,39 @@ struct AgentEditsTests {
         #expect(try await edits.set(id, Self.fields("name=Coils")).version == version)
     }
 
+    /// The agent sees what is switched off, where it is, and can switch it on.
+    @Test func hiddenItemsAreToldAndSwitched() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir), id = try await photo(f, edits)
+        func item(_ id: String) async throws -> TimelineItem {
+            try #require(try await TimelineReport.load(projectDir: f.dir).items.first { $0.id == id })
+        }
+        let clip = try #require(try await TimelineReport.load(projectDir: f.dir).items.first { $0.kind == "clip" }).id
+        #expect(try await item(id).settings["hidden"] == nil)
+        #expect(try await item(clip).settings["hidden"] == nil)
+        _ = try await edits.set(id, Self.fields("hidden=on"))
+        _ = try await edits.set(clip, Self.fields("hidden=on"))
+        for (id, start) in [(id, 1.0), (clip, 0)] {
+            let hidden = try await item(id)
+            #expect(hidden.settings["hidden"] == .bool(true) && hidden.start == start && !hidden.line.contains("not shown"))
+            #expect(hidden.settingsLine?.contains("hidden=on") == true)
+        }
+        // No other key is taken for a V1 clip along with it, and only on or off.
+        await #expect(throws: PipelineError.self) { _ = try await edits.set(clip, Self.fields("hidden=off", "h1.width=0.1")) }
+        await #expect(throws: PipelineError.self) { _ = try await edits.set(clip, Self.fields("hidden=maybe")) }
+        _ = try await edits.set(id, Self.fields("hidden=off"))
+        _ = try await edits.set(clip, Self.fields("hidden=off"))
+        #expect(try await item(id).settings["hidden"] == nil)
+        #expect(try await item(clip).settings["hidden"] == nil)
+        #expect(try await edits.set(clip, Self.fields("hidden=off")).lines == ["\(clip) already has those values; nothing changed"])
+        // A whole track is switched in the app, so it reads differently.
+        var rows = EditorTrackState()
+        (rows.hidden, rows.pictureHidden) = ([0], true)
+        try rows.save(directory: f.dir)
+        #expect(try await item(id).settings["hidden"] == .string("with its track"))
+        #expect(try await item(id).start == 1)
+        #expect(try await item(clip).settings["hidden"] == .string("with its track"))
+    }
+
     @Test func editsForAnOlderVersionAreRefused() async throws {
         let f = try SessionFixture()
         let seen = try f.store.load().version

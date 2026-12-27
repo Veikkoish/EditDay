@@ -35,6 +35,24 @@ import Testing
         #expect(PictureBackground.setting(cutout: true, in: 1000..<2000, of: [hidden]) == [section(1000, 2000, .cutout)])
     }
 
+    /// The older cutout of the whole video holds wherever no section says otherwise.
+    @Test func theWholeVideoCutoutCountsWhereThereIsNoSection() {
+        func of(_ range: Range<Int>, _ sections: [CompositionSection]) -> PictureBackground { .of(range, in: sections, cutoutLayout: true) }
+        func set(_ cutout: Bool, _ range: Range<Int>, _ sections: [CompositionSection]) -> [CompositionSection] {
+            PictureBackground.setting(cutout: cutout, in: range, of: sections, cutoutLayout: true)
+        }
+        #expect(of(0..<3000, []) == .cutout)
+        let plain = section(1000, 2000, .video)
+        #expect(of(1000..<2000, [plain]) == .recorded && of(0..<3000, [plain]) == .mixed)
+        let recorded = set(false, 0..<3000, [plain])
+        #expect(of(0..<3000, recorded) == .recorded && recorded.allSatisfy { $0.isValid(durationMs: 3000) })
+        // Another stretch leaves the plain section alone; back to cutout needs no section, unless the picture is placed.
+        #expect(set(false, 2500..<3000, [plain]) == [plain, section(2500, 3000, .video)])
+        #expect(set(true, 0..<3000, [plain]).isEmpty)
+        #expect(set(true, 0..<3000, [section(1000, 2000, .video, scale: 0.6)]) == [section(1000, 2000, .cutout, scale: 0.6)])
+        #expect(set(true, 0..<3000, [section(1000, 2000, .cutout)]) == [section(1000, 2000, .cutout)])
+    }
+
     @Test func placesAGraphicByItsEdges() {
         let box = NormalizedRect(x: 0.1, y: 0.4, width: 0.8, height: 0.3), t = OverlayTransform(x: 0.05, y: 0.2, scale: 0.5)
         for (place, middle) in [(GraphicPlace.top, 0.195), (.middle, 0.5), (.bottom, 0.725)] {

@@ -102,7 +102,8 @@ private struct OverlayInspector: View {
         let c = block.cutaway, target = PrecisionTarget.graphic(c.id)
         VStack(alignment: .leading, spacing: 12) {
             if block.shown == nil, c.hidden != true {
-                Text("Not shown: another item covers its time.").font(.caption).foregroundStyle(.secondary)
+                let trackOff = model.timeline.trackState.hidden.contains(c.lane)
+                Text("Not shown: \(trackOff ? "its track is hidden" : "another item covers its time").").font(.caption).foregroundStyle(.secondary)
             }
             if c.kind == .motion {
                 InspectorSection("Quick settings") {

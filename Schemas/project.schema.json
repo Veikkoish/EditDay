@@ -371,6 +371,7 @@
               "text": { "type": "string" },
               "start": { "type": "number", "minimum": 0 },
               "end": { "type": "number", "exclusiveMinimum": 0 },
+              "hidden": { "type": "boolean", "description": "Kept on the timeline, not drawn. Omitted when false." },
               "tokens": { "type": "array", "items": { "type": "object" } }
             }
           }

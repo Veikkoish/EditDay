@@ -184,6 +184,7 @@ final class ProjectModel {
         stabilizer.close()
         agents.close()
         images.close()
+        blender.cancelFrame()
         let session = session
         Task { await session.close() }
     }
@@ -316,7 +317,7 @@ final class ProjectModel {
         captionRects = rects
         for platform in platforms {
             captionViolations[platform.id] = CaptionSafeZoneNavigation.violations(
-                captions: content.captions, bounds: rects, platform: platform)
+                captions: content.shownCaptions, bounds: rects, platform: platform)
         }
         captionBoundsReady = rects.count == content.captions.count
     }

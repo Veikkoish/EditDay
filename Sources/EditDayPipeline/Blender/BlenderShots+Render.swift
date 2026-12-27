@@ -70,7 +70,7 @@ extension BlenderShots {
         var range: Range<Int>?
         if again {  // As a run left it: its samples, and only the part it rendered, or more if a clip shows more by now.
             (quality.samples, quality.step) = (before.samples, before.step)
-            let has = before.frames(fps: fps), uses = BlenderUse.all(of: old, project: opened.project, timeline: opened.content.timeline)
+            let has = before.frames(fps: fps), uses = BlenderUse.all(of: old, project: opened.project, timeline: opened.content.editing)
             let shown = uses.isEmpty ? has : BlenderUse.frames(for: uses, recipe: before, fps: fps, handles: 0)
             range = min(has.lowerBound, shown.lowerBound)..<max(has.upperBound, shown.upperBound)
         }

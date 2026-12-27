@@ -48,6 +48,7 @@ extension PrecisionPicture {
         video.adjust = cut.adjust
         video.videoGrade = cut.videoGrade
         video.stabilize = cut.stabilize
+        video.hidden = cut.hidden
         // Marks count from `params.in` on an overlay, from the start of the file on V1.
         video.highlights = cut.highlights?.compactMap { $0.moved(by: -cut.in) }
         for n in cuts.indices { cuts[n].outputStart = map.entries[n].outputStart }
@@ -100,6 +101,7 @@ extension PrecisionPicture {
         cut.adjust = item.adjust
         cut.videoGrade = item.videoGrade
         cut.stabilize = item.stabilize
+        cut.hidden = project.cutaways.first { $0.id == id }?.hidden
         cut.highlights = item.highlights?.compactMap { $0.moved(by: item.assetIn) }
         result.append(cut)
         pinOverlays(&project, to: timeline)

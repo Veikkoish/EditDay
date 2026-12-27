@@ -112,9 +112,7 @@ public enum PreviewBuilder {
         let item = AVPlayerItem(asset: built.composition)
         // AVPlayer rejects a video composition on an item without video tracks (audio-only timeline).
         if !built.videoTracks.isEmpty { item.videoComposition = built.videoComposition }
-        // An export that was turned down says nothing about the sound once the loudness is automatic again.
-        let gain = content.inputs.project.audioMix?.loudness == nil ? max(0, content.renderGainDB) : content.renderGainDB
-        let volume = volume(forGainDB: gain)
+        let volume = volume(forGainDB: content.renderGainDB)
         item.audioMix = built.audioMix(master: volume)
         return PreviewItem(playerItem: item, layers: layers, projectVersion: projectVersion,
                            duration: timeline.duration, map: content.map, renderGainDB: content.renderGainDB,
@@ -158,7 +156,7 @@ extension PreviewBuilder {
             project.timelineEnd = nil
         case .graphic(let id):
             guard let i = project.cutaways.firstIndex(where: { $0.id == id }),
-                  let item = content.timeline.cutaways.first(where: { $0.id == id }) else { throw .user("Clip no longer available.") }
+                  let item = content.editing.cutaways.first(where: { $0.id == id }) else { throw .user("Clip no longer available.") }
             let moving = item.kind == "video" || item.kind == "motion"
             let start = moving ? item.outputStart - item.mediaOffset : 0
             project.cutaways[i].manualRange = max(0, start)...max(content.duration, item.outputEnd + 10)

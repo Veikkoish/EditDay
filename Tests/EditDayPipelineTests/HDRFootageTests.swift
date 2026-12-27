@@ -77,7 +77,9 @@ import VideoToolbox
         var frames: [(Double, CGImage)] = []
         func collect(_ count: Int) async throws {
             let wanted = frames.count + count
-            for _ in 0..<500 where frames.count < wanted {
+            // The full run keeps every decoder busy: a frame may take long, but it has to come.
+            let deadline = ContinuousClock.now + .seconds(60)
+            while frames.count < wanted, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
                 let time = preview.playerItem.currentTime()
                 guard output.hasNewPixelBuffer(forItemTime: time),

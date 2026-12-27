@@ -178,7 +178,7 @@ struct BackgroundRow: View {
     }
 
     var body: some View {
-        let state = PictureBackground.of(range, in: model.content.timeline.compositionSections)
+        let state = model.content.background(range)
         let choice: Choice = switch state { case .recorded: .recorded; case .cutout: .cutout; case .hidden, .mixed: .other }
         VStack(alignment: .leading, spacing: 8) {
             SegmentedBar(options: [Choice.recorded, .cutout], selection: Binding { choice } set: { picked in

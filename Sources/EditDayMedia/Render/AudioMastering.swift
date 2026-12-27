@@ -8,6 +8,11 @@ protocol AudioMastering: Sendable {
     func limit(_ samples: inout [Float], sampleRate: Double, channels: Int, ceilingDBTP: Double)
 }
 
+extension AudioTarget {
+    /// What an export does to sound measured at `loudness`, before limiting.
+    public func gainDB(for loudness: Loudness) -> Double { GainRule.gainDB(measured: loudness, target: self) }
+}
+
 enum GainRule {
     /// Upper bound on make-up gain so near-silent input is not blown up into noise.
     static let maxGainDB = 40.0

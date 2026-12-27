@@ -190,7 +190,9 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 
 `eday set` keys (times are timeline seconds, several per command, one undo step):
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
-  fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10. V2+ videos: `sound=on`. Graphics: `backdrop`.
+  fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
+- V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
+  `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.
 - Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `name`, `color` (#RRGGBB), `shape`, `grow`, `x`, `y`, `w`, `h`,
   `draw`, `start`, `until`.

@@ -198,7 +198,7 @@ public struct RenderProject: Sendable {
 
         guard let fileIdentity = ContentHashCache.fileIdentity(report.file) else { throw .user("Cannot verify the completed export. Render again.") }
         let record = RenderRecord(
-            report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.captions.count,
+            report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.shownCaptions.count,
             projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity,
             contentKey: contentKey)
         if captions { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
@@ -226,7 +226,7 @@ public struct RenderProject: Sendable {
         return RenderSummary(
             file: Self.display(target, projectDir: projectDir), seconds: report.duration, bytes: bytes,
             codec: preview ? "h264" : "hevc", width: dims.0, height: dims.1, preview: preview,
-            captions: timeline.captions.count, lufsIn: report.loudnessIn?.integratedLUFS,
+            captions: timeline.shownCaptions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
             cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes), trackSignature: inputs.trackSignature,

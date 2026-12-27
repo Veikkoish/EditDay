@@ -5,7 +5,7 @@ extension ProjectSession {
     /// Copies rendered overlay ranges from this session without changing the project.
     public func copyOverlays(ids: Set<String>) throws(PipelineError) -> TimelineClipboard {
         guard !ids.isEmpty else { throw .user("Select at least one overlay.") }
-        let items = content.timeline.cutaways.filter { ids.contains($0.id) }.sorted {
+        let items = content.editing.cutaways.filter { ids.contains($0.id) }.sorted {
             if $0.outputStart != $1.outputStart { return $0.outputStart < $1.outputStart }
             if $0.lane != $1.lane { return $0.lane < $1.lane }
             return $0.id < $1.id
@@ -37,7 +37,7 @@ extension ProjectSession {
             let existing = project.cutaways.map { max(0, -$0.lane) }.max() ?? 0
             let limits = (-min(Cutaway.maxVideoTracks, max(tracks.addedVideoTracks, existing)))...1
             guard limits.contains(anchor) else { throw .user("Invalid destination lane.") }
-            var occupied = content.timeline.cutaways.map { ($0.lane, $0.outputStart, $0.outputEnd) }
+            var occupied = content.editing.cutaways.map { ($0.lane, $0.outputStart, $0.outputEnd) }
             var additions: [Cutaway] = []
             for item in clipboard.overlays {
                 guard item.laneOffset >= -Cutaway.maxVideoTracks - 1, item.laneOffset <= Cutaway.maxVideoTracks + 1,

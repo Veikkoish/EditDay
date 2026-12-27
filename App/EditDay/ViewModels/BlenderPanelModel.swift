@@ -35,7 +35,9 @@ final class BlenderPanelModel {
         making = id
         let draft = draft(id), values = draft.values(recipe), time = time(id, recipe)
         let shots = BlenderShots(projectDir: project.directory, paths: EditDayPaths())
+        let job = project.work.begin("Blender test frame") { [weak self] in self?.cancelFrame() }
         task = Task { [weak self, weak project] in
+            defer { project?.work.end(job) }
             do throws(PipelineError) {
                 let frame = try await shots.frame(draft.frameRequest(id, recipe: recipe), at: time)
                 guard !Task.isCancelled, let self else { return }

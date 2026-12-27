@@ -59,10 +59,11 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         r.begin(go: { _ in 4 }, save: { _, _ in true })
         #expect(r.waveform.isEmpty)
         await wait(r, until: .recording)
-        for _ in 0..<200 where r.elapsed < 0.2 { try? await Task.sleep(for: .milliseconds(10)) }
+        let deadline = ContinuousClock.now + .seconds(60)
+        while r.elapsed < 0.2, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         let early = try #require(r.waveform.first)
         #expect(early.span.range.lowerBound == 4 && early.peaks.contains(127) && fake.withoutSpeakers)
-        for _ in 0..<1000 where (r.waveform.first?.peaks.count ?? 0) <= early.peaks.count { try? await Task.sleep(for: .milliseconds(10)) }
+        while (r.waveform.first?.peaks.count ?? 0) <= early.peaks.count, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         let later = try #require(r.waveform.first)
         #expect(later.peaks.count > early.peaks.count && later.span.range.upperBound > early.span.range.upperBound)
         r.pause()

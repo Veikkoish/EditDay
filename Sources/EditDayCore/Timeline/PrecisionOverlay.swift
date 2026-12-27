@@ -1,5 +1,14 @@
 import Foundation
 
+extension RenderTimeline.Cutaway {
+    /// Both are on one track at the same time already, which happens only where one was hidden when the other was placed. An edit
+    /// must not refuse what it did not cause.
+    public func meets(_ other: Self) -> Bool {
+        lane == other.lane && outputStart < other.outputEnd - 1e-9 && outputEnd > other.outputStart + 1e-9
+    }
+}
+
+/// `timeline` is `TimelineBuilder.Detailed.editing` in all precision edits: hidden items keep their places.
 public enum PrecisionOverlay {
     private typealias Failure = PrecisionPicture.Failure
     private typealias Span = ClosedRange<Double>
@@ -15,6 +24,11 @@ public enum PrecisionOverlay {
         }
         switch target {
         case .graphic(let id):
+            if case .delete = edit {
+                guard project.cutaways.contains(where: { $0.id == id }) else { throw Failure("Graphic no longer available.") }
+                project.cutaways.removeAll { $0.id == id }
+                return
+            }
             guard let index = project.cutaways.firstIndex(where: { $0.id == id }),
                   let item = timeline.cutaways.first(where: { $0.id == id }) else {
                 throw Failure("Graphic no longer available.")
@@ -35,7 +49,7 @@ public enum PrecisionOverlay {
             let map = TimelineMap(cuts: TimelineBuilder.effectiveCuts(project))
             let replacements = try spans.enumerated().map { n, span in
                 guard !timeline.cutaways.contains(where: {
-                    $0.id != id && $0.lane == original.lane && overlaps(span, $0.outputStart, $0.outputEnd)
+                    $0.id != id && $0.lane == original.lane && overlaps(span, $0.outputStart, $0.outputEnd) && !item.meets($0)
                 }) else { throw Failure("Another graphic occupies that lane.") }
                 var piece = original
                 if n > 0 { piece.id = UUID().uuidString }

@@ -42,14 +42,14 @@ extension ProjectSession {
         }
         let id = saved.project.cutaways.last { !known.contains($0.id) && $0.asset == made.path }?.id
         return BlenderPlaced(version: saved.version, source: saved.project.sources.first { $0.path == made.path }?.id ?? "",
-                             id: id, clip: content.timeline.cutaways.first { $0.id == id })
+                             id: id, clip: content.editing.cutaways.first { $0.id == id })
     }
 
     /// `wanted` if it is free over `range`; without a wish V2, else G1, else G2. (V3 is drawn under V2, so it would not show.)
     static func blenderLane(_ wanted: Int?, for range: ClosedRange<Double>?, content: SessionContent) throws(PipelineError) -> Int {
         guard let range else { return wanted ?? -1 }
         let taken = { (lane: Int) in
-            content.timeline.cutaways.first {
+            content.editing.cutaways.first {
                 $0.lane == lane && $0.outputStart < range.upperBound - 1e-3 && $0.outputEnd > range.lowerBound + 1e-3
             }
         }
@@ -74,7 +74,7 @@ extension ProjectSession {
             guard project.sources[i].path == old.path, project.sources[i].blender == before else {
                 throw .user("the shot \(old.id) changed while it was rendering; nothing was replaced")
             }
-            let uses = BlenderUse.all(of: project.sources[i], project: project, timeline: content.timeline)
+            let uses = BlenderUse.all(of: project.sources[i], project: project, timeline: content.editing)
             let end = new.duration + 1 / (new.fps ?? 30)
             for use in uses where !use.loops && use.range.upperBound - shift > end {
                 throw .user("the new render is too short: a clip shows the shot up to \(Format.number(use.range.upperBound + before.start, 2)) s, "

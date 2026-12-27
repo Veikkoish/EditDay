@@ -29,7 +29,7 @@ struct CameraContext {
 extension ProjectModel {
     /// Nil for motion graphics and clips that are not on screen. `now` overrides the playhead (snapshots).
     func cameraContext(id: String, now: Double? = nil) -> CameraContext? {
-        guard let clip = content.timeline.cutaways.first(where: { $0.id == id }),
+        guard let clip = content.editing.cutaways.first(where: { $0.id == id }),
               let cutaway = content.inputs.project.cutaways.first(where: { $0.id == id }),
               cutaway.kind == .photo || cutaway.kind == .video else { return nil }
         let grid = timeline.frames

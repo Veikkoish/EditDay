@@ -1,28 +1,25 @@
+import Darwin
 import Foundation
 import Synchronization
 import Testing
 @testable import EditDayCore
 
-@Test func cancellingTerminatesChildProcess() async throws {
-    let marker = "editday-sleep-\(Int.random(in: 100_000...999_999))"
-    // `sleep` ignores extra args? It does not; use sh so a unique marker appears in the command line.
+@Test(.timeLimit(.minutes(2))) func cancellingTerminatesChildProcess() async throws {
+    let (ids, started) = AsyncStream.makeStream(of: pid_t.self)
+    // It sleeps far longer than a busy test process can keep this test waiting: with 30 s it could end by itself before the cancel.
     let task = Task {
-        try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "sleep 30 # \(marker)"], logURL: nil)
+        try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "echo $$; exec sleep 600"], logURL: nil) { data in
+            if let id = pid_t(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) { started.yield(id) }
+        }
     }
-    try await Task.sleep(for: .milliseconds(500))
-    let start = ContinuousClock.now
+    var found: pid_t?
+    for await id in ids { found = id; break }
+    let id = try #require(found)
+    #expect(kill(id, 0) == 0)
     task.cancel()
     let status = try await task.value
-    #expect(ContinuousClock.now - start < .seconds(2))
-    #expect(status != 0)
-    // The shell was terminated; give the OS a moment, then ensure no process with our marker remains running.
-    try await Task.sleep(for: .milliseconds(300))
-    let ps = Process()
-    ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    ps.arguments = ["-f", marker]
-    ps.standardOutput = FileHandle.nullDevice
-    try ps.run(); ps.waitUntilExit()
-    #expect(ps.terminationStatus != 0)
+    #expect(status == SIGTERM)
+    #expect(kill(id, 0) == -1, "still running")
 }
 
 @Test func outputReachesBothTheLogAndTheReader() async throws {
@@ -37,16 +34,16 @@ import Testing
     #expect(try String(contentsOf: log, encoding: .utf8).hasSuffix("first\nlast\n"))
 }
 
-@Test func aToolThatIgnoresTerminationIsKilled() async throws {
+/// How the tool ended says it all: a clock here would measure how busy the test process is.
+@Test(.timeLimit(.minutes(2))) func aToolThatIgnoresTerminationIsKilled() async throws {
+    let (ready, started) = AsyncStream.makeStream(of: Void.self)
     let task = Task {
         try await ProcessRunner.run(URL(fileURLWithPath: "/bin/sh"),
-                                    arguments: ["-c", "trap '' TERM; while true; do sleep 0.2; done"], logURL: nil)
+                                    arguments: ["-c", "trap '' TERM; echo ready; while true; do sleep 0.2; done"], logURL: nil) { _ in started.yield() }
     }
-    try await Task.sleep(for: .milliseconds(300))
-    let start = ContinuousClock.now
+    for await _ in ready { break }
     task.cancel()
-    #expect(try await task.value != 0)
-    #expect(ContinuousClock.now - start < .seconds(ProcessRunner.killDelay + 4))
+    #expect(try await task.value == SIGKILL)
 }
 
 @Test func aToolIsKnownWhileItRuns() async throws {

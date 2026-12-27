@@ -22,5 +22,13 @@ import Testing
         oldCutaway.hidden = true
         #expect(try json(JSONEncoder().encode(oldCutaway))["hidden"] == .bool(true))
         #expect(try JSONDecoder().decode(Cutaway.self, from: JSONEncoder().encode(oldCutaway)) == oldCutaway)
+
+        let captions = Data(#"{"mode":"auto","overrides":[],"manual":[{"text":"Hi","start":1,"end":2}]}"#.utf8)
+        var old = try JSONDecoder().decode(Captions.self, from: captions)
+        #expect(old.manual.map(\.hidden) == [nil])
+        #expect(try json(JSONEncoder().encode(old))["manual"]?.arrayValue?.first?.objectValue?["hidden"] == nil)
+        old.manual[0].hidden = true
+        #expect(try json(JSONEncoder().encode(old))["manual"]?.arrayValue?.first?.objectValue?["hidden"] == .bool(true))
+        #expect(try JSONDecoder().decode(Captions.self, from: JSONEncoder().encode(old)) == old)
     }
 }

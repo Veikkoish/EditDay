@@ -19,13 +19,15 @@ extension ProjectSession {
         }
         guard lane.map({ (-Cutaway.maxVideoTracks...1).contains($0) }) ?? true else { throw .user("Invalid video/graphics lane") }
         let index = try cutawayIndex(id, in: project)
-        guard let shown = content.timeline.cutaways.first(where: { $0.id == id }) else { throw .user("The overlay is not on the visible timeline.") }
+        guard let shown = content.editing.cutaways.first(where: { $0.id == id }) else { throw .user("The overlay is not on the timeline: its words are cut.") }
         let from = start ?? shown.outputStart, length = duration ?? shown.duration
-        guard from < content.duration else { throw .user("The start is after the end of the video.") }
-        let range = from...min(content.duration, from + length)
+        // A hidden overlay may sit past the end, which is earlier without it.
+        let end = max(content.duration, shown.outputEnd)
+        guard from < end else { throw .user("The start is after the end of the video.") }
+        let range = from...min(end, from + length)
         let target = lane ?? project.cutaways[index].lane
-        let clash = content.timeline.cutaways.contains {
-            $0.id != id && $0.lane == target && $0.outputStart < range.upperBound - 1e-6 && $0.outputEnd > range.lowerBound + 1e-6
+        let clash = content.editing.cutaways.contains {
+            $0.id != id && $0.lane == target && $0.outputStart < range.upperBound - 1e-6 && $0.outputEnd > range.lowerBound + 1e-6 && !shown.meets($0)
         }
         guard !clash else { throw .user("Another overlay is already there on that track.") }
         project.cutaways[index].manualRange = range

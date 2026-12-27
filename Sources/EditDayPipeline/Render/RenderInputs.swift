@@ -19,7 +19,7 @@ public struct RenderInputs: Sendable, Equatable {
     public var sources: [String: URL]
     /// Where captions are drawn: the platforms' shared safe box for `style` (ADR 0016).
     public var captionPlacement: LayerPlacement
-    /// Cutaway id (of `timeline.cutaways`) → absolute asset URL. The file is not checked for existence, except for
+    /// Cutaway id (hidden ones too) → absolute asset URL. The file is not checked for existence, except for
     /// `motion`: `assets/motion/<current hash>.mov` when that file exists (a `prepare`d piece), else the recorded
     /// `asset` (D6: hash-resolved preview assets; nothing is written).
     public var cutawayAssets: [String: URL]
@@ -96,11 +96,13 @@ public struct RenderInputs: Sendable, Equatable {
         }
         let trackState = EditorTrackState.load(directory: projectDir)
         let hidden = trackState.hidden
-        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) || hidden.contains($0.lane) || $0.hidden == true }
+        renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) }
         for i in renderable.cutaways.indices where trackState.muted.contains(renderable.cutaways[i].lane) {
             renderable.cutaways[i].includeAudio = false
         }
-        var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption)
+        let off = renderable.cutaways.filter { hidden.contains($0.lane) || $0.hidden == true }
+        renderable.cutaways.removeAll { hidden.contains($0.lane) || $0.hidden == true }
+        var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption, hidden: off)
         if trackState.captionsHidden { detailed.timeline.captionsHidden = true }
         if trackState.pictureHidden { for i in detailed.timeline.segments.indices { detailed.timeline.segments[i].hidden = true } }
         var sectionEnd = 0
@@ -119,7 +121,7 @@ public struct RenderInputs: Sendable, Equatable {
         let platforms: [Platform]
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         var cutawayAssets: [String: URL] = [:]
-        for c in detailed.timeline.cutaways { cutawayAssets[c.id] = projectDir.appendingPathComponent(c.asset) }
+        for c in detailed.editing.cutaways { cutawayAssets[c.id] = projectDir.appendingPathComponent(c.asset) }
         var inputs = RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
                                   detailed: detailed, sources: sources,
                                   captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),

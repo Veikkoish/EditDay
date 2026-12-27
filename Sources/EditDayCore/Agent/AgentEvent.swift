@@ -55,7 +55,9 @@ public enum AgentEvent: Sendable, Equatable {
             return message["request_id"]?.stringValue.map { [.withdrew(request: $0)] } ?? []
         case "result":
             let bad = message["is_error"] == .bool(true) || message["subtype"]?.stringValue != "success"
-            let spent = AgentUsage(result: message).map { [AgentEvent.spent($0)] } ?? []
+            let usage = AgentUsage(result: message)
+            // Failed before anything was asked: that is not the total of the session.
+            let spent = usage.map { bad && $0.dollars == 0 && $0.tokens == 0 ? [] : [AgentEvent.spent($0)] } ?? []
             guard bad else { return spent + [.finished(problem: nil)] }
             let errors = message["errors"]?.arrayValue?.compactMap(\.stringValue).joined(separator: "\n")
             let result = message["result"]?.stringValue

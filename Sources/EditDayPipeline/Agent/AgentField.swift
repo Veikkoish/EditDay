@@ -2,7 +2,7 @@ import EditDayCore
 import Foundation
 
 /// One `key=value` of `eday set`. Keys: `name`, `start`, `end`, `duration`, `in`, `lane`, `x`, `y`, `scale`, `opacity`,
-/// `fadeIn`, `fadeOut`, `sound`, `backdrop`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
+/// `fadeIn`, `fadeOut`, `hidden`, `sound`, `backdrop`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
 /// Times are timeline seconds.
 public struct AgentField: Sendable, Equatable {
     public var key: String
@@ -25,13 +25,18 @@ public struct AgentField: Sendable, Equatable {
     }
 
     static let clipKeys = ["name", "start", "end", "duration", "in", "lane", "x", "y", "scale", "opacity",
-                           "fadeIn", "fadeOut", "sound", "backdrop"]
+                           "fadeIn", "fadeOut", "hidden", "sound", "backdrop"]
     private static let timing: Set<String> = ["start", "end", "duration", "in"]
     private static let markTiming: Set<String> = ["start", "until"]
 
     private func number() throws(PipelineError) -> Double {
         guard let number = Double(value), number.isFinite else { throw .user("\(key) must be a number") }
         return number
+    }
+
+    func hides() throws(PipelineError) -> Bool {
+        guard let on = Self.flag(value) else { throw .user("hidden must be on or off") }
+        return on
     }
 
     /// Applies every change to overlay `id`, or throws and leaves `project` for the caller to drop.
@@ -120,6 +125,7 @@ public struct AgentField: Sendable, Equatable {
             case "opacity": transform.opacity = try field.number()
             case "fadeIn": fades.fadeIn = try field.number()
             case "fadeOut": fades.fadeOut = try field.number()
+            case "hidden": project.cutaways[index].hidden = try field.hides() ? true : nil
             case "sound":
                 guard let on = flag(field.value) else { throw .user("sound must be on or off") }
                 guard project.cutaways[index].kind == .video, (lane ?? project.cutaways[index].lane) < 0 else {
@@ -149,7 +155,7 @@ public struct AgentField: Sendable, Equatable {
         }
         if let end {
             guard duration == nil else { throw .user("give end or duration, not both") }
-            guard let from = start ?? content.timeline.cutaways.first(where: { $0.id == id })?.outputStart, end > from else {
+            guard let from = start ?? content.editing.cutaways.first(where: { $0.id == id })?.outputStart, end > from else {
                 throw .user("end must be after the start")
             }
             duration = end - from
@@ -194,7 +200,7 @@ public struct AgentField: Sendable, Equatable {
 /// Timeline seconds ↔ an overlay's own seconds.
 enum AgentTime {
     static func overlay(_ id: String, _ content: SessionContent) throws(PipelineError) -> RenderTimeline.Cutaway {
-        guard let clip = content.timeline.cutaways.first(where: { $0.id == id }) else { throw .user("No visible overlay with id " + id) }
+        guard let clip = content.editing.cutaways.first(where: { $0.id == id }) else { throw .user("No overlay on the timeline with id " + id) }
         return clip
     }
 

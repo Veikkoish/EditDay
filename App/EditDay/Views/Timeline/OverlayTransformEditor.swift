@@ -57,7 +57,7 @@ struct OverlayTransformEditor: View {
 
     /// Top, middle or bottom, for graphics small enough to have a place.
     @ViewBuilder private func place(_ value: OverlayTransform, _ context: OverlayKeyContext) -> some View {
-        if let box = model.content.timeline.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
+        if let box = model.content.editing.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
             let now = Place(rawValue: GraphicFootprint.place(box, value)?.rawValue ?? "") ?? .other
             HStack(spacing: 8) {
                 Text("Place").font(.caption).frame(width: 64, alignment: .leading)

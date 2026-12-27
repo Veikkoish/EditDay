@@ -28,7 +28,7 @@ public struct TimelineItem: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var lane: String
-    /// Timeline seconds; nil when it is not shown.
+    /// Timeline seconds; nil when it has no place on the timeline. Hidden items have one.
     public var start: Double?
     public var end: Double?
     /// Editable values, by their `eday set` key.
@@ -87,12 +87,17 @@ public struct TimelineReport: Codable, Sendable, Equatable {
 
     static func make(content: SessionContent, version: Int, projectDir: URL) -> TimelineReport {
         let project = content.inputs.project
-        let shown = Dictionary(content.timeline.cutaways.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var items = project.cutaways.sorted { $0.lane > $1.lane }.map { overlay($0, clip: shown[$0.id], content: content, projectDir: projectDir) }
+        let rows = EditorTrackState.load(directory: projectDir)
+        let placed = Dictionary(content.editing.cutaways.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var items = project.cutaways.sorted { $0.lane > $1.lane }.map { c in
+            overlay(c, clip: placed[c.id], hidden: hidden(c.hidden, row: rows.hidden.contains(c.lane)), content: content, projectDir: projectDir)
+        }
+        let cuts = Dictionary(project.cuts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         items += content.map.entries.map { e in
             let file = project.sources.first { $0.id == e.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
             return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
-                                settings: stabilization("V1:" + e.cutID, content), marks: marks("V1:" + e.cutID, content))
+                                settings: stabilization("V1:" + e.cutID, content)
+                                    .merging(hidden(cuts[e.cutID]?.hidden, row: rows.pictureHidden)) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
@@ -110,14 +115,19 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         }
     }
 
+    /// Said in words when the whole track is off: `eday set` does not change that.
+    private static func hidden(_ own: Bool?, row: Bool) -> [String: JSONValue] {
+        row ? ["hidden": .string("with its track")] : own == true ? ["hidden": .bool(true)] : [:]
+    }
+
     /// As words: `eday stabilize` changes it, not `eday set`.
     private static func stabilization(_ id: String, _ content: SessionContent) -> [String: JSONValue] {
         guard let clip = try? MarkClip.find(id, in: content), let s = clip.stabilization(in: content.inputs.project) else { return [:] }
         return ["stabilize": .string("\(TimelineItem.number(s.strength))" + (s.hold == nil ? "" : ", held still"))]
     }
 
-    private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, content: SessionContent, projectDir: URL) -> TimelineItem {
-        var settings = stabilization(c.id, content)
+    private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, hidden: [String: JSONValue], content: SessionContent, projectDir: URL) -> TimelineItem {
+        var settings = stabilization(c.id, content).merging(hidden) { a, _ in a }
         if let t = c.transform {
             settings["x"] = .number(t.x); settings["y"] = .number(t.y)
             settings["scale"] = .number(t.scale); settings["opacity"] = .number(t.opacity)

@@ -59,6 +59,8 @@ public struct MotionSpikeOptions: Sendable {
     /// Read the written clip back (b1–b4); with `compareWith`, also the max per-channel diff to that clip (b3).
     public var readback: Bool
     public var compareWith: URL?
+    /// Encode in software. Otherwise macOS picks the encoder by what is free, and two clips of the same frames can differ.
+    public var softwareEncoder = false
 
     public init(page: URL, output: URL, width: Int, height: Int, fps: Double, seconds: Double,
                 method: TransparencyMethod = .kvc, probe: SpikeProbe = .none, sleepMilliseconds: Int = 0,

@@ -210,7 +210,7 @@ extension TimelineModel {
         var targets = [project.playback.time] + project.content.map.entries.filter {
             !moving.contains(.picture($0.cutID))
         }.flatMap { [$0.outputStart, $0.outputEnd] }
-        targets += project.content.timeline.cutaways.filter {
+        targets += project.content.editing.cutaways.filter {
             !moving.contains(.graphic($0.id))
         }.flatMap { [$0.outputStart, $0.outputEnd] }
         targets += project.content.timeline.captions.filter {
@@ -272,7 +272,7 @@ extension TimelineModel {
                            clip.output(atSource: source.duration, unclamped: true))
             }
             if edge == .start, case .graphic(let id) = target,
-               let item = project.content.timeline.cutaways.first(where: { $0.id == id }),
+               let item = project.content.editing.cutaways.first(where: { $0.id == id }),
                item.kind == "video" || item.kind == "motion" {
                 low = max(0, start - item.mediaOffset)
                 if frames.seconds(frame) < low && low + 1e-8 >= start {
@@ -312,7 +312,7 @@ extension TimelineModel {
                 let step = Int((translation.height / rowStride).rounded())
                 let destination = from + step
                 if destination >= rows.count,
-                   project.content.timeline.cutaways.first(where: { $0.id == id })?.kind == "video" {
+                   project.content.editing.cutaways.first(where: { $0.id == id })?.kind == "video" {
                     d.lane = Self.pictureLane
                     d.edit = .videoToPicture(id, startFrame: frame)
                     drag = d

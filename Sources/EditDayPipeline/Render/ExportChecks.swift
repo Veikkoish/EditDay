@@ -155,7 +155,7 @@ public enum ExportChecks {
 
     /// A followed mark knows its way only as far as it was followed; a clip trimmed longer than that shows without it.
     private static func marks(_ content: SessionContent) -> [ExportIssue] {
-        let ids = content.timeline.segments.compactMap { $0.highlights == nil ? nil : "V1:" + ($0.cutID ?? "") }
+        let ids = content.timeline.segments.compactMap { $0.highlights == nil || $0.hidden == true ? nil : "V1:" + ($0.cutID ?? "") }
             + content.timeline.cutaways.compactMap { $0.highlights == nil ? nil : $0.id }
         var issues: [ExportIssue] = []
         for id in ids {
@@ -195,10 +195,10 @@ public enum ExportChecks {
     }
 
     /// Stretches where neither the main track nor a full-screen picture draws anything. A motion graphic counts as a picture:
-    /// a title on black is a choice. `pictureEnds`: where a source's picture stops, when its sound goes on.
+    /// a title on black is a choice. A hidden clip draws nothing. `pictureEnds`: where a source's picture stops, when its sound goes on.
     static func gaps(_ timeline: RenderTimeline, pictureEnds: [String: Double] = [:]) -> [ExportIssue] {
         guard !timeline.segments.isEmpty, timeline.fps > 0 else { return [] }
-        var covered = timeline.segments.map { s in
+        var covered = timeline.segments.filter { $0.hidden != true }.map { s in
             // Cameras often record a little more sound than picture.
             let missing = pictureEnds[s.sourceId].map { s.sourceOut - max(s.sourceIn, $0) } ?? 0
             return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - missing / s.speed : s.outputEnd)

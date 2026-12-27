@@ -26,7 +26,7 @@ public enum MotionSpikeRunner {
         var wasFront = isFrontmost()
         let mode = CFRunLoopCopyCurrentMode(CFRunLoopGetMain()).map { $0.rawValue as String }
         let writer = try AlphaVideoWriter(url: o.output, width: o.width, height: o.height, fps: o.fps,
-                                         quality: o.quality)
+                                         quality: o.quality, software: o.softwareEncoder)
         var check = BarcodeCheck()
         var patches: AlphaPatches?
         var hashes: [String] = []

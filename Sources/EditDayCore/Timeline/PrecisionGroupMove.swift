@@ -59,7 +59,7 @@ extension PrecisionGroup {
                 throw PrecisionPicture.Failure("Graphic no longer available.")
             }
             let span = try shifted(item.outputStart, item.outputEnd, by: delta)
-            let still = timeline.cutaways.filter { $0.lane == item.lane && !targets.contains(.graphic($0.id)) }
+            let still = timeline.cutaways.filter { $0.lane == item.lane && !targets.contains(.graphic($0.id)) && !item.meets($0) }
             guard !collides(span, still.map { $0.outputStart...max($0.outputStart, $0.outputEnd) }) else {
                 throw PrecisionPicture.Failure("Another graphic occupies that lane.")
             }

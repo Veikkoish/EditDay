@@ -32,8 +32,8 @@ public struct TextCardPreset: Sendable, Equatable, Identifiable {
 }
 
 extension ProjectSession {
-    /// Adds a 3 s `text-card` motion cutaway at output time `time` as one strict history version (command
-    /// `text-add`). The piece is validated against the template; the cached render is made afterwards
+    /// Adds a 3 s `text-card` motion cutaway at output time `time`, on a free graphics track if there is one, as one strict history version
+    /// (command `text-add`). The piece is validated against the template; the cached render is made afterwards
     /// (`MotionPipeline.prepare`). Returns the new cutaway's id with the snapshot.
     public func addTextCard(_ preset: TextCardPreset, text: String, at time: Double,
                             expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
@@ -55,6 +55,7 @@ extension ProjectSession {
                              freeTrack: Bool = false, expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
         guard time.isFinite else { throw .user("Invalid start time.") }
         let dir = directory
+        let tracks = try await io.run { () throws(PipelineError) in EditorTrackState.load(directory: dir) }
         let snapshot = try await edit(command: command, expected: expected) { project, content throws(PipelineError) in
             let total = content.duration
             guard total > 0 else { throw .user("Import footage first.") }
@@ -62,18 +63,20 @@ extension ProjectSession {
             let start = max(0, min(time, total - length)), end = start + length
             // The card is placed by its output range (manualRange); the source anchors are only a fallback, so
             // it may start in a gap or run past the end of the footage.
-            let first = content.map.sourceTime(forOutput: start + 0.001)?.time ?? 0
-            let last = content.map.sourceTime(forOutput: end - 0.001)?.time ?? first
+            let from = content.map.sourceTime(forOutput: start + 0.001)?.time ?? 0
+            let to = content.map.sourceTime(forOutput: end - 0.001)?.time ?? from
             let id = CutawayEdit.nextID(project.cutaways)
-            var c = Cutaway(id: id, start: .t(first), end: .t(max(first, last)), kind: .motion, params: params)
+            var c = Cutaway(id: id, start: .t(from), end: .t(max(from, to)), kind: .motion, params: params)
             c.manualRange = start...end
-            if freeTrack {
-                let taken = Set(content.timeline.cutaways.filter { $0.outputStart < end - 1e-3 && $0.outputEnd > start + 1e-3 }.map(\.lane))
-                guard let lane = [0, 1].first(where: { !taken.contains($0) }) else {
-                    throw .user("G1 and G2 already show something here. Move the playhead and add it again.")
-                }
+            let open = [0, 1].filter { !tracks.locked.contains($0) && !tracks.hidden.contains($0) }
+            guard let first = open.first else { throw .user("G1 and G2 are locked or hidden. Unlock or show one of them first.") }
+            let taken = Set(content.editing.cutaways.filter { $0.outputStart < end - 1e-3 && $0.outputEnd > start + 1e-3 }.map(\.lane))
+            if let lane = open.first(where: { !taken.contains($0) }) {
                 c.lane = lane
-            }
+            } else if freeTrack {
+                let names = open.map(Cutaway.laneName).joined(separator: " and ")
+                throw .user("\(names) already \(open.count == 1 ? "has" : "have") something here. Move the playhead and add it again.")
+            } else { c.lane = first }
             var inputs = content.inputs
             inputs.project = project
             inputs.project.cutaways.append(c)

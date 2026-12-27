@@ -21,6 +21,16 @@ public enum TimelineBuilder {
         public var map: TimelineMap
         /// Project cutaways that are not in `timeline.cutaways`, with the reason.
         public var droppedCutaways: [DroppedCutaway] = []
+        /// Cutaways that are switched off, where they would play. Never drawn; edits see them (`editing`).
+        public var hiddenCutaways: [RenderTimeline.Cutaway] = []
+
+        /// The timeline as edits see it: hidden cutaways keep their places. Not for drawing.
+        public var editing: RenderTimeline {
+            guard !hiddenCutaways.isEmpty else { return timeline }
+            var all = timeline
+            all.cutaways += hiddenCutaways
+            return all
+        }
     }
 
     public static let minCardDuration = 0.25
@@ -33,8 +43,9 @@ public enum TimelineBuilder {
         buildDetailed(project: project, words: words, captions: captions, style: style).timeline
     }
 
+    /// `hidden`: cutaways that `project` leaves out because they are switched off.
     public static func buildDetailed(project: Project, words: WordTranscript?, captions: [CaptionCard]?,
-                                     style: CaptionStyle) -> Detailed {
+                                     style: CaptionStyle, hidden off: [Cutaway] = []) -> Detailed {
         let cuts = effectiveCuts(project)
         let pictureEnd = TimelineMap(cuts: cuts).duration
         // Older projects may retain a trailing sequence end after a picture was shortened.
@@ -114,7 +125,9 @@ public enum TimelineBuilder {
             return clipped.endMs > clipped.startMs ? clipped : nil
         }
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
-                        droppedCutaways: cutaways.dropped)
+                        droppedCutaways: cutaways.dropped,
+                        hiddenCutaways: hiddenCutaways(off, words: words, cuts: cuts, end: map.duration,
+                                                       talentSourceId: talentSource(project)?.id ?? speechSource))
     }
 
     /// A mapped caption and its grouped-card index.

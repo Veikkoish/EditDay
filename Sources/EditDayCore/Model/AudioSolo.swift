@@ -29,10 +29,16 @@ extension ProjectAudio {
         tracks.filter { ids.contains($0.id) }.map(\.level.gainDB).max() ?? 0
     }
 
-    /// Moves a row to `gainDB`, keeping the differences between its clips.
+    /// Moves a row to `gainDB`, keeping the differences between its clips: it stops where the quietest is about to reach the
+    /// bottom. A clip that is at the bottom already is silent on purpose and stays there while the others move.
     public func movingRow(_ ids: Set<UUID>, toGainDB gainDB: Double) -> ProjectAudio {
         guard gainDB.isFinite else { return self }
-        let change = min(0, max(-60, gainDB)) - rowGainDB(ids)
-        return tracks.filter { ids.contains($0.id) }.reduce(self) { $0.updatingTrack($1.id, gainDB: $1.level.gainDB + change) }
+        let row = tracks.filter { ids.contains($0.id) }, loudest = rowGainDB(ids), bottom = -60.0
+        let moving = loudest > bottom ? row.filter { $0.level.gainDB > bottom } : row
+        var change = min(0, max(bottom, gainDB)) - loudest
+        if let quietest = moving.map(\.level.gainDB).min(), row.contains(where: { $0.level.gainDB != loudest }) {
+            change = max(change, min(0, bottom + 0.1 - quietest))
+        }
+        return moving.reduce(self) { $0.updatingTrack($1.id, gainDB: $1.level.gainDB + change) }
     }
 }

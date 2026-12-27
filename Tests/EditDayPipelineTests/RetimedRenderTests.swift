@@ -24,7 +24,10 @@ import Testing
         try FileManager.default.removeItem(at: f.dir.appendingPathComponent(TranscriptFiles.wordsFile))
         try f.store.mutate(command: "test") { p in
             p.sources[0].duration = 8
-            p.cuts = [Cut(id: "c1", source: "a", in: 0.5, out: 2.5, outputStart: 0), Cut(id: "c2", source: "a", in: 3, out: 5, outputStart: 2),
+            // c1 starts half a source frame in: at double speed every output frame would otherwise fall exactly between two source
+            // frames, and either one is right.
+            let half = 0.5 / 30
+            p.cuts = [Cut(id: "c1", source: "a", in: 0.5 + half, out: 2.5 + half, outputStart: 0), Cut(id: "c2", source: "a", in: 3, out: 5, outputStart: 2),
                       Cut(id: "c3", source: "a", in: 5, out: 7, outputStart: 5)]
             p.cutaways = [(5.3, "k1", 1.0), (6.4, "k2", 2.0)].map { start, id, from in
                 var c = Cutaway(id: id, start: .t(start), end: .t(start + 0.5), kind: .video, asset: "media/a.mp4", params: .object(["in": .number(from)]))

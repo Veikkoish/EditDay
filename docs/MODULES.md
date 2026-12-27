@@ -48,7 +48,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
 | What `eday here` sees (selection, playhead) | Core `Persistence/EditorUIState`, App `ViewModels/UIStatePublisher` | Pipeline `Agent/HereReport` |
-| Hiding and muting (row names, H) | Core `Timeline/Editing/ItemVisibility`, `EditorTrackState` | App `Views/Timeline/` row headers; fields `hidden` in `Cut` and `Cutaway` |
+| Hiding and muting (row names, H) | Core `Timeline/Editing/ItemVisibility`, `EditorTrackState`; `timeline` = what is drawn, `editing` = with hidden overlays, for edits and collisions | App `Views/Timeline/` row headers; fields `hidden` in `Cut` and `Cutaway` |
 | Pulling later items along on delete and trim | Core `Timeline/PrecisionRipple` | `AudioRipple`; App `TimelineModel.pullsLater` |
 | Voice-over recording | Pipeline `Session/VoiceRecording`, `VoiceCapture` (chooses the recorder) | Media `Audio/AudioRecorder`, `EchoFreeRecorder`, `AudioOutput`; App `Views/RecordBar`, `Timeline/VoiceTakeLane` |
 | Right edge (inspector) | App `Views/Timeline/SelectionInspector` (`InspectorView`), `InspectorParts`, `PictureInspector` | Core `Model/PictureBackground`, `Timeline/GraphicFootprint`; snapshot `inspector` |

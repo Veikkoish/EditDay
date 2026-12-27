@@ -48,8 +48,7 @@ public enum PrecisionGroup {
         guard entries.count == pictures.count, pictures.isSubset(of: Set(cuts.map(\.id))) else {
             throw Failure("Picture no longer available.")
         }
-        guard graphics.isSubset(of: Set(project.cutaways.map(\.id))),
-              graphics.isSubset(of: Set(timeline.cutaways.map(\.id))) else {
+        guard graphics.isSubset(of: Set(project.cutaways.map(\.id))) else {
             throw Failure("Graphic no longer available.")
         }
         let cards = timeline.captions.filter { captions.contains($0.id) }

@@ -17,7 +17,7 @@ struct OverlayKeyContext {
 
 extension ProjectModel {
     func overlayContext(id: String) -> OverlayKeyContext? {
-        guard let clip = content.timeline.cutaways.first(where: { $0.id == id }),
+        guard let clip = content.editing.cutaways.first(where: { $0.id == id }),
               let cutaway = content.inputs.project.cutaways.first(where: { $0.id == id }) else { return nil }
         let grid = timeline.frames
         let editing = OverlayKeyframeEditing(start: clip.outputStart, end: clip.outputEnd, offset: clip.mediaOffset, grid: grid)

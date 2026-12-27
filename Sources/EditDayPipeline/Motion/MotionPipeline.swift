@@ -60,10 +60,10 @@ public struct MotionPipeline: Sendable {
 
     /// Like `ensureRendered`, for `eday render`: a piece whose render fails becomes a note and its id is returned in
     /// `failed` (the caller excludes it rather than drawing a stale file). The pieces that did render are still
-    /// recorded. `MotionError.cancelled` still aborts.
+    /// recorded. Hidden graphics are left alone: nobody sees them. `MotionError.cancelled` still aborts.
     public func ensure(projectDir: URL, progress: (@Sendable (String, Double) -> Void)? = nil) async throws(PipelineError) -> MotionEnsureOutcome {
         Self.sweepPartials(projectDir: projectDir)
-        let out = try await render(projectDir: projectDir, id: nil, force: false, tolerateFailures: true, progress: progress)
+        let out = try await render(projectDir: projectDir, id: nil, force: false, tolerateFailures: true, hidden: false, progress: progress)
         return MotionEnsureOutcome(notes: out.notes, failed: out.failed)
     }
 
@@ -75,11 +75,12 @@ public struct MotionPipeline: Sendable {
         return (out.pieces, out.notes)
     }
 
-    func render(projectDir: URL, id: String?, force: Bool, tolerateFailures: Bool,
+    func render(projectDir: URL, id: String?, force: Bool, tolerateFailures: Bool, hidden: Bool = true,
                 progress: (@Sendable (String, Double) -> Void)?)
         async throws(PipelineError) -> (pieces: [MotionPieceResult], notes: [String], failed: [String]) {
         let inputs = try RenderInputs.load(projectDir: projectDir)
-        let all = inputs.project.cutaways.filter { $0.kind == .motion }
+        let rows = EditorTrackState.load(directory: projectDir).hidden
+        let all = inputs.project.cutaways.filter { $0.kind == .motion && (hidden || !($0.hidden == true || rows.contains($0.lane))) }
         let targets = id.map { wanted in all.filter { $0.id == wanted } } ?? all
         if let id, targets.isEmpty {
             throw .user("no motion cutaway '\(id)'" + (all.isEmpty ? " (the project has none)" : " (ids: \(all.map(\.id).prefix(20).joined(separator: ", ")))"))

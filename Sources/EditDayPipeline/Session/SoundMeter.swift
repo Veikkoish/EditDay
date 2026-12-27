@@ -30,10 +30,11 @@ extension SessionContent {
     /// The content with everything but `solo` silent, for listening.
     func hearing(only solo: AudioSolo?) -> SessionContent {
         guard let solo else { return self }
-        let mix = inputs.project.audioMix ?? ProjectAudio(), alone = mix.hearing(only: solo)
-        guard alone != mix || solo == .camera else { return self }
+        let mix = inputs.project.audioMix ?? ProjectAudio()
+        // The soloed clips are gone. (Not "the mix stays the same": it can be what solo asks for already, with overlays still heard.)
+        if case .tracks(let ids) = solo, !mix.tracks.contains(where: { ids.contains($0.id) }) { return self }
         var copy = self
-        copy.inputs.project.audioMix = alone
+        copy.inputs.project.audioMix = mix.hearing(only: solo)
         for i in copy.inputs.detailed.timeline.cutaways.indices { copy.inputs.detailed.timeline.cutaways[i].includeAudio = false }
         return copy
     }

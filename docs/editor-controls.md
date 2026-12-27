@@ -60,7 +60,7 @@ Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspecto
 
 ## Graphics and Blender panels
 - **Graphics (⌘8):** a card for every graphic in the video, with all its settings under it. **Add** makes a new one from a template. **Use These Colors in Every Graphic** copies its colors to the others in one undo step.
-- **Blender:** a card for every 3D shot. Try quality, samples, light, zoom and background with **Preview This Frame**, which changes nothing in the video. **Render** makes the whole shot and swaps it in. Settings you have not rendered stay in the panel until you render or press **Reset**.
+- **Blender:** a card for every 3D shot. Try quality, samples, light, zoom and background with **Preview This Frame**, which changes nothing in the video. The test frame shows in the top bar, where it can be cancelled; closing the project stops it. **Render** makes the whole shot and swaps it in. Settings you have not rendered stay in the panel until you render or press **Reset**.
 - Select a graphic to change its text, its rows (labels, events) and its **Look**: text, accent and line color, line width. The names are the same for every graphic, also for the ones the agent makes when it follows the page rules.
 - `eday blender frame <clip> --at 1.5 --samples 32` makes one full-size frame of a Blender shot, to judge it before a long render.
 
@@ -68,5 +68,5 @@ Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspecto
 - **⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5** show Transcript, Captions, Media, Audio, Titles in the left panel (Window menu area, also in the ⌘/ sheet).
 - **Audio tab:** music browser (Catalog, Local, platform links). After a catalog search, the **Artist** menu filters the results by creator; the person-plus button asks Openverse for more by that artist; the x returns to the normal search. **Add Audio…**, **Align Mic…** (aligns a separate recording to the camera audio automatically) and **Mixer…** sit under the list.
 - **Record** puts a red row under the others and draws the waveform while you speak. **Leave out speakers** keeps what the Mac's speakers play out of the recording; with headphones it changes nothing.
-- **Mixer** (also in the timeline toolbar): one card per sound row with **M** (mute), **S** (hear only this row; listening only, never saved or exported), a level and a meter; start, fades and platforms are under "…". **Final loudness** sets the LUFS of the export; until you choose one, quiet videos are raised and loud ones left alone.
+- **Mixer** (also in the timeline toolbar): one card per sound row with **M** (mute), **S** (hear only this row; listening only, never saved or exported), a level and a meter; start, fades and platforms are under "…". **Final loudness** sets the LUFS of the export; until you choose one, quiet videos are raised and loud ones left alone. The preview follows it once the video has been exported. A row moves with the differences between its clips kept.
 - **Timeline audio rows (A2, A3…):** speaker button mutes; the slider sets -60 to 0 dB. Dragging previews only; releasing saves one undoable edit.

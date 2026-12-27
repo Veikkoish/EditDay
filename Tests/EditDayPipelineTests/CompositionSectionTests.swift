@@ -90,9 +90,25 @@ import Testing
         for range in [0..<ms(content.duration), ms(clip.outputStart)..<ms(clip.outputEnd)] {
             for (cutout, expected) in [(true, PictureBackground.cutout), (false, .recorded)] {
                 try await session.setBackground(cutout: cutout, startMs: range.lowerBound, endMs: range.upperBound, expected: await session.state().base)
-                #expect(PictureBackground.of(range, in: await session.content.timeline.compositionSections) == expected)
+                #expect(await session.content.background(range) == expected)
             }
         }
+        #expect(try fixture.store.load().compositionSections == nil)
+    }
+
+    /// Projects with the older cutout of the whole video: it holds without any section.
+    @Test func backgroundOfAWholeVideoCutoutReadsBack() async throws {
+        let fixture = try SessionFixture()
+        try fixture.store.mutate(command: "t") { $0.layout = .cutout; return "t" }
+        let session = try await ProjectSession.open(fixture.dir, watch: false), end = Int((await session.content.duration * 1000).rounded())
+        #expect(await session.content.background(0..<end) == .cutout)
+        try await session.setBackground(cutout: false, startMs: 0, endMs: 1000, expected: await session.state().base)
+        #expect(await session.content.background(0..<1000) == .recorded)
+        #expect(await session.content.background(1000..<end) == .cutout)
+        try await session.setBackground(cutout: false, startMs: 0, endMs: end, expected: await session.state().base)
+        #expect(await session.content.background(0..<end) == .recorded)
+        try await session.setBackground(cutout: true, startMs: 0, endMs: end, expected: await session.state().base)
+        #expect(await session.content.background(0..<end) == .cutout)
         #expect(try fixture.store.load().compositionSections == nil)
     }
 }

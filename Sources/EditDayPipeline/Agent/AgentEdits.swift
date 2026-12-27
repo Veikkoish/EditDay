@@ -50,7 +50,7 @@ public struct AgentEdits: Sendable {
     /// new picture land together.
     public func set(_ id: String, _ fields: [AgentField]) async throws(PipelineError) -> AgentEditResult {
         let opened = try await open(), dir = projectDir
-        if id.hasPrefix("V1:") { return try await setMarks(id, fields, opened) }
+        if id.hasPrefix("V1:") { return try await setClip(id, fields, opened) }
         let index = try ProjectSession.cutawayIndex(id, in: opened.project)
         let original = opened.project.cutaways[index]
         var project = opened.project
@@ -60,7 +60,8 @@ public struct AgentEdits: Sendable {
             return AgentEditResult(version: opened.base.version, id: id, lines: ["\(id) already has those values; nothing changed"])
         }
         var piece: MotionPiece?, note: [String] = []
-        if changed.kind == .motion {
+        // Nobody sees a graphic that is only being hidden, so it need not be drawn.
+        if changed.kind == .motion, !(changed.hidden == true && fields.map(\.key) == ["hidden"]) {
             var inputs = opened.content.inputs
             inputs.project = project
             let resolved = try MotionPieces.resolve(changed, inputs: inputs, projectDir: dir,
@@ -82,8 +83,18 @@ public struct AgentEdits: Sendable {
         return AgentEditResult(version: saved.version, id: id, lines: ["set \(id) \(what) (v\(saved.version))"] + note)
     }
 
-    /// A V1 clip takes only the fields of its marks here.
-    private func setMarks(_ id: String, _ fields: [AgentField], _ opened: Opened) async throws(PipelineError) -> AgentEditResult {
+    /// A V1 clip takes `hidden`, or the fields of its marks.
+    private func setClip(_ id: String, _ fields: [AgentField], _ opened: Opened) async throws(PipelineError) -> AgentEditResult {
+        if let hidden = fields.first(where: { $0.key == "hidden" }) {
+            guard fields.count == 1 else { throw .user("change hidden and the marks of a V1 clip in separate commands") }
+            let off = try hidden.hides(), item = ItemVisibility.Item.picture(String(id.dropFirst(3)))
+            guard let isOff = ItemVisibility.isOff(item, in: opened.project) else { throw .user("No clip \(id) on V1 (see eday timeline)") }
+            guard off != isOff else {
+                return AgentEditResult(version: opened.base.version, id: id, lines: ["\(id) already has those values; nothing changed"])
+            }
+            let saved = try await opened.session.setOff([item], off: off, name: id, expected: opened.base)
+            return AgentEditResult(version: saved.version, id: id, lines: ["set \(id) hidden=\(hidden.value) (v\(saved.version))"])
+        }
         let clip = try MarkClip.find(id, in: opened.content), before = clip.marks(in: opened.project)
         let marks = try AgentField.marks(fields, on: clip, before)
         guard marks != before else {

@@ -28,7 +28,7 @@ extension ProjectSession {
     /// Media is made first, without holding up other edits; `progress` receives 0…1 over all of it. Command `reverse`.
     @discardableResult
     public func reverseClips(_ targets: [PrecisionTarget], progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> ProjectSnapshot {
-        let project = snapshot.project, shown = content.timeline.cutaways
+        let project = snapshot.project, shown = content.editing.cutaways
         var pictures: [PictureTurn] = [], overlays: [OverlayTurn] = []
         let clips = targets.filter { Self.canReverse($0, in: project) }
         let lengths = clips.map { target -> Double in
@@ -47,7 +47,7 @@ extension ProjectSession {
             switch target {
             case .picture(let id): pictures.append(try await turn(picture: id, project: project, progress: step))
             case .graphic(let id):
-                guard let item = shown.first(where: { $0.id == id }) else { throw .user("Show the track before reversing its clip.") }
+                guard let item = shown.first(where: { $0.id == id }) else { throw .user("Its words are cut, so there is nothing to reverse.") }
                 overlays.append(try await turn(overlay: item, progress: step))
             case .caption, .audio: break
             }
@@ -56,10 +56,10 @@ extension ProjectSession {
         let count = pictures.count + overlays.count
         let turnedPictures = pictures, turnedOverlays = overlays
         return try await edit(command: "reverse", expected: nil) { project, content throws(PipelineError) in
-            for turn in turnedPictures { try Self.apply(turn, to: &project, timeline: content.timeline) }
+            for turn in turnedPictures { try Self.apply(turn, to: &project, timeline: content.editing) }
             for turn in turnedOverlays {
                 guard let i = project.cutaways.firstIndex(where: { $0.id == turn.before.id }), project.cutaways[i].asset == turn.before.asset,
-                      let now = content.timeline.cutaways.first(where: { $0.id == turn.before.id }),
+                      let now = content.editing.cutaways.first(where: { $0.id == turn.before.id }),
                       now.mediaOffset == turn.before.mediaOffset, abs(now.duration - turn.before.duration) < 1e-6 else { throw Self.clipChanged }
                 project.cutaways[i].asset = turn.asset
                 let hold = project.cutaways[i].stabilize?.hold.map { max(0, turn.end - $0) }
