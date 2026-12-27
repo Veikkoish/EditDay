@@ -133,6 +133,41 @@ import Testing
         #expect(try b.project().sources.count == 1)
     }
 
+    @Test func oneFrameOfAPlacedShotTriesSettingsAndChangesNothing() async throws {
+        let b = try BlenderFixture()
+        let made = try await b.shots.add(b.request(.time(1, seconds: 2)) { $0.name = "Lamp" })
+        let before = try b.project(), clip = try #require(made.id)
+        var request = BlenderShots.RenderRequest(id: clip)
+        (request.settings, request.samples) = (["light=2"], 64)
+        let frame = try await b.shots.frame(request, at: 0.5)
+        let job = try #require(b.blender.calls(.shot).last?.job)
+        #expect(job["first"] == .int(15) && job["last"] == .int(16) && job["samples"] == .int(64) && job["values"]?["light"]?.doubleValue == 2)
+        #expect(frame.time == 0.5 && frame.width == 320 && frame.height == 568, "full size, as in the final render")
+        #expect(FileManager.default.fileExists(atPath: frame.path) && frame.path.contains("/derived/blender/"))
+        #expect(try b.project() == before)
+        #expect(try await b.shots.frame(.init(id: clip), at: 99).time == Double(59) / 30, "kept inside the shot")
+        await #expect(throws: PipelineError.self) { try await b.shots.frame(.init(id: "S1"), at: 0) }
+        request.samples = 0
+        await #expect(throws: PipelineError.self) { try await b.shots.frame(request, at: 0) }
+
+        let session = try await ProjectSession.open(b.f.dir, watch: false)
+        let content = await session.content
+        func shown(_ time: Double) -> Double? { BlenderShots.shotTime(of: clip, at: time, project: before, timeline: content.timeline) }
+        #expect(abs(try #require(shown(1.75)) - 0.75) < 0.05 && shown(0.5) == nil && shown(3.5) == nil)
+    }
+
+    /// More samples make the same picture cleaner; it does not become another shot or another quality.
+    @Test func samplesOfOneShotCanBeSet() async throws {
+        let b = try BlenderFixture()
+        let made = try await b.shots.add(b.request(.time(1, seconds: 1)))
+        var request = BlenderShots.RenderRequest(id: try #require(made.id))
+        request.samples = 32
+        #expect(try await b.shots.render(request).changed)
+        let recipe = try #require(try b.project().sources.last?.blender)
+        #expect(recipe.samples == 32 && recipe.quality == "draft" && recipe.step == 3)
+        #expect(try await b.shots.render(BlenderShots.RenderRequest(id: request.id)).changed == false, "rendering again keeps the samples")
+    }
+
     @Test func settingsAreCheckedBeforeBlenderStarts() async throws {
         let apply = { (items: [String]) throws(PipelineError) in try BlenderShotSettings.applying(items, to: ["zoom": .number(2)], shot: "orbit") }
         #expect(try apply(["turn=60", "zoom=", "dof=off", "hide=Plane, Cube"]) ==

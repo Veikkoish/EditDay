@@ -1,13 +1,20 @@
 {
   "type": "object",
-  "cues": ["event0", "event1", "event2", "event3"],
+  "cues": [
+    "event0",
+    "event1",
+    "event2",
+    "event3"
+  ],
   "additionalProperties": false,
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "title": "Title"
     },
     "events": {
       "type": "array",
+      "title": "Events",
       "minItems": 1,
       "maxItems": 4,
       "items": {
@@ -15,10 +22,12 @@
         "additionalProperties": false,
         "properties": {
           "when": {
-            "type": "string"
+            "type": "string",
+            "title": "When"
           },
           "what": {
-            "type": "string"
+            "type": "string",
+            "title": "What"
           }
         },
         "required": [
@@ -26,6 +35,31 @@
           "what"
         ]
       }
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
+    },
+    "lineColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Line color",
+      "default": "#FFFFFF"
+    },
+    "lineWidth": {
+      "type": "number",
+      "title": "Line width",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 24
     }
   },
   "required": [

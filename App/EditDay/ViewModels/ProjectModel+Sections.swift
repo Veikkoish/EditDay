@@ -23,6 +23,16 @@ extension ProjectModel {
         }
     }
 
+    func setBackground(cutout: Bool, _ range: Range<Int>) {
+        playback.pause()
+        if cutout { setCutoutPaused(false) }
+        Task { [base] in
+            _ = await commit { session throws(PipelineError) in
+                try await session.setBackground(cutout: cutout, startMs: range.lowerBound, endMs: range.upperBound, expected: base)
+            }
+        }
+    }
+
     func clearSection(startMs: Int, endMs: Int) {
         playback.pause()
         Task { [base] in

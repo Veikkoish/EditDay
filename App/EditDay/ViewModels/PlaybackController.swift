@@ -101,6 +101,7 @@ final class PlaybackController {
     }
 
     func shutdown() {
+        solo = nil
         task?.cancel()
         dropTrim()
         generation += 1
@@ -123,18 +124,21 @@ final class PlaybackController {
     @ObservationIgnored private var holdingPlayhead = false
     @ObservationIgnored private var rebuilding = false
 
+    /// Set in the Mixer to hear one row alone. Listening only: never saved or exported.
+    @ObservationIgnored var solo: AudioSolo?
+
     func rebuild(session: ProjectSession, debounce: Bool = true) {
         generation += 1
         rebuilding = true
         let mine = generation
-        let useProxies = useProxies
+        let useProxies = useProxies, solo = solo
         task?.cancel()
         task = Task { [weak self] in
             if debounce {
                 do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             }
             do throws(PipelineError) {
-                let new = try await PreviewBuilder.makePlayerItem(session, useProxies: useProxies)
+                let new = try await PreviewBuilder.makePlayerItem(session, useProxies: useProxies, solo: solo)
                 guard let self, mine == self.generation else { return }
                 self.install(new)
             } catch {

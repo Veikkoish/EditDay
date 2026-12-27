@@ -1,7 +1,33 @@
 import Foundation
 
+/// The usual heights for a graphic.
+public enum GraphicPlace: String, CaseIterable, Sendable { case top, middle, bottom }
+
 /// Where a cutaway graphic lands on the 9:16 canvas, for safe-zone checks and the app's preview flag.
 public enum GraphicFootprint {
+    /// Room kept free of phone buttons and titles above and below a graphic.
+    static let topEdge = 0.12, bottomEdge = 0.8
+
+    /// Whether it is small enough for top, middle and bottom to differ.
+    public static func canPlace(_ box: NormalizedRect, _ t: OverlayTransform) -> Bool { box.height * t.scale <= 0.6 }
+
+    /// `t` moved up or down so the graphic sits at `place`.
+    public static func placed(_ box: NormalizedRect, _ t: OverlayTransform, at place: GraphicPlace) -> OverlayTransform {
+        var moved = t
+        let height = box.height * t.scale, centre = box.y + box.height / 2
+        switch place {
+        case .top: moved.y = topEdge + height / 2 - centre
+        case .middle: moved.y = 0.5 - centre
+        case .bottom: moved.y = bottomEdge - height / 2 - centre
+        }
+        return moved
+    }
+
+    /// Where it sits now, nil when it is somewhere else.
+    public static func place(_ box: NormalizedRect, _ t: OverlayTransform) -> GraphicPlace? {
+        GraphicPlace.allCases.first { abs(placed(box, t, at: $0).y - t.y) < 0.002 }
+    }
+
     /// Mirrors the compositor: scale about the box center, then move by x/y canvas fractions (positive y is down).
     public static func rect(_ box: NormalizedRect, _ t: OverlayTransform) -> NormalizedRect {
         let w = box.width * t.scale

@@ -6,7 +6,7 @@ enum ShortcutAction: String, CaseIterable {
     case selectAll, extendSelection
     case snap, zoomIn, zoomOut, fit, zoomSelection
     case undo, redo, export, shortcutSheet, toggleLibrary
-    case showTranscript, showCaptions, showMedia, showAudio, showText, showColors, bypassGrades, showAgent
+    case showTranscript, showCaptions, showMedia, showAudio, showText, showColors, bypassGrades, showAgent, showGraphics, showMixer
 }
 
 enum ShortcutGroup: String, CaseIterable {
@@ -71,7 +71,7 @@ enum Shortcuts {
               equivalent: .init("3", modifiers: .command)),
         .init(action: .showAudio, group: .general, title: "Show Audio", keys: "⌘4",
               equivalent: .init("4", modifiers: .command)),
-        .init(action: .showText, group: .general, title: "Show Text", keys: "⌘5",
+        .init(action: .showText, group: .general, title: "Show Titles", keys: "⌘5",
               equivalent: .init("5", modifiers: .command)),
         .init(action: .showColors, group: .general, title: "Show / Hide Colors", keys: "⌘6",
               equivalent: .init("6", modifiers: .command)),
@@ -79,6 +79,10 @@ enum Shortcuts {
               equivalent: .init("d", modifiers: [.command, .shift])),
         .init(action: .showAgent, group: .general, title: "Show / Hide Agent", keys: "⌘7",
               equivalent: .init("7", modifiers: .command)),
+        .init(action: .showGraphics, group: .general, title: "Show / Hide Graphics", keys: "⌘8",
+              equivalent: .init("8", modifiers: .command)),
+        .init(action: .showMixer, group: .general, title: "Show / Hide Mixer", keys: "⌘9",
+              equivalent: .init("9", modifiers: .command)),
         .init(action: .shortcutSheet, group: .general, title: "Keyboard Shortcuts", keys: "⌘/  or  ?",
               equivalent: .init("/", modifiers: .command)),
     ]
@@ -144,6 +148,8 @@ enum Shortcuts {
         case .showColors: project.panels.toggle(.colors)
         case .bypassGrades: project.panels.show(.colors); project.color.bypass.toggle()
         case .showAgent: project.panels.toggle(.agent)
+        case .showGraphics: project.panels.toggle(.graphics)
+        case .showMixer: project.panels.toggle(.mixer)
         case .shortcutSheet, .toggleLibrary: break
         }
     }

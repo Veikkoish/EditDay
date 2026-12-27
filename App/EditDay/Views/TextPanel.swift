@@ -1,7 +1,7 @@
 import EditDayPipeline
 import SwiftUI
 
-/// The Text tab: presets that add a `text-card` motion piece at the playhead (one strict edit) and select it, so the
+/// The Titles tab: presets that add a `text-card` motion piece at the playhead (one strict edit) and select it, so the
 /// Inspector opens its motion editor for size, position, color and box.
 struct TextPanel: View {
     let model: ProjectModel
@@ -48,6 +48,7 @@ struct TextPanel: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!hasFootage || busy)
+                    .accessibilityIdentifier("title-preset-\(preset.name)")
                     .help("Add a \(preset.name.lowercased()) card for 3 s at the playhead")
                 }
             }

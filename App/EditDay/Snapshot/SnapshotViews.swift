@@ -45,6 +45,13 @@ enum SnapshotKind: String, CaseIterable {
     case headerWork = "header-work"
     /// A photo or video overlay (`--select <id>`) with a camera move and highlights, and the Extract Audio sheet.
     case pictureEditor = "picture-editor"
+    /// The settings of a motion graphic (`--select <id>`).
+    case graphic
+    /// The Blender panel (`--select <source>`), with a frame made earlier if there is one.
+    case blender
+    /// The right edge alone (`--select` as for `timeline`; nothing = the whole video). `--native` draws the real controls with every group open.
+    case inspector
+    case mixer
     case text
     case textEdit = "text-edit"
     /// A Lower third text card added at `--time` on a scratch copy and rendered, shown on the phone preview.
@@ -54,7 +61,7 @@ enum SnapshotKind: String, CaseIterable {
     func makeView(projectDir: URL, time: Double? = nil, select: String? = nil,
                   preset: String? = nil) async throws -> AnyView {
         let paths = EditDayPaths()
-        let sampleAudio = self == .audio || self == .timelineAudio
+        let sampleAudio = self == .audio || self == .timelineAudio || self == .mixer
         let dir = preset == nil && !sampleAudio && self != .phoneText && self != .pictureEditor && self != .reviewEmpty ? projectDir : try Self.scratchCopy(of: projectDir)
         if sampleAudio { try Self.addSampleAudio(to: dir) }
         let model = try await ProjectModel.open(dir, paths: paths, live: false)
@@ -67,6 +74,28 @@ enum SnapshotKind: String, CaseIterable {
             }) else { throw PipelineError.user(model.errorMessage ?? "--preset \(preset) failed") }
         }
         switch self {
+        case .mixer:
+            await MixerMeter.preload(model)
+            return AnyView(Mixer(model: model, still: true, now: time ?? 2).frame(width: select.flatMap(Double.init) ?? 300).background(Surface.panel))
+        case .graphic:
+            guard let cutaway = model.content.inputs.project.cutaways.first(where: { $0.kind == .motion && (select == nil || $0.id == select) }) else {
+                throw PipelineError.user("--select: no motion graphic")
+            }
+            model.timeline.selected = .graphic(cutaway.id)
+            await model.timeline.loadMotionStatus()
+            await ClipThumbnail.preload(model)
+            return AnyView(GraphicsPanel(model: model, still: true).frame(width: 340).background(Surface.panel)
+                .environment(\.snapshotTemplates, MotionPipeline().templates()))
+        case .inspector:
+            try await selectStill(model, select)
+            let templates = MotionPipeline().templates()
+            let native = CommandLine.arguments.contains("--native")
+            return AnyView(InspectorView(model: model, still: !native, now: stillTime(model, time))
+                .environment(\.snapshotTemplates, templates).environment(\.snapshotFoldsOpen, native).frame(width: 300, height: native ? 1500 : 900).background(Surface.panel))
+        case .blender:
+            await ClipThumbnail.preload(model)
+            model.blender.showStill(model, source: select)
+            return AnyView(BlenderPanel(model: model, shots: model.blender, still: true).frame(width: 340).background(Surface.panel))
         case .textEdit:
             guard let preset = TextCardPreset.all.first(where: { $0.name == "Quote" }) else { throw PipelineError.user("Missing text preset") }
             var card = Cutaway(id: "draft", start: .t(0), end: .t(3), kind: .motion,
@@ -144,7 +173,8 @@ enum SnapshotKind: String, CaseIterable {
         case .timelineAudio:
             return try await timeline(model, time: time, select: select)
         case .style:
-            return AnyView(StyleInspector(model: model, still: true).frame(width: 340, height: 640))
+            model.captionStyleOpen = true
+            return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: 340, height: 680))
         case .shortcuts:
             return AnyView(ShortcutSheet().frame(width: 640))
         case .publish:
@@ -214,7 +244,7 @@ enum SnapshotKind: String, CaseIterable {
     }
 
     @MainActor
-    private func timeline(_ model: ProjectModel, time: Double?, select: String?) async throws -> AnyView {
+    private func selectStill(_ model: ProjectModel, _ select: String?) async throws {
         // `--select a,b,c`: the first plain, the rest ⌘-toggled into a multi-selection.
         for (n, item) in (select?.split(separator: ",").map(String.init) ?? []).enumerated() {
             let target: PrecisionTarget
@@ -223,20 +253,27 @@ enum SnapshotKind: String, CaseIterable {
                 target = .caption(model.content.timeline.captions[found.id].id)
             } else if item.hasPrefix("picture:"), let i = Int(item.dropFirst(8)), model.content.map.entries.indices.contains(i) {
                 target = .picture(model.content.map.entries[i].cutID)
+            } else if item.hasPrefix("audio:"), let i = Int(item.dropFirst(6)),
+                      let tracks = model.content.inputs.project.audioMix?.tracks, tracks.indices.contains(i) {
+                target = .audio(tracks[i].id)
             } else if model.timeline.blocks.contains(where: { $0.id == item }) {
                 target = .graphic(item)
             } else {
-                throw PipelineError.user("--select: no cutaway, picture:N or caption card '\(item)'")
+                throw PipelineError.user("--select: no cutaway, picture:N, audio:N or caption card '\(item)'")
             }
             if n == 0 { model.timeline.selected = target } else { model.timeline.selection.toggle(target) }
         }
-        model.inspectorTab = .selection
         switch model.timeline.selected {
         case .picture(let id): model.stabilizer.showStill(StabilizationInfo.of("V1:" + id, in: model.content), for: "V1:" + id)
         case .graphic(let id): model.stabilizer.showStill(StabilizationInfo.of(id, in: model.content), for: id)
         default: break
         }
         await model.timeline.loadMotionStatus()
+    }
+
+    @MainActor
+    private func timeline(_ model: ProjectModel, time: Double?, select: String?) async throws -> AnyView {
+        try await selectStill(model, select)
         let t = stillTime(model, time)
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
         await ImportedAudioLane.preload(model: model)
@@ -257,10 +294,7 @@ enum SnapshotKind: String, CaseIterable {
                 }
                 .frame(width: 1079)
                 Divider()
-                InspectorView.snapshot(tab: .selection) {
-                    SelectionInspector(model: model, still: true)
-                }
-                .frame(width: 320)
+                InspectorView(model: model, still: true, now: t).frame(width: 320)
             }
             .environment(\.snapshotTemplates, templates)
             .frame(width: 1400, height: 420, alignment: .top)
@@ -317,7 +351,6 @@ enum SnapshotKind: String, CaseIterable {
         let limits = EditorLayout.timelineHeights(window: size.height, audioRows: model.timeline.audioRows.count)
         let timelineHeight = tall ? limits.max : limits.ideal
         let top = size.height - EditorLayout.headerHeight - 2 * EditorLayout.dividerWidth - timelineHeight
-        model.inspectorTab = .style
         let fixed = EditorLayout.TimelineHeights(min: timelineHeight, ideal: timelineHeight, max: timelineHeight)
         let selected = listed.first { $0.title == model.title }?.path
         return AnyView(
@@ -352,7 +385,7 @@ enum SnapshotKind: String, CaseIterable {
                             }
                             .frame(width: layout.preview).background(Surface.panel)
                             Divider()
-                            InspectorView.snapshot(tab: .style) { StyleInspector(model: model, still: true) }
+                            InspectorView(model: model, still: true, now: t)
                                 .frame(width: layout.inspector).background(Surface.panel)
                         }
                         .frame(height: top)

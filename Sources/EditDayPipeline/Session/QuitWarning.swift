@@ -22,6 +22,7 @@ public struct QuitWarning: Equatable, Sendable {
         guard let first = working.first else { return nil }
         let more = working.count - 1
         return QuitWarning(title: "Quit while EditDay is working?",
-                           message: "“\(first)”\(more == 0 ? " is" : " and \(counted(more, "other task")) are") not finished. Quitting stops \(more == 0 ? "it" : "them").")
+                           message: "“\(first)”\(more == 0 ? " is" : " and \(counted(more, "other task")) are") not finished. "
+                               + "Quitting stops \(more == 0 ? "it" : "them").")
     }
 }

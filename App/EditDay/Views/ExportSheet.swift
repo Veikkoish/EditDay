@@ -169,8 +169,8 @@ struct ExportSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if let file = finished {
-                Label(file.lastPathComponent, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green).textSelection(.enabled)
+                Button { model.revealExport(file) } label: { Label(file.lastPathComponent, systemImage: "checkmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.green).pointerStyle(.link).help("Show it in Finder")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,13 +218,7 @@ struct ExportSheet: View {
     @ViewBuilder private var actions: some View {
         if let file = finished, model.renderProgress == nil {
             Button("Export Again") { model.render(platform: platformID, options: options) }.disabled(busy)
-            Button("Reveal in Finder") {
-                if FileManager.default.fileExists(atPath: file.path) {
-                    NSWorkspace.shared.activateFileViewerSelecting([file])
-                } else {
-                    NSWorkspace.shared.open(file.deletingLastPathComponent())
-                }
-            }
+            Button("Reveal in Finder") { model.revealExport(file) }
             .keyboardShortcut(.defaultAction)
         } else {
             Button("Export") { model.render(platform: platformID, options: options) }

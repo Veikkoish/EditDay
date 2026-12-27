@@ -48,4 +48,23 @@ import Testing
             _ = try await session.setAudioMix(mix.updatingTrack(id, gainDB: -10), expected: EditBase(start))
         }
     }
+
+    @Test func theChosenLoudnessReachesTheExportAndSoloDoesNot() async throws {
+        let (session, fixture, id) = try await opened()
+        defer { withExtendedLifetime(fixture) {} }
+        let start = await session.snapshot
+        #expect(await session.content.inputs.audio == .default)
+        var mix = try #require(start.project.audioMix)
+        mix.loudness = -18
+        _ = try await session.setAudioMix(mix, expected: EditBase(start))
+        let content = await session.content
+        #expect(content.inputs.audio.integratedLUFS == -18 && content.inputs.audio.turnsDown == true)
+        let alone = content.hearing(only: .tracks([id])).inputs.project.audioMix
+        #expect(alone?.camera.muted == true && alone?.tracks.first?.level.muted == false)
+        #expect(await session.snapshot.project.audioMix == mix)
+
+        mix.loudness = 3
+        let base = EditBase(await session.snapshot), wrong = mix
+        await #expect(throws: PipelineError.self) { _ = try await session.setAudioMix(wrong, expected: base) }
+    }
 }

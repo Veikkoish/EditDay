@@ -62,10 +62,7 @@ extension TimelineModel {
         switch row {
         case .captions:
             if let shown = content.captions.first(where: { $0.outputStart <= time && time < $0.outputEnd }) {
-                let caption = content.timeline.captions[shown.id]
-                if caption.isManual { setOff([.manualCaption(caption.id)], off: true, name: "a caption") } else {
-                    project.setCaption(project.captionTarget(shown), text: "")
-                }
+                hide(shown)
             } else if let hidden = content.hiddenCaptions.first(where: { $0.outputStart <= time && time < $0.outputEnd }) {
                 project.showCaption(hidden)
             }
@@ -86,6 +83,44 @@ extension TimelineModel {
             toggle(.audio(track.id), name: track.name)
         }
     }
+
+    private func hide(_ shown: CaptionItem) {
+        guard let project else { return }
+        let caption = project.content.timeline.captions[shown.id]
+        if caption.isManual { setOff([.manualCaption(caption.id)], off: true, name: "a caption") } else {
+            project.setCaption(project.captionTarget(shown), text: "")
+        }
+    }
+
+    // MARK: - The selected item
+
+    func isOff(_ target: PrecisionTarget) -> Bool {
+        guard let project = project?.content.inputs.project else { return false }
+        return switch target {
+        case .picture(let id): ItemVisibility.isOff(.picture(id), in: project) ?? false
+        case .graphic(let id): ItemVisibility.isOff(.graphic(id), in: project) ?? false
+        case .audio(let id): ItemVisibility.isOff(.audio(id), in: project) ?? false
+        // A hidden caption is not on the timeline, so it cannot be selected.
+        case .caption: false
+        }
+    }
+
+    /// The same as H over the item.
+    func toggleOff(_ target: PrecisionTarget) {
+        guard let project, !committing, !isLocked(target) else { return }
+        let content = project.content
+        switch target {
+        case .picture(let id): toggle(.picture(id), name: "a clip's picture")
+        case .graphic(let id): toggle(.graphic(id), name: content.inputs.project.cutaways.first { $0.id == id }?.title ?? id)
+        case .audio(let id): toggle(.audio(id), name: content.inputs.project.audioMix?.tracks.first { $0.id == id }?.name ?? "a sound")
+        case .caption(let id):
+            guard let i = content.timeline.captions.firstIndex(where: { $0.id == id }), content.captions.indices.contains(i) else { return }
+            hide(content.captions[i])
+        }
+    }
+
+    /// Mutes or plays the camera sound of one clip.
+    func toggleSound(ofClip id: String) { toggle(.cameraSound(id), name: "a clip's sound") }
 
     private func toggle(_ item: ItemVisibility.Item, name: String) {
         guard let project, let off = ItemVisibility.isOff(item, in: project.content.inputs.project) else { return }

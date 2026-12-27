@@ -1,19 +1,28 @@
 {
   "type": "object",
-  "cues": ["from", "to", "send", "result"],
+  "cues": [
+    "from",
+    "to",
+    "send",
+    "result"
+  ],
   "additionalProperties": false,
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "title": "Title"
     },
     "from": {
-      "type": "string"
+      "type": "string",
+      "title": "From"
     },
     "to": {
-      "type": "string"
+      "type": "string",
+      "title": "To"
     },
     "fromIcon": {
       "type": "string",
+      "title": "From picture",
       "enum": [
         "tower",
         "phone",
@@ -24,6 +33,7 @@
     },
     "toIcon": {
       "type": "string",
+      "title": "To picture",
       "enum": [
         "tower",
         "phone",
@@ -33,10 +43,37 @@
       ]
     },
     "item": {
-      "type": "string"
+      "type": "string",
+      "title": "What moves"
     },
     "result": {
-      "type": "string"
+      "type": "string",
+      "title": "Result"
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
+    },
+    "lineColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Line color",
+      "default": "#FFFFFF"
+    },
+    "lineWidth": {
+      "type": "number",
+      "title": "Line width",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 24
     }
   },
   "required": [

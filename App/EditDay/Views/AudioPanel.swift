@@ -9,7 +9,6 @@ struct AudioPanel: View {
     let model: ProjectModel
     @AppStorage("mediaBrowseFolder") private var browseFolder = ""
     @State private var addingAudio = false
-    @State private var showMixer = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -21,8 +20,7 @@ struct AudioPanel: View {
                 Button("Align Mic…") { chooseAudio(align: true) }
                     .disabled(model.content.map.entries.isEmpty)
                     .help("Import a separate mic recording and line it up with the camera audio automatically")
-                Button("Mixer…") { showMixer = true }
-                    .popover(isPresented: $showMixer) { AudioMixer(model: model) }
+                Button("Mixer") { model.panels.show(.mixer) }.help("Levels of every sound row (⌘9)")
                 if addingAudio { ProgressView().controlSize(.small) }
             }
             .controlSize(.small)

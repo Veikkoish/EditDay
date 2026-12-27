@@ -66,6 +66,11 @@ public struct RenderInputs: Sendable, Equatable {
         if let color = project.captions.outlineColor { style.caption.outlineColor = color }
         if let width = project.captions.outlineWidth { style.caption.outlineWidth = min(0.4, max(0, width)) }
         if let box = project.captions.box { style.caption.box = box }
+        if let loudness = project.audioMix?.loudness, loudness.isFinite {
+            let range = ProjectAudio.loudnessRange
+            style.audio.integratedLUFS = min(range.upperBound, max(range.lowerBound, loudness))
+            style.audio.turnsDown = true
+        }
         let wordsURL = projectDir.appendingPathComponent(TranscriptFiles.wordsFile)
         let words: WordTranscript? = FileManager.default.fileExists(atPath: wordsURL.path)
             ? try TranscriptFiles.read(WordTranscript.self, wordsURL) : nil

@@ -137,20 +137,3 @@ struct UsagePanel: View {
         }
     }
 }
-
-struct InspectorView: View {
-    @Bindable var model: ProjectModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SegmentedBar(options: InspectorTab.allCases, selection: $model.inspectorTab, label: { $0.rawValue }, horizontalPadding: 8)
-                .padding(.vertical, 8)
-            Divider()
-            switch model.inspectorTab {
-            case .selection: SelectionInspector(model: model)
-            case .style: StyleInspector(model: model)
-            }
-        }
-    }
-}
-

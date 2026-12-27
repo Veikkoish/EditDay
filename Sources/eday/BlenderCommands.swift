@@ -7,7 +7,7 @@ struct BlenderCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "blender", abstract: "Find Blender models and render shots of them into the project.",
         subcommands: [BlenderFindCommand.self, BlenderInspectCommand.self, BlenderStillCommand.self, BlenderAddCommand.self,
-                      BlenderRenderCommand.self, BlenderRunCommand.self, BlenderMakeCommand.self, BlenderEditCommand.self, BlenderGCCommand.self])
+                      BlenderRenderCommand.self, BlenderFrameCommand.self, BlenderRunCommand.self, BlenderMakeCommand.self, BlenderEditCommand.self, BlenderGCCommand.self])
 
     static func shots(_ global: GlobalOptions) throws(PipelineError) -> BlenderShots {
         let paths = EditDayPaths()
@@ -144,9 +144,11 @@ struct BlenderRenderCommand: AsyncParsableCommand {
     @Option(help: "dark, transparent or file.") var background: String?
     @Option(help: "Seconds of the whole shot.") var duration: Double?
     @Option(help: "draft, clay, medium or final.") var quality: String?
+    @Option(help: "Samples per frame instead of those of the quality.") var samples: Int?
 
     func run() async throws {
         var request = BlenderShots.RenderRequest(id: id)
+        request.samples = samples
         request.settings = settings; request.subject = subject.isEmpty ? nil : subject; request.shot = shot; request.script = script
         request.look = look; request.background = background; request.duration = duration; request.quality = quality
         let ready = request, version = edit.atVersion
@@ -154,6 +156,27 @@ struct BlenderRenderCommand: AsyncParsableCommand {
             try await shots.render(ready, atVersion: version, progress: progress)
         }
         try Output.emit(result, lines: result.lines, json: edit.global.json)
+    }
+}
+
+struct BlenderFrameCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "frame", abstract: "One full-size frame of a shot that is in the project, to judge light, materials and samples. Changes nothing.")
+    @OptionGroup var global: GlobalOptions
+    @Argument(help: "Source or clip id (see eday timeline).") var id: String
+    @Option(help: "Seconds from the start of the shot.") var at = 0.0
+    @Option(name: .customLong("set"), help: "Try a setting, key=value. Repeatable.") var settings: [String] = []
+    @Option(help: "final (default), medium, draft or clay.") var quality: String?
+    @Option(help: "Samples per frame instead of those of the quality.") var samples: Int?
+
+    func run() async throws {
+        var request = BlenderShots.RenderRequest(id: id)
+        request.settings = settings; request.quality = quality; request.samples = samples
+        let ready = request, time = at
+        let result = try await BlenderCommand.watched(global) { (shots, progress) async throws(PipelineError) in
+            try await shots.frame(ready, at: time, progress: progress)
+        }
+        try Output.emit(result, lines: result.lines, json: global.json)
     }
 }
 

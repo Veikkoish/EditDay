@@ -48,6 +48,17 @@ extension TimelineModel {
         }) { session throws(PipelineError) in try await session.setAudioMix(value, expected: base) }
     }
 
+    /// One edit of the mix; nothing happens when `change` changes nothing.
+    func changeMix(base: EditBase, _ change: (inout ProjectAudio) -> Void) {
+        guard let project else { return }
+        let old = project.content.inputs.project.audioMix ?? ProjectAudio()
+        var mix = old
+        change(&mix)
+        guard mix != old else { return }
+        let value = mix
+        commit { session throws(PipelineError) in try await session.setAudioMix(value, expected: base) }
+    }
+
     func deleteAudioRow(_ row: Int) {
         let rows = audioRows
         guard rows.indices.contains(row), let base = project?.base,

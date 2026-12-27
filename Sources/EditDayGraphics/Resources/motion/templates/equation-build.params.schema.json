@@ -1,13 +1,25 @@
 {
   "type": "object",
-  "cues": ["term0", "term1", "term2", "term3", "term4", "term5", "term6", "term7", "term8"],
+  "cues": [
+    "term0",
+    "term1",
+    "term2",
+    "term3",
+    "term4",
+    "term5",
+    "term6",
+    "term7",
+    "term8"
+  ],
   "additionalProperties": false,
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "title": "Title"
     },
     "terms": {
       "type": "array",
+      "title": "Terms",
       "minItems": 1,
       "maxItems": 9,
       "items": {
@@ -15,7 +27,20 @@
       }
     },
     "note": {
-      "type": "string"
+      "type": "string",
+      "title": "Note"
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
     }
   },
   "required": [

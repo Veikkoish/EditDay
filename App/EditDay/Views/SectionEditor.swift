@@ -23,7 +23,7 @@ struct SectionEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Composition").font(.headline)
+                Text("Follows the playhead").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Menu("Section") {
                     Button("Follow playhead") { draft = nil }
@@ -41,13 +41,15 @@ struct SectionEditor: View {
             } else {
                 Text("Import footage to edit a section.")
             }
-            CutoutStatus(model: model)
         }
         .controlSize(.small)
-        .padding(12)
         .onChange(of: model.version) { pending?.cancel(); draft = nil }
         .onChange(of: draft) { _, value in schedule(value) }
-        .onDisappear { pending?.cancel() }
+        .onDisappear {
+            pending?.cancel()
+            // Closing the section or choosing another clip must not lose the last change.
+            if let draft { save(draft) }
+        }
     }
 
     /// Applies `value` after 0.6 s without further edits, if it is valid and not already what the project has.
@@ -56,10 +58,13 @@ struct SectionEditor: View {
         guard let value else { return }
         pending = Task {
             try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, value.isValid(durationMs: duration),
-                  value != current, !model.content.timeline.compositionSections.contains(value) else { return }
-            model.applySection(value)
+            if !Task.isCancelled { save(value) }
         }
+    }
+
+    private func save(_ value: CompositionSection) {
+        guard value.isValid(durationMs: duration), value != current, !model.content.timeline.compositionSections.contains(value) else { return }
+        model.applySection(value)
     }
 
     private func range(_ section: CompositionSection) -> String {
@@ -135,18 +140,6 @@ struct SectionEditor: View {
             Slider(value: binding, in: bounds, step: 0.01)
             TextField(name, value: binding, format: .number.precision(.fractionLength(2)))
                 .frame(width: 50)
-        }
-    }
-}
-
-/// Shown in the inspector for selected video clips.
-struct CutoutWholeVideoButton: View {
-    let model: ProjectModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button("Apply Cutout to Whole Video") { model.cutoutWholeVideo() }
-                .disabled(model.content.duration == 0 || model.preparingSectionMattes)
         }
     }
 }

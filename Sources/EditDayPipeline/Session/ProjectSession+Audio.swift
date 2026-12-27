@@ -100,6 +100,10 @@ extension ProjectSession {
               mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true) }) else {
             throw .user("Invalid track level or offset.")
         }
+        let range = ProjectAudio.loudnessRange
+        guard mix.loudness.map(range.contains) ?? true else {
+            throw .user("The loudness must be from \(Int(range.lowerBound)) to \(Int(range.upperBound)) LUFS.")
+        }
         return mix
     }
 }

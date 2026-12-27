@@ -13,7 +13,8 @@ public struct BlenderQuality: Sendable, Equatable {
     public static let draft = BlenderQuality(name: "draft", samples: 8, step: 3, halfSize: true)
     public static let medium = BlenderQuality(name: "medium", samples: 8, step: 1, halfSize: true)
     public static let final = BlenderQuality(name: "final", samples: 16, step: 1, halfSize: false)
-    static let all = [clay, draft, medium, final]
+    public static let all = [clay, draft, medium, final]
+    public static let sampleRange = 1...1024
 
     public static func named(_ name: String) throws(PipelineError) -> BlenderQuality {
         guard let found = all.first(where: { $0.name == name }) else {

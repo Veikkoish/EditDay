@@ -67,7 +67,8 @@ extension SnapshotKind {
     static func imagePanel(_ model: ProjectModel, offline: Bool, width: Double) -> some View {
         let samples = [("Induction coil on a workbench", "BY-SA 4.0", 0.55), ("Coil", "CC0 1.0", 0.1), ("A copper coil with a very long and winding title", "unknown", 0.75), ("", "BY 2.0", 0)]
         let results = samples.enumerated().map { i, sample in
-            AssetCandidate(id: "\(i)", service: i == 2 ? "brave" : "openverse", title: sample.0, url: "", pageURL: "https://example.com", license: sample.1,
+            AssetCandidate(id: "\(i)", service: i == 2 ? "brave" : "openverse", title: sample.0, url: "", pageURL: "https://example.com",
+                           width: i == 3 ? nil : 4032 / (i + 1), height: 3024 / (i + 1), license: sample.1,
                            attribution: "\"\(sample.0)\" by Ann Example is licensed under CC", mediaType: .photo)
         }
         var pictures: [String: CGImage] = [:]

@@ -37,11 +37,13 @@ private final class FakeWeb: HTTPTransport {
       {"id":"1","title":"Coil again","url":"https://pics.example.com/coil.png"}]}
     """#.utf8)
 
-    private func search(_ f: SessionFixture, _ web: FakeWeb, key: Bool = false) -> ImageSearch {
+    private func search(_ f: SessionFixture, _ web: FakeWeb, key: Bool = false, source: ImageSearch.Source = .openverse) -> ImageSearch {
         let paths = f.sb.paths
-        return ImageSearch(projectDir: f.dir) {
+        let search = ImageSearch(projectDir: f.dir) {
             AssetSearch(paths: paths, secrets: Secrets(environment: key ? ["BRAVE_API_KEY": "test"] : [:], paths: paths), transport: web)
         }
+        search.source = source
+        return search
     }
 
     private func downloaded(_ search: ImageSearch, _ index: Int) async throws -> URL {
@@ -130,11 +132,72 @@ private final class FakeWeb: HTTPTransport {
         search.search()
         await settle(search) { search.phase != .searching }
         #expect(search.phase == .nothing(query: "zzz"))
+        // Another source searches by itself.
         search.source = .brave
-        search.search()
+        #expect(search.phase == .searching)
         await settle(search) { search.phase != .searching }
         guard case .failed(let message) = search.phase else { Issue.record("no failure"); return }
         #expect(message.contains("BRAVE_API_KEY") && web.asked.count == 1)
+    }
+
+    private static let webResults = Data(#"""
+    {"results":[{"title":"Web coil","url":"https://shop.example.com","source":"shop.example.com","properties":{"url":"https://shop.example.com/c.jpg","width":1600,"height":900}},
+      {"title":"The same file","url":"https://x.example.com","properties":{"url":"https://pics.example.com/coil.png"}}]}
+    """#.utf8)
+
+    @Test func everySourceIsAskedOnceForTheSameWords() async throws {
+        let f = try SessionFixture()
+        let web = FakeWeb([("v1/images/search", .body(Self.webResults, 200)), ("v1/images", .body(Self.results, 200))])
+        let search = search(f, web, key: true, source: ImageSearch(projectDir: f.dir, paths: f.sb.paths).source)
+        #expect(search.source == .all)
+        func searches() -> Int { web.asked.filter { $0.contains("q=") }.count }
+        search.query = "coil"
+        search.search()
+        await settle(search) { search.results.count >= 3 && !search.waiting }
+        #expect(Set(search.results.map(\.title)).isSuperset(of: ["Phone", "Web coil"]) && search.results.count == 3 && search.problem == nil)
+        #expect(search.results.first { $0.title == "Web coil" }?.size == "1600 × 900" && search.results.first { $0.title == "Phone" }?.size == nil)
+        #expect(searches() == 2)
+        search.selected = "2"
+        search.source = .openverse
+        await settle(search) { search.phase == .found }
+        #expect(search.results.map(\.service) == ["openverse", "openverse"] && search.selected == "2")
+        search.source = .brave
+        await settle(search) { search.phase == .found }
+        #expect(search.results.map(\.service) == ["brave", "brave"])
+        #expect(searches() == 2, "it was paid for already")
+        search.query = "motor"
+        search.search()
+        await settle(search) { search.phase == .found }
+        #expect(searches() == 3)
+    }
+
+    @Test func previewsDoNotWaitForASlowSource() async throws {
+        let f = try SessionFixture()
+        let web = FakeWeb([("images/search", .hang), ("v1/images", .body(Self.results, 200)), ("thumb/1", .body(CutawayUseCaseTests.png, 200))])
+        let search = search(f, web, key: true, source: .all)
+        search.query = "coil"
+        search.search()
+        await settle(search) { search.thumbnails["1"] != nil }
+        #expect(search.thumbnails["1"] != nil && search.waiting && search.phase == .found)
+        #expect(web.asked.filter { $0.contains("thumb/1") }.count == 1)
+        search.cancel()
+        #expect(!search.waiting)
+    }
+
+    @Test func oneSourceInTroubleDoesNotHideTheOther() async throws {
+        let f = try SessionFixture()
+        let web = FakeWeb([("v1/images", .body(Self.results, 200))])
+        let search = search(f, web, source: .all)
+        search.query = "coil"
+        search.search()
+        await settle(search) { search.problem != nil }
+        #expect(search.phase == .found && search.results.count == 2 && search.problem?.contains("BRAVE_API_KEY") == true)
+        // Offline is said once for both.
+        let offline = self.search(f, FakeWeb([("images", .fail(.offline))]), key: true, source: .all)
+        offline.query = "coil"
+        offline.search()
+        await settle(offline) { offline.phase != .searching }
+        #expect(offline.phase == .failed("You are offline. Connect to the internet and try again."))
     }
 
     @Test func aNewSearchReplacesTheOneUnderWay() async throws {

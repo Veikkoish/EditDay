@@ -1,13 +1,21 @@
 {
   "type": "object",
-  "cues": ["icon", "label0", "label1", "label2", "label3"],
+  "cues": [
+    "icon",
+    "label0",
+    "label1",
+    "label2",
+    "label3"
+  ],
   "additionalProperties": false,
   "properties": {
     "title": {
-      "type": "string"
+      "type": "string",
+      "title": "Title"
     },
     "icon": {
       "type": "string",
+      "title": "Picture",
       "enum": [
         "tower",
         "phone",
@@ -18,11 +26,37 @@
     },
     "labels": {
       "type": "array",
+      "title": "Labels",
       "minItems": 1,
       "maxItems": 4,
       "items": {
         "type": "string"
       }
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
+    },
+    "lineColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Line color",
+      "default": "#FFFFFF"
+    },
+    "lineWidth": {
+      "type": "number",
+      "title": "Line width",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 24
     }
   },
   "required": [

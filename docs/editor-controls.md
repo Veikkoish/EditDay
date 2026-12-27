@@ -6,8 +6,8 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 
 - Click the ruler or waveform to seek. **← / →** pause and step one frame. Click the **F** readout to enter a zero-based frame number.
 - Pinch, use **⌘+ / ⌘−** or Option-scroll to zoom. Scroll to pan, drag the overview to navigate, and use **Fit** to see everything. The toolbar above the lanes has a zoom slider with −/+, **Fit**, and zoom-to-selection (**⇧Z**); the **?** button opens the shortcut sheet. Toolbar: Undo/Redo, Split, Delete, Trim `[` `]`, Snap, zoom, frame readout.
-- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption look is in Inspector → Style (right of the preview): five preset swatches (one click restyles every caption), a searchable installed-font picker, size, height, text and outline colors, outline width and a background box. Each click is one undoable version; choosing a preset resets the manual tweaks.
-- The tracks show captions (CC), front and back graphics (G2 and G1), picture (V1), and linked sound. Select a clip to see its timing in **Selection**. The end frame is exclusive.
+- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption look is in Text → Captions → **Style**: five preset swatches (one click restyles every caption), a searchable installed-font picker, size, height, text and outline colors, outline width and a background box. Each click is one undoable version; choosing a preset resets the manual tweaks.
+- The tracks show captions (CC), front and back graphics (G2 and G1), picture (V1), and linked sound. Select a clip to see it at the right edge; its frames are under **Timing**. The end frame is exclusive.
 
 ## Make a precise change
 
@@ -20,9 +20,16 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 - **Delete / toolbar trash / right-click Delete** remove the whole selection as ONE edit (one history version, one ⌘Z); pictures ripple once. **⌘D** duplicates the selected graphic into the first free spot after it (other lane if occupied). Split, Trim, Duplicate and Move to G1/G2 act on the clicked item; Join needs 2+ adjacent pictures.
 - **Delete** (single) ripples a selected picture clip and its audio. On a graphic or caption it removes only that item. **⌘Z / ⇧⌘Z** undo and redo in shared project history.
 
+## The right edge
+- Shows what is selected, always in the same order: name with hide, lock and delete, its own settings, position, sound, fades, then closed groups (**Layout**, **Camera and marks**, **Crop**, **Timing**, **Details**). The groups you open stay open.
+- With nothing selected it shows the whole video: background, caption style and loudness.
+- An orange arrow opens the panel with the remaining settings. **Lock** locks the whole track of a graphic.
+- A caption's words can be changed there: Return or leaving the field saves, empty and Return hides it.
+- **Place** (Top, Middle, Bottom) appears for pictures and videos that fill less than about half of the height.
+
 ## Keep the speaker clear
 
-In **Selection → Composition**, set the range using the playhead or milliseconds. **Video** moves the whole picture. **Cutout** isolates the speaker and enables **Graphics behind speaker**. **Hidden** keeps the audio and shows the chosen color under the graphics. Adjust X, Y and scale, then **Apply**. The first cutout may take time to prepare. **Reset range** restores inherited layout for that interval. Export with **⌘R**.
+**Background** at the right edge switches between **As recorded** and **Cutout**: for the selected clip, or for the whole video when nothing is selected. For more, open **Layout** there and set the range using the playhead or milliseconds. **Video** moves the whole picture. **Cutout** isolates the speaker and enables **Graphics behind speaker**. **Hidden** keeps the audio and shows the chosen color under the graphics. Adjust X, Y and scale; changes save by themselves. The first cutout may take time to prepare. **Reset range** restores inherited layout for that interval. Export with **⌘R**.
 
 ## Highlight a thing in the picture
 
@@ -33,8 +40,9 @@ Ask Claude Code: "highlight the trackpad in this shot", or "just the ring around
 Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspector. The first time, EditDay measures how the camera moved (progress and Cancel are in the inspector and the top bar). **Strength** decides how much is smoothed and how much may be cropped; the caption says how much is cropped. **Hold camera still** keeps the view of the playhead, like a tripod. The eye shows the picture as recorded. With several clips selected, a change goes to all of them. The recording itself is never changed. Command: `eday stabilize`.
 
 ## Panels and color
-- **Text, Sources, Colors and Agent** in the top bar show or hide the panels left of the preview, two at a time. Colors opens in place of Text; closing it brings Text back.
+- **Text, Media, Graphics, Blender, Colors, Mixer and Agent** in the top bar show or hide the panels left of the preview, two at a time. Most open in place of Text; closing them brings Text back.
 - **⌘7** shows the agent: say what to change and Claude Code edits this project while you watch (it needs to be installed and logged in). “This” and “here” are the selection and playhead when you send. **Return** sends, **⇧Return** starts a new line, the square stops it. EditDay commands on this project run by themselves; everything else, such as publishing or anything paid, asks first. Each edit has **Undo**, or **Go Back** when later edits follow it. Each answer ends with its time, tokens and price; the price is Claude Code's estimate at API prices, which a subscription is not billed for.
+- When the agent meets something EditDay cannot do, or you say “add this to the todo list”, it writes a line to `~/.editday/todo.md` (`eday todo list` shows it), for a coding agent to pick up.
 - Each conversation has a tab; **+** starts another, and several can work at once. A closed tab stays under the clock button. Right-click a tab to delete its conversation for good. All of them are kept with the project, and Settings shows how much space they take.
 - **File → Media from Phone…** connects your own server (address and a code from it), lists what the phone sent and adds it: videos become footage beside the timeline, photos and sound go to Media. A phone button in the left rail shows when something new waits. Nothing is downloaded by itself, and EditDay works the same when the server is off.
 - **⌘6** shows Colors. **Clip** grades the selected clips (or the one at the playhead), **Footage** every clip of the same file, **Video** one look over the footage. **Applies To** in Video lists your files: untick one to keep the look off it, tick a photo to include it. For a single clip, use **Use the Video grade** in Clip. Each release of the mouse is one undo step.
@@ -45,10 +53,20 @@ Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspecto
 - **⋯** copies, pastes, resets or saves the grade, or puts it on every clip. Looks you save appear in every project; right-click one to delete it. In Claude Code, ask for the look in words ("make it cinematic"); it uses `eday grade`.
 
 ## Text tab
-- **⌘5** shows the Text tab. Type the text (or leave it empty for the preset's sample), then click **Title**, **Lower third** or **Big word**: a 3 s card is added at the playhead (one undo step) and selected, and the Inspector shows its template, backdrop and values (text, size, position, color, box). Needs footage; the buttons are disabled otherwise.
+- **⌘5** shows the Titles tab. Type the text (or leave it empty for the preset's sample), then click **Title**, **Lower third** or **Big word**: a 3 s card is added at the playhead (one undo step) and selected, and the right edge shows its text, color and size; everything else is in the Graphics panel. Needs footage; the buttons are disabled otherwise.
+
+## Images tab
+- Searches Openverse and Brave together; choosing one source shows the same words from there without paying again. Every result says how many pixels it has. Brave costs a little for each new search and needs a key.
+
+## Graphics and Blender panels
+- **Graphics (⌘8):** a card for every graphic in the video, with all its settings under it. **Add** makes a new one from a template. **Use These Colors in Every Graphic** copies its colors to the others in one undo step.
+- **Blender:** a card for every 3D shot. Try quality, samples, light, zoom and background with **Preview This Frame**, which changes nothing in the video. **Render** makes the whole shot and swaps it in. Settings you have not rendered stay in the panel until you render or press **Reset**.
+- Select a graphic to change its text, its rows (labels, events) and its **Look**: text, accent and line color, line width. The names are the same for every graphic, also for the ones the agent makes when it follows the page rules.
+- `eday blender frame <clip> --at 1.5 --samples 32` makes one full-size frame of a Blender shot, to judge it before a long render.
 
 ## Audio tab and track volume
-- **⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5** show Transcript, Captions, Media, Audio, Text in the left panel (Window menu area, also in the ⌘/ sheet).
+- **⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5** show Transcript, Captions, Media, Audio, Titles in the left panel (Window menu area, also in the ⌘/ sheet).
 - **Audio tab:** music browser (Catalog, Local, platform links). After a catalog search, the **Artist** menu filters the results by creator; the person-plus button asks Openverse for more by that artist; the x returns to the normal search. **Add Audio…**, **Align Mic…** (aligns a separate recording to the camera audio automatically) and **Mixer…** sit under the list.
 - **Record** puts a red row under the others and draws the waveform while you speak. **Leave out speakers** keeps what the Mac's speakers play out of the recording; with headphones it changes nothing.
+- **Mixer** (also in the timeline toolbar): one card per sound row with **M** (mute), **S** (hear only this row; listening only, never saved or exported), a level and a meter; start, fades and platforms are under "…". **Final loudness** sets the LUFS of the export; until you choose one, quiet videos are raised and loud ones left alone.
 - **Timeline audio rows (A2, A3…):** speaker button mutes; the slider sets -60 to 0 dB. Dragging previews only; releasing saves one undoable edit.

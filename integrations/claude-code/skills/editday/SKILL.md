@@ -67,7 +67,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
-| `eday blender find\|inspect\|still\|add\|render\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
+| `eday blender find\|inspect\|still\|add\|render\|frame\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
 | `eday frame <seconds>` | PNG of the edited frame at a time. |
 | `eday undo` | Undo the last edit. |
 | `eday layout set <ab\|cutout>` | `ab` = full-frame talking head (default); `cutout` = the person cut out over the background. |
@@ -76,6 +76,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday history [--limit 20]` | List versions with command, summary and time. `--limit` is capped at 27. |
 | `eday history --revert <N>` | Restore version N as a new version. |
 | `eday usage [--month YYYY-MM]` | Metered API usage and cost. |
+| `eday todo add "<sentence>"` / `eday todo list` | The list of things EditDay itself should learn. |
 | `eday doctor` | Check tools, keys, disk and this skill's install state. |
 
 Summary commands take `--json`; project commands also take `--project <dir>`. `eday <command> --help` is the source of truth.
@@ -96,7 +97,8 @@ Not available yet: publishing (later). If asked for it, say so; don't improvise 
 - Bespoke pages declare what can be changed later (line width, colors, text, sizes) in one block, and read every value from
   `edHost.values`, which is filled with the defaults. Never hard-code those in the drawing:
   `<script type="application/json" id="ed-settings">{"lineWidth":{"type":"number","title":"Line width","default":8,"minimum":1,"maximum":40}}</script>`
-  Types: string, number, integer, boolean. Colors: a string whose name ends in `Color`. The app shows the same settings in its inspector.
+  Types: string, number, integer, boolean; colors are strings with `"format":"color"`. The app shows the same settings, labeled with `title`.
+  Name the look the same in every graphic: `color` (text), `accentColor`, `lineColor`, `lineWidth`; templates have them too. Add others as needed.
   Draw in SVG or canvas inside the page and define `window.ed = {duration, fps, width, height, render(t)}`.
 - Keep it calm: default scrim, white strokes, at most one muted accent, fades and draw-ons. No bounce, flash, shake or sound.
 - Remove with `eday cutaway remove <id>`. `eday cutaway list` warns when a piece is stale; previews show the old render until `eday motion render` or `eday render`.
@@ -122,6 +124,8 @@ Follow-ups ("slower", "closer", "make the coils copper"): `eday blender render <
 and swaps the clip in place. `material` takes a material or object name.
 
 **Better quality**, only when the user asks. "Medium run" when the shots are settled, "final run" once medium is approved:
+- `eday blender frame <clip> --at 1.5 --set light=2` makes one full-size frame with a change tried on it; look at it before a long render.
+  `--samples N` there and on `render` sets the samples of one shot.
 - `eday blender run medium` (half size, every frame, about 4 min for everything), `eday blender run final` (full size, 16 samples). Each clip is
   swapped in when ready; trims, moves and marks made meanwhile stay. Run it in the background; the app shows progress and can cancel.
 - A final over 30 min renders nothing and prints the estimate: ask which they want, the longer `--budget`, `--samples 8`, or fewer clips.
@@ -158,6 +162,11 @@ The house look is on by default; `--look file` keeps the file's own.
 - Audio: master to −14 LUFS integrated, ≤ −1 dBTP, never quieter than the raw input.
 - Light cutting: remove flubs, retakes and dead air; keep pauses that carry meaning.
 - When in doubt, do the simpler thing. Richer styles are experiments, never defaults.
+
+## When EditDay cannot do it
+If the user asks for something `eday` has no way to do, or it does it wrong, say so, offer the nearest thing it can do, and note it with
+`eday todo add "<what is missing and what for>"`: one plain sentence in English, without the user's names, files or private details. Also when
+the user says "add this to the todo list". It is a list for whoever develops EditDay, not a task list for the video. Tell the user it is noted.
 
 ## Token rules
 - Trust the ≤30-line summaries. For one detail use `--json` piped to `jq`, selecting only the fields you need.

@@ -1,0 +1,40 @@
+import EditDayCore
+import Foundation
+
+/// How loud one row of the mix is at a moment, worked out from the waveforms: the bars in the Mixer.
+public enum SoundMeter {
+    public struct Sound: Sendable {
+        public var spans: [WaveformSpan]
+        public var peaks: [UInt8]
+        public var level: TrackLevel
+        public init(spans: [WaveformSpan], peaks: [UInt8], level: TrackLevel) {
+            self.spans = spans; self.peaks = peaks; self.level = level
+        }
+    }
+
+    static let floorDB = -48.0
+
+    /// 0 (silent) to 1 (full scale) at timeline time `time`, evenly spread over decibels. The loudest sound counts.
+    public static func reading(_ sounds: [Sound], at time: Double) -> Double {
+        let loudest = sounds.map { sound -> Double in
+            guard let span = sound.spans.first(where: { $0.range.contains(time) }),
+                  let peak = span.peak(sound.peaks, from: time, to: time + 0.05) else { return 0 }
+            return Double(peak) / 255 * Double(sound.level.volume)
+        }.max() ?? 0
+        guard loudest > 0 else { return 0 }
+        return min(1, max(0, 1 - 20 * log10(loudest) / floorDB))
+    }
+}
+
+extension SessionContent {
+    /// The content with everything but `solo` silent, for listening.
+    func hearing(only solo: AudioSolo?) -> SessionContent {
+        guard let solo else { return self }
+        let mix = inputs.project.audioMix ?? ProjectAudio(), alone = mix.hearing(only: solo)
+        guard alone != mix || solo == .camera else { return self }
+        var copy = self
+        copy.inputs.project.audioMix = alone
+        for i in copy.inputs.detailed.timeline.cutaways.indices { copy.inputs.detailed.timeline.cutaways[i].includeAudio = false }
+        return copy
+    }
+}

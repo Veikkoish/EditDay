@@ -15,17 +15,19 @@ struct OverlayTransformEditor: View {
             let value = draft ?? context.transform
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Transform").font(.caption.weight(.semibold))
+                    Text("Position").font(.callout.weight(.semibold))
                     Spacer()
                     Button("Reset") {
                         model.editOverlayTransform(OverlayTransform(), id: cutaway.id, context: context, base: model.base)
                     }
+                    .controlSize(.small)
                     .disabled(value.isIdentity || (!context.keys.isEmpty && context.localTime == nil))
                 }
+                control("Size", \.scale, 0.1...4, value: value, context: context)
+                control("Opacity", \.opacity, 0...1, value: value, context: context)
+                place(value, context)
                 control("Horizontal", \.x, -2...2, value: value, context: context)
                 control("Vertical", \.y, -2...2, value: value, context: context)
-                control("Scale", \.scale, 0.1...4, value: value, context: context)
-                control("Opacity", \.opacity, 0...1, value: value, context: context)
                 KeyframeControls(times: context.times, now: model.playback.time, grid: context.editing.grid,
                     canInsert: context.localTime != nil, interpolation: context.index.map { context.keys[$0].interpolation },
                     insertOrRemove: { toggle(context) },
@@ -43,23 +45,35 @@ struct OverlayTransformEditor: View {
 
     private func control(_ title: String, _ key: WritableKeyPath<OverlayTransform, Double>, _ range: ClosedRange<Double>,
                          value: OverlayTransform, context: OverlayKeyContext) -> some View {
-        HStack {
-            Text(title).font(.caption).frame(width: 64, alignment: .leading)
-            if !still {
-                Slider(value: Binding(get: { value[keyPath: key] }, set: { newValue in
-                    if base == nil { base = model.base; editing = context; model.playback.pause() }
-                    var next = draft ?? value
-                    next[keyPath: key] = newValue
-                    draft = next
-                }), in: range) { active in
-                    if !active { finish() }
-                }
-                .accessibilityLabel(title)
-                .disabled(!context.keys.isEmpty && context.localTime == nil)
+        InspectorSlider(title: title, value: value[keyPath: key], range: range, text: value[keyPath: key].formatted(.percent.precision(.fractionLength(0))),
+                        still: still, labelWidth: 64, change: { newValue in
+            if base == nil { base = model.base; editing = context; model.playback.pause() }
+            var next = draft ?? value
+            next[keyPath: key] = newValue
+            draft = next
+        }, end: finish)
+        .disabled(!context.keys.isEmpty && context.localTime == nil)
+    }
+
+    /// Top, middle or bottom, for graphics small enough to have a place.
+    @ViewBuilder private func place(_ value: OverlayTransform, _ context: OverlayKeyContext) -> some View {
+        if let box = model.content.timeline.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
+            let now = Place(rawValue: GraphicFootprint.place(box, value)?.rawValue ?? "") ?? .other
+            HStack(spacing: 8) {
+                Text("Place").font(.caption).frame(width: 64, alignment: .leading)
+                SegmentedBar(options: [Place.top, .middle, .bottom], selection: Binding { now } set: { picked in
+                    guard picked != now, let place = GraphicPlace(rawValue: picked.rawValue) else { return }
+                    model.playback.pause()
+                    model.editOverlayTransform(GraphicFootprint.placed(box, value, at: place), id: cutaway.id, context: context, base: model.base)
+                }, label: { $0.rawValue.capitalized }, horizontalPadding: 8)
             }
-            Text(String(format: "%.2f", value[keyPath: key]))
-                .font(.caption.monospacedDigit()).frame(width: 42, alignment: .trailing)
+            .disabled(!context.keys.isEmpty && context.localTime == nil)
         }
+    }
+
+    private enum Place: String, Identifiable {
+        case top, middle, bottom, other
+        var id: String { rawValue }
     }
 
     private func finish() {

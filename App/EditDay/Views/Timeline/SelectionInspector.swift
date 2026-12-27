@@ -2,8 +2,9 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Inspector for the timeline selection: a cutaway (source, crop or motion values) or a caption card.
-struct SelectionInspector: View {
+/// The right edge: what is selected, always in the same order. What it is, its own settings, position, sound, fades,
+/// then closed groups. Deeper settings are one click away in their panel. With nothing selected, the whole video.
+struct InspectorView: View {
     let model: ProjectModel
     /// Snapshot mode: no ScrollView and no AppKit-backed controls (ImageRenderer draws neither).
     var still = false
@@ -11,158 +12,193 @@ struct SelectionInspector: View {
     var now: Double?
 
     var body: some View {
-        if still {
-            Color.clear.overlay(alignment: .top) { content }.clipped()
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let target = model.timeline.selected {
-                        EdgeControls(timeline: model.timeline, target: target)
-                        Divider()
-                        content
-                    }
-                    SectionEditor(model: model)
-                    if model.timeline.selected == nil { hint }
-                }
+        if still { Color.clear.overlay(alignment: .top) { content }.clipped() } else { ScrollView { content } }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let target = model.timeline.selected, exists(target) {
+                InspectorHeader(model: model, target: target, still: still)
+                Divider()
+                item(target)
+            } else {
+                VideoInspector(model: model)
             }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// A caption that was just hidden is still the selection.
+    private func exists(_ target: PrecisionTarget) -> Bool {
+        switch target {
+        case .graphic(let id): model.timeline.blocks.contains { $0.id == id }
+        case .caption: model.captionItem(target) != nil
+        case .audio(let id): model.content.inputs.project.audioMix?.tracks.contains { $0.id == id } == true
+        case .picture(let id): model.content.map.entries.contains { $0.cutID == id }
         }
     }
 
-    @ViewBuilder private var content: some View {
-        switch model.timeline.selected {
+    @ViewBuilder private func item(_ target: PrecisionTarget) -> some View {
+        switch target {
         case .graphic(let id):
             if let block = model.timeline.blocks.first(where: { $0.id == id }) {
-                CutawayInspector(model: model, block: block, still: still, now: now).id(id)
-            } else {
-                hint
+                OverlayInspector(model: model, block: block, still: still, now: now).id(id)
             }
         case .caption(let id):
-            if let i = model.content.timeline.captions.firstIndex(where: { $0.id == id }),
-               model.content.captions.indices.contains(i) {
-                CardInspector(model: model, item: model.content.captions[i])
-            }
+            if let caption = model.captionItem(target) { CaptionInspector(model: model, caption: caption, still: still).id(id) }
         case .audio(let id):
             if let track = model.content.inputs.project.audioMix?.tracks.first(where: { $0.id == id }) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(track.name, systemImage: "waveform").font(.headline)
-                    TrackLevelControl(model: model, track: track)
-                    Button {
-                        model.timeline.extractAudio(from: .clip(.audio(id)), options: AudioExtractionOptions(clean: true, normalize: true),
-                                                    title: "Cleaning up audio", done: "Audio cleaned up.")
-                    } label: { Label("Clean Up & Boost", systemImage: "wand.and.sparkles") }
-                    .disabled(model.timeline.extractingAudio || track.referenceSource != nil)
-                    .help("Remove room noise and set a healthy volume")
-                    if let credit = track.attribution, !credit.isEmpty { Text(credit).font(.caption).textSelection(.enabled) }
-                    if track.referenceSource != nil {
-                        Text("Timing follows the linked camera clip.").foregroundStyle(.secondary)
-                    }
-                    ClipFadeControls(title: "Audio fades", value: track.fades, base: model.base) { fades, base in
-                        var mix = model.content.inputs.project.audioMix ?? ProjectAudio()
-                        guard let index = mix.tracks.firstIndex(where: { $0.id == id }) else { return }
-                        mix.tracks[index].fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades
-                        let value = mix
-                        model.timeline.commit { session throws(PipelineError) in
-                            try await session.setAudioMix(value, expected: base)
-                        }
-                    }
-                }
-                .padding(12)
-            } else { hint }
+                AudioInspector(model: model, track: track, still: still).id(id)
+            }
         case .picture(let id):
             PictureInspector(model: model, cutID: id, still: still, now: now).id(id)
-        case nil:
-            hint
         }
     }
-
-    private var hint: some View { Color.clear }
 }
 
-struct CutawayInspector: View {
+extension ProjectModel {
+    func captionItem(_ target: PrecisionTarget) -> CaptionItem? {
+        guard case .caption(let id) = target, let i = content.timeline.captions.firstIndex(where: { $0.id == id }),
+              content.captions.indices.contains(i) else { return nil }
+        return content.captions[i]
+    }
+}
+
+/// Nothing is selected: what applies to the whole video.
+private struct VideoInspector: View {
+    let model: ProjectModel
+
+    var body: some View {
+        let mix = model.content.inputs.project.audioMix, loudness = mix?.loudness ?? model.content.inputs.audio.integratedLUFS
+        Text("Nothing selected").font(.headline)
+        Text("Click anything on the timeline or in the preview to change it here.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Divider()
+        InspectorSection("Background") { BackgroundRow(model: model, range: 0..<Int((model.content.duration * 1000).rounded())) }
+        Divider()
+        InspectorSection("Captions") { InspectorLink("Style") { model.showCaptionStyle() } }
+        Divider()
+        InspectorSection("Loudness") {
+            HStack {
+                Text("\(loudness.formatted(.number.precision(.fractionLength(0...1)))) LUFS").font(.callout.monospacedDigit())
+                Spacer()
+                InspectorLink("Open in Mixer") { model.panels.show(.mixer) }
+            }
+        }
+        Divider()
+        InspectorFold("Layout") { SectionEditor(model: model) }
+    }
+}
+
+/// A picture, video or animated graphic above the main video.
+private struct OverlayInspector: View {
     let model: ProjectModel
     let block: CutawayBlock
     var still: Bool
-    /// Fixed playhead, for snapshots.
     var now: Double?
 
     var body: some View {
-        let c = block.cutaway
+        let c = block.cutaway, target = PrecisionTarget.graphic(c.id)
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                OverlayNameField(model: model, cutaway: c, still: still).id("name-" + c.id)
-                Spacer()
-                Text(c.id).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+            if block.shown == nil, c.hidden != true {
+                Text("Not shown: another item covers its time.").font(.caption).foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                row("Time", "\(TimeLabel.format(block.range.lowerBound)) – \(TimeLabel.format(block.range.upperBound))")
-                row("Anchors", "\(describe(c.start)) – \(describe(c.end))")
-                if let asset = c.asset { row("File", asset) }
-                if let source = sidecar(c.asset) {
-                    row("Source", source.service)
-                    if let license = source.license { row("License", license) }
-                    if let credit = source.attribution { row("Credit", credit) }
-                    if let page = source.pageURL ?? source.url { row("Link", page) }
+            if c.kind == .motion {
+                InspectorSection("Quick settings") {
+                    MotionInspector(model: model, cutaway: c, still: still, quick: true)
+                    InspectorLink("All settings in Graphics") { model.panels.show(.graphics) }
                 }
-                if block.shown == nil { row("Note", "not shown in the current render") }
+                Divider()
+            } else if let source = model.timeline.blenderSource(target) {
+                InspectorLink("Light, zoom and quality in Blender") {
+                    model.blender.chosen = source
+                    model.panels.show(.blender)
+                }
+                Divider()
             }
-            if c.kind == .video && c.lane < 0 {
-                Toggle("Include source audio", isOn: Binding(get: { c.includeAudio == true }, set: { enabled in
-                    let base = model.base
-                    Task {
-                        do { try await model.session.setVideoAudio(id: c.id, enabled: enabled, expected: base) }
-                        catch { model.errorMessage = error.localizedDescription }
-                    }
-                }))
-                .help("Mix this clip’s sound with the main audio. Muting the video track silences it.")
-            }
-            Divider()
             OverlayTransformEditor(model: model, cutaway: c, still: still).id(c.id)
-            ClipFadeControls(title: "Picture fades", value: c.fades, base: model.base, still: still) { fades, base in
+            Divider()
+            if c.kind == .video && c.lane < 0 {
+                InspectorSection("Sound") {
+                    if still { Text("Include source audio: \(c.includeAudio == true ? "on" : "off")").font(.callout) } else { sourceAudio(c) }
+                }
+                Divider()
+            }
+            ClipFadeControls(title: "Fades", value: c.fades, base: model.base, still: still) { fades, base in
                 Task {
                     _ = await model.commit { session throws(PipelineError) in
                         try await session.setOverlayFades(id: c.id, fades: fades, expected: base)
                     }
                 }
-            }.id("fades-" + c.id)
+            }
+            .id("fades-" + c.id)
             Divider()
-            if c.kind == .motion {
-                MotionInspector(model: model, cutaway: c, still: still)
-            } else {
-                PictureEditor(model: model, cutaway: c, still: still, now: now).id("picture-" + c.id)
-                Divider()
-                CropEditor(model: model, cutaway: c, still: still)
+            if c.kind != .motion {
+                ClipColorRow(model: model, grade: c.adjust)
                 Divider()
                 if c.kind == .video {
                     StabilizeSection(model: model, id: c.id, setting: c.stabilize, still: still)
                     Divider()
                 }
-                ClipColorRow(model: model, grade: c.adjust)
-                Divider()
-                HStack(spacing: 16) {
-                    Button("Swap File…") { model.timeline.chooseSwapFile(c.id) }
-                    Button("Find Another…") { model.findAnother(for: c) }
+                // A mark clicked on the timeline is edited here.
+                InspectorFold("Camera and marks", forced: model.timeline.openMark?.clip == c.id) {
+                    PictureEditor(model: model, cutaway: c, still: still, now: now).id("picture-" + c.id)
+                }
+                InspectorFold("Crop") { CropEditor(model: model, cutaway: c, still: still) }
+            }
+            InspectorFold("Timing") { EdgeControls(timeline: model.timeline, target: target) }
+            InspectorFold("Details") { OverlayDetails(model: model, cutaway: c) }
+        }
+        .foregroundStyle(.primary)
+        .disabled(model.timeline.isLocked(target))
+    }
+
+    private func sourceAudio(_ c: Cutaway) -> some View {
+        Toggle("Include source audio", isOn: Binding(get: { c.includeAudio == true }, set: { enabled in
+            let base = model.base
+            Task {
+                do { try await model.session.setVideoAudio(id: c.id, enabled: enabled, expected: base) }
+                catch { model.errorMessage = error.localizedDescription }
+            }
+        }))
+        .help("Mix this clip’s sound with the main audio. Muting the video track silences it.")
+    }
+}
+
+/// Where it comes from and what it is tied to.
+private struct OverlayDetails: View {
+    let model: ProjectModel
+    let cutaway: Cutaway
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            row("Id", cutaway.id)
+            row("Anchors", "\(describe(cutaway.start)) – \(describe(cutaway.end))")
+            if let asset = cutaway.asset { row("File", asset) }
+            if let source = cutaway.asset.flatMap({ AssetSource.load(for: model.directory.appendingPathComponent($0)) }) {
+                row("Source", source.service)
+                if let license = source.license { row("Licence", license) }
+                if let credit = source.attribution { row("Credit", credit) }
+                if let page = source.pageURL ?? source.url { row("Link", page) }
+            }
+            if cutaway.kind != .motion {
+                HStack(spacing: 8) {
+                    Button("Swap File…") { model.timeline.chooseSwapFile(cutaway.id) }
+                    Button("Find Another…") { model.findAnother(for: cutaway) }
                         .help("Search the web for a picture to put in its place")
                 }
-            }
-            if c.kind == .video {
-                Divider()
-                CutoutWholeVideoButton(model: model)
-            }
-            Divider()
-            Button(role: .destructive) { model.timeline.deleteCutaway(c.id) } label: {
-                Label("Delete cutaway", systemImage: "trash")
+                .controlSize(.small).padding(.top, 4)
             }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .padding(12)
     }
 
     private func row(_ name: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(name).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
-            Text(value).font(.system(size: 11)).lineLimit(2).truncationMode(.middle)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
+            Text(value).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
         }
+        .font(.caption)
     }
 
     private func describe(_ anchor: EditDayCore.Anchor) -> String {
@@ -173,76 +209,78 @@ struct CutawayInspector: View {
         case .t(let t): return TimeLabel.format(t)
         }
     }
-
-    private func sidecar(_ asset: String?) -> AssetSource? {
-        asset.flatMap { AssetSource.load(for: model.directory.appendingPathComponent($0)) }
-    }
 }
 
-/// The overlay's name, edited in place. Return or leaving the field saves it.
-private struct OverlayNameField: View {
+private struct AudioInspector: View {
     let model: ProjectModel
-    let cutaway: Cutaway
+    let track: ProjectAudioTrack
     var still: Bool
-    @State private var draft = ""
-    /// State the edit started on (focus gained).
-    @State private var base: EditBase?
-    @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: CutawayBlockView.icon(cutaway.kind.rawValue))
-            if still {
-                Text(cutaway.title).lineLimit(1)
-            } else {
-                TextField("Name", text: $draft)
-                    .textFieldStyle(.plain).focused($focused)
-                    .onSubmit { focused = false }
-                    .onExitCommand { draft = cutaway.title; focused = false }
-                    .onChange(of: focused) { _, now in
-                        if now { base = model.base } else { save() }
-                    }
-                    .help("Rename on the timeline")
-                    .accessibilityLabel("Overlay name")
+        InspectorSection("Sound") {
+            LevelSlider(name: track.name, level: track.level, still: still, base: { model.base }) { level, base in
+                edit(base) { $0.level = level }
             }
+            HStack(spacing: 8) {
+                Button {
+                    model.timeline.extractAudio(from: .clip(.audio(track.id)), options: AudioExtractionOptions(clean: true, normalize: true),
+                                                title: "Cleaning up audio", done: "Audio cleaned up.")
+                } label: { Label("Clean Up & Boost", systemImage: "wand.and.sparkles") }
+                .disabled(model.timeline.extractingAudio || track.referenceSource != nil)
+                .help("Remove room noise and set a healthy volume")
+                Spacer()
+                InspectorLink("Open in Mixer") { model.panels.show(.mixer) }
+            }
+            .controlSize(.small)
         }
-        .font(.headline)
-        .onAppear { draft = cutaway.title }
-        .onChange(of: cutaway.title) { _, title in if !focused { draft = title } }
+        .disabled(model.timeline.committing)
+        Divider()
+        ClipFadeControls(title: "Fades", value: track.fades, base: model.base, still: still) { fades, base in
+            edit(base) { $0.fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades }
+        }
+        Divider()
+        InspectorFold("Timing") {
+            if track.referenceSource != nil {
+                Text("Timing follows the linked camera clip.").font(.caption).foregroundStyle(.secondary)
+            } else { EdgeControls(timeline: model.timeline, target: .audio(track.id)) }
+        }
+        InspectorFold("Details") { MixerTrackDetails(model: model, track: track, fades: false) }
     }
 
-    private func save() {
-        guard let started = base else { return }
-        base = nil
-        guard draft != cutaway.title else { return }
-        model.timeline.rename(cutaway.id, to: draft, base: started)
-        if Cutaway.cleanName(draft) == nil { draft = cutaway.title }
+    private func edit(_ base: EditBase, _ change: (inout ProjectAudioTrack) -> Void) {
+        model.timeline.changeMix(base: base) { mix in
+            if let index = mix.tracks.firstIndex(where: { $0.id == track.id }) { change(&mix.tracks[index]) }
+        }
     }
 }
 
-struct CardInspector: View {
+private struct CaptionInspector: View {
     let model: ProjectModel
-    let item: CaptionItem
+    let caption: CaptionItem
+    var still: Bool
 
     var body: some View {
-        let manual = model.content.timeline.captions[item.id].isManual
-        VStack(alignment: .leading, spacing: 10) {
-            Label(item.text, systemImage: "captions.bubble").font(.headline)
-            Button("Edit Text") {
-                model.bottomTab = .captions
-                model.editingCaption = item.id
-            }
-            if !manual && item.card >= 0 {
-                Button("Merge with Next") { model.timeline.mergeWithNext(card: item.card) }
-                    .disabled(item.card + 1 >= model.content.inputs.detailed.cards.count)
-                if item.overridden {
-                    Text("Merging clears the text override.").font(.caption).foregroundStyle(.orange)
+        let manual = model.content.timeline.captions[caption.id].isManual
+        InspectorSection("Words") {
+            if still { StillField(text: caption.text) } else { CaptionWordsField(model: model, caption: caption) }
+            if !manual && caption.card >= 0 {
+                HStack(spacing: 8) {
+                    Button("Merge with Next") { model.timeline.mergeWithNext(card: caption.card) }
+                        .disabled(caption.card + 1 >= model.content.inputs.detailed.cards.count)
+                        .help(caption.overridden ? "Joins the next caption to this one. Your changed words are lost." : "Joins the next caption to this one")
+                    if caption.overridden {
+                        Button("Reset Words") { model.setCaption(model.captionTarget(caption), text: nil) }
+                            .help("Generated: \(caption.originalText)")
+                    }
                 }
+                .controlSize(.small)
             }
         }
         .disabled(model.timeline.committing)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Divider()
+        InspectorLink("Style of all captions in Text") { model.showCaptionStyle() }
+        Divider()
+        InspectorFold("Timing") { EdgeControls(timeline: model.timeline, target: .caption(model.content.timeline.captions[caption.id].id)) }
     }
 }
 
@@ -257,20 +295,15 @@ struct EdgeControls: View {
             let end = timeline.frames.frame(at: range.upperBound)
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("Timing").font(.headline)
-                    Spacer()
                     Text("\(end - start) frames").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Split  ⌘B") { timeline.split() }
                 }
                 edge(.start, frame: start)
                 edge(.end, frame: end)
-                HStack {
-                    Button("Split  ⌘B") { timeline.split() }
-                    Spacer()
-                    Button(deleteTitle, role: .destructive) { timeline.deleteSelection() }
-                }
             }
             .controlSize(.small).font(.system(size: 11).monospacedDigit())
-            .disabled(timeline.committing).padding(12)
+            .disabled(timeline.committing)
         }
     }
 
@@ -285,10 +318,5 @@ struct EdgeControls: View {
             Button("+1") { timeline.trim(edge, by: 1) }.help("Move edge one frame later")
             Button("Here") { timeline.trim(edge) }.help(start ? "Trim start to playhead (⌥[)" : "Trim end to playhead (⌥])")
         }
-    }
-
-    private var deleteTitle: String {
-        if case .picture = target { return "Ripple Delete" }
-        return "Delete"
     }
 }

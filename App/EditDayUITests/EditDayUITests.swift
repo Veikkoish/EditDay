@@ -84,7 +84,7 @@ final class EditDayUITests: EditorTestCase {
     func testImagesTabWaitsForAQuery() {
         app.typeKey("3", modifierFlags: .command)
         let tab = app.buttons["Images"].firstMatch
-        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Sources has no Images tab")
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Media has no Images tab")
         tab.click()
         let field = app.textFields["image-query"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field")
@@ -116,15 +116,20 @@ final class EditDayUITests: EditorTestCase {
         shot("caption-saved")
     }
 
+    private func openCaptionStyle() {
+        openTab("Captions", in: "left-panel")
+        openTab("Style", in: "left-panel")
+    }
+
     func testSaveAsDefaultStylesNewProjects() {
-        openTab("Style", in: "inspector")
+        openCaptionStyle()
         let boldBox = app.buttons["Bold Box caption style"]
         XCTAssertTrue(boldBox.waitForExistence(timeout: 5), "caption presets missing")
         boldBox.click()
         let chosen = app.buttons["Bold Box caption style, current"]
         XCTAssertTrue(chosen.waitForExistence(timeout: 8), "preset was not applied")
         let save = app.buttons["Save as Default"]
-        XCTAssertTrue(scroll(inspectorScroll, to: save), "Save as Default is out of reach")
+        XCTAssertTrue(scroll(app.descendants(matching: .any)["caption-style"].firstMatch, to: save), "Save as Default is out of reach")
         save.click()
         XCTAssertTrue(app.staticTexts["Default saved"].waitForExistence(timeout: 5), "default was not saved")
         shot("caption-default-saved")
@@ -137,7 +142,7 @@ final class EditDayUITests: EditorTestCase {
         app.sheets.buttons["Create"].click()
         let title = app.staticTexts["project-title"]
         XCTAssertTrue(waitFor(timeout: 15) { title.exists && self.text(of: title) == "styled" }, "new project did not open")
-        openTab("Style", in: "inspector")
+        openCaptionStyle()
         XCTAssertTrue(chosen.waitForExistence(timeout: 5), "the new project did not get the saved caption style")
         shot("caption-default-applied")
     }
@@ -146,8 +151,8 @@ final class EditDayUITests: EditorTestCase {
 
     func testAddTextCardOverlayAndUndo() {
         let before = overlays.count
-        openTab("Text", in: "left-panel")
-        let title = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Title'")).firstMatch
+        openTab("Titles", in: "left-panel")
+        let title = app.buttons["title-preset-Title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), "Title preset missing")
         title.click()
         XCTAssertTrue(waitFor(timeout: 10) { self.overlays.count == before + 1 }, "text card was not added")

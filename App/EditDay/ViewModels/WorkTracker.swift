@@ -1,3 +1,4 @@
+import AppKit
 import EditDayPipeline
 import Foundation
 import Observation
@@ -95,6 +96,17 @@ extension ProjectModel {
     var isExporting: Bool { renderProgress != nil && !renderCancelling }
     var isUploading: Bool { !uploads.isEmpty }
     private var uploads: [WorkItem] { [youtubePublish.work, instagramPublish.work, tiktokPublish.work].compactMap(\.self) }
+
+    static func exported(_ file: URL) -> String { "Exported \(file.lastPathComponent)" }
+
+    /// Shows an exported file in Finder, or its folder when the file was moved away.
+    func revealExport(_ file: URL) {
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else {
+            NSWorkspace.shared.open(file.deletingLastPathComponent())
+        }
+    }
 
     /// Stops the work with this id, whatever it is. False when it is not work of this project.
     func cancelWork(_ id: String) -> Bool {

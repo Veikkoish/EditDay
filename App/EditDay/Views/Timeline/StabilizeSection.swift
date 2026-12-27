@@ -16,7 +16,7 @@ struct StabilizeSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Stabilize").font(.caption.weight(.semibold))
+                Text("Stabilize").font(.callout.weight(.semibold))
                 Spacer()
                 if setting != nil {
                     ToolbarButton(stabilizer.comparing ? "eye.slash" : "eye", help: "Compare with the picture as recorded",

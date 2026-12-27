@@ -31,4 +31,11 @@ extension ProjectModel {
     }
 
     func cancelPreviewProxy() { previewProxyTask?.cancel() }
+
+    /// Plays one row of the Mixer alone; nil = everything.
+    func hearOnly(_ solo: AudioSolo?) {
+        guard playback.solo != solo else { return }
+        playback.solo = solo
+        playback.rebuild(session: session, debounce: false)
+    }
 }

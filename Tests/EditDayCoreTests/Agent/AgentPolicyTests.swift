@@ -18,6 +18,7 @@ import Testing
         "eday blender still 'mouse v3.blend'", "/Applications/EditDay.app/Contents/MacOS/eday status", "eday",
         "eday cutaway add --asset '/Users/me/Movies/My Video/assets/inbox/a.png' --at 2", "eday status --project '/Users/me/Movies/My Video/'",
         "eday publish --help", "eday subtitles --out renders/a.srt", "eday grade save-look Warm", "eday stabilize V1:c1 --hold",
+        "eday todo add \"It can't export to ../x; add a 'folder' setting\"", "eday todo add '~/Movies as the default folder'", "eday todo list",
     ])
     func plainEditDayCommandsRun(_ command: String) { #expect(run(command) == .allow) }
 
@@ -29,7 +30,8 @@ import Testing
         // Paid, public, gone for good, elsewhere.
         "eday transcribe --engine openai", "eday transcribe --engine=openai", "eday transcribe --engine", "eday assets search x --source brave",
         "eday assets search x --source=brave", "eday publish youtube upload", "eday publish youtube connect", "eday motion gc", "eday blender gc",
-        "eday motion --json gc", "eday blender make coil --script a.py", "eday open other", "eday new thing", "eday nonsense", "eday --project x status",
+        "eday motion --json gc", "eday blender make coil --script a.py", "eday open other", "eday new thing", "eday nonsense",
+        "eday todo", "eday todo clear", "eday todo add $(id)", "eday --project x status",
         "eday status --project /Users/me/Movies/Other", "eday status --project=../Other", "eday render --out /tmp/x.mp4", "eday render --out=~/x.mp4".replacingOccurrences(of: "~", with: "'~'"),
         "eday render --out renders", "eday render --out=media/x.mov", "eday subtitles --out project.json", "eday subtitles --out renders/../script.md",
         "eday blender add m.blend --shot custom --script assets/a.py", "eday grade save-look Warm --replace", "eday grade --replace save-look Warm",
@@ -58,7 +60,7 @@ import Testing
         for path in ["/Users/me/.editday/secrets/x.json", "/Users/me/Developer/editday/.env", ".env.local", "/Users/me/.ssh/id"] {
             guard case .deny = decide("Read", path) else { Issue.record("\(path)"); continue }
         }
-        for path in ["project.json", "derived/words.json", ".history/0001-x.json", "agent-chat.json", "assets/../project.json", "Derived/a", "/Users/me/.editday/secrets/a"] {
+        for path in ["project.json", "derived/words.json", ".history/0001-x.json", "agent-chat.json", "agent-chats/x.json", "assets/../project.json", "Derived/a", "/Users/me/.editday/secrets/a"] {
             guard case .deny = decide("Write", path) else { Issue.record("\(path)"); continue }
         }
         #expect(decide("Write", "assets/motion/a.html") == .ask("It wants to change a file."))

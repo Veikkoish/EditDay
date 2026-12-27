@@ -63,6 +63,8 @@ public struct AgentPolicy: Sendable {
                 return .ask(Self.reasons[arguments.prefix(2).joined(separator: " ")] ?? "This command always asks.")
             }
         }
+        // The rest is a sentence, not a file, whatever it looks like.
+        if name == "todo" { return .allow }
         if let reason = paid(name, arguments) { return .ask(reason) }
         if name == "blender", !Self.values(of: "--script", in: arguments).isEmpty { return .ask("It wants to run its own script in Blender.") }
         if name == "grade", arguments.contains("save-look"), arguments.contains("--replace") {
@@ -87,9 +89,10 @@ public struct AgentPolicy: Sendable {
         "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "script": .any, "layout": .any, "background": .any,
         "render": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
         "motion": .only(["templates", "add", "render"]),
-        "blender": .only(["find", "inspect", "still", "add", "render", "run"]),
+        "blender": .only(["find", "inspect", "still", "add", "render", "frame", "run"]),
         "assets": .only(["search", "fetch"]),
         "broll": .any,
+        "todo": .only(["add", "list"]),
     ]
 
     private static let reasons = [

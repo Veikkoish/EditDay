@@ -5,8 +5,11 @@ extension EditorPanel {
     var title: String {
         switch self {
         case .text: "Text"
-        case .sources: "Sources"
+        case .sources: "Media"
+        case .graphics: "Graphics"
+        case .blender: "Blender"
         case .colors: "Colors"
+        case .mixer: "Mixer"
         case .agent: "Agent"
         }
     }
@@ -15,7 +18,10 @@ extension EditorPanel {
         switch self {
         case .text: "text.alignleft"
         case .sources: "photo.on.rectangle"
+        case .graphics: "wand.and.stars"
+        case .blender: "cube"
         case .colors: "camera.filters"
+        case .mixer: "slider.vertical.3"
         case .agent: "bubble.left.and.text.bubble.right"
         }
     }
@@ -24,7 +30,10 @@ extension EditorPanel {
         switch self {
         case .text: "Transcript, captions and text cards (⌘1)"
         case .sources: "Media, audio and pictures from the web (⌘3)"
+        case .graphics: "Colors, lines and words of the animated graphics (⌘8)"
+        case .blender: "3D shots: try a frame, then render"
         case .colors: "Color grading (⌘6)"
+        case .mixer: "Levels of every sound row, and the final loudness (⌘9)"
         case .agent: "Ask the agent to edit this project (⌘7)"
         }
     }
@@ -87,6 +96,9 @@ struct WorkPanel: View {
         switch panel {
         case .text: BottomPanel(model: model, scrollable: scrollable, tabs: [.transcript, .captions, .text, .review])
         case .sources: BottomPanel(model: model, scrollable: scrollable, tabs: [.media, .audio, .images], usesMediaTab: true)
+        case .graphics: GraphicsPanel(model: model, still: !scrollable)
+        case .blender: BlenderPanel(model: model, shots: model.blender, still: !scrollable)
+        case .mixer: Mixer(model: model, still: !scrollable)
         case .colors: ColorPanel(project: model, color: model.color, scrollable: scrollable)
         case .agent: AgentPanel(project: model, agents: model.agents, still: !scrollable)
         }

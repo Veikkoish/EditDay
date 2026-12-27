@@ -36,8 +36,10 @@ public struct CaptionStyle: Codable, Sendable, Equatable {
 public struct AudioTarget: Codable, Sendable, Equatable {
     public var integratedLUFS: Double
     public var truePeakDBTP: Double
-    public init(integratedLUFS: Double = -14, truePeakDBTP: Double = -1) {
-        self.integratedLUFS = integratedLUFS; self.truePeakDBTP = truePeakDBTP
+    /// Sound louder than the target is turned down to it: set when the user chose the loudness.
+    public var turnsDown: Bool?
+    public init(integratedLUFS: Double = -14, truePeakDBTP: Double = -1, turnsDown: Bool? = nil) {
+        self.integratedLUFS = integratedLUFS; self.truePeakDBTP = truePeakDBTP; self.turnsDown = turnsDown
     }
     public static let `default` = AudioTarget()
 }

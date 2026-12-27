@@ -71,8 +71,9 @@ public enum PreviewBuilder {
     }
 
     @MainActor
-    public static func makePlayerItem(_ session: ProjectSession, useProxies: Bool = false) async throws(PipelineError) -> PreviewItem {
-        let content = await session.content
+    public static func makePlayerItem(_ session: ProjectSession, useProxies: Bool = false,
+                                      solo: AudioSolo? = nil) async throws(PipelineError) -> PreviewItem {
+        let content = await session.content.hearing(only: solo)
         let version = await session.snapshot.version
         return try await makePlayerItem(content: content, projectVersion: version, useProxies: useProxies)
     }
@@ -111,7 +112,9 @@ public enum PreviewBuilder {
         let item = AVPlayerItem(asset: built.composition)
         // AVPlayer rejects a video composition on an item without video tracks (audio-only timeline).
         if !built.videoTracks.isEmpty { item.videoComposition = built.videoComposition }
-        let volume = volume(forGainDB: content.renderGainDB)
+        // An export that was turned down says nothing about the sound once the loudness is automatic again.
+        let gain = content.inputs.project.audioMix?.loudness == nil ? max(0, content.renderGainDB) : content.renderGainDB
+        let volume = volume(forGainDB: gain)
         item.audioMix = built.audioMix(master: volume)
         return PreviewItem(playerItem: item, layers: layers, projectVersion: projectVersion,
                            duration: timeline.duration, map: content.map, renderGainDB: content.renderGainDB,

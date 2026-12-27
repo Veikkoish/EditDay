@@ -4,12 +4,7 @@ import Foundation
 import Observation
 
 enum BottomTab: String, CaseIterable, Identifiable, Sendable {
-    case transcript = "Transcript", captions = "Captions", media = "Media", audio = "Audio", text = "Text", review = "Review", images = "Images"
-    var id: String { rawValue }
-}
-
-enum InspectorTab: String, CaseIterable, Identifiable, Sendable {
-    case selection = "Selection", style = "Style"
+    case transcript = "Transcript", captions = "Captions", media = "Media", audio = "Audio", text = "Titles", review = "Review", images = "Images"
     var id: String { rawValue }
 }
 
@@ -91,7 +86,7 @@ final class ProjectModel {
     var sectionPreparationBase: EditBase?
     @ObservationIgnored var sectionPreparation: Task<Void, Never>?
     var pendingWordEdits = 0
-    /// A caption style edit is in flight (Inspector → Style ignores clicks meanwhile).
+    /// A caption style edit is in flight (the style controls ignore clicks meanwhile).
     var captionStyleBusy = false
 
     var workflowProgress: String?
@@ -112,16 +107,18 @@ final class ProjectModel {
     var panels = PanelsModel.shared
     let color = ColorModel()
     let stabilizer = StabilizeModel()
+    let blender = BlenderPanelModel()
     let agents: AgentTabs
     /// Lives here so results survive switching tabs.
     var images: ImageSearch
-    var inspectorTab: InspectorTab = .style
     var selection: ClosedRange<Int>? {
         didSet { if selection != nil { timeline.selected = nil } }
     }
     var editingWord: WordEdit?
     /// `CaptionItem.id` being edited in the captions list.
-    var editingCaption: Int?
+    var editingCaption: Int? { didSet { if editingCaption != nil { captionStyleOpen = false } } }
+    /// Text > Captions shows the look of the captions instead of their words.
+    var captionStyleOpen = false
 
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var highlightTask: Task<Void, Never>?
@@ -375,7 +372,7 @@ final class ProjectModel {
                     exportedVersion = renderingVersion
                     exportedOptions = options
                     exportedTrackSignature = summary.trackSignature ?? ""
-                    statusLine = "Exported \(file.lastPathComponent)"
+                    statusLine = Self.exported(file)
                 } catch {
                     failure = "Rendered to \(rendered.path), but copying it to \(folder) failed: \(error.localizedDescription)"
                 }

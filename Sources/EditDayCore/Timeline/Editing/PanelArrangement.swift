@@ -3,13 +3,13 @@ import Foundation
 /// A view the user opens from the top bar into the work area left of the preview.
 /// To add one: a case here, its `home`, and its view in the app's `WorkPanel`.
 public enum EditorPanel: String, Codable, CaseIterable, Sendable, Identifiable {
-    case text, sources, colors, agent
+    case text, sources, graphics, blender, colors, mixer, agent
     public var id: String { rawValue }
 
-    /// The slot it takes when both are in use. Text and Colors share one, so footage stays at hand in both.
+    /// The slot it takes when both are in use. Text and what styles the picture share one, so footage stays at hand.
     public var home: PanelArrangement.Slot {
         switch self {
-        case .text, .colors: .leading
+        case .text, .graphics, .blender, .colors, .mixer: .leading
         // The transcript stays beside the chat: that is what one talks about.
         case .sources, .agent: .trailing
         }

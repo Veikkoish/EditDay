@@ -44,8 +44,14 @@ struct AppHeader: View {
             }
             if let project {
                 if working.isEmpty, let status = project.statusLine {
-                    Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(maxWidth: 140).help(status)
+                    if let file = project.exportedFile, status == ProjectModel.exported(file) {
+                        Button { project.revealExport(file) } label: { Text(status).font(.caption).lineLimit(1).frame(maxWidth: 140) }
+                            .buttonStyle(.plain).foregroundStyle(.green).pointerStyle(.link)
+                            .help("Show \(file.lastPathComponent) in Finder").accessibilityIdentifier("reveal-export")
+                    } else {
+                        Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .frame(maxWidth: 140).help(status)
+                    }
                 }
                 StatusChip(model: project, compact: !labels)
                 Button("Export", systemImage: "square.and.arrow.up") { project.showExport = true }

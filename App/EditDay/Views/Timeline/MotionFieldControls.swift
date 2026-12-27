@@ -1,5 +1,6 @@
 import AppKit
 import EditDayCore
+import EditDayPipeline
 import SwiftUI
 
 /// Dropdown for a schema `enum` property. "Default" removes the key.
@@ -28,7 +29,7 @@ struct MotionColorField: View {
         HStack {
             ColorPicker(field.name, selection: $color, supportsOpacity: false).labelsHidden()
             Spacer()
-            if !field.text.isEmpty {
+            if field.isSet {
                 Button("Reset") { pending?.cancel(); set(nil) }.controlSize(.small).font(.system(size: 11))
             }
         }
@@ -106,6 +107,62 @@ struct MotionStepperField: View {
                 .labelsHidden().controlSize(.small)
             Spacer()
         }
+    }
+}
+
+/// Rows of text, such as the labels of a diagram or the events of a timeline. One edit when a field is left, a row is
+/// removed or Return is pressed.
+struct MotionRowsField: View {
+    let field: MotionField
+    var still = false
+    let began: () -> Void
+    let set: (JSONValue?) -> Void
+    @State private var rows: [[String]] = []
+    /// Return and the loss of focus after it are one edit.
+    @State private var sent: JSONValue?
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array((still ? field.rows : rows).enumerated()), id: \.offset) { index, row in
+                HStack(spacing: 4) {
+                    ForEach(Array(field.columns.enumerated()), id: \.offset) { part, column in
+                        if still { StillField(text: row[part]) } else {
+                            TextField(column.title, text: text(index, part)).textFieldStyle(.roundedBorder).font(.system(size: 11))
+                                .focused($focus, equals: index * field.columns.count + part).onSubmit(commit)
+                                .help(field.columns.count > 1 ? column.title : "")
+                        }
+                    }
+                    Button("Remove", systemImage: "minus.circle") { began(); rows.remove(at: index); commit() }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help("Remove this row")
+                        .disabled(rows.count <= max(1, field.rowLimits.lowerBound))
+                }
+            }
+            if (still ? field.rows : rows).count < field.rowLimits.upperBound {
+                Button("Add", systemImage: "plus") {
+                    rows.append(field.columns.map { _ in "" })
+                    focus = (rows.count - 1) * field.columns.count
+                }
+                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { rows = field.rows }
+        .onChange(of: field.value) { rows = field.rows }
+        .onChange(of: focus) { old, now in
+            if old == nil { began(); sent = nil }
+            if now == nil { commit() }
+        }
+    }
+
+    private func text(_ row: Int, _ part: Int) -> Binding<String> {
+        Binding { rows.indices.contains(row) ? rows[row][part] : "" } set: { if rows.indices.contains(row) { rows[row][part] = $0 } }
+    }
+
+    private func commit() {
+        let next = field.value(rows: rows)
+        guard next != field.value, next == nil || next != sent else { return }
+        sent = next
+        set(next)
     }
 }
 

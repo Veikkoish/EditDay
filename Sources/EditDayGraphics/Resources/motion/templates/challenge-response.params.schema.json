@@ -1,40 +1,84 @@
 {
   "type": "object",
-  "cues": ["tower", "phone", "challenge", "mix", "response", "network", "compare"],
+  "cues": [
+    "tower",
+    "phone",
+    "challenge",
+    "mix",
+    "response",
+    "network",
+    "compare"
+  ],
   "additionalProperties": false,
   "properties": {
     "challenge": {
-      "type": "string"
+      "type": "string",
+      "title": "Number sent"
     },
     "response": {
-      "type": "string"
+      "type": "string",
+      "title": "Answer"
     },
     "key": {
-      "type": "string"
+      "type": "string",
+      "title": "Key"
     },
     "networkLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "Network"
     },
     "phoneLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "Phone"
     },
     "simLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "SIM"
     },
     "sameLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "Same math"
     },
     "sendLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "While sending"
     },
     "yourAnswer": {
-      "type": "string"
+      "type": "string",
+      "title": "Your answer"
     },
     "networkAnswer": {
-      "type": "string"
+      "type": "string",
+      "title": "Network's answer"
     },
     "connected": {
-      "type": "string"
+      "type": "string",
+      "title": "At the end"
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
+    },
+    "lineColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Line color",
+      "default": "#FFFFFF"
+    },
+    "lineWidth": {
+      "type": "number",
+      "title": "Line width",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 24
     }
   }
 }

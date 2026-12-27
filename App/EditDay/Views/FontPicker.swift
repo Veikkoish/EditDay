@@ -1,7 +1,7 @@
 import EditDayGraphics
 import SwiftUI
 
-/// The Font row of Inspector → Style: shows the current family and opens a searchable list of installed families
+/// The Font row of Text > Captions > Style: shows the current family and opens a searchable list of installed families
 /// (a curated top section first). Choosing one calls `choose` once and closes the list.
 struct FontPickerButton: View {
     let selected: String

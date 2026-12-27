@@ -27,6 +27,18 @@ every setting (defaults filled in). `eday set <id> values.lineWidth=12` and the 
 </script>
 ```
 
+Settings about the look have the same names in every graphic, templates and bespoke pages alike, so that they can be edited in
+the same way everywhere. Use the ones that apply, also for new kinds of graphics, and add your own beside them:
+
+| Name | Type | Meaning |
+|---|---|---|
+| `color` | string, `"format": "color"` | text and other main parts |
+| `accentColor` | string, `"format": "color"` | the one part that stands out |
+| `lineColor` | string, `"format": "color"` | drawn lines and outlines |
+| `lineWidth` | number with `minimum` and `maximum` | their width in the page's own units |
+
+Give each a `title`: that is its label in the app. `"format": "color"` shows a color well, a range a slider, `enum` a menu.
+
 ## What the page must define
 ```js
 window.ed = { duration, fps, width, height, render(t) }   // render may return a Promise

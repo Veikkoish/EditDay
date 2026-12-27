@@ -5,13 +5,21 @@
      Cues: tower, phone, challenge, mix, response, network, compare. -->
 <html><head><meta charset="utf-8"><style>
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
-  text { font-family: ui-rounded; font-weight: 600; fill: #fff; stroke: #111; stroke-width: 5px; stroke-linejoin: round;
+  text { font-family: ui-rounded; font-weight: 600; fill: var(--text, #fff); stroke: #111; stroke-width: 5px; stroke-linejoin: round;
          paint-order: stroke fill; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
-  .l { fill: none; stroke: #fff; stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
-  .a { fill: #9dbfd9; }
-  .dim { fill: #c9c9c9; font-weight: 500; }
+  .l { fill: none; stroke: var(--line, #fff); stroke-width: var(--line-width, 7px); stroke-linecap: round; stroke-linejoin: round; }
+  .a { fill: var(--accent, #9dbfd9); }
+  .dim { fill: var(--dim, #c9c9c9); font-weight: 500; }
 </style></head><body><script>
 const H = window.edHost || {}, V = H.values || {}, C = H.cues || {};
+// The look settings every template shares (README.md).
+{
+  const root = document.documentElement.style, given = k => typeof V[k] === 'string' && V[k] !== '';
+  if (given('color')) { root.setProperty('--text', V.color); root.setProperty('--dim', `color-mix(in srgb, ${V.color} 79%, black)`); }
+  if (given('accentColor')) root.setProperty('--accent', V.accentColor);
+  if (given('lineColor')) root.setProperty('--line', V.lineColor);
+  if (typeof V.lineWidth === 'number') root.setProperty('--line-width', V.lineWidth + 'px');
+}
 const W = H.width || 1080, HT = H.height || 1920, D = H.duration || 6, BD = H.backdrop || 'scrim';
 const S = H.safeBox || { x: .07 * W, y: .135 * HT, w: .69 * W, h: .5 * HT };
 const LW = 750, LH = 940, K = Math.min(S.w / LW, S.h / LH);   // content is drawn in a 750 x 940 space fitted into safeBox
@@ -27,7 +35,7 @@ const L = (at, out, inner) => `<g data-at="${at}"${out == null ? '' : ` data-out
 const P = (at, d, dur = .4) => `<path class="l" d="${d}" pathLength="1" stroke-dasharray="1 2" data-draw="${at},${dur}"/>`;
 const I = (x, y, s, inner) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
 const ICON = {
-  tower: '<path class="l" d="M-70 110 L0 -55 L70 110 M-45 50 H45 M-25 3 H25 M-55 -30 A62 62 0 0 1 -55 -110 M55 -30 A62 62 0 0 0 55 -110 M-95 0 A110 110 0 0 1 -95 -140 M95 0 A110 110 0 0 0 95 -140"/><circle cx="0" cy="-72" r="15" fill="#fff"/>',
+  tower: '<path class="l" d="M-70 110 L0 -55 L70 110 M-45 50 H45 M-25 3 H25 M-55 -30 A62 62 0 0 1 -55 -110 M55 -30 A62 62 0 0 0 55 -110 M-95 0 A110 110 0 0 1 -95 -140 M95 0 A110 110 0 0 0 95 -140"/><circle cx="0" cy="-72" r="15" style="fill: var(--line, #fff)"/>',
   phone: '<rect class="l" x="-75" y="-130" width="150" height="260" rx="28"/><path class="l" d="M-22 -100 H22 M-32 -28 H12 L32 -8 V48 H-32 Z"/>',
   chip: '<path class="l" d="M-105 -130 H55 L105 -80 V130 H-105 Z"/><rect class="l" x="-60" y="-35" width="120" height="110" rx="18"/><path class="l" d="M-60 20 H-15 M15 20 H60 M0 -35 V75"/>',
   key: '<circle class="l" cx="-60" cy="0" r="55"/><path class="l" d="M-5 0 H120 M80 0 V45 M118 0 V55"/>',

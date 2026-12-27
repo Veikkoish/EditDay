@@ -3,19 +3,6 @@ import EditDayPipeline
 import EditDayServices
 import SwiftUI
 
-extension InspectorView {
-    /// Inspector chrome around a non-scrolling body, for snapshots.
-    static func snapshot<Body: View>(tab: InspectorTab, @ViewBuilder body: () -> Body) -> some View {
-        VStack(spacing: 0) {
-            SegmentedBar(options: InspectorTab.allCases, selection: .constant(tab), label: { $0.rawValue }, horizontalPadding: 8)
-                .padding(.vertical, 8)
-            Divider()
-            body()
-        }
-    }
-}
-
-
 /// The Audio tab as a still: tab bar, sample catalog results with the artist filter, and the action row.
 struct AudioSnapshot: View {
     let model: ProjectModel

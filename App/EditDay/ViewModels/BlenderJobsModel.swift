@@ -82,7 +82,10 @@ extension TimelineModel {
     }
 
     /// Renders the shot from the model as it is saved now, at the same quality, and swaps it in. Progress comes from the board.
-    func renderAgain(_ source: String) {
+    func renderAgain(_ source: String) { renderShot(BlenderShots.RenderRequest(id: source)) }
+
+    /// Renders a shot with `request` applied and swaps it in. `done` runs when it is in the project.
+    func renderShot(_ request: BlenderShots.RenderRequest, done: (@MainActor () -> Void)? = nil) {
         guard let project else { return }
         let shots = BlenderShots(projectDir: project.directory, paths: EditDayPaths())
         project.statusLine = "Starting Blender…"
@@ -90,8 +93,9 @@ extension TimelineModel {
         Task { [weak project] in
             do throws(PipelineError) {
                 let result = try await BlenderJobsModel.shared.render(in: directory) { () async throws(PipelineError) in
-                    try await shots.render(BlenderShots.RenderRequest(id: source))
+                    try await shots.render(request)
                 }
+                done?()
                 project?.statusLine = result.changed ? "Rendered again. ⌘Z undoes it." : "Already up to date with the model"
             } catch where error == .blender(.cancelled) {
                 project?.statusLine = "Render cancelled"

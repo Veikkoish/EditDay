@@ -80,12 +80,10 @@ struct TimelineToolbar: View {
 
     var body: some View {
         let timeline = model.timeline
-        let showMixer = Bindable(timeline).showMixer
         let hasSelection = timeline.selected != nil
         let canEdit = timeline.drag == nil && !model.content.map.entries.isEmpty
         HStack(spacing: 2) {
-            ToolbarButton("slider.horizontal.3", help: "Audio mixer", active: showMixer.wrappedValue) { showMixer.wrappedValue.toggle() }
-                .popover(isPresented: showMixer) { AudioMixer(model: model) }
+            ToolbarButton("slider.horizontal.3", help: "Mixer", active: model.panels.isOpen(.mixer)) { model.panels.toggle(.mixer) }
             divider
             ToolbarButton("arrow.uturn.backward", help: tip(.undo, "Undo the last change, by you or the agent"),
                           enabled: model.historyState.canUndo) { model.undo() }

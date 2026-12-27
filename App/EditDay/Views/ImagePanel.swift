@@ -40,6 +40,11 @@ struct ImagePanel: View {
             }
             SegmentedBar(options: ImageSearch.Source.allCases, selection: $search.source, label: \.title, help: \.note)
             Text(search.source.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if search.waiting { Text("Still searching…").font(.caption).foregroundStyle(.secondary) }
+            if let problem = search.problem {
+                Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -87,6 +92,7 @@ private struct ImageTile: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                 Text(result.title.isEmpty ? "Untitled" : result.title).font(.caption).lineLimit(1)
+                if let size = result.size { Text(size).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1) }
                 Text(result.shortLicense).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(4)
@@ -96,7 +102,7 @@ private struct ImageTile: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(result.title)
-        .accessibilityLabel("\(result.title), \(result.shortLicense)")
+        .accessibilityLabel([result.title, result.size, result.shortLicense].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("image-result")
     }
@@ -113,6 +119,7 @@ private struct ImageDetails: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(result.title.isEmpty ? "Untitled" : result.title).font(.headline).lineLimit(1)
+                if let size = result.size { Text("\(size) pixels").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 Text(result.licenseLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 if let page = result.page {
                     Button("Open Its Page") { NSWorkspace.shared.open(page) }

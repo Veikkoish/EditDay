@@ -6,16 +6,20 @@ import ImageIO
 import Observation
 
 /// The app's picture search: one query at a time, small previews, and downloads that keep where a picture came from.
-/// It asks a service only when told to; typing sends nothing.
+/// It asks a service only when told to; typing sends nothing. What was found for some words is kept, so that going back to
+/// another source asks, and pays, nothing.
 @MainActor @Observable
 public final class ImageSearch {
     public enum Source: String, CaseIterable, Identifiable, Sendable {
-        case openverse, brave
+        case all, openverse, brave
         public var id: String { rawValue }
+        /// The services it asks.
+        var services: [Source] { self == .all ? [.openverse, .brave] : [self] }
         public var title: String { rawValue.capitalized }
         /// What to know before searching there.
         public var note: String {
             switch self {
+            case .all: "Openverse and Brave together. Brave is paid for each new search, and its licenses are unknown."
             case .openverse: "Free pictures with a stated license."
             case .brave: "The whole web. Each search is paid, and licenses are unknown."
             }
@@ -31,20 +35,30 @@ public final class ImageSearch {
     public static let limit = 20
 
     public var query = ""
-    public var source = Source.openverse
+    /// Another source shows the same words from there.
+    public var source = Source.all { didSet { if source != oldValue, !asked.isEmpty { search() } } }
     public private(set) var phase = Phase.idle
     public private(set) var results: [AssetCandidate] = []
     public private(set) var thumbnails: [String: CGImage] = [:]
     /// The result whose details are shown.
     public var selected: String?
+    /// Why one source has nothing here while another has.
+    public private(set) var problem: String?
+    /// Results are here and another source is still asked.
+    public private(set) var waiting = false
     /// The result being downloaded.
     public private(set) var downloading: String?
 
     /// The words of the last search, which `results` were found with.
     @ObservationIgnored private var asked = ""
-    @ObservationIgnored private var askedSource = Source.openverse
+    @ObservationIgnored private var askedSource = Source.all
+    private typealias Answer = Result<[AssetCandidate], AssetSearch.Failure>
+    /// What each source found for `asked`, and what is still being asked. Failures are not kept, so they can be tried again.
+    @ObservationIgnored private var found: [Source: [AssetCandidate]] = [:]
+    @ObservationIgnored private var asking: [Source: Task<Answer, Never>] = [:]
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var previews: [Task<Void, Never>] = []
     @ObservationIgnored private let projectDir: URL
     /// Made anew for each search, so that a key added meanwhile is seen.
     @ObservationIgnored private let service: @Sendable () -> AssetSearch
@@ -76,22 +90,81 @@ public final class ImageSearch {
         // Asked once: a double click must not pay twice.
         guard !query.isEmpty, phase != .searching || (query, source) != (asked, askedSource) else { return }
         task?.cancel()
+        stopPreviews()
+        if query != asked {
+            stopAsking()
+            (found, thumbnails, selected) = ([:], [:], nil)
+        }
         (asked, askedSource) = (query, source)
-        phase = .searching
-        (results, thumbnails, selected) = ([], [:], nil)
-        let source = source, dir = projectDir, make = service
-        task = Task { [weak self] in
+        (phase, results, problem) = (.searching, [], nil)
+        let services = source.services
+        for service in services where found[service] == nil && asking[service] == nil { asking[service] = ask(service, for: query) }
+        task = Task { [weak self] in await self?.gather(services, query: query) }
+    }
+
+    /// As soon as a source answers: a slow one must not hold back the pictures of the other.
+    private func loadPreviews(_ candidates: [AssetCandidate]) {
+        let make = service
+        previews.append(Task { [weak self] in
             let service = await Task.detached { make() }.value
-            do throws(AssetSearch.Failure) {
-                let found = try await service.find(query, source: source.rawValue, limit: Self.limit, projectDir: dir)
-                guard let self, !Task.isCancelled else { return }
-                self.show(found)
-                await self.loadThumbnails(service)
-            } catch {
-                guard let self, !Task.isCancelled else { return }
-                if case .search(.cancelled) = error { self.phase = .idle } else { self.phase = .failed(Self.explain(error, source: source)) }
+            await self?.loadThumbnails(candidates, from: service)
+        })
+    }
+
+    private func stopPreviews() {
+        for task in previews { task.cancel() }
+        previews = []
+    }
+
+    /// Shows what each source finds, in the order they answer, then says what went wrong.
+    private func gather(_ services: [Source], query: String) async {
+        var problems: [String] = []
+        await withTaskGroup(of: (Source, Answer).self) { group in
+            for service in services {
+                let known = found[service], under = asking[service]
+                group.addTask {
+                    if let known { return (service, .success(known)) }
+                    return (service, await under?.value ?? .failure(.search(.cancelled)))
+                }
+            }
+            var left = services.count
+            for await (service, answer) in group {
+                guard !Task.isCancelled else { return }
+                left -= 1
+                asking[service] = nil
+                switch answer {
+                case .success(let candidates):
+                    found[service] = candidates
+                    loadPreviews(add(candidates))
+                case .failure(.search(.cancelled)): break
+                case .failure(let failure): problems.append(Self.explain(failure, source: service))
+                }
+                waiting = left > 0 && !results.isEmpty
             }
         }
+        guard !Task.isCancelled else { return }
+        waiting = false
+        // The same trouble, such as being offline, is told once.
+        var told = Set<String>()
+        let trouble = problems.filter { told.insert($0).inserted }.joined(separator: " ")
+        if !results.isEmpty { problem = trouble.isEmpty ? nil : trouble } else {
+            phase = !trouble.isEmpty ? .failed(trouble) : services.contains { found[$0] != nil } ? .nothing(query: query) : .idle
+        }
+        if !results.contains(where: { $0.id == selected }) { selected = nil }
+    }
+
+    private func ask(_ source: Source, for query: String) -> Task<Answer, Never> {
+        let dir = projectDir, make = service
+        return Task.detached {
+            do throws(AssetSearch.Failure) {
+                return .success(try await make().find(query, source: source.rawValue, limit: Self.limit, projectDir: dir))
+            } catch { return .failure(error) }
+        }
+    }
+
+    private func stopAsking() {
+        for task in asking.values { task.cancel() }
+        asking = [:]
     }
 
     /// False once its project was closed: nothing may be placed or reported any more.
@@ -106,6 +179,9 @@ public final class ImageSearch {
     /// Stops a search or its previews; what was found stays.
     public func cancel() {
         task?.cancel()
+        stopPreviews()
+        stopAsking()
+        waiting = false
         if phase == .searching { phase = .idle }
     }
 
@@ -135,16 +211,19 @@ public final class ImageSearch {
         await downloadTask?.value
     }
 
-    private func show(_ found: [AssetCandidate]) {
-        var seen = Set<String>()
-        results = found.filter { $0.mediaType == .photo && seen.insert($0.id).inserted }
-        phase = results.isEmpty ? .nothing(query: asked) : .found
+    /// Below what is there already, so that nothing moves under the pointer.
+    private func add(_ candidates: [AssetCandidate]) -> [AssetCandidate] {
+        var ids = Set(results.map(\.id)), files = Set(results.map(\.url))
+        let new = candidates.filter { $0.mediaType == .photo && ids.insert($0.id).inserted && files.insert($0.url).inserted }
+        results += new
+        if !results.isEmpty { phase = .found }
+        return new
     }
 
     /// A few at a time: services limit how fast they are asked.
-    private func loadThumbnails(_ service: AssetSearch) async {
+    private func loadThumbnails(_ candidates: [AssetCandidate], from service: AssetSearch) async {
         await withTaskGroup(of: (String, CGImage?).self) { group in
-            var waiting = results[...]
+            var waiting = candidates.filter { thumbnails[$0.id] == nil }[...]
             func next() {
                 guard !Task.isCancelled, let candidate = waiting.popFirst() else { return }
                 group.addTask { (candidate.id, await service.thumbnail(candidate).flatMap(Self.decode)) }
@@ -187,6 +266,12 @@ public final class ImageSearch {
 }
 
 extension AssetCandidate {
+    /// How many pixels it has; nil when the service does not say.
+    public var size: String? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        return "\(width) × \(height)"
+    }
+
     /// For a tile: the license alone.
     public var shortLicense: String { license.flatMap { $0.hasPrefix("unknown") ? nil : $0 } ?? "License unknown" }
 

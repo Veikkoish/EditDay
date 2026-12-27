@@ -32,6 +32,18 @@ extension ProjectSession {
         }
     }
 
+    /// Cuts the speaker out of the background between two times, or shows the picture as recorded there.
+    @discardableResult
+    public func setBackground(cutout: Bool, startMs: Int, endMs: Int, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        try await edit(command: "background", expected: expected) { project, content throws(PipelineError) in
+            let end = min(endMs, Int((content.duration * 1000).rounded()))
+            guard startMs >= 0, startMs < end else { throw .user("Import footage first.") }
+            let sections = PictureBackground.setting(cutout: cutout, in: startMs..<end, of: content.timeline.compositionSections)
+            project.compositionSections = sections.isEmpty ? nil : sections
+            return "Background \(startMs)–\(end) ms: \(cutout ? "cutout" : "as recorded")"
+        }
+    }
+
     private func changeSection(_ section: CompositionSection, clear: Bool,
                                expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
         try await edit(command: clear ? "section-clear" : "section-set", expected: expected) {

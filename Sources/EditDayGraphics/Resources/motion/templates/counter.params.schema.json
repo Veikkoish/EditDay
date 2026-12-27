@@ -1,25 +1,58 @@
 {
   "type": "object",
-  "cues": ["years"],
+  "cues": [
+    "years"
+  ],
   "additionalProperties": false,
   "properties": {
     "to": {
-      "type": "number"
+      "type": "number",
+      "title": "Number"
     },
     "prefix": {
-      "type": "string"
+      "type": "string",
+      "title": "Before the number"
     },
     "unit": {
-      "type": "string"
+      "type": "string",
+      "title": "Unit"
     },
     "tryLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "Guess line"
     },
     "wrongLabel": {
-      "type": "string"
+      "type": "string",
+      "title": "Wrong line"
     },
     "note": {
-      "type": "string"
+      "type": "string",
+      "title": "Note"
+    },
+    "color": {
+      "type": "string",
+      "format": "color",
+      "title": "Text color",
+      "default": "#FFFFFF"
+    },
+    "accentColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Accent color",
+      "default": "#9DBFD9"
+    },
+    "lineColor": {
+      "type": "string",
+      "format": "color",
+      "title": "Line color",
+      "default": "#FFFFFF"
+    },
+    "lineWidth": {
+      "type": "number",
+      "title": "Line width",
+      "default": 7,
+      "minimum": 1,
+      "maximum": 24
     }
   }
 }

@@ -110,6 +110,7 @@ public struct AgentChat: Sendable {
               it does for the user. Those run right away; anything else makes the user answer a question first. Never run in the background.
             - "This" and "here" are explained in <editday-ui> at the start of a message: what was selected and where the playhead was when it was sent.
             - Answer in a sentence or two of plain words, in the user's language. No Markdown tables or headings. Say what changed, not how.
+            - When something is missing from EditDay, note it with `eday todo add`; it needs no permission.
             - Paid services, publishing and deleting files need the user's yes every time.
             - More about colors: \(skills.appendingPathComponent("editday-color/SKILL.md").path)
 

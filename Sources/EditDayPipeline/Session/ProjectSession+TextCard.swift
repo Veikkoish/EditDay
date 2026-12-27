@@ -39,20 +39,41 @@ extension ProjectSession {
                             expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw .user("Type the text first.") }
+        return try await placeMotion(preset.params(text: clean), length: 3, at: time, command: "text-add",
+                                     what: "text card", title: "\"\(clean.prefix(40))\"", expected: expected)
+    }
+
+    /// Adds an animated graphic from a template with sample content at `time`, on the first free graphics track.
+    /// Command `graphic-add`.
+    public func addGraphic(_ starter: GraphicStarter, at time: Double,
+                           expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
+        try await placeMotion(starter.params, length: starter.seconds, at: time, command: "graphic-add",
+                              what: "graphic", title: starter.name, freeTrack: true, expected: expected)
+    }
+
+    private func placeMotion(_ params: JSONValue, length: Double, at time: Double, command: String, what: String, title: String,
+                             freeTrack: Bool = false, expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
         guard time.isFinite else { throw .user("Invalid start time.") }
         let dir = directory
-        let snapshot = try await edit(command: "text-add", expected: expected) { project, content throws(PipelineError) in
+        let snapshot = try await edit(command: command, expected: expected) { project, content throws(PipelineError) in
             let total = content.duration
-            guard total > 0 else { throw .user("Import footage before adding text.") }
-            let length = min(3, total)
+            guard total > 0 else { throw .user("Import footage first.") }
+            let length = min(length, total)
             let start = max(0, min(time, total - length)), end = start + length
             // The card is placed by its output range (manualRange); the source anchors are only a fallback, so
-            // text may start in a gap or run past the end of the footage.
+            // it may start in a gap or run past the end of the footage.
             let first = content.map.sourceTime(forOutput: start + 0.001)?.time ?? 0
             let last = content.map.sourceTime(forOutput: end - 0.001)?.time ?? first
             let id = CutawayEdit.nextID(project.cutaways)
-            var c = Cutaway(id: id, start: .t(first), end: .t(max(first, last)), kind: .motion, params: preset.params(text: clean))
+            var c = Cutaway(id: id, start: .t(first), end: .t(max(first, last)), kind: .motion, params: params)
             c.manualRange = start...end
+            if freeTrack {
+                let taken = Set(content.timeline.cutaways.filter { $0.outputStart < end - 1e-3 && $0.outputEnd > start + 1e-3 }.map(\.lane))
+                guard let lane = [0, 1].first(where: { !taken.contains($0) }) else {
+                    throw .user("G1 and G2 already show something here. Move the playhead and add it again.")
+                }
+                c.lane = lane
+            }
             var inputs = content.inputs
             inputs.project = project
             inputs.project.cutaways.append(c)
@@ -60,9 +81,9 @@ extension ProjectSession {
                                                  templates: MotionRenderers.templatesDirectory,
                                                  backend: MotionRenderers.defaultBackend)
             project.cutaways.append(MotionPipeline.stamped(c, piece: piece))
-            return "text card \(id): \"\(clean.prefix(40))\" at \(String(format: "%.2f", start)) s"
+            return "\(what) \(id): \(title) at \(String(format: "%.2f", start)) s"
         }
-        guard let id = snapshot.project.cutaways.last?.id else { throw .user("the text card was not saved") }
+        guard let id = snapshot.project.cutaways.last?.id else { throw .user("the \(what) was not saved") }
         return (snapshot, id)
     }
 }

@@ -15,11 +15,13 @@ extension BlenderShots {
         public var duration: Double?
         /// Nil = the shot's own quality, or a draft when the picture changes.
         public var quality: String?
+        /// Samples per frame instead of those of the quality.
+        public var samples: Int?
         public init(id: String) { self.id = id }
     }
 
     /// A request worked out against the project as it is.
-    private struct Change: Sendable {
+    struct Change: Sendable {
         var opened: AgentEdits.Opened
         var old: Source
         var recipe: BlenderRecipe
@@ -50,7 +52,7 @@ extension BlenderShots {
         return BlenderSummary(version: saved.version, id: clips.first, source: old.id, asset: made.source.path, lines: [line] + summary(made, blend: model))
     }
 
-    private func change(_ request: RenderRequest, atVersion: Int?) async throws(PipelineError) -> Change {
+    func change(_ request: RenderRequest, atVersion: Int?) async throws(PipelineError) -> Change {
         let opened = try await AgentEdits(projectDir: projectDir, atVersion: atVersion).open()
         let old = try Self.source(request.id, in: opened.project)
         guard let before = old.blender else { throw .user("\(request.id) is not a Blender shot") }
@@ -71,6 +73,12 @@ extension BlenderShots {
             let has = before.frames(fps: fps), uses = BlenderUse.all(of: old, project: opened.project, timeline: opened.content.timeline)
             let shown = uses.isEmpty ? has : BlenderUse.frames(for: uses, recipe: before, fps: fps, handles: 0)
             range = min(has.lowerBound, shown.lowerBound)..<max(has.upperBound, shown.upperBound)
+        }
+        if let samples = request.samples {
+            guard BlenderQuality.sampleRange.contains(samples) else {
+                throw .user("samples must be from \(BlenderQuality.sampleRange.lowerBound) to \(BlenderQuality.sampleRange.upperBound)")
+            }
+            quality.samples = samples
         }
         recipe.samples = quality.samples
         recipe.step = quality.step

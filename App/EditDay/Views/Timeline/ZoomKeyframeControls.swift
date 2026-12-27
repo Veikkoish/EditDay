@@ -12,7 +12,7 @@ struct ZoomKeyframeControls: View {
         if let context = model.zoomContext(cutID: cutID) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Zoom").font(.caption.weight(.semibold))
+                    Text("Zoom").font(.callout.weight(.semibold))
                     Spacer()
                     Text(String(format: "%.2f×", draft ?? context.scale)).font(.caption.monospacedDigit())
                 }

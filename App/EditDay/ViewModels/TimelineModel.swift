@@ -55,8 +55,6 @@ final class TimelineModel {
     var showAllKeyframes = UserDefaults.standard.object(forKey: "showAllKeyframes") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showAllKeyframes, forKey: "showAllKeyframes") }
     }
-    /// The audio mixer popover, opened from the toolbar.
-    var showMixer = false
     var drag: TimelineDrag?
     /// Extra video tracks (V2, V3, …) the user added with "+" before any clip is on them.
     var trackState = EditorTrackState()
@@ -175,7 +173,6 @@ final class TimelineModel {
     func revealInInspector() {
         guard !selection.isEmpty, let project else { return }
         project.selection = nil
-        project.inspectorTab = .selection
     }
 
     // MARK: - Drags
@@ -264,9 +261,9 @@ final class TimelineModel {
         catch { project.errorMessage = "Could not save track settings: \(error.localizedDescription)" }
     }
 
-    func toggleTrackLock(_ lane: Int) {
+    func toggleTrackLock(_ lane: Int, keepSelection: Bool = false) {
         if !trackState.locked.insert(lane).inserted { trackState.locked.remove(lane) }
-        selection.clear()
+        if !keepSelection { selection.clear() }
         saveTrackState()
     }
 
@@ -303,6 +300,29 @@ final class TimelineModel {
         }) { s throws(PipelineError) in
             try await s.addTextCard(preset, text: text, at: time, expected: base).snapshot
         }
+    }
+
+    /// Adds an animated graphic at the playhead, selects it and renders it.
+    func addGraphic(_ starter: GraphicStarter) {
+        guard let project else { return }
+        let base = project.base, time = project.playback.time
+        commit(after: { [weak self] in
+            guard let self, let id = project.content.inputs.project.cutaways.last?.id else { return }
+            self.select(.graphic(id))
+            self.render(id: id)
+        }) { s throws(PipelineError) in try await s.addGraphic(starter, at: time, expected: base).snapshot }
+    }
+
+    /// Gives every other graphic the colors of this one, as one undo step, and renders those that changed.
+    func useLook(of id: String) {
+        guard let project, !committing else { return }
+        let base = project.base, locked = trackState.locked
+        let before = Dictionary(project.content.inputs.project.cutaways.map { ($0.id, $0.params) }) { a, _ in a }
+        commit(after: { [weak self] in
+            let changed = project.content.inputs.project.cutaways.filter { before[$0.id] != $0.params }.map(\.id)
+            project.statusLine = "\(counted(changed.count, "graphic")) recolored. ⌘Z undoes it."
+            self?.render(ids: changed)
+        }) { s throws(PipelineError) in try await s.useLook(of: id, locked: locked, expected: base).snapshot }
     }
 
     func chooseSwapFile(_ id: String) {
@@ -358,6 +378,16 @@ final class TimelineModel {
             }
         }
         renderTasks[id] = (token, task)
+    }
+
+    /// One after another: each render uses most of the computer.
+    func render(ids: [String]) {
+        Task {
+            for id in ids {
+                render(id: id)
+                await renderTasks[id]?.task.value
+            }
+        }
     }
 
     // MARK: - Viewport

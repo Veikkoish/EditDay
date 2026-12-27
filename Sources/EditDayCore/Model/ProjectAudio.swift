@@ -70,6 +70,9 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
 public struct ProjectAudio: Codable, Equatable, Sendable {
     public var camera = TrackLevel()
     public var tracks: [ProjectAudioTrack] = []
+    /// Loudness of the export in LUFS. Nil = the style's, which only ever makes the sound louder.
+    public var loudness: Double?
+    public static let loudnessRange = -24.0 ... -9.0
     public init() {}
 
     /// A copy with one imported track's level changed (gain clamped to -60...0 dB). Unknown ids change nothing.

@@ -2,6 +2,28 @@ import EditDayPipeline
 import SwiftUI
 
 /// Caption cards in output order. Double-click a row to edit its text; Return saves, Esc cancels.
+/// Text > Captions: their words, or how all of them look.
+struct CaptionsTab: View {
+    @Bindable var model: ProjectModel
+    var scrollable = true
+
+    private enum Part: String, CaseIterable, Identifiable {
+        case words = "Words", style = "Style"
+        var id: String { rawValue }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SegmentedBar(options: Part.allCases, selection: Binding { model.captionStyleOpen ? .style : .words } set: { model.captionStyleOpen = $0 == .style },
+                         label: { $0.rawValue })
+                .padding(.horizontal, 12).padding(.top, 8)
+            if model.captionStyleOpen { StyleInspector(model: model, still: !scrollable) } else {
+                CaptionListView(model: model, scrollable: scrollable)
+            }
+        }
+    }
+}
+
 struct CaptionListView: View {
     @Bindable var model: ProjectModel
     @Environment(AppModel.self) private var app: AppModel?

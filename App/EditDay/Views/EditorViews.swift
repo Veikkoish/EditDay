@@ -98,7 +98,7 @@ struct BottomPanel: View {
             Group {
                 switch current {
                 case .transcript: TranscriptView(model: model, scrollable: scrollable)
-                case .captions: CaptionListView(model: model, scrollable: scrollable)
+                case .captions: CaptionsTab(model: model, scrollable: scrollable)
                 case .media: ProjectMediaPanel(model: model)
                 case .audio: AudioPanel(model: model)
                 case .text: TextPanel(model: model, still: !scrollable)

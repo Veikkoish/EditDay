@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Speed, zoom and cutout for the selected main-track clip(s). The speed slider is drafted locally and
+/// Background, zoom, sound and speed for the selected main-track clip(s). The speed slider is drafted locally and
 /// committed once on release, so one drag is one undo step.
 struct PictureInspector: View {
     let model: ProjectModel
@@ -19,27 +19,44 @@ struct PictureInspector: View {
 
     var body: some View {
         if let cut, let entry = model.content.map.entries.first(where: { $0.cutID == cutID }) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Source \(entry.sourceId)  ·  \(TimeLabel.format(entry.sourceIn)) – \(TimeLabel.format(entry.sourceOut))")
-                    .font(.caption.monospacedDigit())
-                SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed)
-                    .id("speed-" + cutID)
+            let mix = model.content.inputs.project.audioMix ?? ProjectAudio()
+            VStack(alignment: .leading, spacing: 12) {
+                InspectorSection("Background") { BackgroundRow(model: model, range: Self.ms(entry.outputStart)..<Self.ms(entry.outputEnd)) }
                 Divider()
-                ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID)
+                if still { Text("Zoom").font(.callout.weight(.semibold)) } else { ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID) }
                 Divider()
-                StabilizeSection(model: model, id: "V1:" + cutID, setting: cut.stabilize, still: still)
+                InspectorSection("Sound") {
+                    let muted = cut.includeAudio == false
+                    Button(muted ? "Unmute This Clip" : "Mute This Clip") { model.timeline.toggleSound(ofClip: cutID) }.controlSize(.small)
+                    Text("Camera volume, all clips").font(.caption).foregroundStyle(.secondary)
+                    LevelSlider(name: "Camera", level: mix.camera, still: still, base: { model.base }) { level, base in
+                        model.timeline.changeMix(base: base) { $0.camera = level }
+                    }
+                    InspectorLink("Open in Mixer") { model.panels.show(.mixer) }
+                }
+                .disabled(model.timeline.committing)
+                Divider()
+                if still { Text("Speed").font(.callout.weight(.semibold)) } else { SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed).id("speed-" + cutID) }
                 Divider()
                 ClipColorRow(model: model, grade: cut.adjust)
+                Divider()
+                StabilizeSection(model: model, id: "V1:" + cutID, setting: cut.stabilize, still: still)
                 Divider()
                 if let marks = cut.highlights, !marks.isEmpty {
                     ClipHighlights(model: model, cutID: cutID, marks: marks, still: still, now: now).id("marks-" + cutID)
                     Divider()
                 }
-                CutoutWholeVideoButton(model: model)
+                InspectorFold("Layout") { SectionEditor(model: model) }
+                InspectorFold("Timing") { EdgeControls(timeline: model.timeline, target: .picture(cutID)) }
+                InspectorFold("Details") {
+                    Text("Source \(entry.sourceId)  ·  \(TimeLabel.format(entry.sourceIn)) – \(TimeLabel.format(entry.sourceOut))")
+                        .font(.caption.monospacedDigit()).textSelection(.enabled)
+                }
             }
-            .padding(12)
         }
     }
+
+    private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
 }
 
 struct SpeedControl: View {
@@ -64,7 +81,7 @@ struct SpeedControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Speed").font(.caption.weight(.semibold))
+                Text("Speed").font(.callout.weight(.semibold))
                 Spacer()
                 Text(PlaybackSpeed.label(draftSpeed)).font(.system(size: 12, weight: .medium).monospacedDigit())
                 if value != 1 || draftSpeed != 1 {
@@ -103,9 +120,9 @@ struct ClipColorRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Color").font(.caption.weight(.semibold))
+                Text("Color").font(.callout.weight(.semibold))
                 Spacer()
-                Button("Open Colors") {
+                InspectorLink("Open in Colors") {
                     model.color.scope = .clip
                     model.panels.show(.colors)
                 }

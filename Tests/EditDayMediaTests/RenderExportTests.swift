@@ -178,6 +178,13 @@ struct RedCaptionProvider: LayerProvider {
         #expect(GainRule.gainDB(measured: silent, target: .default) == 0)
     }
 
+    @Test func aChosenLoudnessAlsoTurnsDown() {
+        let loud = Loudness(integratedLUFS: -10, truePeakDBTP: 0, samplePeakDBFS: -0.5)
+        #expect(GainRule.gainDB(measured: loud, target: AudioTarget(integratedLUFS: -18, turnsDown: true)) == -8)
+        let silent = Loudness(integratedLUFS: -70, truePeakDBTP: -144, samplePeakDBFS: -144)
+        #expect(GainRule.gainDB(measured: silent, target: AudioTarget(integratedLUFS: -18, turnsDown: true)) == 0)
+    }
+
     @Test func missingSourceThrows() async {
         let timeline = RenderTimeline(width: 180, height: 320, fps: 30,
                                       segments: [.init(sourceId: "x", sourceIn: 0, sourceOut: 1, outputStart: 0)],

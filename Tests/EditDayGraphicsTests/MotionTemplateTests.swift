@@ -78,6 +78,38 @@ struct MotionTemplateTests {
         #expect(Double(maxY) <= box.maxY * Double(h) + slack, "caption band")
     }
 
+    /// Every look setting reaches the picture: a green text, a blue accent and thick red lines.
+    @Test func theSharedLookSettingsAreDrawn() async throws {
+        let dir = try MotionRendererTests.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func amounts(_ look: [String: JSONValue]) async throws -> (red: Int, green: Int, blue: Int) {
+            let out = dir.appendingPathComponent(UUID().uuidString + ".mov")
+            let values = ["title": .string("title"), "icon": .string("tower"), "labels": Self.strings(["one", "two"])].merging(look) { $1 }
+            let spec = MotionSpec(template: "labeled-diagram", values: .object(values), safeBox: .full, backdrop: .none,
+                                  width: 270, height: 480, fps: 3, duration: 2)
+            _ = try await WebKitMotionRenderer().render(spec, to: out, progress: nil)
+            var frame = 0, red = 0, green = 0, blue = 0
+            _ = try AlphaClipReader.decode(try await AlphaClipReader.Source.load(out)) { _, buffer in
+                frame += 1
+                guard frame == 6 else { return }
+                _ = PixelFrames.withView(buffer) { v in
+                    for y in 0..<480 { for x in 0..<270 {
+                        let p = v.rgba(x, y)
+                        guard p.a > 200 else { continue }
+                        if p.r > 150, p.g < 90, p.b < 90 { red += 1 }
+                        if p.g > 100, p.r < 90, p.b < 90 { green += 1 }
+                        if p.b > 150, p.r < 90, p.g < 90 { blue += 1 }
+                    } }
+                }
+            }
+            return (red, green, blue)
+        }
+        let look: [String: JSONValue] = ["color": .string("#00FF00"), "accentColor": .string("#0000FF"), "lineColor": .string("#FF0000")]
+        let thin = try await amounts(look), thick = try await amounts(look.merging(["lineWidth": .int(20)]) { $1 })
+        #expect(thin.red > 50 && thin.green > 50 && thin.blue > 50, "\(thin)")
+        #expect(thick.red > thin.red * 3 / 2, "\(thin) \(thick)")
+    }
+
     /// It used to round to whole thousands and millions, and showed "5" for anything below 1.
     @Test func theCounterLandsOnTheNumberItWasGiven() throws {
         let page = try String(contentsOf: #require(MotionRenderers.templatesDirectory).appendingPathComponent("counter.html"), encoding: .utf8)

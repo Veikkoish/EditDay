@@ -52,7 +52,7 @@ extension SnapshotKind {
             }
             .frame(width: 740)
             Divider()
-            InspectorView.snapshot(tab: .selection) { SelectionInspector(model: model, still: true, now: now) }
+            InspectorView(model: model, still: true, now: now).environment(\.snapshotFoldsOpen, true)
                 .frame(width: 284)
         }
         .frame(width: 1024, height: 1320, alignment: .top))

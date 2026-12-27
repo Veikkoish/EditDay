@@ -51,7 +51,7 @@ public struct BlenderUse: Sendable, Equatable {
     }
 
     /// First file second an overlay shows.
-    static func position(_ c: Cutaway) -> Double { assetIn(c) + max(0, c.mediaOffset) }
+    public static func position(_ c: Cutaway) -> Double { assetIn(c) + max(0, c.mediaOffset) }
 }
 
 extension Cutaway {

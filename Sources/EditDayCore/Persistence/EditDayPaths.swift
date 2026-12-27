@@ -29,6 +29,8 @@ public struct EditDayPaths: Sendable, Equatable {
     /// What the running app shows: see `EditorUIState`.
     public var uiStateFile: URL { home.appendingPathComponent("ui-state.json") }
     public var usageFile: URL { home.appendingPathComponent("usage.jsonl") }
+    /// What EditDay should learn: see `TodoList`.
+    public var todoFile: URL { home.appendingPathComponent("todo.md") }
     public var vocabFile: URL { home.appendingPathComponent("vocab.txt") }
     public var modelsDir: URL { home.appendingPathComponent("models", isDirectory: true) }
     public var cacheDir: URL { home.appendingPathComponent("cache", isDirectory: true) }

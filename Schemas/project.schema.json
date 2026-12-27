@@ -51,6 +51,7 @@
       "type": "object", "required": ["camera", "tracks"],
       "properties": {
         "camera": { "$ref": "#/$defs/trackLevel" },
+        "loudness": { "type": "number", "minimum": -24, "maximum": -9, "description": "Loudness of the export in LUFS. Absent = the style's, which never makes the sound quieter." },
         "tracks": { "type": "array", "items": {
           "type": "object", "required": ["id", "name", "asset", "offset", "level"],
           "properties": {
@@ -304,6 +305,7 @@
       "required": ["id", "source", "in", "out"],
       "properties": {
         "id": { "type": "string" },
+        "hidden": { "type": "boolean", "description": "Not shown; its sound stays." },
         "source": { "type": "string" },
         "in": { "type": "number", "minimum": 0 },
         "out": { "type": "number", "minimum": 0 },
@@ -407,6 +409,7 @@
       "required": ["id", "start", "end", "placement", "kind"],
       "properties": {
         "id": { "type": "string" },
+        "hidden": { "type": "boolean", "description": "Not shown and not heard." },
         "start": { "$ref": "#/$defs/anchor" },
         "end": { "$ref": "#/$defs/anchor" },
         "placement": { "type": "string", "description": "Known: full, top, bottom, pip." },

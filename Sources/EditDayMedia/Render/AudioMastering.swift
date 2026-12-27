@@ -12,12 +12,12 @@ enum GainRule {
     /// Upper bound on make-up gain so near-silent input is not blown up into noise.
     static let maxGainDB = 40.0
 
-    /// Gain to reach `target.integratedLUFS`. Never makes the output quieter than the input: an input louder
-    /// than the target keeps 0 dB gain, and the limiter (not a negative gain) enforces the true-peak ceiling.
+    /// Gain to reach `target.integratedLUFS`. Unless the target `turnsDown`, never makes the output quieter than the
+    /// input: an input louder than the target keeps 0 dB gain, and the limiter (not a negative gain) enforces the true-peak ceiling.
     /// Silence (integrated at the −70 gate) gets 0 dB.
     static func gainDB(measured: Loudness, target: AudioTarget) -> Double {
         guard measured.integratedLUFS > -69.9 else { return 0 }
         let wanted = target.integratedLUFS - measured.integratedLUFS
-        return min(max(wanted, 0), maxGainDB)
+        return min(target.turnsDown == true ? wanted : max(wanted, 0), maxGainDB)
     }
 }

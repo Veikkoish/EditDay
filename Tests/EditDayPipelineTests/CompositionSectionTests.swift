@@ -72,4 +72,27 @@ import Testing
         #expect(expected > moved.startMs)
         #expect(restored.compositionSections.first?.startMs == expected)
     }
+
+    /// What the Background switch shows must be what was just chosen, also when sound runs on after the picture.
+    @Test func backgroundReadsBackWhatWasSet() async throws {
+        let fixture = try SessionFixture()
+        let session = try await ProjectSession.open(fixture.dir, watch: false)
+        let picture = await session.content.map.duration
+        var mix = ProjectAudio()
+        var late = ProjectAudioTrack(id: UUID(), name: "Late", asset: "late.m4a", referenceSource: nil, offset: picture - 0.5)
+        late.sourceDuration = 2.2137
+        mix.tracks = [late]
+        try await session.setAudioMix(mix, expected: await session.state().base)
+        let content = await session.content
+        #expect(content.duration > picture + 1)
+        let clip = try #require(content.map.entries.last)
+        func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+        for range in [0..<ms(content.duration), ms(clip.outputStart)..<ms(clip.outputEnd)] {
+            for (cutout, expected) in [(true, PictureBackground.cutout), (false, .recorded)] {
+                try await session.setBackground(cutout: cutout, startMs: range.lowerBound, endMs: range.upperBound, expected: await session.state().base)
+                #expect(PictureBackground.of(range, in: await session.content.timeline.compositionSections) == expected)
+            }
+        }
+        #expect(try fixture.store.load().compositionSections == nil)
+    }
 }

@@ -129,6 +129,8 @@ struct AppCommands: Commands {
             item(.showText)
             item(.showColors)
             item(.showAgent)
+            item(.showGraphics)
+            item(.showMixer)
             item(.bypassGrades)
         }
         CommandGroup(replacing: .help) {

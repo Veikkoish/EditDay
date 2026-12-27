@@ -286,13 +286,14 @@ struct InspectorSlider: View {
     let range: ClosedRange<Double>
     let text: String
     var still = false
+    var labelWidth: CGFloat = 48
     let change: (Double) -> Void
     let end: () -> Void
 
     var body: some View {
         let shown = min(range.upperBound, max(range.lowerBound, value))
         HStack(spacing: 8) {
-            Text(title).font(.caption).frame(width: 48, alignment: .leading)
+            Text(title).font(.caption).frame(width: labelWidth, alignment: .leading)
             if still {
                 GeometryReader { geo in
                     let part = (shown - range.lowerBound) / (range.upperBound - range.lowerBound)

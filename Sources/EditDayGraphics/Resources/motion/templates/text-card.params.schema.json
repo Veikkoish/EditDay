@@ -4,15 +4,19 @@
   "additionalProperties": false,
   "properties": {
     "text": {
-      "type": "string"
+      "type": "string",
+      "title": "Text"
     },
     "size": {
       "type": "number",
+      "title": "Size",
       "minimum": 8,
-      "maximum": 400
+      "maximum": 400,
+      "default": 96
     },
     "position": {
       "type": "string",
+      "title": "Position",
       "enum": [
         "top",
         "center",
@@ -21,13 +25,17 @@
     },
     "color": {
       "type": "string",
-      "format": "color"
+      "title": "Text color",
+      "format": "color",
+      "default": "#FFFFFF"
     },
     "box": {
-      "type": "boolean"
+      "type": "boolean",
+      "title": "Box"
     },
     "font": {
       "type": "string",
+      "title": "Font",
       "enum": [
         "rounded",
         "sans",

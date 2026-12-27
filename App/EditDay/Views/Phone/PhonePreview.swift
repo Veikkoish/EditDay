@@ -90,7 +90,7 @@ struct PhonePreview: View {
         let visible = model.content.timeline.cutaways.filter { $0.outputStart <= time && time < $0.outputEnd }
         let clips = model.content.inputs.project.cutaways
         let selectedID: String? = {
-            guard model.inspectorTab == .selection, case .graphic(let id) = model.timeline.selected else { return nil }
+            guard case .graphic(let id) = model.timeline.selected else { return nil }
             return id
         }()
         let layer = visible.first { $0.id == selectedID } ?? visible.last { layer in
@@ -114,7 +114,6 @@ struct PhonePreview: View {
             }
             model.playback.pause()
             model.timeline.selected = .graphic(card.id)
-            model.inspectorTab = .selection
             editingText = TextCardEdit(cutaway: card, base: model.base)
         } else { model.editCurrentCaption() }
     }

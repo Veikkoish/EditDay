@@ -123,6 +123,12 @@ extension ProjectModel {
         editingCaption = c.id
     }
 
+    /// Opens Text > Captions > Style.
+    func showCaptionStyle() {
+        bottomTab = .captions
+        captionStyleOpen = true
+    }
+
     func undo() { playback.holdPlayhead(); perform { s throws(PipelineError) in try await s.undo() } }
     func redo() { playback.holdPlayhead(); perform { s throws(PipelineError) in try await s.redo() } }
 

@@ -3,7 +3,7 @@ import EditDayGraphics
 import EditDayPipeline
 import SwiftUI
 
-/// Inspector → Style: how the captions look. One click on a preset swatch restyles every caption; the controls
+/// Text > Captions > Style: how the captions look. One click on a preset swatch restyles every caption; the controls
 /// below fine-tune the project's look. Every change is one strict edit (`ProjectModel.setCaptionStyle`).
 struct StyleInspector: View {
     @Bindable var model: ProjectModel
@@ -15,7 +15,7 @@ struct StyleInspector: View {
         if still {
             Color.clear.overlay(alignment: .top) { content }.clipped()
         } else {
-            ScrollView { content }
+            ScrollView { content }.uiTestID("caption-style")
         }
     }
 
