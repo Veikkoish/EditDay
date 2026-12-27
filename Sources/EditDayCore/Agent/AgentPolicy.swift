@@ -158,7 +158,7 @@ public struct AgentPolicy: Sendable {
         guard Self.contains(project, url) else { return false }
         let parts = url.pathComponents.dropFirst(Self.clean(project).pathComponents.count)
         guard let first = parts.first?.lowercased() else { return true }
-        return [".history", "derived"].contains(first) || (parts.count == 1 && first.hasSuffix(".json")) || first == ".lock"
+        return [".history", "derived", ChatStore.folderName].contains(first) || (parts.count == 1 && first.hasSuffix(".json")) || first == ".lock"
     }
 }
 

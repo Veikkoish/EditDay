@@ -199,9 +199,9 @@ extension TimelineModel {
         }
         project.playback.pause()
         project.statusLine = nil
-        let expected = base ?? project.base
+        let expected = base ?? project.base, ripple: PrecisionRipple = pullsLater ? .everything : .standard
         commit(after: after) { session throws(PipelineError) in
-            try await session.applyPrecision(edit, base: expected)
+            try await session.applyPrecision(edit, base: expected, ripple: ripple)
         }
     }
 
@@ -266,8 +266,9 @@ extension TimelineModel {
                let source = project.content.inputs.project.sources.first(where: { $0.id == clip.sourceId }) {
                 let entries = project.content.map.entries
                 let index = entries.firstIndex { $0.cutID == id } ?? 0
-                low = max(index > 0 ? entries[index - 1].outputEnd : 0, clip.output(atSource: 0, unclamped: true))
-                high = min(index + 1 < entries.count ? entries[index + 1].outputStart : .infinity,
+                // When later clips move along, only the footage limits a trim.
+                low = max(pullsLater ? -.infinity : index > 0 ? entries[index - 1].outputEnd : 0, clip.output(atSource: 0, unclamped: true))
+                high = min(!pullsLater && index + 1 < entries.count ? entries[index + 1].outputStart : .infinity,
                            clip.output(atSource: source.duration, unclamped: true))
             }
             if edge == .start, case .graphic(let id) = target,

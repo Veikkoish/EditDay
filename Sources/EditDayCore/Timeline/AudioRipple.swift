@@ -9,7 +9,8 @@ enum AudioRipple {
 
     /// `moved` gives the new place of an output time. `restoring`: footage comes back, so music that starts the video,
     /// or carries on right after music that stays, stays too.
-    static func move(_ project: inout Project, restoring: Bool = false, _ moved: (Double) -> Double) {
+    /// `strict`: everything that starts later moves by the same amount, also into sound that runs on.
+    static func move(_ project: inout Project, restoring: Bool = false, strict: Bool = false, _ moved: (Double) -> Double) {
         guard var mix = project.audioMix else { return }
         func start(_ track: ProjectAudioTrack) -> Double { track.offset + (track.trimIn ?? 0) }
         let order = mix.tracks.indices
@@ -20,11 +21,11 @@ enum AudioRipple {
             let old = start(mix.tracks[i]), oldEnd = mix.tracks[i].outputEnd
             var new = moved(old)
             guard new.isFinite else { continue }
-            if new < old {
+            if new < old, !strict {
                 // Never into sound that was over before this began: two songs in a row stay in a row.
                 let limit = placed.filter { $0.oldEnd <= old + epsilon }.map(\.newEnd).max() ?? -.infinity
                 new = max(new, min(old, limit))
-            } else if restoring, old <= epsilon || placed.contains(where: { $0.stays && abs($0.oldEnd - old) < epsilon }) {
+            } else if restoring, new > old, old <= epsilon || placed.contains(where: { $0.stays && abs($0.oldEnd - old) < epsilon }) {
                 new = old
             }
             if new != old { mix.tracks[i].offset += new - old }

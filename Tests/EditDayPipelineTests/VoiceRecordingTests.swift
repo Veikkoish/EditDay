@@ -8,7 +8,11 @@ private final class FakeCapture: AudioCapturing, @unchecked Sendable {
     nonisolated(unsafe) var startedWith: String??
     nonisolated(unsafe) var file: URL?
     nonisolated(unsafe) var starts = 0
-    func start(deviceID: String?, file: URL) async throws {
+    nonisolated(unsafe) var withoutSpeakers = false
+    nonisolated(unsafe) var loudness = 0.5
+    func level() -> Double { loudness }
+    func start(deviceID: String?, file: URL, withoutSpeakers: Bool) async throws {
+        self.withoutSpeakers = withoutSpeakers
         startedWith = .some(deviceID); self.file = file; starts += 1; try Data("x".utf8).write(to: file)
     }
     nonisolated(unsafe) var endedByItself = false
@@ -46,6 +50,27 @@ private final class StitchLog: @unchecked Sendable { nonisolated(unsafe) var pie
         await wait(r, until: .idle)
         #expect(saved?.1 == 4.5)
         #expect(saved != nil)
+    }
+
+    /// The timeline draws this while recording, and still while the take is paused.
+    @Test func theWaveformGrowsWhileRecording() async throws {
+        let fake = FakeCapture()
+        let r = VoiceRecording(capture: fake, devices: { [] }, measure: { _ in 2 }, step: .milliseconds(5))
+        r.begin(go: { _ in 4 }, save: { _, _ in true })
+        #expect(r.waveform.isEmpty)
+        await wait(r, until: .recording)
+        for _ in 0..<200 where r.elapsed < 0.2 { try? await Task.sleep(for: .milliseconds(10)) }
+        let early = try #require(r.waveform.first)
+        #expect(early.span.range.lowerBound == 4 && early.peaks.contains(127) && fake.withoutSpeakers)
+        for _ in 0..<200 where r.elapsed < 0.5 { try? await Task.sleep(for: .milliseconds(10)) }
+        let later = try #require(r.waveform.first)
+        #expect(later.peaks.count > early.peaks.count && later.span.range.upperBound > early.span.range.upperBound)
+        r.pause()
+        await wait(r, until: .paused)
+        #expect(r.waveform.first?.span.range == 4..<6 && (r.waveform.first?.peaks.count ?? 0) >= later.peaks.count)
+        r.stop()
+        await wait(r, until: .idle)
+        #expect(r.waveform.isEmpty)
     }
 
     @Test func cancellingTheCountdownRecordsNothing() async {

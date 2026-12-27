@@ -6,13 +6,14 @@ public enum PrecisionGroup {
     private static let epsilon = 1e-9
 
     /// Returns false for edits that are not group edits.
-    public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline) throws -> Bool {
+    public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline,
+                             ripple mode: PrecisionRipple = .standard) throws -> Bool {
         switch edit {
         case .delete(.audio(let id)):
             try deleteMany([.audio(id)], project: &project, timeline: timeline)
             return true
         case .deleteMany(let targets):
-            try deleteMany(targets, project: &project, timeline: timeline)
+            try deleteMany(targets, project: &project, timeline: timeline, ripple: mode)
             return true
         case .moveMany(let targets, let delta):
             try moveMany(targets, by: delta, project: &project, timeline: timeline)
@@ -29,7 +30,7 @@ public enum PrecisionGroup {
     /// Captions and graphics go first, without ripple. Pictures then go from the right, so each earlier
     /// picture's output range is still valid when its turn comes, and the timeline ripples once per gap.
     private static func deleteMany(_ targets: Set<PrecisionTarget>, project: inout Project,
-                                   timeline: RenderTimeline) throws {
+                                   timeline: RenderTimeline, ripple mode: PrecisionRipple = .standard) throws {
         guard !targets.isEmpty else { throw Failure("Nothing selected.") }
         var pictures = Set<String>(), graphics = Set<String>(), captions = Set<String>()
         var audio = Set<UUID>()
@@ -76,12 +77,14 @@ public enum PrecisionGroup {
         project.captions.manual.removeAll { captions.contains($0.id) }
 
         if !entries.isEmpty {
+            let before = project
             project.cuts = cuts.filter { !pictures.contains($0.id) }
             project.timelineCleared = project.cuts.isEmpty ? true : nil
             PrecisionPicture.placeAfterRemoval(&project.cuts, original: map, removed: pictures)
             for entry in entries.sorted(by: { $0.outputStart > $1.outputStart }) {
-                PrecisionPicture.ripple(&project, entry.outputStart..<entry.outputEnd)
+                PrecisionPicture.ripple(&project, entry.outputStart..<entry.outputEnd, strict: mode == .everything)
             }
+            if mode == .everything { ExtractedSound.follow(&project, from: before) }
         }
     }
 

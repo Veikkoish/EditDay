@@ -22,6 +22,11 @@ struct RecordBar: View {
                 button(voice)
                 status(voice)
             }
+            if !voice.isBusy {
+                Toggle("Leave out speakers", isOn: Binding(get: { voice.withoutSpeakers }, set: { voice.withoutSpeakers = $0 }))
+                    .toggleStyle(.checkbox)
+                    .help("Records your voice without what the Mac's speakers play. With headphones on it changes nothing.")
+            }
             if let message = voice.errorMessage {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)

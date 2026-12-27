@@ -40,7 +40,8 @@ public enum PrecisionPicture {
     }
 
     /// Returns false for edits owned by the overlay editor.
-    public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline? = nil) throws -> Bool {
+    public static func apply(_ edit: PrecisionEdit, project: inout Project, timeline: RenderTimeline? = nil,
+                             ripple mode: PrecisionRipple = .standard) throws -> Bool {
         if case .joinPictures(let ids) = edit {
             var cuts = TimelineBuilder.effectiveCuts(project)
             let indices = cuts.indices.filter { ids.contains(cuts[$0].id) }
@@ -96,10 +97,19 @@ public enum PrecisionPicture {
             cuts[i].out = right.in
             cuts.insert(right, at: i + 1)
         case .delete:
+            let before = project
             cuts.remove(at: i)
             project.timelineCleared = cuts.isEmpty ? true : nil
             placeAfterRemoval(&cuts, original: map, removed: [id])
-            ripple(&project, start..<end)
+            ripple(&project, start..<end, strict: mode == .everything)
+            if mode == .everything {
+                project.cuts = cuts
+                ExtractedSound.follow(&project, from: before)
+                cuts = project.cuts
+            }
+        case .trim(_, let edge, let frame) where mode == .everything:
+            try trimRippling(i, edge, to: grid.seconds(frame), cuts: &cuts, map: map, sourceDuration: source.duration,
+                             minimum: minimum, project: &project)
         case .trim(_, let edge, let frame):
             let proposed = grid.seconds(frame)
             let old = edge == .start ? start : end
@@ -160,12 +170,12 @@ public enum PrecisionPicture {
     }
 
     static func ripple(_ project: inout Project, _ removed: Range<Double>, _ inserted: Double = 0,
-                       adjustSections: Bool = true, restoring: Bool = false) {
+                       adjustSections: Bool = true, restoring: Bool = false, strict: Bool = false) {
         if let end = project.timelineEnd {
             project.timelineEnd = max(0, max(removed.lowerBound, end - (removed.upperBound - removed.lowerBound)) + inserted)
         }
         PrecisionOverlay.ripple(project: &project, removed: removed, insertedDuration: inserted)
-        AudioRipple.move(&project, restoring: restoring) { time in
+        AudioRipple.move(&project, restoring: restoring, strict: strict) { time in
             time < removed.lowerBound - 1e-9 ? time
                 : max(time, removed.upperBound) - (removed.upperBound - removed.lowerBound) + inserted
         }

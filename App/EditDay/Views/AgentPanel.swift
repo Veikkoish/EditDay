@@ -2,12 +2,28 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// The chat with Claude Code: the conversation, what it is doing, and what it asks.
+/// The chat with the agent: tabs of conversations, what it is doing, and what it asks.
 struct AgentPanel: View {
     let project: ProjectModel
-    @Bindable var agent: AgentModel
+    @Bindable var agents: AgentTabs
     var still = false
-    @State private var confirming = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AgentTabBar(agents: agents, still: still)
+            Divider()
+            // A tab of its own keeps its scroll position and what is being written.
+            AgentConversation(project: project, agent: agents.current, still: still).id(agents.current.id)
+        }
+        .uiTestID("agent-panel")
+    }
+}
+
+/// One conversation and where the next message is written.
+private struct AgentConversation: View {
+    let project: ProjectModel
+    @Bindable var agent: AgentModel
+    let still: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,11 +33,6 @@ struct AgentPanel: View {
             Divider()
             AgentComposer(project: project, agent: agent, still: still)
         }
-        .confirmationDialog("Start a new conversation?", isPresented: $confirming) {
-            Button("New Conversation") { agent.startOver() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("This one is removed. The project keeps every edit.") }
-        .uiTestID("agent-panel")
     }
 
     private var header: some View {
@@ -32,11 +43,10 @@ struct AgentPanel: View {
                 Picker("Model", selection: Binding(get: { agent.log.model }, set: { agent.choose(model: $0) })) {
                     ForEach(AgentModel.models, id: \.id) { Text($0.title).tag($0.id) }
                 }
-                .labelsHidden().fixedSize().disabled(agent.working).help("The model Claude uses here")
+                .labelsHidden().fixedSize().disabled(agent.working).help("The model the agent uses here")
             }
             Spacer(minLength: 0)
-            IconButton("square.and.pencil", help: "New conversation") { confirming = true }
-                .disabled(agent.working || agent.log.entries.isEmpty)
+            if let usage = agent.log.usage { UsageLabel(usage: usage, whole: true) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
@@ -46,11 +56,11 @@ struct AgentPanel: View {
     @ViewBuilder private var conversation: some View {
         if agent.log.entries.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Say what to change. Claude edits this project and you see it happen.").font(.callout).foregroundStyle(.secondary)
+                Text("Say what to change. The agent edits this project and you see it happen.").font(.callout).foregroundStyle(.secondary)
                 ForEach(["Cut the pauses", "Add a title here", "Make this clip calmer"], id: \.self) { text in
                     Button(text) { agent.draft = text }.buttonStyle(.bordered)
                 }
-                Text("“This” and “here” mean what is selected and where the playhead is. It uses your Claude Code login.")
+                Text("“This” and “here” mean what is selected and where the playhead is. It is Claude Code, with your own login.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(12)
@@ -90,8 +100,11 @@ private struct AgentRow: View {
                 .padding(8).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 24)
                 .accessibilityLabel("You: \(entry.text)")
+                .help(entry.time?.formatted(date: .abbreviated, time: .shortened) ?? "")
         case .agent:
             Text(Self.styled(entry.text)).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        case .note where entry.usage != nil:
+            if let usage = entry.usage { UsageLabel(usage: usage) }
         case .note:
             Text(entry.text).font(.caption).foregroundStyle(.secondary)
         case .problem:
@@ -120,7 +133,7 @@ private struct AgentRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Surface.raised, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Claude asks: \(entry.text)")
+        .accessibilityLabel("The agent asks: \(entry.text)")
     }
 
     private var step: some View {
@@ -197,7 +210,7 @@ private struct AgentComposer: View {
                             agent.send()
                             return .handled
                         }
-                        .accessibilityLabel("Message to Claude").uiTestID("agent-message")
+                        .accessibilityLabel("Message to the agent").uiTestID("agent-message")
                 }
                 if agent.working {
                     IconButton("stop.fill", help: "Stop") { agent.stop() }.disabled(agent.stopping)

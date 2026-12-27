@@ -35,7 +35,7 @@ struct StatusCenter: View {
     }
 }
 
-/// Header button: shows what Claude is doing right now, otherwise "Activity"; opens `StatusCenter` in a popover.
+/// Header button: shows what the agent is doing right now, otherwise "Activity"; opens `StatusCenter` in a popover.
 struct StatusChip: View {
     let model: ProjectModel
     var compact = false
@@ -57,7 +57,7 @@ struct StatusChip: View {
             }
             .font(.caption)
         }
-        .help(agent == nil ? "Activity and usage" : "Claude is editing; open activity")
+        .help(agent == nil ? "Activity and usage" : "The agent is editing; open activity")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             StatusCenter(model: model).frame(width: 340, height: 520)
         }

@@ -1,9 +1,8 @@
 import Foundation
 
-/// The conversation of one project, `agent-chat.json`: what the chat shows, and the session Claude Code can go on with.
+/// One conversation about a project (`ChatStore` keeps them): what the chat shows, and the session Claude Code can go on with.
 public struct ChatLog: Codable, Sendable, Equatable {
     public static let fileName = "agent-chat.json"
-    static let mostEntries = 400
 
     public struct Entry: Codable, Sendable, Equatable, Identifiable {
         public enum Role: String, Codable, Sendable { case user, agent, step, note, problem }
@@ -24,6 +23,10 @@ public struct ChatLog: Codable, Sendable, Equatable {
         public var question: String?
         /// Versions of the project this step made.
         public var edits: [Edit]?
+        /// When it was sent. Messages of the user only.
+        public var time: Date?
+        /// A note at the end of an answer: what it used.
+        public var usage: AgentUsage?
 
         public init(id: String = UUID().uuidString, role: Role, text: String, state: State? = nil, detail: String? = nil) {
             self.id = id; self.role = role; self.text = text; self.state = state; self.detail = detail
@@ -34,26 +37,49 @@ public struct ChatLog: Codable, Sendable, Equatable {
     /// `opus`, `sonnet`, …; nil = what Claude Code uses by itself.
     public var model: String?
     public var entries: [Entry] = []
+    /// The last total of the session, which the next message adds to.
+    private var sessionUsage: AgentUsage?
     /// The answer still being written.
     private var writing = false
 
-    private enum CodingKeys: String, CodingKey { case session, model, entries }
+    private enum CodingKeys: String, CodingKey { case session, model, entries, sessionUsage }
 
     public init() {}
 
     // MARK: - What happens
 
-    public mutating func say(_ text: String) {
+    public mutating func say(_ text: String, at time: Date? = nil) {
         writing = false
-        entries.append(Entry(role: .user, text: text))
-        if entries.count > Self.mostEntries { entries.removeFirst(entries.count - Self.mostEntries) }
+        var entry = Entry(role: .user, text: text)
+        entry.time = time
+        entries.append(entry)
+    }
+
+    /// The first thing asked, short.
+    public var title: String {
+        guard let first = entries.first(where: { $0.role == .user })?.text.split(whereSeparator: \.isNewline).first else { return "New Chat" }
+        return first.count > 40 ? first.prefix(39).trimmingCharacters(in: .whitespaces) + "…" : String(first)
+    }
+
+    /// What the whole conversation used; nil when nothing was reported.
+    public var usage: AgentUsage? {
+        let all = entries.compactMap(\.usage)
+        return all.isEmpty ? nil : all.reduce(AgentUsage(), +)
     }
 
     public mutating func note(_ text: String) { writing = false; entries.append(Entry(role: .note, text: text)) }
 
     public mutating func apply(_ event: AgentEvent) {
         switch event {
-        case .started(let session, _): self.session = session
+        case .started(let session, _):
+            if session != self.session { sessionUsage = nil }
+            self.session = session
+        case .spent(let total):
+            writing = false
+            var entry = Entry(role: .note, text: "")
+            entry.usage = total.since(sessionUsage)
+            entries.append(entry)
+            sessionUsage = total
         case .writing(let text):
             if writing, let last = entries.indices.last { entries[last].text += text } else {
                 entries.append(Entry(role: .agent, text: text)); writing = true
@@ -136,26 +162,5 @@ public struct ChatLog: Codable, Sendable, Equatable {
             lines.append(line); size += line.count
         }
         return lines.isEmpty ? nil : lines.reversed().joined(separator: "\n")
-    }
-
-    // MARK: - File
-
-    /// An unreadable file is an empty conversation.
-    public static func load(projectDir: URL) -> ChatLog {
-        guard let data = try? Data(contentsOf: projectDir.appendingPathComponent(fileName)),
-              var log = try? JSONDecoder().decode(ChatLog.self, from: data) else { return ChatLog() }
-        log.settle()
-        return log
-    }
-
-    public func save(projectDir: URL) throws(StoreError) {
-        let url = projectDir.appendingPathComponent(Self.fileName)
-        // Never bring back a folder that was moved or deleted.
-        guard FileIO.exists(projectDir) else { return }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(self) else { return }
-        try FileIO.writeAtomically(data, to: url)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }

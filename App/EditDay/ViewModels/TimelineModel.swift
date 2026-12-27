@@ -47,6 +47,10 @@ final class TimelineModel {
     /// The audio clip being dragged, so its row draws above the others.
     var draggedAudio: UUID?
     var snap = true
+    /// Deleting or trimming a V1 clip pulls everything later along. Off: a trim leaves a gap. Remembered between launches.
+    var pullsLater = UserDefaults.standard.object(forKey: "timelinePullsLater") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(pullsLater, forKey: "timelinePullsLater") }
+    }
     /// Show keyframe diamonds on every clip, not only the selected one. Remembered between launches.
     var showAllKeyframes = UserDefaults.standard.object(forKey: "showAllKeyframes") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showAllKeyframes, forKey: "showAllKeyframes") }

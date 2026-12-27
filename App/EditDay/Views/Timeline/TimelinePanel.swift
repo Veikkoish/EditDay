@@ -24,12 +24,12 @@ struct TimelinePanel: View {
             TimelineToolbar(model: model, still: still)
             overview
             GeometryReader { area in
-            let count = timeline.cutawayLanes.count + 3 + timeline.audioRows.count
+            let count = timeline.cutawayLanes.count + 3 + timeline.audioRows.count + (model.voice.isBusy ? 1 : 0)
             let trackHeight = EditorLayout.equalTrackHeight(available: area.size.height, count: count)
             let contentHeight = max(area.size.height, 20 + Double(count) * trackHeight + Double(count + 1) * 3)
             laneScroll {
             HStack(alignment: .top, spacing: 5) {
-                TimelineRowNames(timeline: timeline, trackHeight: trackHeight)
+                TimelineRowNames(timeline: timeline, trackHeight: trackHeight, recording: model.voice.isBusy)
                 GeometryReader { geo in
                 let width = Double(geo.size.width)
                 let v = timeline.viewport ?? .fitting(duration: model.content.duration, width: max(width * 0.85, 1))
@@ -82,6 +82,7 @@ struct TimelinePanel: View {
                         .opacity(timeline.isOff(.audio(row)) ? 0.6 : 1)
                         .zIndex(timeline.draggedAudio.map { id in tracks.contains { $0.id == id } } == true ? 1 : 0)
                     }
+                    if model.voice.isBusy { VoiceTakeLane(voice: model.voice, viewport: v).frame(height: trackHeight) }
                     Spacer(minLength: 0)
                 }
                 .overlay(alignment: .topLeading) { playhead(v, width: width) }
@@ -170,7 +171,7 @@ struct TimelinePanel: View {
     }
 
     private var limits: (min: CGFloat, ideal: CGFloat, max: CGFloat) {
-        let h = heights ?? EditorLayout.timelineHeights(window: 1000, audioRows: model.timeline.audioRows.count)
+        let h = heights ?? EditorLayout.timelineHeights(window: 1000, audioRows: model.timeline.audioRows.count + (model.voice.isBusy ? 1 : 0))
         if still != nil { return (CGFloat(h.ideal), CGFloat(h.ideal), CGFloat(h.ideal)) }
         return (CGFloat(h.min), CGFloat(h.ideal), CGFloat(h.max))
     }

@@ -70,24 +70,31 @@ import Testing
         log.apply(.finished(problem: "It broke."))
         #expect(log.entries.suffix(2).map(\.text) == ["Reads b.md", "It broke."] && log.entries.dropLast().last?.state == .failed)
         #expect(log.recap() == "User: make it red\nYou: I will look.\nYou: Done")
-
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("chat-\(UUID().uuidString)")
-        try log.save(projectDir: dir)
-        #expect(!FileManager.default.fileExists(atPath: dir.path), "a folder that is gone stays gone")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try log.save(projectDir: dir)
-        #expect(ChatLog.load(projectDir: dir) == log)
-        let mode = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(ChatLog.fileName).path)[.posixPermissions] as? Int
-        #expect(mode == 0o600)
-        try Data("junk".utf8).write(to: dir.appendingPathComponent(ChatLog.fileName))
-        #expect(ChatLog.load(projectDir: dir) == ChatLog())
     }
 
-    @Test func aLongConversationForgetsItsBeginning() {
+    @Test func aLongConversationIsKeptWhole() {
         var log = ChatLog()
         for n in 0..<900 { log.say("\(n) " + String(repeating: "x", count: 50)) }
-        #expect(log.entries.count == 400 && log.entries.last?.text.hasPrefix("899") == true)
+        #expect(log.entries.count == 900 && log.entries.first?.text.hasPrefix("0 ") == true)
         #expect((log.recap()?.count ?? 0) < 6200)
+    }
+
+    /// Claude Code reports the total of the session, also after going on with it.
+    @Test func aMessageCostsWhatItAdded() {
+        func result(_ dollars: Double, _ output: Int, _ ms: Int) -> [AgentEvent] {
+            parse(#"{"type":"result","subtype":"success","is_error":false,"duration_ms":\#(ms),"total_cost_usd":\#(dollars),"modelUsage":{"#
+                + #""opus":{"inputTokens":10,"outputTokens":\#(output),"cacheReadInputTokens":100,"cacheCreationInputTokens":5,"costUSD":1},"haiku":{"inputTokens":1}}}"#)
+        }
+        var log = ChatLog()
+        func run(_ session: String, _ events: [AgentEvent]) -> AgentUsage? {
+            for event in [.started(session: session, model: nil)] + events { log.apply(event) }
+            return log.entries.last?.usage
+        }
+        #expect(run("a", result(0.5, 20, 4000)) == AgentUsage(seconds: 4, input: 11, output: 20, cacheRead: 100, cacheWrite: 5, dollars: 0.5))
+        #expect(run("a", result(0.75, 50, 2000)) == AgentUsage(seconds: 2, output: 30, dollars: 0.25))
+        // A new session, and a version that counts each message by itself.
+        #expect(run("b", result(0.1, 7, 1000))?.dollars == 0.1)
+        #expect(run("b", result(0.05, 3, 1000))?.dollars == 0.05)
+        #expect(abs((log.usage?.dollars ?? 0) - 0.9) < 1e-9 && log.usage?.seconds == 8)
     }
 }

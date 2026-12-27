@@ -109,7 +109,7 @@ extension AppModel {
         if let project {
             working += project.work.items.map(\.title)
             if BlenderJobsModel.shared.isRenderingHere { working.append("Blender render") }
-            if project.agent.working { working.append("The agent’s answer") }
+            if project.agents.working { working.append("The agent’s answer") }
         }
         return QuitWarning.make(voice: project?.voice, exporting: project?.isExporting ?? false, uploading: project?.isUploading ?? false, working: working)
     }

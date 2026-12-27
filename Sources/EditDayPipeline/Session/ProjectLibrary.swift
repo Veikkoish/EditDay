@@ -23,6 +23,13 @@ public enum ProjectLibrary {
         try discover(paths: paths, projectsDir: projectsDir).projects
     }
 
+    /// What the agent's conversations take on disk, and how many projects have some.
+    public static func chatSize(paths: EditDayPaths, projectsDir: URL? = nil) -> (bytes: Int64, projects: Int) {
+        let sizes = ((try? list(paths: paths, projectsDir: projectsDir)) ?? [])
+            .map { ChatStore(projectDir: URL(fileURLWithPath: $0.path, isDirectory: true)).bytes() }.filter { $0 > 0 }
+        return (sizes.reduce(0, +), sizes.count)
+    }
+
     public static func discover(paths: EditDayPaths, projectsDir: URL? = nil) throws(PipelineError)
         -> (projects: [ProjectListing], warning: String?) {
         let root = try ImportFiles.projectsRoot(projectsDir, paths: paths)

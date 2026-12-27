@@ -77,7 +77,7 @@ enum Shortcuts {
               equivalent: .init("6", modifiers: .command)),
         .init(action: .bypassGrades, group: .general, title: "Show Without Grades", keys: "⇧⌘D",
               equivalent: .init("d", modifiers: [.command, .shift])),
-        .init(action: .showAgent, group: .general, title: "Show / Hide Claude", keys: "⌘7",
+        .init(action: .showAgent, group: .general, title: "Show / Hide Agent", keys: "⌘7",
               equivalent: .init("7", modifiers: .command)),
         .init(action: .shortcutSheet, group: .general, title: "Keyboard Shortcuts", keys: "⌘/  or  ?",
               equivalent: .init("/", modifiers: .command)),

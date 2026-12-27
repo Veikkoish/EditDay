@@ -293,10 +293,10 @@ extension AppModel {
             case .duplicate: break
             }
         }
-        if project?.directory.path == entry.path, project?.agent.working == true {
+        if project?.directory.path == entry.path, project?.agents.working == true {
             switch action {
-            case .rename: errorMessage = "Stop Claude before renaming this project."; return
-            case .delete: errorMessage = "Stop Claude before deleting this project."; return
+            case .rename: errorMessage = "Stop the agent before renaming this project."; return
+            case .delete: errorMessage = "Stop the agent before deleting this project."; return
             case .duplicate: break
             }
         }

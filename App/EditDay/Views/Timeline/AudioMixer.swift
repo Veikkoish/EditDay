@@ -344,20 +344,7 @@ struct ImportedAudioLane: View {
         let scale = viewport.pixelsPerSecond
         let origin = viewport.x(at: span.range.lowerBound)
         let peaks = peaks.isEmpty ? Self.preloaded[track.asset]?.peaks ?? [] : peaks
-        return Canvas { context, size in
-            guard !peaks.isEmpty, scale > 0 else { return }
-            let mid = size.height / 2
-            var path = Path()
-            for x in stride(from: 0, to: size.width, by: 2) {
-                let t = span.range.lowerBound + (left + x - origin) / scale
-                guard let peak = span.peak(peaks, from: t, to: t + 2 / scale) else { continue }
-                let h = max(0.5, sqrt(Double(peak) / 255) * mid)
-                path.move(to: CGPoint(x: x, y: mid - h))
-                path.addLine(to: CGPoint(x: x, y: mid + h))
-            }
-            context.stroke(path, with: .color(Color.primary.opacity(dim ? 0.2 : 0.7)), lineWidth: 1.2)
-        }
-        .allowsHitTesting(false)
+        return SoundShape(span: span, peaks: peaks, scale: scale, from: span.range.lowerBound + (left - origin) / scale, opacity: dim ? 0.2 : 0.7)
     }
 
     private var spans: [WaveformSpan] {

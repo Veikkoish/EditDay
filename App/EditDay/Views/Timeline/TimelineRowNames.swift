@@ -6,6 +6,8 @@ struct TimelineRowNames: View {
     static let width: CGFloat = 32
     let timeline: TimelineModel
     let trackHeight: Double
+    /// A voice-over is being recorded, on a row of its own below the others.
+    var recording = false
 
     var body: some View {
         VStack(spacing: 3) {
@@ -18,6 +20,10 @@ struct TimelineRowNames: View {
             ForEach(timeline.audioRows.indices, id: \.self) { row in
                 name(.audio(row), "A\(row + 2)", color: .secondary, what: "A\(row + 2)")
                     .contextMenu { Button("Delete Track", role: .destructive) { timeline.deleteAudioRow(row) } }
+            }
+            if recording {
+                Image(systemName: "mic.fill").foregroundStyle(.red).frame(maxWidth: .infinity).frame(height: trackHeight)
+                    .help("The voice-over you are recording")
             }
             Spacer(minLength: 0)
         }

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage("mediaBrowseFolder") private var browseFolder = ""
     @AppStorage("didReadQuickStart") private var guideRead = false
     @State private var bytes: Int64 = 0
+    @State private var chats: (bytes: Int64, projects: Int) = (0, 0)
     @State private var busy = false
     @State private var error: String?
     @State private var showSetup = false
@@ -72,6 +73,12 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             }
+            Section("Agent Conversations") {
+                Text(chats.projects == 0 ? "None yet"
+                    : "\(ByteCountFormatter.string(fromByteCount: chats.bytes, countStyle: .file)) in \(counted(chats.projects, "project"))")
+                Text("Kept with each project until you delete them there. Claude Code also keeps its own copies, for 30 days unless you changed that.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Button("Set Up Defaults…") { showSetup = true }
             Button("Show Quick Start Again") { guideRead = false }
         }
@@ -88,6 +95,7 @@ struct SettingsView: View {
     private func refresh() async {
         let paths = paths
         bytes = await Task.detached { CacheMaintenance(paths: paths).bytes() }.value
+        chats = await Task.detached { ProjectLibrary.chatSize(paths: paths) }.value
     }
 
     private func clear() {

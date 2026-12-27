@@ -26,6 +26,12 @@ public final class AudioRecorder: NSObject, AVCaptureFileOutputRecordingDelegate
 
     public var endedByItself: Bool { lock.withLock { ended != nil } }
 
+    /// How loud the input is now, 0 to 1.
+    public func level() -> Double {
+        let decibels = output.connections.flatMap(\.audioChannels).map(\.peakHoldLevel).max() ?? -.infinity
+        return decibels.isFinite ? min(1, pow(10, Double(decibels) / 20)) : 0
+    }
+
     /// Starts capturing from `deviceID` (nil: the system default) into `file`. Returns once audio is flowing.
     public func start(deviceID: String?, file: URL) async throws {
         guard await AudioInputDevices.requestAccess() else { throw AudioRecorderError.accessDenied }

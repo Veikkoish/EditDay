@@ -15,6 +15,8 @@ public enum AgentEvent: Sendable, Equatable {
     case withdrew(request: String)
     /// Something else it wants from us that we do not know.
     case wants(request: String, what: String)
+    /// What the session used so far, just before the end of the turn.
+    case spent(AgentUsage)
     /// The end of the turn, with what went wrong.
     case finished(problem: String?)
 
@@ -53,10 +55,11 @@ public enum AgentEvent: Sendable, Equatable {
             return message["request_id"]?.stringValue.map { [.withdrew(request: $0)] } ?? []
         case "result":
             let bad = message["is_error"] == .bool(true) || message["subtype"]?.stringValue != "success"
-            guard bad else { return [.finished(problem: nil)] }
+            let spent = AgentUsage(result: message).map { [AgentEvent.spent($0)] } ?? []
+            guard bad else { return spent + [.finished(problem: nil)] }
             let errors = message["errors"]?.arrayValue?.compactMap(\.stringValue).joined(separator: "\n")
             let result = message["result"]?.stringValue
-            return [.finished(problem: [result, errors, message["subtype"]?.stringValue].compactMap(\.self).first { !$0.isEmpty } ?? "It stopped.")]
+            return spent + [.finished(problem: [result, errors, message["subtype"]?.stringValue].compactMap(\.self).first { !$0.isEmpty } ?? "It stopped.")]
         default: return []
         }
     }

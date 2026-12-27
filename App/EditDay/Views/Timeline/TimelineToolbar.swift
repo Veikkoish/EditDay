@@ -87,7 +87,7 @@ struct TimelineToolbar: View {
             ToolbarButton("slider.horizontal.3", help: "Audio mixer", active: showMixer.wrappedValue) { showMixer.wrappedValue.toggle() }
                 .popover(isPresented: showMixer) { AudioMixer(model: model) }
             divider
-            ToolbarButton("arrow.uturn.backward", help: tip(.undo, "Undo the last change, by you or Claude"),
+            ToolbarButton("arrow.uturn.backward", help: tip(.undo, "Undo the last change, by you or the agent"),
                           enabled: model.historyState.canUndo) { model.undo() }
             ToolbarButton("arrow.uturn.forward", help: tip(.redo), enabled: model.historyState.canRedo) { model.redo() }
             divider
@@ -103,6 +103,12 @@ struct TimelineToolbar: View {
             ToolbarButton(help: "Snap is \(timeline.snap ? "on" : "off") (N). Snaps drags to words, playhead and clip edges. Hold Option to bypass.",
                           active: timeline.snap) { timeline.snap.toggle() } label: { MagnetIcon() }
                 .accessibilityValue(timeline.snap ? "On" : "Off")
+            ToolbarButton("arrow.right.and.line.vertical.and.arrow.left",
+                          help: timeline.pullsLater ? "Deleting or trimming a clip on V1 pulls everything later along, on all tracks. Click to leave a gap when trimming."
+                              : "Trimming a clip on V1 leaves a gap and moves nothing else. Click to pull everything later along, on all tracks.",
+                          active: timeline.pullsLater) { timeline.pullsLater.toggle() }
+                .accessibilityIdentifier("pull-later")
+                .accessibilityValue(timeline.pullsLater ? "On" : "Off")
             ToolbarButton("diamond.circle", help: "Keyframes on every clip are \(timeline.showAllKeyframes ? "shown" : "hidden"). Off shows them only on the selected clip.",
                           active: timeline.showAllKeyframes) { timeline.showAllKeyframes.toggle() }
                 .accessibilityValue(timeline.showAllKeyframes ? "On" : "Off")

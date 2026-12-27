@@ -3,9 +3,10 @@ import EditDayPipeline
 import Foundation
 import Observation
 
-/// The chat with Claude Code about one project.
+/// One conversation with the agent (Claude Code) about one project.
 @MainActor @Observable
-final class AgentModel {
+final class AgentModel: Identifiable {
+    let id: String
     /// Names Claude Code knows; they always mean its newest model of that kind.
     static let models: [(id: String?, title: String)] = [(nil, "Default Model"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
 
@@ -14,19 +15,23 @@ final class AgentModel {
     private(set) var working = false
     @ObservationIgnored private var turn: AgentTurn?
     private(set) var stopping = false
+    /// The user said something.
+    @ObservationIgnored var said: ((AgentModel) -> Void)?
     /// The question each waiting step asks.
     @ObservationIgnored private var questions: [String: String] = [:]
     @ObservationIgnored weak var project: ProjectModel?
     @ObservationIgnored private let chat: AgentChat
+    @ObservationIgnored private let store: ChatStore
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
 
     var canSend: Bool { !working && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    init(directory: URL, paths: EditDayPaths, bundle: Bundle = .main) {
-        log = ChatLog.load(projectDir: directory)
-        chat = AgentChat(projectDir: directory, paths: paths, eday: bundle.bundleURL.appendingPathComponent("Contents/MacOS/eday"),
-                         skills: (bundle.resourceURL ?? bundle.bundleURL).appendingPathComponent("skills"))
+    /// It asks something and waits.
+    var asking: Bool { working && log.entries.last { $0.role == .step }?.state == .asking }
+
+    init(id: String = UUID().uuidString, log: ChatLog = ChatLog(), chat: AgentChat, store: ChatStore) {
+        self.id = id; self.log = log; self.chat = chat; self.store = store
     }
 
     func close() {
@@ -44,8 +49,9 @@ final class AgentModel {
         let here = HereReport.make(state: project.uiState, content: project.content, version: project.version, projectDir: project.directory)
         let request = AgentRequest(text: text, context: Array(here.humanLines.prefix(30)), model: log.model, session: log.session, recap: log.recap())
         draft = ""
-        log.say(text)
+        log.say(text, at: Date())
         save()
+        said?(self)
         let turn = chat.send(request)
         self.turn = turn; working = true
         listening = Task { [weak self] in
@@ -75,7 +81,7 @@ final class AgentModel {
         case .questionGone(let request):
             for (step, asked) in questions where asked == request { questions[step] = nil; log.answered(step, allowed: false) }
         case .edits(let step, let edits): log.add(edits, to: step)
-        case .startedOver: log.note("Claude started a new session and was told the last of this conversation.")
+        case .startedOver: log.note("The agent started a new session and was told the last of this conversation.")
         case .ended(let problem):
             log.apply(.finished(problem: problem))
             if stopping { log.note("Stopped.") }
@@ -86,15 +92,6 @@ final class AgentModel {
     }
 
     func choose(model: String?) { log.model = model; save() }
-
-    /// Empties the chat. The project keeps every edit.
-    func startOver() {
-        guard !working else { return }
-        let model = log.model
-        log = ChatLog()
-        log.model = model
-        save()
-    }
 
     // MARK: - Undo
 
@@ -107,15 +104,16 @@ final class AgentModel {
 
     /// One write after the other, the newest state last.
     private func save() {
-        let log = log, directory = chat.projectDir, before = saving
+        guard !log.entries.isEmpty else { return }
+        let log = log, id = id, store = store, before = saving
         saving = Task.detached(priority: .utility) {
             await before?.value
-            try? log.save(projectDir: directory)
+            try? store.save(log, id: id)
         }
     }
 
     func finishSaves() async { await saving?.value }
 
     /// For snapshots.
-    func show(_ log: ChatLog, working: Bool) { self.log = log; self.working = working }
+    func show(working: Bool) { self.working = working }
 }

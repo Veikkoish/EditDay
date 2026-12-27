@@ -4,7 +4,7 @@ import Foundation
 
 extension ProjectSession {
     @discardableResult
-    public func applyPrecision(_ edit: PrecisionEdit, base: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+    public func applyPrecision(_ edit: PrecisionEdit, base: EditBase, ripple: PrecisionRipple = .standard) async throws(PipelineError) -> ProjectSnapshot {
         let transferSource: Source?
         if case .videoToPicture(let id, _) = edit {
             guard let video = content.timeline.cutaways.first(where: { $0.id == id }), video.kind == "video" else {
@@ -46,8 +46,8 @@ extension ProjectSession {
                     return edit.activity
                 default: break
                 }
-                if try !PrecisionGroup.apply(edit, project: &project, timeline: content.timeline),
-                   try !PrecisionPicture.apply(edit, project: &project, timeline: content.timeline) {
+                if try !PrecisionGroup.apply(edit, project: &project, timeline: content.timeline, ripple: ripple),
+                   try !PrecisionPicture.apply(edit, project: &project, timeline: content.timeline, ripple: ripple) {
                     try PrecisionOverlay.apply(edit, project: &project, timeline: content.timeline)
                 }
                 return edit.activity
