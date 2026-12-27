@@ -73,6 +73,40 @@ public struct Captions: Codable, Sendable, Equatable {
         }
     }
 
+    /// A word drawn in the keyword color, anchored to what was said like a correction (`CaptionKeywords`), so it survives
+    /// regrouping, cuts and corrections. A caption the user moved keeps its own marks. Unknown JSON fields are kept in `extras`.
+    public struct Keyword: Codable, Sendable, Equatable {
+        /// Source-time start of the word.
+        public var start: Double
+        /// The word when it was marked.
+        public var text: String
+        /// Source of the word, for a transcript of an edited timeline.
+        public var source: String?
+        public var extras: [String: JSONValue]
+
+        public init(start: Double, text: String, source: String? = nil, extras: [String: JSONValue] = [:]) {
+            self.start = start; self.text = text; self.source = source; self.extras = extras
+        }
+
+        enum CodingKeys: String, ExtrasCodingKeys { case start, text, source }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            start = try c.decode(Double.self, forKey: .start)
+            text = try c.decode(String.self, forKey: .text)
+            source = try c.decodeIfPresent(String.self, forKey: .source)
+            extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(start, forKey: .start)
+            try c.encode(text, forKey: .text)
+            try c.encodeIfPresent(source, forKey: .source)
+            try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
+        }
+    }
+
     public var size: Double?
     public var centerY: Double?
     public var font: String?
@@ -81,6 +115,13 @@ public struct Captions: Codable, Sendable, Equatable {
     public var outlineColor: String?
     public var outlineWidth: Double?
     public var box: Bool?
+    /// The word being said, pop-in and keyword color: also overrides on top of the preset, where `none` is off.
+    public var highlight: CaptionHighlight?
+    public var highlightColor: String?
+    public var pop: CaptionPop?
+    public var keywordColor: String?
+    /// Marked words. Omitted from JSON when empty.
+    public var keywords: [Keyword] = []
     public var manual: [RenderTimeline.Caption] = []
     public var suppressed: [String] = []
     public var mode: String
@@ -94,7 +135,8 @@ public struct Captions: Codable, Sendable, Equatable {
         self.mode = mode; self.overrides = overrides; self.boundaries = boundaries; self.extras = extras
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font, color, outlineColor, outlineWidth, box }
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font, color, outlineColor, outlineWidth, box,
+        highlight, highlightColor, pop, keywordColor, keywords }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -105,6 +147,11 @@ public struct Captions: Codable, Sendable, Equatable {
         outlineColor = try c.decodeIfPresent(String.self, forKey: .outlineColor)
         outlineWidth = try c.decodeIfPresent(Double.self, forKey: .outlineWidth)
         box = try c.decodeIfPresent(Bool.self, forKey: .box)
+        highlight = try c.decodeIfPresent(CaptionHighlight.self, forKey: .highlight)
+        highlightColor = try c.decodeIfPresent(String.self, forKey: .highlightColor)
+        pop = try c.decodeIfPresent(CaptionPop.self, forKey: .pop)
+        keywordColor = try c.decodeIfPresent(String.self, forKey: .keywordColor)
+        keywords = try c.decodeIfPresent([Keyword].self, forKey: .keywords) ?? []
         mode = try c.decode(String.self, forKey: .mode)
         overrides = try c.decode([Override].self, forKey: .overrides)
         boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
@@ -122,6 +169,11 @@ public struct Captions: Codable, Sendable, Equatable {
         try c.encodeIfPresent(outlineColor, forKey: .outlineColor)
         try c.encodeIfPresent(outlineWidth, forKey: .outlineWidth)
         try c.encodeIfPresent(box, forKey: .box)
+        try c.encodeIfPresent(highlight, forKey: .highlight)
+        try c.encodeIfPresent(highlightColor, forKey: .highlightColor)
+        try c.encodeIfPresent(pop, forKey: .pop)
+        try c.encodeIfPresent(keywordColor, forKey: .keywordColor)
+        if !keywords.isEmpty { try c.encode(keywords, forKey: .keywords) }
         try c.encode(mode, forKey: .mode)
         try c.encode(overrides, forKey: .overrides)
         if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }
@@ -134,8 +186,8 @@ public struct Captions: Codable, Sendable, Equatable {
 extension Captions {
     public mutating func setManualText(_ text: String, id: String) -> Bool {
         guard let i = manual.firstIndex(where: { $0.id == id }) else { return false }
+        manual[i].tokens = CaptionWords.aligned(text, to: manual[i])
         manual[i].text = text
-        manual[i].tokens = nil
         return true
     }
 }

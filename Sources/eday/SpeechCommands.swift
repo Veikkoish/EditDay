@@ -62,21 +62,6 @@ struct ScriptSetCommand: AsyncParsableCommand {
     }
 }
 
-struct CaptionsCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "captions", abstract: "Group the transcript into caption cards.")
-    @OptionGroup var global: GlobalOptions
-    @Flag(help: "Lowercase card text (CapCut style).") var lowercase = false
-
-    func run() async throws {
-        let paths = EditDayPaths()
-        let summary = try await guarded { () throws(PipelineError) in
-            let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try GenerateCaptions().run(lowercase: lowercase, projectDir: dir)
-        }
-        try Output.emit(summary, lines: summary.humanLines, json: global.json)
-    }
-}
-
 struct TranscriptCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "transcript", abstract: "Show the transcript as sentences with word indices.")
     @OptionGroup var global: GlobalOptions

@@ -27,6 +27,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var stabilize: Stabilization?
         /// The picture is not drawn; the sound plays on.
         public var hidden: Bool?
+        /// From the segment before (`joins` says what is drawn).
+        public var transition: ClipTransition?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
@@ -48,7 +50,18 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         struct Token: Codable, Equatable, Sendable {
             var text: String
             var start: Double
+            /// Drawn in the keyword color. Kept here, so that a caption the user moved or split keeps its marks.
+            var keyword: Bool?
+            /// The transcript word it came from. Only for generated captions, never saved.
+            var word: Int?
+
+            private enum CodingKeys: String, CodingKey { case text, start, keyword }
+
+            init(text: String, start: Double, keyword: Bool? = nil, word: Int? = nil) {
+                self.text = text; self.start = start; self.keyword = keyword; self.word = word
+            }
         }
+        /// The words and when each is said, in output time. Nil when that is not known (older captions typed by hand).
         var tokens: [Token]?
         var origin: String?
         var identity: String?
@@ -60,7 +73,9 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         // Equality describes the rendered subtitle, independent of editing metadata.
         public static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.text == rhs.text && lhs.hidden ?? false == rhs.hidden ?? false && lhs.start == rhs.start && lhs.end == rhs.end
+                && lhs.markedTokens == rhs.markedTokens
         }
+        private var markedTokens: [Int] { (tokens ?? []).indices.filter { tokens?[$0].keyword == true } }
         public var text: String
         public var start: Double
         public var end: Double
@@ -100,6 +115,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Video only.
         public var stabilize: Stabilization?
         public var fades: ClipFades?
+        /// Only what is drawn: nil for unknown kinds.
+        public var animateIn: OverlayAnimation?
+        public var animateOut: OverlayAnimation?
+        /// A template's graphic that may darken all of the picture behind it. Set only with an animation.
+        public var hasBackdrop: Bool?
+        public var motionInOut: OverlayMotion { OverlayMotion(in: animateIn, out: animateOut) }
         /// Photo and video only.
         public var adjust: ColorAdjust?
         /// As in the project's `Cutaway.videoGrade`.
@@ -159,6 +180,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var grade: ColorAdjust?
     /// The whole caption row is off: its cards keep their places, and nothing is drawn or written as subtitles.
     public var captionsHidden: Bool?
+    /// Nil when captions stand still.
+    public var captionLook: CaptionLook?
     public var shownCaptions: [Caption] { captionsHidden == true ? [] : captions }
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
@@ -170,7 +193,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade, captionsHidden
+        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade, captionsHidden, captionLook
     }
 
     public init(from decoder: any Decoder) throws {
@@ -186,6 +209,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         sequenceEnd = try c.decodeIfPresent(Double.self, forKey: .sequenceEnd)
         grade = try c.decodeIfPresent(ColorAdjust.self, forKey: .grade)
         captionsHidden = try c.decodeIfPresent(Bool.self, forKey: .captionsHidden)
+        captionLook = try c.decodeIfPresent(CaptionLook.self, forKey: .captionLook)
     }
 
     public var duration: Double { max(segments.last?.outputEnd ?? 0, sequenceEnd ?? 0) }

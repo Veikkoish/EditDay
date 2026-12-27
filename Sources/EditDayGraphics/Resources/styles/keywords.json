@@ -1,0 +1,11 @@
+{
+  "name": "Keywords",
+  "captions": {
+    "font": "SF Pro Rounded", "weight": "semibold", "color": "#FFFFFF",
+    "outlineColor": "#000000", "outlineWidth": 0.10, "size": 0.042,
+    "centerY": 0.70, "maxWidth": 0.84, "box": false, "maxWords": 3, "maxChars": 16, "lowercase": false,
+    "pop": "card", "keywordColor": "#FFE600"
+  },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

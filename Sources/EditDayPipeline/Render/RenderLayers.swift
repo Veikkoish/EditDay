@@ -85,6 +85,11 @@ final class RenderLayerProvider: LayerProvider {
         return OverlayImage(image: r.image, frame: r.frame)
     }
 
+    func caption(index: Int, text: String, words: [CaptionWord], part: CaptionPart, canvas: CGSize) -> OverlayImage? {
+        rasterizer.render(text: text, words: words, part: part, style: style, placement: captionPlacement, canvas: canvas)
+            .map { OverlayImage(image: $0.image, frame: $0.frame) }
+    }
+
     /// Nil for an unknown id or a missing/unreadable file (the A roll then shows through).
     func still(cutawayID: String, canvas: CGSize) -> OverlayImage? {
         stills[cutawayID].flatMap { Self.image($0, canvas: canvas) }

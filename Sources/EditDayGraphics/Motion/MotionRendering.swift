@@ -28,6 +28,10 @@ public struct MotionSpec: Codable, Sendable, Hashable {
     public var height: Int
     public var fps: Double
     public var duration: Double
+    /// Seconds at the page's own start and end that are left out, because the overlay comes in or goes out some other way
+    /// than with the page's fade. The page is told a duration that much longer. Nil = none; part of the cache hash only when set.
+    public var skipStart: Double?
+    public var skipEnd: Double?
 
     public init(template: String? = nil, htmlPath: String? = nil, values: JSONValue = .object([:]),
                 cues: [String: Double] = [:], safeBox: NormalizedRect, backdrop: Backdrop = .scrim,

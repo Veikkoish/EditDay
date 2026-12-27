@@ -1,0 +1,11 @@
+{
+  "name": "Spoken Word",
+  "captions": {
+    "font": "SF Pro Rounded", "weight": "bold", "color": "#FFFFFF",
+    "outlineColor": "#000000", "outlineWidth": 0.12, "size": 0.042,
+    "centerY": 0.70, "maxWidth": 0.84, "box": false, "maxWords": 3, "maxChars": 16, "lowercase": false,
+    "highlight": "color", "highlightColor": "#FFE600", "keywordColor": "#3DD6FF"
+  },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

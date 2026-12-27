@@ -7,9 +7,33 @@ extension EditDayCompositor {
     /// The caption whose half-open [start, end) contains the exact frame time, drawn into its frame.
     func captionLayer(_ instruction: EditDayInstruction, time: CMTime, canvas: CGSize) -> CIImage? {
         guard let span = instruction.captions.first(where: { $0.contains(time) }) else { return nil }
-        return cachedLayer(.caption(span.index), renderID: instruction.renderID, canvas: canvas) {
-            $0.caption(index: span.index, text: span.text, canvas: canvas)
+        guard let words = span.words else {
+            return cachedLayer(.caption(span.index), renderID: instruction.renderID, canvas: canvas) {
+                $0.caption(index: span.index, text: span.text, canvas: canvas)
+            }
         }
+        var image: CIImage?
+        for (part, scale) in CaptionMoment.parts(words, start: span.start.seconds, look: instruction.captionLook, at: time.seconds) {
+            guard let picture = cachedLayer(.captionPart(span.index, part), renderID: instruction.renderID, canvas: canvas, make: {
+                $0.caption(index: span.index, text: span.text, words: words, part: part, canvas: canvas)
+            }) else { continue }
+            let layer = scale == 1 ? picture : Self.scaled(picture, scale)
+            image = image.map { layer.composited(over: $0) } ?? layer
+        }
+        return image
+    }
+
+    private static func scaled(_ image: CIImage, _ scale: Double) -> CIImage {
+        let x = image.extent.midX, y = image.extent.midY
+        return image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: x * (1 - scale), ty: y * (1 - scale)))
+    }
+
+    /// A video has hundreds of captions, some with a picture per word. Only those near the playhead stay in memory.
+    static let keptCaptions = 48
+
+    static func dropFarCaptions(_ layers: inout [CacheKey: CIImage?], around key: CacheKey) {
+        guard let here = key.layer.caption, layers.count(where: { $0.key.layer.caption != nil }) > keptCaptions else { return }
+        layers = layers.filter { entry in entry.key.layer.caption.map { abs($0 - here) <= 2 && entry.key.renderID == key.renderID } ?? true }
     }
 
     /// The cutaway frame: (video) cropped to `cutaway.crop` in the upright frame, cover-fit into its box, slow push applied per frame (never cached), cropped to the box.
@@ -23,7 +47,8 @@ extension EditDayCompositor {
         guard let image = picture else { return nil }
         let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
                                       duration: (cutaway.end - cutaway.start).seconds) ?? 1
-        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade)
+        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade,
+                                       look: cutaway.look(at: request.compositionTime), hasBackdrop: cutaway.hasBackdrop)
     }
 
     /// The cover-fit picture with its slow push, not yet cropped to `box`.
@@ -51,22 +76,34 @@ extension EditDayCompositor {
         return image
     }
 
-    /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space.
-    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, fade: Double = 1) -> CIImage {
+    /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space. `look` comes on top, and
+    /// may go past the limits of a transform. While it moves, a backdrop that covers the canvas at rest goes on covering it.
+    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, fade: Double = 1,
+                                   look: OverlayLook = .rest, hasBackdrop: Bool = false) -> CIImage {
         let transform = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
-        let opacity = transform.opacity * min(1, max(0, fade))
-        guard !transform.isIdentity || opacity != 1 else { return image }
-        let scale = transform.scale
+        let opacity = transform.opacity * min(1, max(0, fade)) * look.opacity
+        guard !transform.isIdentity || opacity != 1 || look != .rest else { return image }
+        let scale = transform.scale * look.scale
+        guard scale > 1e-3 else { return CIImage.empty() }
+        let covers = hasBackdrop && look != .rest
+            && resting(box, transform, canvas).insetBy(dx: -0.5, dy: -0.5).contains(CGRect(origin: .zero, size: canvas))
+        let image = covers ? image.clampedToExtent() : image
         let affine = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-            tx: box.midX * (1 - scale) + transform.x * canvas.width,
-            ty: box.midY * (1 - scale) - transform.y * canvas.height)
-        var result = image.transformed(by: affine)
+            tx: box.midX * (1 - scale) + (transform.x + look.x) * canvas.width,
+            ty: box.midY * (1 - scale) - (transform.y + look.y) * canvas.height)
+        // Much smaller for a moment: without this, fine detail flickers.
+        var result = look.scale < 1 ? image.transformed(by: affine, highQualityDownsample: true) : image.transformed(by: affine)
         if opacity != 1 {
             result = result.applyingFilter("CIColorMatrix", parameters: [
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)
             ])
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+
+    private static func resting(_ box: CGRect, _ t: OverlayTransform, _ canvas: CGSize) -> CGRect {
+        CGRect(x: box.midX - box.width * t.scale / 2 + t.x * canvas.width, y: box.midY - box.height * t.scale / 2 - t.y * canvas.height,
+               width: box.width * t.scale, height: box.height * t.scale)
     }
 
     /// Provider image for `layer`, placed on the canvas; cached per (render, registration, layer, canvas).
@@ -88,6 +125,7 @@ extension EditDayCompositor {
         state.withLock { s in
             // Entries from an older registration of this render id are stale.
             s.layers = s.layers.filter { $0.key.renderID != renderID || $0.key.generation == entry.generation }
+            Self.dropFarCaptions(&s.layers, around: key)
             s.layers[key] = .some(placed)
         }
         return placed

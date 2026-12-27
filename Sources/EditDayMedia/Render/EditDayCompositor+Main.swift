@@ -1,0 +1,105 @@
+import AVFoundation
+import CoreImage
+import EditDayCore
+
+/// What drawing one frame needs besides the clip.
+struct FrameContext {
+    let request: AVAsynchronousVideoCompositionRequest
+    let instruction: EditDayInstruction
+    let canvas: CGSize
+    let grades: GradeSet
+    let steady: SteadySet
+
+    var time: CMTime { request.compositionTime }
+    var bounds: CGRect { CGRect(origin: .zero, size: canvas) }
+}
+
+/// An explicitly requested person matte did not arrive.
+struct MissingMatte: Error {}
+
+extension EditDayCompositor {
+    /// The main track of one frame: backdrop, clip or transition, and the graphics, which stand still whatever the clips do.
+    func mainTrack(_ frame: FrameContext) throws(MissingMatte) -> CIImage {
+        let clip = frame.instruction.clip, section = frame.instruction.section(for: clip, at: frame.time)
+        let graphics = frame.instruction.cutaways.compactMap {
+            cutawayImage($0, request: frame.request, renderID: frame.instruction.renderID, canvas: frame.canvas,
+                         grades: frame.grades, steady: frame.steady)
+        }
+        func over(_ image: CIImage) -> CIImage { graphics.reduce(image) { $1.composited(over: $0) } }
+        let behind = section?.putsGraphicsBehind == true
+        var base = backdrop(section, frame)
+        if behind { base = over(base) }
+        let picture = try mainPicture(clip, section: section, frame)
+        guard let transition = frame.instruction.transition else {
+            let image = picture.map { $0.composited(over: base) } ?? base
+            return behind ? image : over(image)
+        }
+
+        let look = transition.look(at: frame.time)
+        guard let other = transition.other else {
+            // The other side is never seen (dip) or not shown.
+            let image = Self.mixed(transition, look, own: picture, other: nil, canvas: frame.canvas)?.composited(over: base) ?? base
+            return behind ? image : over(image)
+        }
+        let otherSection = frame.instruction.section(for: other, at: frame.time)
+        let otherPicture = try mainPicture(other, section: otherSection, frame)
+        if otherSection.looksLike(section) {
+            let image = Self.mixed(transition, look, own: picture, other: otherPicture, canvas: frame.canvas)?.composited(over: base) ?? base
+            return behind ? image : over(image)
+        }
+        // Two layouts: each side is a whole picture with its own backdrop. If only one has the graphics behind the
+        // person, they belong to the sides too.
+        let otherBehind = otherSection?.putsGraphicsBehind == true, inside = behind || otherBehind
+        func whole(_ picture: CIImage?, on base: CIImage, behind: Bool) -> CIImage {
+            let image = picture.map { $0.composited(over: base) } ?? base
+            return inside && !behind ? over(image) : image
+        }
+        var otherBase = backdrop(otherSection, frame)
+        if otherBehind { otherBase = over(otherBase) }
+        let image = Self.mixed(transition, look, own: whole(picture, on: base, behind: behind),
+                               other: whole(otherPicture, on: otherBase, behind: otherBehind), canvas: frame.canvas) ?? base
+        return inside ? image : over(image)
+    }
+
+    private func backdrop(_ section: CompositionSection?, _ frame: FrameContext) -> CIImage {
+        section.map { Self.sectionBackground($0, bounds: frame.bounds) } ?? CIImage(color: .black).cropped(to: frame.bounds)
+    }
+
+    /// A main clip on the canvas with its framing, grade and marks. See-through around the person in a cutout section,
+    /// and around a picture that a section makes smaller. Nil when nothing of it is shown.
+    func mainPicture(_ clip: MainClip, section: CompositionSection?, _ frame: FrameContext) throws(MissingMatte) -> CIImage? {
+        let canvas = frame.canvas, request = frame.request
+        guard section?.mode != .hidden, clip.isShown, let source = picture(clip.trackID, request) else { return nil }
+        let moved = frame.steady.map(cut: clip.cutID, at: clip.sourceTime(at: frame.time))
+        var person = Self.fill(source, transform: clip.preferredTransform, naturalSize: clip.naturalSize, canvas: canvas, steady: moved)
+        if let id = clip.cutID { person = Self.graded(person, by: frame.grades, of: GradeSet.key(cut: id), canvas: canvas) }
+        let zoom = clip.zoom(at: frame.time)
+        let marks = { self.clipMarks(clip, on: $0, time: frame.time, zoom: zoom, canvas: canvas, renderID: frame.instruction.renderID, steady: moved) }
+        if let section {
+            // In a section the picture is moved and scaled, and its marks with it.
+            let subject = sectionSubject(section, person: person, cutout: clip.cutout, request: request, canvas: canvas, zoom: zoom,
+                                         steady: moved, marks: marks)
+            if subject == nil, clip.cutout != nil { throw MissingMatte() }
+            return subject
+        }
+        if let cutout = clip.cutout, cutout.background != nil,
+           let masked = cutoutImage(cutout, person: person, request: request, renderID: frame.instruction.renderID, canvas: canvas,
+                                    zoom: zoom, steady: moved) {
+            return marks(masked)
+        }
+        return marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: backdrop(nil, frame)))
+    }
+}
+
+private extension CompositionSection {
+    var putsGraphicsBehind: Bool { mode == .cutout && graphicsBehind }
+}
+
+private extension CompositionSection? {
+    /// The same layout, whatever its times.
+    func looksLike(_ other: CompositionSection?) -> Bool {
+        guard var mine = self, let other else { return self == nil && other == nil }
+        (mine.startMs, mine.endMs) = (other.startMs, other.endMs)
+        return mine == other
+    }
+}

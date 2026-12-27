@@ -50,6 +50,8 @@ extension CompositionBuilder {
     /// Composition tracks added for a cutout render, and the per-source layers for the instructions.
     struct LoadedCutout {
         var layers: [String: CutoutLayer] = [:]
+        /// The same with the matte of the frames held for transitions.
+        var heldLayers: [String: CutoutLayer] = [:]
         var tracks: [AVMutableCompositionTrack] = []
         /// Retained for the duration of the build: AVAssetTrack does not keep its asset alive.
         var assets: [AVURLAsset] = []
@@ -60,12 +62,13 @@ extension CompositionBuilder {
     /// mapping applies), plus the background track (looped over `[0, total)`). A matte or background that cannot be
     /// used is a note: the affected frames show plain A.
     static func loadCutout(_ input: CutoutInput?, timeline: RenderTimeline, placed: [CMTimeRange],
-                           sources: [String: Source], into composition: AVMutableComposition, total: CMTime) async
+                           sources: [String: Source], held: [String: [HeldFrame]] = [:],
+                           into composition: AVMutableComposition, total: CMTime) async
         -> LoadedCutout
     {
         var result = LoadedCutout()
         guard let input, !input.mattes.isEmpty else { return result }
-        var mattes: [String: CutoutLayer.Matte] = [:]
+        var mattes: [String: CutoutLayer.Matte] = [:], heldMattes: [String: CutoutLayer.Matte] = [:]
         for (id, url) in input.mattes.sorted(by: { $0.key < $1.key }) {
             guard let src = sources[id] else { continue }
             let segments = zip(timeline.segments, placed).filter { $0.0.sourceId == id }.map { (time($0.0.sourceIn), $0.1, $0.0.speed) }
@@ -74,8 +77,14 @@ extension CompositionBuilder {
                 mattes[id] = loaded.matte
                 result.tracks.append(loaded.track)
                 result.assets.append(loaded.asset)
+                if let frames = held[id], let video = try? await loaded.asset.loadTracks(withMediaType: .video).first {
+                    let track = try await addHeldFrames(frames, of: video, into: composition)
+                    heldMattes[id] = CutoutLayer.Matte(trackID: track.trackID, preferredTransform: loaded.matte.preferredTransform,
+                                                       naturalSize: loaded.matte.naturalSize)
+                    result.tracks.append(track)
+                }
             } catch {
-                result.notes.append("matte for source \(id) not used: \(error.description)")
+                result.notes.append("matte for source \(id) not used: \(String(describing: error))")
             }
         }
         guard !mattes.isEmpty else { return result }
@@ -94,6 +103,7 @@ extension CompositionBuilder {
         case nil: background = nil
         }
         for (id, matte) in mattes { result.layers[id] = CutoutLayer(matte: matte, background: background) }
+        for (id, matte) in heldMattes { result.heldLayers[id] = CutoutLayer(matte: matte, background: background) }
         return result
     }
 

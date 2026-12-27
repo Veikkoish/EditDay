@@ -73,7 +73,9 @@ public struct HereReport: Codable, Sendable, Equatable {
            content.transcript.indices.contains(last) {
             words = "\(first)–\(last) \"" + TimelineItem.short(content.transcript[first...last].map(\.text).joined(separator: " ")) + "\""
         }
-        let pointed = selected.isEmpty && words == nil ? (all.items + captions).filter { $0.contains(state.time) } : selected
+        // Nobody points at a graphic they cannot see. A hidden V1 clip stays: it is why the picture is black.
+        let pointed = selected.isEmpty && words == nil
+            ? (all.items + captions).filter { $0.contains(state.time) && ($0.kind == "clip" || $0.settings["hidden"] == nil) } : selected
         let mark = state.mark.flatMap { mark in
             selected.first.flatMap { $0.id == mark.clip && $0.marks.contains { $0.id == mark.id } ? mark.id : nil }
         }

@@ -8,6 +8,8 @@ struct CaptionSpan: Sendable, Equatable {
     let text: String
     let start: CMTime
     let end: CMTime
+    /// Set when it is drawn word by word; starts are rounded like `start`.
+    var words: [CaptionWord]? = nil
 
     func contains(_ time: CMTime) -> Bool { time >= start && time < end }
 }
@@ -47,6 +49,9 @@ struct CutawayLayer: Sendable, Equatable {
     var transform: OverlayTransform? = nil
     var transformKeyframes: [OverlayKeyframe] = []
     var fades: ClipFades? = nil
+    var inOut = OverlayMotion()
+    /// The picture's edge is a backdrop, which stays over the whole canvas while the rest moves.
+    var hasBackdrop = false
     /// Camera path over the picture inside `box`; empty = the plain cover fit.
     var camera: [CameraKeyframe] = []
     /// Marks drawn on the picture, in picture fractions.
@@ -84,6 +89,13 @@ struct CutawayLayer: Sendable, Equatable {
                               fallback: transform ?? OverlayTransform())
     }
 
+    /// What the in and out animations add. They count from the ends of the overlay as shown, like the fades.
+    func look(at time: CMTime) -> OverlayLook {
+        guard inOut.isDrawn else { return .rest }
+        return inOut.look(at: (time - start).seconds, duration: (end - start).seconds,
+                          resting: GraphicFootprint.rect(box, transform(at: time)))
+    }
+
     /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).
     func scale(at time: CMTime) -> CGFloat {
         guard slowPush else { return 1 }
@@ -102,78 +114,57 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let containsTweening = true
     let passthroughTrackID: CMPersistentTrackID = kCMPersistentTrackID_Invalid
 
-    /// Composition video track for this range, or `kCMPersistentTrackID_Invalid` for a black gap.
-    let trackID: CMPersistentTrackID
-    /// The source track's preferredTransform (top-left origin, AVFoundation convention).
-    let preferredTransform: CGAffineTransform
-    /// The source track's natural (coded display-before-rotation) size.
-    let naturalSize: CGSize
+    /// The main clip of this range (a black gap has no track).
+    let clip: MainClip
+    /// Mixes `clip` with the clip on the other side of the join; nil outside transitions.
+    let transition: TransitionLayer?
     let renderID: UUID
     /// Captions overlapping `timeRange`; the compositor picks the one containing the frame time.
     let captions: [CaptionSpan]
-    /// Cutaway covering all of `timeRange`, if any.
+    let captionLook: CaptionLook?
+    /// Cutaways covering all of `timeRange`.
     let cutaways: [CutawayLayer]
     var cutaway: CutawayLayer? { cutaways.last }
-    /// Layout C: the A frame is masked by its matte track and drawn over the background. Nil for every other layout
-    /// (and for gaps or sources without a matte), which renders exactly as before.
-    let cutout: CutoutLayer?
     let sections: [CompositionSection]
-    /// The cut shown, and the grades this render started with (a preview may replace them, see `LiveGrades`).
-    let cutID: String?
-    let pictureHidden: Bool
+    /// The grades this render started with (a preview may replace them, see `LiveGrades`).
     let grades: GradeSet
-    let zoomKeyframes: [ZoomKeyframe]
-    /// Marks on the clip's picture, in source seconds.
-    let highlights: [PictureHighlight]
     let steady: SteadySet
-    let zoomSourceIn: Double
-    let zoomOutputStart: Double
-    let zoomSpeed: Double
     /// Tracks that were not recorded in Rec.709.
     let colors: [CMPersistentTrackID: RecordedColor]
 
-    /// The second of the source shown at `time`.
-    func sourceTime(at time: CMTime) -> Double { zoomSourceIn + (time.seconds - zoomOutputStart) * zoomSpeed }
+    var trackID: CMPersistentTrackID { clip.trackID }
+    var cutout: CutoutLayer? { clip.cutout }
 
-    func zoom(at time: CMTime) -> Double {
-        ZoomKeyframe.scale(at: sourceTime(at: time), keys: zoomKeyframes)
+    func zoom(at time: CMTime) -> Double { clip.zoom(at: time) }
+
+    /// The layout in force for a clip at `time`. A clip that is held keeps the one it has on its own side of the join.
+    func section(for clip: MainClip, at time: CMTime) -> CompositionSection? {
+        // Match the rounded millisecond shown by the inspector, including 33.333 ms frame edges.
+        let ms = Int((clip.clock(time).seconds * 1000).rounded())
+        return sections.first { $0.startMs <= ms && ms < $0.endMs }
     }
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, preferredTransform: CGAffineTransform,
-         naturalSize: CGSize, renderID: UUID, captions: [CaptionSpan], cutaways: [CutawayLayer] = [],
-         cutout: CutoutLayer? = nil, sections: [CompositionSection] = [], cutID: String? = nil, pictureHidden: Bool = false, grades: GradeSet = GradeSet(),
-         zoomKeyframes: [ZoomKeyframe] = [], zoomSourceIn: Double = 0, zoomOutputStart: Double = 0, zoomSpeed: Double = 1,
-         highlights: [PictureHighlight] = [], steady: SteadySet = SteadySet(),
-         colors: [CMPersistentTrackID: RecordedColor] = [:]) {
-        self.colors = colors
-        self.highlights = highlights
-        self.steady = steady
+    init(timeRange: CMTimeRange, clip: MainClip, transition: TransitionLayer? = nil, renderID: UUID, captions: [CaptionSpan],
+         captionLook: CaptionLook? = nil, cutaways: [CutawayLayer] = [], sections: [CompositionSection] = [], grades: GradeSet = GradeSet(),
+         steady: SteadySet = SteadySet(), colors: [CMPersistentTrackID: RecordedColor] = [:]) {
         self.timeRange = timeRange
-        self.trackID = trackID
-        self.preferredTransform = preferredTransform
-        self.naturalSize = naturalSize
+        self.clip = clip
+        self.transition = transition
         self.renderID = renderID
         self.captions = captions
+        self.captionLook = captionLook
         self.cutaways = cutaways
-        self.cutout = cutout
         self.sections = sections
-        self.cutID = cutID
-        self.pictureHidden = pictureHidden
         self.grades = grades
-        self.zoomKeyframes = ZoomKeyframe.ordered(zoomKeyframes)
-        self.zoomSourceIn = zoomSourceIn
-        self.zoomOutputStart = zoomOutputStart
-        self.zoomSpeed = zoomSpeed
+        self.steady = steady
+        self.colors = colors
     }
 
     var requiredSourceTrackIDs: [NSValue]? {
-        var ids: [NSValue] = []
-        if trackID != kCMPersistentTrackID_Invalid { ids.append(NSNumber(value: trackID)) }
-        for b in cutaways.compactMap({ $0.trackID }) { ids.append(NSNumber(value: b)) }
-        if let cutout {
-            ids.append(NSNumber(value: cutout.matte.trackID))
-            if let bg = cutout.background?.trackID { ids.append(NSNumber(value: bg)) }
-        }
-        return ids
+        var ids = clip.trackID == kCMPersistentTrackID_Invalid ? [] : [clip.trackID]
+        ids += cutaways.compactMap(\.trackID) + clip.trackIDs.dropFirst(ids.count)
+        // The two sides can share a background.
+        for id in transition?.other?.trackIDs ?? [] where !ids.contains(id) { ids.append(id) }
+        return ids.map { NSNumber(value: $0) }
     }
 }

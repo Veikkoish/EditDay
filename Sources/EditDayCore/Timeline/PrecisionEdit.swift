@@ -89,7 +89,7 @@ public enum PrecisionPicture {
             guard time - start >= minimum - 1e-9, end - time >= minimum - 1e-9 else {
                 throw Failure("Place the playhead at least one frame inside both picture edges.")
             }
-            var right = cuts[i]
+            var right = cuts[i].laterPiece()
             var ids = Set(cuts.map(\.id))
             right.id = CutEditor.freshId(&ids)
             right.in = entry.source(atOutput: time)

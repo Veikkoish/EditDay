@@ -286,12 +286,12 @@ struct TimelineE2EProject {
                                   word: grid.kept[min(95, grid.kept.count - 1)].index, swapFile: swap, sandbox: sb)
     }
 
-    static func writePNG(to url: URL) throws {
-        let context = try #require(CGContext(data: nil, width: 9, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+    static func writePNG(to url: URL, width: Int = 9, height: Int = 16) throws {
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 9, height: 16))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let image = try #require(context.makeImage())
         let dest = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(dest, image, nil)

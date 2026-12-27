@@ -93,11 +93,13 @@ public struct TimelineReport: Codable, Sendable, Equatable {
             overlay(c, clip: placed[c.id], hidden: hidden(c.hidden, row: rows.hidden.contains(c.lane)), content: content, projectDir: projectDir)
         }
         let cuts = Dictionary(project.cuts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let joins = Dictionary(content.timeline.joins.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         items += content.map.entries.map { e in
             let file = project.sources.first { $0.id == e.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
             return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
                                 settings: stabilization("V1:" + e.cutID, content)
-                                    .merging(hidden(cuts[e.cutID]?.hidden, row: rows.pictureHidden)) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
+                                    .merging(hidden(cuts[e.cutID]?.hidden, row: rows.pictureHidden)) { a, _ in a }
+                                    .merging(transition(joins[e.cutID])) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
@@ -120,6 +122,12 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         row ? ["hidden": .string("with its track")] : own == true ? ["hidden": .bool(true)] : [:]
     }
 
+    /// As words: `eday transition` changes it, not `eday set`.
+    private static func transition(_ join: ClipJoin?) -> [String: JSONValue] {
+        guard let join, let transition = join.transition else { return [:] }
+        return ["transition": .string(transition.summary + (join.note.map { ", \($0)" } ?? ""))]
+    }
+
     /// As words: `eday stabilize` changes it, not `eday set`.
     private static func stabilization(_ id: String, _ content: SessionContent) -> [String: JSONValue] {
         guard let clip = try? MarkClip.find(id, in: content), let s = clip.stabilization(in: content.inputs.project) else { return [:] }
@@ -133,6 +141,10 @@ public struct TimelineReport: Codable, Sendable, Equatable {
             settings["scale"] = .number(t.scale); settings["opacity"] = .number(t.opacity)
         }
         if let fades = c.fades { settings["fadeIn"] = .number(fades.fadeIn); settings["fadeOut"] = .number(fades.fadeOut) }
+        for end in OverlayEnd.allCases {
+            guard let animation = c[animation: end] else { continue }
+            settings[end == .in ? "animateIn" : "animateOut"] = .string(animation.summary(end) + (animation.kind.isKnown ? "" : " (not drawn: made by a newer EditDay)"))
+        }
         if c.includeAudio == true { settings["sound"] = .bool(true) }
         if c.kind == .motion {
             var values = c.params?["values"] ?? .object([:])

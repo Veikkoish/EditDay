@@ -66,7 +66,7 @@ extension CutEditor {
             for (i, piece) in keep.enumerated() {
                 var next = cut
                 next.in = piece.lowerBound; next.out = piece.upperBound
-                if i > 0 { next.id = freshId(&ids) }
+                if i > 0 { (next.id, next.transition) = (freshId(&ids), nil) }
                 if positioned { next.outputStart = at }
                 at += (next.out - next.in) / next.effectiveSpeed
                 out.append(next)

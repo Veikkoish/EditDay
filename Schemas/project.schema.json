@@ -332,7 +332,29 @@
         "adjust": { "$ref": "#/$defs/colorAdjust" },
         "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes." },
         "stabilize": { "$ref": "#/$defs/stabilization" },
+        "transition": { "$ref": "#/$defs/transition" },
         "crop": { "$ref": "#/$defs/crop" }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "From the clip before into this one, drawn over the join; nothing on the timeline moves and sound stays a hard cut. Absent = a plain cut.",
+      "properties": {
+        "kind": { "type": "string", "description": "dissolve (default), dip, slide, zoom or whip. Others are kept and drawn as a plain cut." },
+        "seconds": { "type": "number", "exclusiveMinimum": 0, "description": "Wanted length, centred on the join; at most 2, and less where the clips are short." },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "For dip. Absent = black." },
+        "direction": { "type": "string", "description": "left (default), right, up or down: the way both pictures move, for slide and whip." }
+      }
+    },
+    "overlayAnimation": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "How an overlay comes in or goes out, counted from its ends as shown. Goes together with fades. Absent = none.",
+      "properties": {
+        "kind": { "type": "string", "description": "slide (default), pop or scale. Others are kept and drawn as none." },
+        "seconds": { "type": "number", "exclusiveMinimum": 0, "description": "Wanted length, at most 2; in and out share a short clip." },
+        "direction": { "type": "string", "description": "left, right, up or down: the way it moves, for slide. Absent = up when it comes in, down when it goes out." }
       }
     },
     "stabilization": {
@@ -357,6 +379,11 @@
         "outlineColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
         "outlineWidth": { "type": "number", "minimum": 0, "maximum": 0.4 },
         "box": { "type": "boolean" },
+        "highlight": { "type": "string", "description": "The word being said. Known: none, color, box. Absent = the preset's; unknown values draw none." },
+        "highlightColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+        "pop": { "type": "string", "description": "How captions come in. Known: none, card, word. Absent = the preset's; unknown values draw none." },
+        "keywordColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$" },
+        "keywords": { "type": "array", "items": { "$ref": "#/$defs/captionKeyword" }, "description": "Words in the keyword color. Omitted when empty." },
         "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } },
         "suppressed": { "type": "array", "items": { "type": "string" }, "description": "Original source card keys replaced by manual edits." },
         "manual": {
@@ -372,11 +399,27 @@
               "start": { "type": "number", "minimum": 0 },
               "end": { "type": "number", "exclusiveMinimum": 0 },
               "hidden": { "type": "boolean", "description": "Kept on the timeline, not drawn. Omitted when false." },
-              "tokens": { "type": "array", "items": { "type": "object" } }
+              "tokens": {
+                "type": "array", "description": "Its words and when each is said, in output seconds.",
+                "items": {
+                  "type": "object",
+                  "properties": { "text": { "type": "string" }, "start": { "type": "number" }, "keyword": { "type": "boolean" } }
+                }
+              }
             }
           }
         },
         "boundaries": { "type": "array", "items": { "$ref": "#/$defs/captionBoundary" }, "description": "Manual card splits and merges, applied to the grouped cards before overrides. Omitted when empty." }
+      }
+    },
+    "captionKeyword": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["start", "text"],
+      "properties": {
+        "start": { "type": "number", "description": "Source-time start of the transcript word." },
+        "text": { "type": "string", "description": "The word when it was marked; finds it again after a new transcription." },
+        "source": { "type": "string", "description": "Source of the word, when the transcript is of an edited timeline." }
       }
     },
     "captionBoundary": {
@@ -419,6 +462,8 @@
         "motion": { "type": "string" },
         "manualRange": { "$ref": "#/$defs/outputRange" },
         "motionRange": { "$ref": "#/$defs/outputRange", "description": "Original time base for cached motion." },
+        "animateIn": { "$ref": "#/$defs/overlayAnimation" },
+        "animateOut": { "$ref": "#/$defs/overlayAnimation" },
         "transformKeyframes": {
           "type": "array",
           "items": {

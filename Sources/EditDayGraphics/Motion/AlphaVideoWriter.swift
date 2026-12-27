@@ -18,9 +18,10 @@ final class AlphaVideoWriter {
     static let defaultQuality = 0.9
 
     let url: URL
-    private let writer: AVAssetWriter
-    private let input: AVAssetWriterInput
-    private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    private let held: Held
+    private var writer: AVAssetWriter { held.writer }
+    var input: AVAssetWriterInput { held.input }
+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor { held.adaptor }
     private let fps: Double
     private let width: Int
     private let height: Int
@@ -66,7 +67,7 @@ final class AlphaVideoWriter {
             throw .writer("startWriting: \(writer.error?.localizedDescription ?? "unknown")")
         }
         writer.startSession(atSourceTime: .zero)
-        self.url = url; self.writer = writer; self.input = input; self.adaptor = adaptor
+        self.url = url; held = Held(writer: writer, input: input, adaptor: adaptor)
         self.fps = fps; self.width = width; self.height = height
     }
 
@@ -112,13 +113,24 @@ final class AlphaVideoWriter {
     /// has been seen to never answer: the window must not wait with it.
     func cancel() {
         if writer.status == .writing {
-            let open = Unfinished(writer: writer)
+            let open = held
             DispatchQueue.global(qos: .utility).async { open.writer.cancelWriting() }
         }
         // Open or not, the name is gone at once.
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Handed over once, by `cancel()`; nobody appends afterwards.
-    private struct Unfinished: @unchecked Sendable { let writer: AVAssetWriter }
+    /// Letting go of a writer also waits for the system's encoder, a finished one too, and that has been seen to hang the main
+    /// thread for good. Kept for a moment longer, so that the last reference is dropped in the background.
+    deinit {
+        let held = held
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { withExtendedLifetime(held) {} }
+    }
+
+    /// Used on the main actor until `cancel()` or `deinit` hands it over; nobody appends afterwards.
+    private struct Held: @unchecked Sendable {
+        let writer: AVAssetWriter
+        let input: AVAssetWriterInput
+        let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    }
 }

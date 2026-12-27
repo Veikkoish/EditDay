@@ -70,6 +70,9 @@ struct StyleInspector: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Background box, \(style.box ? "on" : "off")")
+            Divider().padding(.vertical, 2)
+            CaptionMotionSettings(model: model, style: style, colors: Self.textColors, still: still)
+            Divider().padding(.vertical, 2)
             Button("Save as Default") {
                 let value = CaptionDefault(preset: current, style: style)
                 if let data = try? JSONEncoder().encode(value) {
@@ -80,7 +83,7 @@ struct StyleInspector: View {
             }
             .help("Use this caption style for new projects")
             if savedDefault { Text("Default saved").font(.caption).foregroundStyle(.secondary) }
-            Text("Applies to every caption in the project. Choosing a preset resets these.")
+            Text("Applies to every caption in the project. Choosing a preset resets these, but keeps the keywords.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(12)
@@ -97,15 +100,19 @@ private struct PresetSwatch: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                // The sample is an overlay at natural size: it is cropped by the fixed-size tile and never sizes it.
-                LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
-                    .frame(maxWidth: .infinity).frame(height: 40)
-                    .overlay {
-                        Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
-                            .fixedSize()
+                Group {
+                    if preset.isAnimated { CaptionTile(style: preset.style, height: 40, text: "Say it now", keyword: preset.style.highlight == nil ? 1 : nil) } else {
+                        // The sample is an overlay at natural size: it is cropped by the fixed-size tile and never sizes it.
+                        LinearGradient(colors: [Color(white: 0.34), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .overlay {
+                                Image(decorative: CaptionFonts.swatch(style: preset.style, text: "Caption", side: 280), scale: 2)
+                                    .fixedSize()
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Surface.accent : Color.white.opacity(0.12),
+                }
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Surface.accent : Color.white.opacity(0.12),
                                                                           lineWidth: selected ? 2 : 1))
                 Text(preset.name).font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.secondary).lineLimit(1)
@@ -118,7 +125,7 @@ private struct PresetSwatch: View {
     }
 }
 
-private struct ColorRow: View {
+struct ColorRow: View {
     let title: String
     let colors: [String]
     let selected: String

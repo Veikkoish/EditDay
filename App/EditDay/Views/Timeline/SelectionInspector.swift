@@ -3,7 +3,7 @@ import EditDayPipeline
 import SwiftUI
 
 /// The right edge: what is selected, always in the same order. What it is, its own settings, position, sound, fades,
-/// then closed groups. Deeper settings are one click away in their panel. With nothing selected, the whole video.
+/// animation, then closed groups. Deeper settings are one click away in their panel. With nothing selected, the whole video.
 struct InspectorView: View {
     let model: ProjectModel
     /// Snapshot mode: no ScrollView and no AppKit-backed controls (ImageRenderer draws neither).
@@ -134,6 +134,7 @@ private struct OverlayInspector: View {
                 }
             }
             .id("fades-" + c.id)
+            OverlayAnimationSection(model: model, cutaway: c, still: still).id("animation-" + c.id)
             Divider()
             if c.kind != .motion {
                 ClipColorRow(model: model, grade: c.adjust)
@@ -264,6 +265,7 @@ private struct CaptionInspector: View {
         let manual = model.content.timeline.captions[caption.id].isManual
         InspectorSection("Words") {
             if still { StillField(text: caption.text) } else { CaptionWordsField(model: model, caption: caption) }
+            CaptionKeywordChips(model: model, caption: caption)
             if !manual && caption.card >= 0 {
                 HStack(spacing: 8) {
                     Button("Merge with Next") { model.timeline.mergeWithNext(card: caption.card) }

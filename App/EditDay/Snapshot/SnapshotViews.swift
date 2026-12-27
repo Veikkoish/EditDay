@@ -174,7 +174,7 @@ enum SnapshotKind: String, CaseIterable {
             return try await timeline(model, time: time, select: select)
         case .style:
             model.captionStyleOpen = true
-            return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: 340, height: 680))
+            return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: 340, height: 1010))
         case .shortcuts:
             return AnyView(ShortcutSheet().frame(width: 640))
         case .publish:

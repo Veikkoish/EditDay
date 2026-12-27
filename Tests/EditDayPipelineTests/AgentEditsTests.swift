@@ -289,6 +289,28 @@ struct AgentEditsTests {
         let lines = pointed.humanLines
         #expect(lines.contains { $0.contains("mark h1:") } && !lines.contains { $0.contains("mark h2:") })
 
+        // "This" is something on screen: a graphic that is off, or its track, is not meant unless it is selected. The V1 clip is
+        // still told, as it explains the black.
+        let clip = try #require(pointed.items.first { $0.lane == "V1" }).id
+        _ = try await edits.set(clip, Self.fields("hidden=on"))
+        func here() async throws -> [String] { try #require(try await HereReport.load(paths: paths)).items.map(\.id) }
+        _ = try await edits.set(id, Self.fields("hidden=on"))
+        #expect(try await !here().contains(id))
+        #expect(try await here().contains(clip))
+        state.selected = [.init(.graphic(id))]
+        try state.save(paths: paths)
+        #expect(try await here() == [id])
+        state.selected = []
+        try state.save(paths: paths)
+        _ = try await edits.set(id, Self.fields("hidden=off"))
+        #expect(try await here().first == id)
+        var rows = EditorTrackState()
+        rows.hidden = [0]
+        try rows.save(directory: f.dir)
+        #expect(try await !here().contains(id))
+        rows.hidden = []
+        try rows.save(directory: f.dir)
+
         // The open Colors panel says what it grades.
         #expect(!lines.contains { $0.contains("Colors panel") })
         state.grading = ["video"]

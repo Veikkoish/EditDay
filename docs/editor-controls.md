@@ -6,7 +6,7 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 
 - Click the ruler or waveform to seek. **← / →** pause and step one frame. Click the **F** readout to enter a zero-based frame number.
 - Pinch, use **⌘+ / ⌘−** or Option-scroll to zoom. Scroll to pan, drag the overview to navigate, and use **Fit** to see everything. The toolbar above the lanes has a zoom slider with −/+, **Fit**, and zoom-to-selection (**⇧Z**); the **?** button opens the shortcut sheet. Toolbar: Undo/Redo, Split, Delete, Trim `[` `]`, Snap, zoom, frame readout.
-- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption look is in Text → Captions → **Style**: five preset swatches (one click restyles every caption), a searchable installed-font picker, size, height, text and outline colors, outline width and a background box. Each click is one undoable version; choosing a preset resets the manual tweaks.
+- **⌘0** shows or hides the project library. With a project open it starts collapsed to a 44pt icon rail; below 1300pt wide it opens as a drawer over the left panel, at 1300pt and up as a column. Caption look is in Text → Captions → **Style**: preset swatches (one click restyles every caption), a searchable installed-font picker, size, height, text and outline colors, outline width and a background box. Under **Spoken Word**, with a sample that plays: **Highlight** (Off, Color, Box) for the word being said and its color, **Pop in** (Off, Caption, Words) and the color of **Keywords**. Each click is one undoable version; choosing a preset resets the manual tweaks but keeps the keywords.
 - The tracks show captions (CC), front and back graphics (G2 and G1), picture (V1), and linked sound. Select a clip to see it at the right edge; its frames are under **Timing**. The end frame is exclusive.
 
 ## Make a precise change
@@ -21,10 +21,11 @@ Open a project folder with **⌘O**. A folder outside the library that disappear
 - **Delete** (single) ripples a selected picture clip and its audio. On a graphic or caption it removes only that item. **⌘Z / ⇧⌘Z** undo and redo in shared project history.
 
 ## The right edge
-- Shows what is selected, always in the same order: name with hide, lock and delete, its own settings, position, sound, fades, then closed groups (**Layout**, **Camera and marks**, **Crop**, **Timing**, **Details**). The groups you open stay open.
+- Shows what is selected, always in the same order: name with hide, lock and delete, its own settings, position, sound, fades, animation, then closed groups (**Layout**, **Camera and marks**, **Crop**, **Timing**, **Details**). The groups you open stay open.
 - With nothing selected it shows the whole video: background, caption style and loudness.
 - An orange arrow opens the panel with the remaining settings. **Lock** locks the whole track of a graphic.
 - A caption's words can be changed there: Return or leaving the field saves, empty and Return hides it.
+- Click a word under **Keywords** to give it the keyword color, again to take it away. The same is in the right-click menu of a row under Captions, where keywords are bold. The mark stays on the word when it is corrected or the captions are made again.
 - **Place** (Top, Middle, Bottom) appears for pictures and videos that fill less than about half of the height.
 
 ## Keep the speaker clear
@@ -38,6 +39,14 @@ Ask Claude Code: "highlight the trackpad in this shot", or "just the ring around
 ## Steady a shaky clip
 
 Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspector. The first time, EditDay measures how the camera moved (progress and Cancel are in the inspector and the top bar). **Strength** decides how much is smoothed and how much may be cropped; the caption says how much is cropped. **Hold camera still** keeps the view of the playhead, like a tripod. The eye shows the picture as recorded. With several clips selected, a change goes to all of them. The recording itself is never changed. Command: `eday stabilize`.
+
+## Transitions
+
+Clips on V1 follow each other with a plain cut. To change one, select the clip after the cut and choose a kind under **Transition** in the inspector: **Dissolve**, **Dip to Color**, **Slide**, **Zoom** or **Whip Blur**. Set its length, and the color or the way it moves. **Apply to All Joins** puts the same one at every cut, **Remove All** goes back to plain cuts; each is one undo step. Nothing on the timeline moves and sound still cuts at once. While two pictures show, the one that is waiting or leaving stands still, so footage you cut away never appears. A small mark on V1 shows where a transition is and a line how long it lasts; click it to select the clip, right-click for another kind. A short clip gets a shorter transition, and the inspector says so.
+
+## Graphics and pictures coming in and going out
+
+An overlay is simply there from its first frame to its last. Under **Fades** in the inspector it can fade; under **Animation** it can also **Slide**, **Pop** (grows the last bit, a touch too large for a moment) or **Scale** (grows from nothing), chosen separately for **In** and **Out**, each with a length. The arrows set the way a slide moves. When both do not fit they are shortened, and the section says so. They stay at the ends when you trim; a split leaves In on the first piece and Out on the last. The frame in the preview shows the resting place. A text card is drawn again once, because its own fade is left out where it is animated. Command: `eday set <id> animateIn="slide up 0.4"`.
 
 ## Panels and color
 - **Text, Media, Graphics, Blender, Colors, Mixer and Agent** in the top bar show or hide the panels left of the preview, two at a time. Most open in place of Text; closing them brings Text back.

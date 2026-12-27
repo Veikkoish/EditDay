@@ -14,10 +14,13 @@ public enum StyleLoader {
         public let id: String
         public let name: String
         public let style: CaptionStyle
+        public var isAnimated: Bool { CaptionLook(style) != nil }
     }
 
     /// File names of the selectable presets, in gallery order. `default` stays loadable but is not offered.
-    public static let presetIDs = ["clean", "bold-box", "outline", "lowercase-soft", "big-center"]
+    public static let presetIDs = ["clean", "bold-box", "outline", "lowercase-soft", "big-center"] + animatedIDs
+    /// The ones that follow the voice.
+    static let animatedIDs = ["spoken-word", "word-box", "word-by-word", "keywords"]
 
     /// The caption presets in gallery order. A preset that fails to load is skipped (tests assert all decode).
     public static var presets: [Preset] {

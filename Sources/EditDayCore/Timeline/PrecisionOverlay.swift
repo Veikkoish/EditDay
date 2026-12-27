@@ -54,7 +54,10 @@ public enum PrecisionOverlay {
                 var piece = original
                 if n > 0 { piece.id = UUID().uuidString }
                 piece.manualRange = span
-                if spans.count == 2 { piece.fades = n == 0 ? original.fades?.halves.left : original.fades?.halves.right }
+                if spans.count == 2 {
+                    piece.fades = n == 0 ? original.fades?.halves.left : original.fades?.halves.right
+                    if n == 0 { piece.animateOut = nil } else { piece.animateIn = nil }
+                }
                 if case .moveGraphic = edit {} else {
                     piece.mediaOffset = max(0, original.mediaOffset + span.lowerBound - item.outputStart)
                 }
@@ -87,7 +90,9 @@ public enum PrecisionOverlay {
                 let right = tokens.dropFirst(left.count)
                 let lowercase = item.text == item.text.lowercased()
                 let parts = [Array(left), Array(right)]
-                let texts = parts.map { TimelineBuilder.cardText($0.map(\.text), lowercase: lowercase) }
+                // Generated captions never end in punctuation; a typed one keeps what was typed.
+                let typed = item.text.last.map(TimelineBuilder.trailingPunctuation.contains) == true
+                let texts = parts.map { typed ? $0.map(\.text).joined(separator: " ") : TimelineBuilder.cardText($0.map(\.text), lowercase: lowercase) }
                 if texts.allSatisfy({ !$0.isEmpty }) {
                     for i in replacements.indices {
                         replacements[i].text = texts[i]
@@ -170,7 +175,7 @@ public enum PrecisionOverlay {
             var card = item
             card.start = shift(card.start, start: true)
             card.end = shift(card.end, start: false)
-            card.tokens = item.tokens?.map { .init(text: $0.text, start: shift($0.start, start: true)) }
+            card.tokens = item.tokens?.map { $0.at(shift($0.start, start: true)) }
             return card.end > card.start + epsilon ? card : nil
         }
     }

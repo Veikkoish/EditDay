@@ -18,6 +18,19 @@ extension ProjectModel {
         }
     }
 
+    /// Marks words of a caption as keywords (`places` index `SessionContent.captionWords`, nil = all), strict on the base the UI shows.
+    func setKeywords(_ on: Bool, caption item: CaptionItem, places: Set<Int>?) {
+        guard !captionStyleBusy, content.timeline.captions.indices.contains(item.id) else { return }
+        captionStyleBusy = true
+        let base = base, id = content.timeline.captions[item.id].id
+        Task {
+            defer { captionStyleBusy = false }
+            _ = await commit { session throws(PipelineError) in
+                try await session.setKeywords(on, caption: id, places: places, expected: base)
+            }
+        }
+    }
+
     // MARK: - Word text
 
     func beginWordEdit(_ index: Int) {

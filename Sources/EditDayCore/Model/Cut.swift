@@ -55,12 +55,15 @@ public struct Cut: Codable, Sendable, Equatable {
     public var stabilize: Stabilization?
     /// True = its picture is not shown; the sound plays on (nil = shown).
     public var hidden: Bool?
+    /// How the video goes into this clip from the one before (nil = a plain cut).
+    public var transition: ClipTransition?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid.
     public var effectiveSpeed: Double { PlaybackSpeed.clamp(speed) }
 
-    /// Everything but the footage and place matches, so two neighbours can become one clip.
+    /// Everything but the footage and place matches, so two neighbours can become one clip. A transition between them
+    /// does not count: it goes with the cut it was on.
     func hasSameSettings(as other: Self) -> Bool {
         crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
@@ -87,7 +90,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, hidden
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, hidden, transition
     }
 
     public init(from decoder: any Decoder) throws {
@@ -106,6 +109,7 @@ public struct Cut: Codable, Sendable, Equatable {
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
+        transition = try c.decodeIfPresent(ClipTransition.self, forKey: .transition)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -125,6 +129,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(highlights, forKey: .highlights)
         try c.encodeIfPresent(stabilize, forKey: .stabilize)
         try c.encodeIfPresent(hidden, forKey: .hidden)
+        try c.encodeIfPresent(transition, forKey: .transition)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

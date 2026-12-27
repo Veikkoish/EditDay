@@ -155,7 +155,8 @@ private func pixels(_ img: CGImage) -> (w: Int, h: Int, data: [UInt8]) {
 
 @Test func presetsDecodeAndDiffer() throws {
     let presets = StyleLoader.presets
-    #expect(presets.map(\.name) == ["Clean", "Bold Box", "Outline", "Lowercase Soft", "Big Center"])
+    #expect(presets.map(\.name) == ["Clean", "Bold Box", "Outline", "Lowercase Soft", "Big Center",
+                                       "Spoken Word", "Word Box", "Word by Word", "Keywords"])
     #expect(presets.map(\.id) == StyleLoader.presetIDs)
     #expect(presets.indices.allSatisfy { i in presets.indices.allSatisfy { $0 == i || presets[$0].style != presets[i].style } })
     for p in presets {

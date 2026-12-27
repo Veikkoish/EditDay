@@ -31,6 +31,14 @@ import Testing
         #expect(frames[0].start == 2 && abs(frames[0].rect.x - 0.2) < 1e-9)
     }
 
+    /// Where a graphic is on its way in or out is not a place to check: it rests somewhere else.
+    @Test func inAndOutAnimationsDoNotCount() {
+        var card = cutaway("card", box: NormalizedRect(x: 0.1, y: 0.5, width: 0.8, height: 0.1), fit: .contain, transform: OverlayTransform(y: 0.1))
+        let plain = GraphicFrames.frames(timeline: timeline([card]))
+        (card.animateIn, card.animateOut) = (OverlayAnimation(.slide, direction: .left), OverlayAnimation(.scale))
+        #expect(!plain.isEmpty && GraphicFrames.frames(timeline: timeline([card])) == plain)
+    }
+
     @Test func graphicInTheActionColumnIsFlagged() {
         var p = Platform(id: .tiktok, name: "T", screen: .init(width: 9, height: 19.5), video: .init(rect: .full, fill: .aspectFill),
                          overlays: [.init(id: "a", kind: "rightColumn", rect: NormalizedRect(x: 0.8, y: 0.4, width: 0.2, height: 0.4))],

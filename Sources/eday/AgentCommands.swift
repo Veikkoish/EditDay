@@ -81,7 +81,8 @@ struct SetCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "set", abstract: "Change settings of one graphic, photo or video overlay, as one undo step.",
         discussion: """
-            Clip: name, start, end, duration, in, lane (G1, G2, V2…), x, y, scale, opacity, fadeIn, fadeOut, hidden, sound, backdrop.
+            Clip: name, start, end, duration, in, lane (G1, G2, V2…), x, y, scale, opacity, fadeIn, fadeOut, hidden, sound, backdrop,
+            animateIn and animateOut ("slide up 0.4", pop, scale, none).
             Motion graphic: values.<setting>=…  (empty = default). Marks on a picture: h2.width=0.02, or marks.width=0.02 for
             all; fields name, width, color, shape, grow (1.2 = bigger, 0.9 = tighter), soft, dim, round, x, y, w, h, draw, start,
             until. A V1 clip (V1:c3) takes hidden, or the fields of its marks. Times are timeline seconds.

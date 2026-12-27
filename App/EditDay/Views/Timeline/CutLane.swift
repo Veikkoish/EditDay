@@ -67,6 +67,7 @@ struct CutLane: View {
                     }
                     .offset(x: x)
             }
+            TransitionMarks(model: model, viewport: viewport)
             DragPreview(drag: model.timeline.drag, lane: TimelineModel.pictureLane, viewport: viewport)
         }
         // Keeps a lane with a single block from merging with it, which would report the block as wide as the lane.

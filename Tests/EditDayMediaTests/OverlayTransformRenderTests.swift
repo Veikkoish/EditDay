@@ -43,4 +43,24 @@ struct OverlayTransformRenderTests {
         #expect(pixel(off) == [0, 0, 255, 255])
     }
 
+    /// A graphic with a backdrop moves without showing the backdrop's edge; without one it moves as it is.
+    @Test func aBackdropStaysOverTheCanvasWhileTheGraphicMoves() {
+        let size = CGSize(width: 40, height: 40), box = CGRect(origin: .zero, size: size)
+        let shade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.5)).cropped(to: box)
+        let dot = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 10, y: 10, width: 20, height: 20))
+        let graphic = dot.composited(over: shade), white = CIImage(color: .white).cropped(to: box)
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        func grey(_ look: OverlayLook, backdrop: Bool, transform: OverlayTransform? = nil) -> Int {
+            var bytes = [UInt8](repeating: 0, count: 4)
+            context.render(EditDayCompositor.transformedOverlay(graphic, box: box, transform: transform, canvas: size, look: look, hasBackdrop: backdrop)
+                .composited(over: white), toBitmap: &bytes, rowBytes: 4, bounds: CGRect(x: 2, y: 37, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+            return Int(bytes[1])
+        }
+        for look in [OverlayLook(y: 0.5), OverlayLook(scale: 0.5)] {
+            #expect(abs(grey(look, backdrop: true) - 128) <= 2 && grey(look, backdrop: false) == 255)
+            // Made smaller by hand, its edge shows at rest too.
+            #expect(grey(look, backdrop: true, transform: OverlayTransform(scale: 0.5)) == 255)
+        }
+        #expect(abs(grey(.rest, backdrop: true) - 128) <= 2)
+    }
 }

@@ -93,7 +93,7 @@ public struct WebKitMotionRenderer: MotionRendering {
                 if Date().timeIntervalSince(start) > wallLimit {
                     throw MotionError.limit("still rendering after \(Int(wallLimit)) s at frame \(n) of \(frames)")
                 }
-                let images = try await capture.frame(n, at: Double(n) / spec.fps)
+                let images = try await capture.frame(n, at: Double(n) / spec.fps + (spec.skipStart ?? 0))
                 guard images.primary.width == spec.width, images.primary.height == spec.height else {
                     throw MotionError.page("snapshot is \(images.primary.width)x\(images.primary.height), "
                         + "expected \(spec.width)x\(spec.height)")

@@ -17,7 +17,7 @@ import Testing
         "eday assets search \"usb cable\"", "eday assets search x --source wikipedia", "eday motion add --template counter --start-word 3 --end-word 9",
         "eday blender still 'mouse v3.blend'", "/Applications/EditDay.app/Contents/MacOS/eday status", "eday",
         "eday cutaway add --asset '/Users/me/Movies/My Video/assets/inbox/a.png' --at 2", "eday status --project '/Users/me/Movies/My Video/'",
-        "eday publish --help", "eday subtitles --out renders/a.srt", "eday grade save-look Warm", "eday stabilize V1:c1 --hold",
+        "eday publish --help", "eday subtitles --out renders/a.srt", "eday grade save-look Warm", "eday stabilize V1:c1 --hold", "eday transition set --all --kind dissolve",
         "eday todo add \"It can't export to ../x; add a 'folder' setting\"", "eday todo add '~/Movies as the default folder'", "eday todo list",
     ])
     func plainEditDayCommandsRun(_ command: String) { #expect(run(command) == .allow) }

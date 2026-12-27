@@ -59,14 +59,14 @@ extension EditDayCompositor {
     }
 
     /// Marks of a V1 clip, under graphics and captions. `zoom` is the clip's own zoom about the middle of the canvas.
-    func clipMarks(_ instruction: EditDayInstruction, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize,
+    func clipMarks(_ shown: MainClip, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize, renderID: UUID,
                    steady: AffineMap?) -> CIImage {
-        guard !instruction.highlights.isEmpty, let cut = instruction.cutID else { return image }
+        guard !shown.highlights.isEmpty, let cut = shown.cutID else { return image }
         let bounds = CGRect(origin: .zero, size: canvas)
-        let upright = CGRect(origin: .zero, size: instruction.naturalSize).applying(instruction.preferredTransform).size
+        let upright = CGRect(origin: .zero, size: shown.naturalSize).applying(shown.preferredTransform).size
         let placement = PicturePlacement(box: bounds, pictureSize: upright, view: CameraView(zoom: zoom))
-        return drawMarks(instruction.highlights, at: instruction.sourceTime(at: time), on: image, box: bounds, placement: placement,
-                         renderID: instruction.renderID, clip: GradeSet.key(cut: cut), canvas: canvas, steady: steady)
+        return drawMarks(shown.highlights, at: shown.sourceTime(at: time), on: image, box: bounds, placement: placement,
+                         renderID: renderID, clip: GradeSet.key(cut: cut), canvas: canvas, steady: steady)
     }
 
     /// `marks` over a picture that `placement` puts on the canvas. `local` is the time on the marks' own clock.

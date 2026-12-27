@@ -1,0 +1,11 @@
+{
+  "name": "Word Box",
+  "captions": {
+    "font": "SF Pro Rounded", "weight": "bold", "color": "#FFFFFF",
+    "outlineColor": "#000000", "outlineWidth": 0.12, "size": 0.042,
+    "centerY": 0.70, "maxWidth": 0.84, "box": false, "maxWords": 3, "maxChars": 16, "lowercase": false,
+    "highlight": "box", "highlightColor": "#FFE600", "keywordColor": "#FFE600"
+  },
+  "audio": { "integratedLUFS": -14, "truePeakDBTP": -1 },
+  "sfx": false
+}

@@ -2,7 +2,7 @@ import EditDayCore
 import Foundation
 
 /// One `key=value` of `eday set`. Keys: `name`, `start`, `end`, `duration`, `in`, `lane`, `x`, `y`, `scale`, `opacity`,
-/// `fadeIn`, `fadeOut`, `hidden`, `sound`, `backdrop`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
+/// `fadeIn`, `fadeOut`, `animateIn`, `animateOut`, `hidden`, `sound`, `backdrop`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
 /// Times are timeline seconds.
 public struct AgentField: Sendable, Equatable {
     public var key: String
@@ -25,7 +25,7 @@ public struct AgentField: Sendable, Equatable {
     }
 
     static let clipKeys = ["name", "start", "end", "duration", "in", "lane", "x", "y", "scale", "opacity",
-                           "fadeIn", "fadeOut", "hidden", "sound", "backdrop"]
+                           "fadeIn", "fadeOut", "animateIn", "animateOut", "hidden", "sound", "backdrop"]
     private static let timing: Set<String> = ["start", "end", "duration", "in"]
     private static let markTiming: Set<String> = ["start", "until"]
 
@@ -125,6 +125,10 @@ public struct AgentField: Sendable, Equatable {
             case "opacity": transform.opacity = try field.number()
             case "fadeIn": fades.fadeIn = try field.number()
             case "fadeOut": fades.fadeOut = try field.number()
+            case "animateIn", "animateOut":
+                let end = field.key == "animateIn" ? OverlayEnd.in : .out, old = project.cutaways[index][animation: end]
+                project.cutaways[index][animation: end] = ["none", "off", ""].contains(field.value.lowercased()) ? nil
+                    : try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
             case "hidden": project.cutaways[index].hidden = try field.hides() ? true : nil
             case "sound":
                 guard let on = flag(field.value) else { throw .user("sound must be on or off") }

@@ -50,7 +50,7 @@ extension CompositionBuilder {
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
                                                   box: c.placement.box, mediaOffset: c.mediaOffset,
                                                   pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
-                                                  camera: c.camera ?? [], highlights: c.highlights ?? []))
+                                                  inOut: c.motionInOut, camera: c.camera ?? [], highlights: c.highlights ?? []))
                 continue
             }
             do {
@@ -59,6 +59,7 @@ extension CompositionBuilder {
                                                   slowPush: push, box: c.placement.box,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
                                                   mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
+                                                  inOut: c.motionInOut, hasBackdrop: c.hasBackdrop == true,
                                                   camera: c.kind == "motion" ? [] : c.camera ?? [],
                                                   highlights: c.kind == "motion" ? [] : c.highlights ?? [], footage: loaded.footage))
                 result.tracks.append(loaded.track)
@@ -165,50 +166,71 @@ extension CompositionBuilder {
     }
 
     /// Instructions tile [0, total) with no gaps: one per segment, plus black gap instructions, each split at
-    /// cutaway bounds so that a cutaway covers whole instructions.
+    /// cutaway bounds so that a cutaway covers whole instructions, and likewise at the ends of transitions.
     static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
                                  cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
                                  cutouts: [String: CutoutLayer] = [:], steady: SteadySet = SteadySet(),
-                                 colors: [CMPersistentTrackID: RecordedColor] = [:]) -> [EditDayInstruction] {
+                                 colors: [CMPersistentTrackID: RecordedColor] = [:], transitions: [PlacedTransition] = [],
+                                 heldTracks: [String: CMPersistentTrackID] = [:],
+                                 heldCutouts: [String: CutoutLayer] = [:]) -> [EditDayInstruction] {
         let spans = timeline.shownCaptions.enumerated().compactMap { i, c -> CaptionSpan? in
             let s = time(c.start), e = time(c.end)
-            return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e) : nil
+            let words = timeline.animatedWords(of: c)?.map { word in
+                var word = word
+                word.start = time(word.start).seconds
+                return word
+            }
+            return e > s ? CaptionSpan(index: i, text: c.text, start: s, end: e, words: words) : nil
         }
         let grades = GradeSet(timeline)
-        let bounds = Set(cutaways.flatMap { [$0.start, $0.end] }).sorted()
+        let bounds = Set(cutaways.flatMap { [$0.start, $0.end] } + transitions.flatMap { [$0.range.start, $0.range.end] }).sorted()
+        /// The clip on the other side of a join, on its edge frame.
+        func held(_ i: Int, at moment: CMTime) -> MainClip? {
+            let segment = timeline.segments[i]
+            var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: heldCutouts[segment.sourceId])
+            guard clip.isShown, let track = heldTracks[segment.sourceId] else { return nil }
+            (clip.trackID, clip.heldAt) = (track, moment)
+            return clip
+        }
+        func layer(_ range: CMTimeRange, segment i: Int?) -> TransitionLayer? {
+            guard let i, let t = transitions.first(where: { $0.range.containsTimeRange(range) && ($0.index == i || $0.index == i + 1) }) else { return nil }
+            let entering = t.index == i
+            return TransitionLayer(transition: t.transition, range: t.range, entering: entering,
+                                   other: !t.transition.kind.showsBothClips ? nil
+                                       : entering ? held(i - 1, at: t.lastBefore) : held(i + 1, at: t.firstAfter))
+        }
         var result: [EditDayInstruction] = []
-        func append(_ range: CMTimeRange, _ src: Source?, _ cutout: CutoutLayer? = nil,
-                    segment: RenderTimeline.Segment? = nil, placement: CMTimeRange = .zero) {
+        func append(_ range: CMTimeRange, _ clip: MainClip = MainClip(), segment: Int? = nil) {
             var cuts = [range.start]
             cuts += bounds.filter { $0 > range.start && $0 < range.end }
             cuts.append(range.end)
             for (a, b) in zip(cuts, cuts.dropFirst()) where b > a {
                 let piece = CMTimeRange(start: a, end: b)
+                let transition = layer(piece, segment: segment)
+                // A held clip may have its layout just past this piece.
+                let (from, to) = (transition?.range.start ?? a, transition?.range.end ?? b)
                 result.append(EditDayInstruction(
-                    timeRange: piece, trackID: src?.compVideo.trackID ?? kCMPersistentTrackID_Invalid,
-                    preferredTransform: src?.transform ?? .identity, naturalSize: src?.naturalSize ?? .zero,
-                    renderID: renderID,
-                    captions: spans.filter { $0.start < b && $0.end > a },
-                    cutaways: cutaways.filter { $0.start <= a && a < $0.end }, cutout: src == nil ? nil : cutout,
+                    timeRange: piece, clip: clip, transition: transition, renderID: renderID,
+                    captions: spans.filter { $0.start < b && $0.end > a }, captionLook: timeline.captionLook,
+                    cutaways: cutaways.filter { $0.start <= a && a < $0.end },
                     sections: timeline.compositionSections.filter {
-                        Double($0.startMs) < b.seconds * 1000 && Double($0.endMs) > a.seconds * 1000
-                    }, cutID: segment?.cutID, pictureHidden: segment?.hidden == true, grades: grades,
-                    zoomKeyframes: segment?.zoomKeyframes ?? [], zoomSourceIn: segment?.sourceIn ?? 0,
-                    zoomOutputStart: placement.start.seconds, zoomSpeed: segment?.speed ?? 1,
-                    highlights: segment?.highlights ?? [], steady: steady, colors: colors))
+                        Double($0.startMs) < to.seconds * 1000 && Double($0.endMs) > from.seconds * 1000
+                    }, grades: grades, steady: steady, colors: colors))
             }
         }
         var cursor = CMTime.zero
-        let segments = zip(timeline.segments, placed).sorted { $0.1.start < $1.1.start }
-        for (seg, output) in segments {
+        for i in timeline.segments.indices.sorted(by: { placed[$0].start < placed[$1].start }) {
+            let seg = timeline.segments[i], output = placed[i]
             let start = output.start, end = output.end
-            if start > cursor { append(CMTimeRange(start: cursor, end: start), nil) }
+            if start > cursor { append(CMTimeRange(start: cursor, end: start)) }
             let from = max(start, cursor)
-            if end > from { append(CMTimeRange(start: from, end: end), sources[seg.sourceId], cutouts[seg.sourceId],
-                                  segment: seg, placement: output) }
+            if end > from {
+                append(CMTimeRange(start: from, end: end),
+                       MainClip(sources[seg.sourceId], segment: seg, start: output.start, cutout: cutouts[seg.sourceId]), segment: i)
+            }
             cursor = max(cursor, end)
         }
-        if total > cursor { append(CMTimeRange(start: cursor, end: total), nil) }
+        if total > cursor { append(CMTimeRange(start: cursor, end: total)) }
         return result
     }
 }

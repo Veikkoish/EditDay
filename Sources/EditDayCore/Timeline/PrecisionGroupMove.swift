@@ -92,7 +92,7 @@ extension PrecisionGroup {
             piece.identity = card.id
             piece.start = span.lowerBound
             piece.end = span.upperBound
-            piece.tokens = card.tokens?.map { .init(text: $0.text, start: $0.start + delta) }
+            piece.tokens = card.tokens?.map { $0.at($0.start + delta) }
             piece.manual = true
             return piece
         }

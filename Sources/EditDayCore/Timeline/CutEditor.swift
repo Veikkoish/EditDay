@@ -97,7 +97,7 @@ public enum CutEditor {
                 var right = cut; right.in = entry.source(atOutput: range.upperBound); pieces.append(right)
             }
             for (index, var piece) in pieces.enumerated() {
-                if index > 0 { piece.id = freshId(&ids) }
+                if index > 0 { (piece.id, piece.transition) = (freshId(&ids), nil) }
                 result.append(piece)
             }
         }
@@ -147,7 +147,7 @@ public enum CutEditor {
                 var right = cut; right.in = range.upperBound; pieces.append(right)
             }
             for (i, var piece) in pieces.enumerated() {
-                if i > 0 { piece.id = freshId(&ids) }
+                if i > 0 { (piece.id, piece.transition) = (freshId(&ids), nil) }
                 out.append(piece)
             }
         }
@@ -198,7 +198,7 @@ public enum CutEditor {
         var cut = Cut(id: "", source: sourceId, in: range.lowerBound, out: range.upperBound)
         if let earlier, let later, earlier.hasSameSettings(as: later) {
             // From the middle of what was one clip: it looks and plays like the rest of it.
-            cut = earlier
+            cut = earlier.laterPiece()
             (cut.in, cut.out, cut.outputStart) = (range.lowerBound, range.upperBound, nil)
         } else {
             let near = [earlier, later].compactMap { $0 }.min { a, b in

@@ -23,7 +23,7 @@ public final class CaptionRasterizer: Sendable {
     }
 
     /// Small LRU keyed by `Key`.
-    private struct LRU<Value: Sendable>: Sendable {
+    struct LRU<Key: Hashable & Sendable, Value: Sendable>: Sendable {
         let capacity: Int
         var items: [Key: Value] = [:]
         var order: [Key] = []
@@ -47,8 +47,11 @@ public final class CaptionRasterizer: Sendable {
 
     /// Tight images are small; canvas images are full-frame (~8 MB at 1080×1920), so only a few are kept.
     /// The compositor walks captions in time order, so a short LRU suffices.
-    private let cache = Mutex(LRU<CaptionImage>(capacity: 256))
-    private let canvasCache = Mutex(LRU<CGImage>(capacity: 8))
+    private let cache = Mutex(LRU<Key, CaptionImage>(capacity: 256))
+    private let canvasCache = Mutex(LRU<Key, CGImage>(capacity: 8))
+
+    /// Parts of animated captions (`+Words`). The compositor keeps the ones in use.
+    let parts = Mutex(LRU<PartKey, CaptionImage>(capacity: 48))
 
     public init() {}
 
@@ -211,7 +214,7 @@ public final class CaptionRasterizer: Sendable {
         return CGColor(srgbRed: r, green: g, blue: b, alpha: a)
     }
 
-    private static func fallbackImage() -> CGImage {
+    static func fallbackImage() -> CGImage {
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
         let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)

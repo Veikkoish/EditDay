@@ -8,7 +8,8 @@ import Synchronization
 /// The one compositor shared by preview and export. AVFoundation instantiates it (no init injection);
 /// captions and stills come from `OverlayRegistry` via the render id in each `EditDayInstruction`.
 /// Layer order: A (talent) → cutaway (cover-fit into its box) → caption. Layout C: black → background → A masked
-/// by its matte track → cutaway → caption (`+Cutout`). Each image layer is drawn scaled into the
+/// by its matte track → cutaway → caption (`+Cutout`). What is below the caption is drawn in `+Main`, where a
+/// transition mixes two main clips (`+Transition`). Each image layer is drawn scaled into the
 /// frame its provider returns; the compositor does no layout of its own.
 ///
 /// Concurrency: the class is `Sendable` without `@unchecked`: all stored properties are immutable and Sendable
@@ -19,10 +20,19 @@ import Synchronization
 final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     enum Layer: Hashable {
         case caption(Int)
+        case captionPart(Int, CaptionPart)
         case still(String)
         /// A camera cutaway's still at its own pixels, not placed (`+Camera`).
         case picture(String)
         case background
+
+        /// Index of the caption it draws, or a part of.
+        var caption: Int? {
+            switch self {
+            case .caption(let index), .captionPart(let index, _): index
+            default: nil
+            }
+        }
     }
 
     struct CacheKey: Hashable {
@@ -92,49 +102,16 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
             return
         }
         let canvas = request.renderContext.size
-        let bounds = CGRect(origin: .zero, size: canvas)
-        var image = CIImage(color: .black).cropped(to: bounds)
-        // Match the rounded millisecond shown by the inspector, including 33.333 ms frame edges.
-        let ms = Int((request.compositionTime.seconds * 1000).rounded())
-        let section = instruction.sections.first { $0.startMs <= ms && ms < $0.endMs }
-        let grades = LiveGrades.current(instruction.renderID) ?? instruction.grades
-        let steady = LiveSteady.current(instruction.renderID) ?? instruction.steady
-        let graphics = instruction.cutaways.compactMap {
-            cutawayImage($0, request: request, renderID: instruction.renderID, canvas: canvas, grades: grades, steady: steady)
+        let frame = FrameContext(request: request, instruction: instruction, canvas: canvas,
+                                 grades: LiveGrades.current(instruction.renderID) ?? instruction.grades,
+                                 steady: LiveSteady.current(instruction.renderID) ?? instruction.steady)
+        var image: CIImage
+        do { image = try mainTrack(frame) } catch {
+            request.finish(with: NSError(domain: "EditDayCompositor", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Missing person matte at \(request.compositionTime.seconds) s.",
+            ]))
+            return
         }
-        let behind = section?.mode == .cutout && section?.graphicsBehind == true
-        if let section {
-            image = Self.sectionBackground(section, bounds: bounds)
-            if behind { for graphic in graphics { image = graphic.composited(over: image) } }
-        }
-        if section?.mode != .hidden, !instruction.pictureHidden, instruction.trackID != kCMPersistentTrackID_Invalid,
-           let frame = picture(instruction.trackID, request) {
-            let moved = steady.map(cut: instruction.cutID, at: instruction.sourceTime(at: request.compositionTime))
-            var person = Self.fill(frame, transform: instruction.preferredTransform,
-                                   naturalSize: instruction.naturalSize, canvas: canvas, steady: moved)
-            if let id = instruction.cutID { person = Self.graded(person, by: grades, of: GradeSet.key(cut: id), canvas: canvas) }
-            let zoom = instruction.zoom(at: request.compositionTime)
-            let marks = { self.clipMarks(instruction, on: $0, time: request.compositionTime, zoom: zoom, canvas: canvas, steady: moved) }
-            if let section {
-                // In a section the picture is moved and scaled, and its marks with it.
-                if let subject = sectionSubject(section, person: person, cutout: instruction.cutout,
-                                                request: request, canvas: canvas, zoom: zoom, steady: moved, marks: marks) {
-                    image = subject.composited(over: image)
-                } else if instruction.cutout != nil {
-                    request.finish(with: NSError(domain: "EditDayCompositor", code: 2, userInfo: [
-                        NSLocalizedDescriptionKey: "Missing person matte at \(request.compositionTime.seconds) s.",
-                    ]))
-                    return
-                }
-            } else if let cutout = instruction.cutout, cutout.background != nil,
-               let masked = cutoutImage(cutout, person: person, request: request, renderID: instruction.renderID,
-                                        canvas: canvas, zoom: zoom, steady: moved) {
-                image = marks(masked)
-            } else {
-                image = marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: image))
-            }
-        }
-        if !behind { for graphic in graphics { image = graphic.composited(over: image) } }
         FrameTap.take(image, renderID: instruction.renderID, canvas: canvas)
         if let caption = captionLayer(instruction, time: request.compositionTime, canvas: canvas) {
             image = caption.composited(over: image)
@@ -142,7 +119,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         do {
             let output = try request.renderContext.makeMutablePixelBuffer()
             output.withUnsafeBuffer { buffer in
-                Self.ciContext.render(image, to: buffer, bounds: bounds, colorSpace: nil)
+                Self.ciContext.render(image, to: buffer, bounds: frame.bounds, colorSpace: nil)
             }
             request.finish(withComposedPixelBuffer: CVReadOnlyPixelBuffer(output))
         } catch {

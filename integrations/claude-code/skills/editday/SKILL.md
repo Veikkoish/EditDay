@@ -41,6 +41,8 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. Several recordings on the timeline: `eday transcribe --timeline` first; then it cuts them together, keeps clip settings and leaves clips without speech alone. |
 | `eday words cut\|restore <first> <last>` | Remove or bring back transcript words (inclusive). |
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
+| `eday captions style [key=value …]` | Show or change how all captions look: `preset=word-box highlight=color pop=word "highlightColor=#FFE600"`. Presets with a highlighted word: `spoken-word`, `word-box`, `word-by-word`; `highlight=none` turns it off. Only when asked. |
+| `eday captions keyword [<word> \| <a>-<b> …]` | Give words the keyword color, by transcript index or `--at <s> --word <w>`; `--off` undoes it; without arguments it lists them. One per idea at most. |
 | `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
 | `eday render [--preview] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is 540×960 and fast. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
 | `eday subtitles [--out F]` | Save the captions as an `.srt` file for YouTube, without rendering. |
@@ -65,6 +67,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday look <clip> --at S [--region x,y,w,h]` | A clip's own picture with a grid of picture fractions, to find where something is. |
 | `eday mask add\|fix\|check\|track\|remove <clip> …` | Highlight or ring a thing; the mark stays on it while it moves. See "Highlight a thing". |
 | `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
+| `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday blender find\|inspect\|still\|add\|render\|frame\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
@@ -191,6 +194,7 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 `eday set` keys (times are timeline seconds, several per command, one undo step):
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
   fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
+  `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default.
 - V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
   `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.

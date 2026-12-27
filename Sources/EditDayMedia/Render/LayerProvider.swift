@@ -1,4 +1,5 @@
 import CoreGraphics
+import EditDayCore
 import Foundation
 import Synchronization
 
@@ -26,11 +27,17 @@ public struct OverlayImage: Sendable {
 ///   Only asked for instructions that carry a cutout with a `.still` background; cached per canvas like stills.
 public protocol LayerProvider: Sendable {
     func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage?
+    /// One picture of a caption that is drawn word by word (`CaptionMoment`). Cached like the others, per part.
+    func caption(index: Int, text: String, words: [CaptionWord], part: CaptionPart, canvas: CGSize) -> OverlayImage?
     func still(cutawayID: String, canvas: CGSize) -> OverlayImage?
     func background(canvas: CGSize) -> OverlayImage?
 }
 
 extension LayerProvider {
+    public func caption(index: Int, text: String, words: [CaptionWord], part: CaptionPart, canvas: CGSize) -> OverlayImage? {
+        caption(index: index, text: text, canvas: canvas)
+    }
+
     public func background(canvas: CGSize) -> OverlayImage? { nil }
 }
 

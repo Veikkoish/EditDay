@@ -21,6 +21,10 @@ struct PictureInspector: View {
         if let cut, let entry = model.content.map.entries.first(where: { $0.cutID == cutID }) {
             let mix = model.content.inputs.project.audioMix ?? ProjectAudio()
             VStack(alignment: .leading, spacing: 12) {
+                if let join = model.join(into: cutID), join.isJoin || join.transition != nil {
+                    TransitionSection(model: model, ids: ids, join: join, still: still).id("transition-" + cutID)
+                    Divider()
+                }
                 InspectorSection("Background") { BackgroundRow(model: model, range: Self.ms(entry.outputStart)..<Self.ms(entry.outputEnd)) }
                 Divider()
                 if still { Text("Zoom").font(.callout.weight(.semibold)) } else { ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID) }

@@ -66,6 +66,7 @@ public enum TimelineBuilder {
             segment.highlights = cut.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }
             segment.videoGrade = cut.videoGrade
             segment.hidden = cut.hidden
+            segment.transition = cut.transition
             segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
             return segment
         }
@@ -81,11 +82,12 @@ public enum TimelineBuilder {
         var out: [Mapped] = []
         let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards ?? [])
         let keys = (cards ?? []).map(\.originKey)
+        let marks = words.map { CaptionKeywords.located(project.captions.keywords, in: $0) } ?? [:]
         let regrouped = hiddenRanges(project.captions.suppressed, missingFrom: keys)
         if let cards {
             if let words {
                 out = mapCards(cards, words: words.words, map: map, sourceId: speechSource, lowercase: style.lowercase,
-                               overrides: overrides, hidden: regrouped)
+                               overrides: overrides, hidden: regrouped, keywords: marks)
             } else {
                 out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides, hidden: regrouped)
             }
@@ -113,6 +115,7 @@ public enum TimelineBuilder {
                                       cutaways: cutaways.kept, background: background(of: project))
         timeline.compositionSections = project.compositionSections ?? []
         timeline.grade = project.grade
+        timeline.captionLook = CaptionLook(style)
         let visibleEnd = max(pictureEnd, audioEnd, cutaways.kept.map(\.outputEnd).max() ?? 0,
                              timeline.captions.map(\.end).max() ?? 0)
         timeline.sequenceEnd = visibleEnd > pictureEnd ? visibleEnd : nil
@@ -174,7 +177,8 @@ public enum TimelineBuilder {
     struct MappedWord { var index: Int; var entry: Int; var start: Double; var end: Double }
 
     static func mapCards(_ cards: [CaptionCard], words: [Word], map: TimelineMap, sourceId: String,
-                         lowercase: Bool, overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = []) -> [Mapped] {
+                         lowercase: Bool, overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = [],
+                         keywords: [Int: [String]] = [:]) -> [Mapped] {
         var result: [Mapped] = []
         let gone = hiddenWords(hidden, words: words)
         for (cardIndex, card) in cards.enumerated() {
@@ -203,9 +207,10 @@ public enum TimelineBuilder {
                 let text = override ?? cardText(run.map { words[$0.index].text }, lowercase: lowercase)
                 guard !text.isEmpty else { continue }
                 var caption = RenderTimeline.Caption(text: text, start: start, end: end)
-                if override == nil {
-                    caption.tokens = run.map { .init(text: words[$0.index].text, start: $0.start) }
-                }
+                caption.tokens = run.map { .init(text: words[$0.index].text, start: $0.start, word: $0.index) }
+                // Typed words take the times of the ones they stand for.
+                if override != nil { caption.tokens = CaptionWords.aligned(text, to: caption) }
+                CaptionKeywords.mark(&caption, keywords)
                 result.append(Mapped(caption: caption, card: cardIndex))
                 if override != nil { break }  // the override text goes on the first run only
             }

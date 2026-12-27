@@ -80,8 +80,8 @@ public enum CompositionBuilder {
 
     /// Metadata-only splits should neither restart decoders nor apply extra join fades.
     static func continuousRuns(_ segments: [RenderTimeline.Segment], placed: [CMTimeRange])
-        -> [(segment: RenderTimeline.Segment, output: CMTimeRange)] {
-        var runs: [(segment: RenderTimeline.Segment, output: CMTimeRange)] = []
+        -> [Run] {
+        var runs: [Run] = []
         for (segment, output) in zip(segments, placed) {
             if let last = runs.last, last.segment.sourceId == segment.sourceId,
                last.segment.includeAudio == segment.includeAudio,
@@ -153,17 +153,23 @@ public enum CompositionBuilder {
         var trackEnds: [CMPersistentTrackID: CMTime] = [:]
         var usedAudio = Set<CMPersistentTrackID>()
         let runs = continuousRuns(timeline.segments, placed: placed)
-        for (seg, output) in runs {
+        for run in runs {
+            let (seg, output) = run
             guard let src = loaded[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
-            let at = output.start
-            let sourceDuration = seg.speed == 1 ? output.duration
-                : CMTime(value: CMTimeValue((Double(output.duration.value) * seg.speed).rounded()), timescale: timescale)
-            let range = CMTimeRange(start: time(seg.sourceIn), duration: sourceDuration)
+            let at = output.start, range = sourceRange(run)
             try insert(range, of: src.video, into: src.compVideo, at: at, ends: &trackEnds, outputDuration: output.duration)
             if seg.includeAudio != false, let audio = src.audio, let compAudio = src.compAudio {
                 try insert(range, of: audio, into: compAudio, at: at, ends: &trackEnds, outputDuration: output.duration)
                 usedAudio.insert(compAudio.trackID)
             }
+        }
+
+        let transitions = placeTransitions(timeline, placed: placed)
+        let held = heldFrames(transitions, timeline: timeline, runs: runs)
+        var heldTracks: [String: AVMutableCompositionTrack] = [:]
+        for (id, frames) in held.sorted(by: { $0.key < $1.key }) {
+            guard let src = loaded[id] else { continue }
+            heldTracks[id] = try await addHeldFrames(frames, of: src.video, into: composition)
         }
 
         let pictureEnd = placed.map(\.end).max() ?? .zero
@@ -172,7 +178,7 @@ public enum CompositionBuilder {
             composition.insertEmptyTimeRange(CMTimeRange(start: pictureEnd, end: total))
         }
         let cutaways = await loadCutaways(timeline.cutaways, assets: cutawayAssets, into: composition, total: total)
-        let cut = await loadCutout(cutout, timeline: timeline, placed: placed, sources: loaded, into: composition,
+        let cut = await loadCutout(cutout, timeline: timeline, placed: placed, sources: loaded, held: held, into: composition,
                                    total: total)
         // An explicitly requested matte must decode. Pending previews supply no URL.
         for segment in timeline.segments where cutout?.mattes[segment.sourceId] != nil && cut.layers[segment.sourceId] == nil {
@@ -184,7 +190,9 @@ public enum CompositionBuilder {
         }
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
                                             cutaways: cutaways.layers, total: total, renderID: renderID,
-                                            cutouts: cut.layers, steady: steady, colors: RecordedColor.relabel(composition))
+                                            cutouts: cut.layers, steady: steady, colors: RecordedColor.relabel(composition),
+                                            transitions: transitions, heldTracks: heldTracks.mapValues(\.trackID),
+                                            heldCutouts: cut.heldLayers)
         let config = AVVideoComposition.Configuration(
             colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
             colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,
@@ -204,7 +212,8 @@ public enum CompositionBuilder {
         for track in cameraTracks { levels[track.trackID] = audio?.camera.volume ?? 1 }
         return BuiltComposition(
             composition: composition, videoComposition: videoComposition,
-            videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks,
+            videoTracks: ordered.compactMap { loaded[$0]?.compVideo } + cutaways.tracks + cut.tracks
+                + heldTracks.sorted { $0.key < $1.key }.map(\.value),
             audioTracks: cameraTracks + cutaways.audio.tracks + extra.tracks, levels: levels,
             audioChannels: min(max(channels, extra.channels, cutaways.audio.channels), 2), renderSize: size, renderID: renderID,
             duration: total, fps: timeline.fps, segmentRanges: placed, joinRanges: runs.map { $0.output },

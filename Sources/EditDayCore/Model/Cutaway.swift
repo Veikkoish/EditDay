@@ -33,6 +33,9 @@ public struct Cutaway: Codable, Sendable, Equatable {
     /// Steadies a shaky video (nil = as recorded).
     public var stabilize: Stabilization?
     public var fades: ClipFades?
+    /// How it comes in and goes out, besides fading (nil = it is just there).
+    public var animateIn: OverlayAnimation?
+    public var animateOut: OverlayAnimation?
     /// Colour grade of a photo or video (nil = untouched).
     public var adjust: ColorAdjust?
     /// Whether the grade of the whole video is drawn on it (nil = on a video yes, on a photo no; never on motion graphics).
@@ -52,7 +55,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, camera, highlights, adjust, videoGrade, stabilize, hidden
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, animateIn, animateOut, camera, highlights, adjust, videoGrade, stabilize, hidden
     }
 
     public init(from decoder: any Decoder) throws {
@@ -72,6 +75,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
         manualRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .manualRange)
         motionRange = try c.decodeIfPresent(ClosedRange<Double>.self, forKey: .motionRange)
         fades = try c.decodeIfPresent(ClipFades.self, forKey: .fades)
+        animateIn = try c.decodeIfPresent(OverlayAnimation.self, forKey: .animateIn)
+        animateOut = try c.decodeIfPresent(OverlayAnimation.self, forKey: .animateOut)
         transform = try c.decodeIfPresent(OverlayTransform.self, forKey: .transform)
         transformKeyframes = try c.decodeIfPresent([OverlayKeyframe].self, forKey: .transformKeyframes)
         camera = try c.decodeIfPresent([CameraKeyframe].self, forKey: .camera)
@@ -102,6 +107,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encodeIfPresent(transform, forKey: .transform)
         try c.encodeIfPresent(transformKeyframes, forKey: .transformKeyframes)
         try c.encodeIfPresent(fades, forKey: .fades)
+        try c.encodeIfPresent(animateIn, forKey: .animateIn)
+        try c.encodeIfPresent(animateOut, forKey: .animateOut)
         try c.encodeIfPresent(camera, forKey: .camera)
         try c.encodeIfPresent(highlights, forKey: .highlights)
         try c.encodeIfPresent(adjust, forKey: .adjust)

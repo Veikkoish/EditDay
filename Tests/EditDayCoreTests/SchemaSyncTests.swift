@@ -27,12 +27,15 @@ import Testing
         check(defs?["source"], known: Source.CodingKeys.allCases.map(\.rawValue), name: "source")
         check(defs?["blenderRecipe"], known: BlenderRecipe.CodingKeys.allCases.map(\.rawValue), name: "blenderRecipe")
         check(defs?["cut"], known: Cut.CodingKeys.allCases.map(\.rawValue), name: "cut")
+        check(defs?["transition"], known: ClipTransition.CodingKeys.allCases.map(\.rawValue), name: "transition")
+        check(defs?["overlayAnimation"], known: OverlayAnimation.CodingKeys.allCases.map(\.rawValue), name: "overlayAnimation")
         check(defs?["stabilization"], known: Stabilization.CodingKeys.allCases.map(\.rawValue), name: "stabilization")
         check(defs?["cutaway"], known: Cutaway.CodingKeys.allCases.map(\.rawValue), name: "cutaway")
         check(defs?["format"], known: Format.CodingKeys.allCases.map(\.rawValue), name: "format")
         check(defs?["pixelSize"], known: PixelSize.CodingKeys.allCases.map(\.rawValue), name: "pixelSize")
         check(defs?["crop"], known: Crop.CodingKeys.allCases.map(\.rawValue), name: "crop")
         check(defs?["captions"], known: Captions.CodingKeys.allCases.map(\.rawValue), name: "captions")
+        check(defs?["captionKeyword"], known: Captions.Keyword.CodingKeys.allCases.map(\.rawValue), name: "captionKeyword")
         check(
             defs?["captionOverride"], known: Captions.Override.CodingKeys.allCases.map(\.rawValue),
             name: "captionOverride")

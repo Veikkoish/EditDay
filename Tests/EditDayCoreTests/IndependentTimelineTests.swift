@@ -49,6 +49,11 @@ import Testing
         let video = try #require(p.cutaways.first { $0.lane == -1 })
         #expect(video.manualRange == 0...3 && video.params?["in"]?.doubleValue == 1)
         let source = try #require(p.sources.first)
+        var animated = p
+        animated.cutaways[animated.cutaways.count - 1].animateOut = OverlayAnimation(.unknown("swirl"))
+        #expect(throws: PrecisionPicture.Failure.self, "V1 has no in and out animations, so none is dropped silently") {
+            try PrecisionPicture.fromVideo(video.id, frame: 30, source: source, project: &animated, timeline: render(animated))
+        }
         try PrecisionPicture.fromVideo(video.id, frame: 30, source: source, project: &p, timeline: render(p))
         let map = TimelineMap(cuts: p.cuts)
         #expect(map.entries.map(\.outputStart) == [1, 4])

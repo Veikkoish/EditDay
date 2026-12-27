@@ -55,7 +55,7 @@ public enum ClipSpeedEditing {
             // Captions follow the speech.
             project.captions.manual[i].start = moved(project.captions.manual[i].start)
             project.captions.manual[i].end = moved(project.captions.manual[i].end)
-            project.captions.manual[i].tokens = project.captions.manual[i].tokens?.map { .init(text: $0.text, start: moved($0.start)) }
+            project.captions.manual[i].tokens = project.captions.manual[i].tokens?.map { $0.at(moved($0.start)) }
         }
     }
 }

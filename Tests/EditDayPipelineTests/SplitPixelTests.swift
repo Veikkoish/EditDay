@@ -9,7 +9,7 @@ import Testing
     static let camera = [CameraKeyframe(time: 0, view: CameraView(zoom: 1), interpolation: .smooth),
                          CameraKeyframe(time: 2, view: CameraView(zoom: 2.5), interpolation: .hold)]
 
-    @Test(.enabled(if: hasFFmpeg), arguments: ["plain", "camera", "transform", "push", "fades", "photo", "marks"])
+    @Test(.enabled(if: hasFFmpeg), arguments: ["plain", "camera", "transform", "push", "fades", "photo", "marks", "animated"])
     func splittingChangesNoFrame(_ kind: String) async throws {
         let f = try SessionFixture(video: true)
         defer { withExtendedLifetime(f) {} }
@@ -33,6 +33,7 @@ import Testing
             case "transform": c.transformKeyframes = [OverlayKeyframe(time: 0.5, transform: .init(x: 0)), OverlayKeyframe(time: 2.5, transform: .init(x: 0.3, scale: 0.6))]
             case "push", "photo": c.motion = "slow-push"
             case "fades": c.fades = ClipFades(fadeIn: 1, fadeOut: 1)
+            case "animated": (c.animateIn, c.animateOut) = (OverlayAnimation(.slide, seconds: 1), OverlayAnimation(.pop, seconds: 1))
             case "marks":
                 c.camera = Self.camera
                 c.highlights = [PictureHighlight(id: "m1", rect: NormalizedRect(x: 0.3, y: 0.3, width: 0.3, height: 0.2), start: 0.6, end: 2.4)]

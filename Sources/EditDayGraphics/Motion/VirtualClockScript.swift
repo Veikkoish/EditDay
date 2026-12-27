@@ -110,7 +110,8 @@ struct PageHost: Sendable {
     }
 
     init(_ spec: MotionSpec) throws(MotionError) {
-        self.init(width: spec.width, height: spec.height, fps: spec.fps, duration: spec.duration)
+        self.init(width: spec.width, height: spec.height, fps: spec.fps,
+                  duration: spec.duration + (spec.skipStart ?? 0) + (spec.skipEnd ?? 0))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         do {

@@ -98,6 +98,7 @@ public enum ExtractedSound {
         piece.id = CutEditor.freshId(&ids)
         if ends {
             cuts[i].out = part.lowerBound
+            piece.transition = nil
             piece.in = part.lowerBound
             piece.outputStart = cut.outputStart.map { $0 + (part.lowerBound - cut.in) / cut.effectiveSpeed }
             if i + 1 < cuts.count, cuts[i + 1].source == source, abs(cuts[i + 1].in - cut.out) < tolerance, piece.hasSameSettings(as: cuts[i + 1]) {
@@ -110,7 +111,10 @@ public enum ExtractedSound {
             piece.out = part.upperBound
             if i > 0, cuts[i - 1].source == source, abs(cuts[i - 1].out - cut.in) < tolerance, piece.hasSameSettings(as: cuts[i - 1]) {
                 cuts[i - 1].out = piece.out
-            } else { cuts.insert(piece, at: i) }
+            } else {
+                cuts[i].transition = nil
+                cuts.insert(piece, at: i)
+            }
         }
     }
 

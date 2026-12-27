@@ -155,7 +155,7 @@ struct CaptionRow: View {
                     .onExitCommand { model.editingCaption = nil }
                 Button("Cancel") { model.editingCaption = nil }
             } else {
-                Text(caption.text).font(.system(size: 13)).lineLimit(2)
+                text.font(.system(size: 13)).lineLimit(2)
                     .accessibilityIdentifier("caption-text")
                 if caption.overridden && model.captionTarget(caption)?.manualID == nil {
                     Text("edited")
@@ -184,6 +184,7 @@ struct CaptionRow: View {
         })
         .contextMenu {
             Button("Edit Text") { model.editingCaption = caption.id }
+            CaptionKeywordMenu(model: model, caption: caption)
             if caption.overridden && model.captionTarget(caption)?.manualID == nil {
                 Button("Reset to Generated Text") { model.setCaption(model.captionTarget(caption), text: nil) }
             }
@@ -191,6 +192,17 @@ struct CaptionRow: View {
     }
 
     private var editing: Bool { model.editingCaption == caption.id }
+
+    /// Keywords are bold.
+    private var text: Text {
+        let words = model.content.captionWords(caption.id)
+        guard words.contains(where: \.isKeyword) else { return Text(caption.text) }
+        return Text(words.reduce(into: AttributedString()) { out, word in
+            var piece = AttributedString((out.characters.isEmpty ? "" : " ") + word.text)
+            if word.isKeyword { piece.inlinePresentationIntent = .stronglyEmphasized }
+            out += piece
+        })
+    }
 }
 
 enum TimeLabel {

@@ -22,6 +22,10 @@ public struct CaptionDefault: Codable, Sendable, Equatable {
         project.captions.outlineColor = style.outlineColor
         project.captions.outlineWidth = style.outlineWidth
         project.captions.box = style.box
+        project.captions.highlight = style.highlight
+        project.captions.highlightColor = style.highlightColor
+        project.captions.pop = style.pop
+        project.captions.keywordColor = style.keywordColor
         if let cameraGainDB { CameraSoundDefault.apply(cameraGainDB, to: &project) }
     }
 }

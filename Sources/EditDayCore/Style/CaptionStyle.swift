@@ -19,6 +19,12 @@ public struct CaptionStyle: Codable, Sendable, Equatable {
     public var maxWords: Int
     public var maxChars: Int
     public var lowercase: Bool
+    /// The word being said, how captions come in, and marked words. Nil = no highlight, no pop, the usual colors.
+    /// Optional, so looks saved before these existed still load.
+    public var highlight: CaptionHighlight?
+    public var highlightColor: String?
+    public var pop: CaptionPop?
+    public var keywordColor: String?
 
     public init(font: String = "SF Pro Rounded", weight: String = "semibold", color: String = "#FFFFFF",
                 outlineColor: String = "#000000", outlineWidth: Double = 0.12, size: Double = 0.040,

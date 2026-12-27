@@ -66,6 +66,10 @@ public struct RenderInputs: Sendable, Equatable {
         if let color = project.captions.outlineColor { style.caption.outlineColor = color }
         if let width = project.captions.outlineWidth { style.caption.outlineWidth = min(0.4, max(0, width)) }
         if let box = project.captions.box { style.caption.box = box }
+        if let highlight = project.captions.highlight { style.caption.highlight = highlight }
+        if let color = project.captions.highlightColor { style.caption.highlightColor = color }
+        if let pop = project.captions.pop { style.caption.pop = pop }
+        if let color = project.captions.keywordColor { style.caption.keywordColor = color }
         if let loudness = project.audioMix?.loudness, loudness.isFinite {
             let range = ProjectAudio.loudnessRange
             style.audio.integratedLUFS = min(range.upperBound, max(range.lowerBound, loudness))

@@ -62,13 +62,14 @@ extension PrecisionPicture {
     /// Place a video over the destination picture, splitting any covered cuts.
     public static func fromVideo(_ id: String, frame: Int, source: Source, project: inout Project,
                                  timeline: RenderTimeline) throws {
-        guard project.cutaways.contains(where: { $0.id == id }),
+        guard let own = project.cutaways.first(where: { $0.id == id }),
               let item = timeline.cutaways.first(where: { $0.id == id }), item.kind == "video" else {
             throw Failure("Video no longer available.")
         }
         guard item.crop == nil, item.transform == nil, item.fades == nil, item.motion == nil,
-              item.transformKeyframes?.isEmpty != false, item.camera == nil else {
-            throw Failure("Remove this clip's transform, fades and camera moves before moving it to V1.")
+              item.transformKeyframes?.isEmpty != false, item.camera == nil,
+              own.animateIn == nil, own.animateOut == nil else {
+            throw Failure("Remove this clip's transform, fades, animations and camera moves before moving it to V1.")
         }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration
@@ -89,7 +90,7 @@ extension PrecisionPicture {
             }
             if entry.outputEnd - end >= grid.seconds(1) - 1e-9 {
                 var right = cut
-                if start > entry.outputStart { right.id = CutEditor.freshId(&ids) }
+                if start > entry.outputStart { (right.id, right.transition) = (CutEditor.freshId(&ids), nil) }
                 right.in = entry.source(atOutput: end)
                 right.outputStart = end
                 result.append(right)

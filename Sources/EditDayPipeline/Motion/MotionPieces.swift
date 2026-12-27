@@ -77,14 +77,22 @@ public enum MotionPieces {
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         let box = SafeArea.motionBox(captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms)
 
-        let spec = MotionSpec(template: template, htmlPath: html, values: values, cues: cues, safeBox: box,
+        var spec = MotionSpec(template: template, htmlPath: html, values: values, cues: cues, safeBox: box,
                               backdrop: backdrop, width: project.format.width, height: project.format.height,
                               fps: fps, duration: duration)
+        // The card's own fade would hide most of an in or out animation. With a backdrop the fade stays, for the backdrop.
+        if template == "text-card", backdrop == .none {
+            if cutaway.animateIn?.isDrawn == true { spec.skipStart = textCardFade }
+            if cutaway.animateOut?.isDrawn == true { spec.skipEnd = textCardFade }
+        }
         var renderSpec = spec
         if html != nil { renderSpec.htmlPath = page.path }
         return MotionPiece(spec: spec, renderSpec: renderSpec,
                            hash: try hash(spec: spec, page: page, backend: backend), notes: notes)
     }
+
+    /// How long the `text-card` template takes to fade in, and to fade out.
+    static let textCardFade = 0.3
 
     /// Allowed `background.motion.loopSeconds`.
     static let loopRange = 1.0...60.0

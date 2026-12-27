@@ -57,6 +57,8 @@ import Testing
                 cut.outputStart = seconds(at)
                 at += Int((Double(piece.length) / speed).rounded())
             }
+            // Each is one of a kind, so a copy is noticed (`problems`).
+            cut.transition = ClipTransition(TransitionKind.known[i % 5], seconds: 0.3 + 0.35 * Double(i), extras: ["tag": .string(cut.id)])
             p.cuts.append(cut)
         }
         let total = Int((TimelineMap(cuts: p.cuts).duration * fps).rounded())
@@ -191,6 +193,14 @@ import Testing
             if let start = cut.outputStart, abs(start - entry.outputStart) > 1e-6 { out.append("clip \(cut.id) overlaps the one before") }
             let length = p.sources.first { $0.id == cut.source }?.duration ?? 0
             if cut.in < -1e-9 || cut.out > length + 1e-6 { out.append("clip \(cut.id) outside its file") }
+        }
+        let transitions = p.cuts.compactMap(\.transition)
+        if Set(transitions.map { $0.extras["tag"]?.stringValue }).count != transitions.count { out.append("a transition was copied") }
+        let joins = p.clipJoins
+        for (i, join) in joins.enumerated() {
+            let taken = join.seconds / 2 + (i + 1 < joins.count ? joins[i + 1].seconds / 2 : 0)
+            if taken > entries[i].duration + 1e-9 { out.append("transitions overlap in \(join.id)") }
+            if join.isDrawn, i == 0 || abs(entries[i - 1].outputEnd - entries[i].outputStart) > 1e-4 { out.append("a transition over a gap") }
         }
         for c in p.cutaways where c.mediaOffset < 0 { out.append("overlay \(c.id) starts before its media") }
         for lane in -1...1 {
