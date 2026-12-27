@@ -10,8 +10,10 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var sourceIn: Double
         public var sourceOut: Double
         public var outputStart: Double
-        /// Crop mode from the cut (`center` default; `auto-face` falls back to center until Vision lands).
+        /// Crop mode from the cut (`center` default). Every mode shows the middle, unless `followsFace`.
         public var cropMode: String
+        /// The framing goes with the speaker's face (`Crop.follow`).
+        public var followsFace: Bool?
         public var includeAudio: Bool?
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
@@ -25,6 +27,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Valid marks on the picture, in source seconds; nil when there are none.
         public var highlights: [PictureHighlight]?
         public var stabilize: Stabilization?
+        /// Valid, and only where no zoom keys say otherwise.
+        public var punchIn: PunchIn?
         /// The picture is not drawn; the sound plays on.
         public var hidden: Bool?
         /// From the segment before (`joins` says what is drawn).

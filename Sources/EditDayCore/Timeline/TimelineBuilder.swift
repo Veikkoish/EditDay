@@ -67,6 +67,8 @@ public enum TimelineBuilder {
             segment.videoGrade = cut.videoGrade
             segment.hidden = cut.hidden
             segment.transition = cut.transition
+            segment.punchIn = cut.zoomKeyframes?.isEmpty == false ? nil : cut.punchIn.flatMap { $0.isValid ? $0 : nil }
+            segment.followsFace = cut.crop?.followsFace == true ? true : nil
             segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
             return segment
         }

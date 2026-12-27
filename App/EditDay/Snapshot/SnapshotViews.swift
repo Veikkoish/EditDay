@@ -264,7 +264,9 @@ enum SnapshotKind: String, CaseIterable {
             if n == 0 { model.timeline.selected = target } else { model.timeline.selection.toggle(target) }
         }
         switch model.timeline.selected {
-        case .picture(let id): model.stabilizer.showStill(StabilizationInfo.of("V1:" + id, in: model.content), for: "V1:" + id)
+        case .picture(let id):
+            model.stabilizer.showStill(StabilizationInfo.of("V1:" + id, in: model.content), for: "V1:" + id)
+            model.framing.showStill(FaceFraming.of(id, in: model.content), for: id)
         case .graphic(let id): model.stabilizer.showStill(StabilizationInfo.of(id, in: model.content), for: id)
         default: break
         }

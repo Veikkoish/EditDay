@@ -58,13 +58,15 @@ extension EditDayCompositor {
                          renderID: renderID, clip: cutaway.id, canvas: canvas, steady: steady.map { $0.within(cutaway.crop ?? .full) })
     }
 
-    /// Marks of a V1 clip, under graphics and captions. `zoom` is the clip's own zoom about the middle of the canvas.
+    /// Marks of a V1 clip, under graphics and captions. `view` is what the canvas shows of the picture, `zoom` the clip's own
+    /// zoom about the middle of that.
     func clipMarks(_ shown: MainClip, on image: CIImage, time: CMTime, zoom: Double, canvas: CGSize, renderID: UUID,
-                   steady: AffineMap?) -> CIImage {
+                   steady: AffineMap?, view: CameraView? = nil) -> CIImage {
         guard !shown.highlights.isEmpty, let cut = shown.cutID else { return image }
         let bounds = CGRect(origin: .zero, size: canvas)
-        let upright = CGRect(origin: .zero, size: shown.naturalSize).applying(shown.preferredTransform).size
-        let placement = PicturePlacement(box: bounds, pictureSize: upright, view: CameraView(zoom: zoom))
+        var seen = view ?? CameraView()
+        seen.zoom *= zoom
+        let placement = PicturePlacement(box: bounds, pictureSize: shown.uprightSize, view: seen)
         return drawMarks(shown.highlights, at: shown.sourceTime(at: time), on: image, box: bounds, placement: placement,
                          renderID: renderID, clip: GradeSet.key(cut: cut), canvas: canvas, steady: steady)
     }

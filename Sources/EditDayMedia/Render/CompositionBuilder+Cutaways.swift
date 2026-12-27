@@ -169,7 +169,7 @@ extension CompositionBuilder {
     /// cutaway bounds so that a cutaway covers whole instructions, and likewise at the ends of transitions.
     static func makeInstructions(timeline: RenderTimeline, placed: [CMTimeRange], sources: [String: Source],
                                  cutaways: [CutawayLayer], total: CMTime, renderID: UUID,
-                                 cutouts: [String: CutoutLayer] = [:], steady: SteadySet = SteadySet(),
+                                 cutouts: [String: CutoutLayer] = [:], steady: SteadySet = SteadySet(), faces: [String: FacePath] = [:],
                                  colors: [CMPersistentTrackID: RecordedColor] = [:], transitions: [PlacedTransition] = [],
                                  heldTracks: [String: CMPersistentTrackID] = [:],
                                  heldCutouts: [String: CutoutLayer] = [:]) -> [EditDayInstruction] {
@@ -184,10 +184,12 @@ extension CompositionBuilder {
         }
         let grades = GradeSet(timeline)
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] } + transitions.flatMap { [$0.range.start, $0.range.end] }).sorted()
+        func face(_ segment: RenderTimeline.Segment) -> FacePath? { segment.cutID.flatMap { faces[$0] } }
         /// The clip on the other side of a join, on its edge frame.
         func held(_ i: Int, at moment: CMTime) -> MainClip? {
             let segment = timeline.segments[i]
-            var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: heldCutouts[segment.sourceId])
+            var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: heldCutouts[segment.sourceId],
+                                facePath: face(segment))
             guard clip.isShown, let track = heldTracks[segment.sourceId] else { return nil }
             (clip.trackID, clip.heldAt) = (track, moment)
             return clip
@@ -226,7 +228,7 @@ extension CompositionBuilder {
             let from = max(start, cursor)
             if end > from {
                 append(CMTimeRange(start: from, end: end),
-                       MainClip(sources[seg.sourceId], segment: seg, start: output.start, cutout: cutouts[seg.sourceId]), segment: i)
+                       MainClip(sources[seg.sourceId], segment: seg, start: output.start, cutout: cutouts[seg.sourceId], facePath: face(seg)), segment: i)
             }
             cursor = max(cursor, end)
         }

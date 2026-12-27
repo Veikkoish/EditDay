@@ -99,7 +99,8 @@ public struct TimelineReport: Codable, Sendable, Equatable {
             return TimelineItem(kind: "clip", id: "V1:" + e.cutID, name: file ?? e.sourceId, lane: "V1", start: e.outputStart, end: e.outputEnd,
                                 settings: stabilization("V1:" + e.cutID, content)
                                     .merging(hidden(cuts[e.cutID]?.hidden, row: rows.pictureHidden)) { a, _ in a }
-                                    .merging(transition(joins[e.cutID])) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
+                                    .merging(transition(joins[e.cutID])) { a, _ in a }
+                                    .merging(framing(cuts[e.cutID])) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
@@ -126,6 +127,14 @@ public struct TimelineReport: Codable, Sendable, Equatable {
     private static func transition(_ join: ClipJoin?) -> [String: JSONValue] {
         guard let join, let transition = join.transition else { return [:] }
         return ["transition": .string(transition.summary + (join.note.map { ", \($0)" } ?? ""))]
+    }
+
+    /// As words: `eday reframe` and `eday punch` change it, not `eday set`.
+    private static func framing(_ cut: Cut?) -> [String: JSONValue] {
+        var out: [String: JSONValue] = cut?.crop?.followsFace == true ? ["framing": .string("face")] : [:]
+        // The zoom keys are the clip's zoom then.
+        if let punch = cut?.punchIn, cut?.zoomKeyframes?.isEmpty != false { out["punchIn"] = .string("\(TimelineItem.number(punch.scale))") }
+        return out
     }
 
     /// As words: `eday stabilize` changes it, not `eday set`.

@@ -21,6 +21,9 @@ struct MainClip: Sendable, Equatable {
     var cutout: CutoutLayer?
     /// Ordered.
     var zoomKeyframes: [ZoomKeyframe] = []
+    /// Where the speaker's face is, when the framing goes with it. Nil = the middle.
+    var facePath: FacePath?
+    var punchIn: PunchIn?
     /// Marks on the clip's picture, in source seconds.
     var highlights: [PictureHighlight] = []
     var sourceIn = 0.0
@@ -29,7 +32,8 @@ struct MainClip: Sendable, Equatable {
     /// Set when the clip stands still: it is drawn as at this output time, whatever time it is.
     var heldAt: CMTime?
 
-    init(_ source: CompositionBuilder.Source? = nil, segment: RenderTimeline.Segment? = nil, start: CMTime = .zero, cutout: CutoutLayer? = nil) {
+    init(_ source: CompositionBuilder.Source? = nil, segment: RenderTimeline.Segment? = nil, start: CMTime = .zero, cutout: CutoutLayer? = nil,
+         facePath: FacePath? = nil) {
         if let source {
             (trackID, preferredTransform, naturalSize) = (source.compVideo.trackID, source.transform, source.naturalSize)
             self.cutout = cutout
@@ -38,6 +42,8 @@ struct MainClip: Sendable, Equatable {
         guard let segment else { return }
         cutID = segment.cutID
         hidden = segment.hidden == true
+        self.facePath = facePath
+        punchIn = segment.punchIn
         zoomKeyframes = ZoomKeyframe.ordered(segment.zoomKeyframes ?? [])
         highlights = segment.highlights ?? []
         (sourceIn, speed) = (segment.sourceIn, segment.speed)
@@ -53,6 +59,17 @@ struct MainClip: Sendable, Equatable {
     func sourceTime(at time: CMTime) -> Double { sourceIn + (clock(time).seconds - outputStart) * speed }
 
     func zoom(at time: CMTime) -> Double { ZoomKeyframe.scale(at: sourceTime(at: time), keys: zoomKeyframes) }
+
+    /// Which part of the upright picture fills the canvas, before its zoom keys. Nil = the middle, drawn as it always was.
+    func framing(at time: CMTime, canvas: CGSize) -> CameraView? {
+        guard facePath != nil || punchIn != nil else { return nil }
+        let picture = uprightSize
+        guard picture.height > 0, canvas.height > 0 else { return nil }
+        return ClipFraming.view(face: facePath?.center(at: sourceTime(at: time)), punch: punchIn,
+                                pictureAspect: picture.width / picture.height, frameAspect: canvas.width / canvas.height)
+    }
+
+    var uprightSize: CGSize { CGRect(origin: .zero, size: naturalSize).applying(preferredTransform).size }
 
     /// Tracks it is drawn from.
     var trackIDs: [CMPersistentTrackID] {

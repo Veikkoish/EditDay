@@ -28,6 +28,7 @@ import Testing
         check(defs?["blenderRecipe"], known: BlenderRecipe.CodingKeys.allCases.map(\.rawValue), name: "blenderRecipe")
         check(defs?["cut"], known: Cut.CodingKeys.allCases.map(\.rawValue), name: "cut")
         check(defs?["transition"], known: ClipTransition.CodingKeys.allCases.map(\.rawValue), name: "transition")
+        check(defs?["punchIn"], known: PunchIn.CodingKeys.allCases.map(\.rawValue), name: "punchIn")
         check(defs?["overlayAnimation"], known: OverlayAnimation.CodingKeys.allCases.map(\.rawValue), name: "overlayAnimation")
         check(defs?["stabilization"], known: Stabilization.CodingKeys.allCases.map(\.rawValue), name: "stabilization")
         check(defs?["cutaway"], known: Cutaway.CodingKeys.allCases.map(\.rawValue), name: "cutaway")

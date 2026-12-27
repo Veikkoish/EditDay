@@ -90,11 +90,11 @@ extension AgentEdits {
         }
     }
 
-    private static func cuts(_ clips: [String]) throws(PipelineError) -> [String]? {
+    static func cuts(_ clips: [String]) throws(PipelineError) -> [String]? {
         if clips.isEmpty { return nil }
         var ids: [String] = []
         for clip in clips {
-            guard clip.hasPrefix("V1:") else { throw .user("Name clips on V1 as V1:c3 (see eday transition list), not \"\(clip)\"") }
+            guard clip.hasPrefix("V1:") else { throw .user("Name clips on V1 as V1:c3 (see eday timeline), not \"\(clip)\"") }
             ids.append(String(clip.dropFirst(3)))
         }
         return ids

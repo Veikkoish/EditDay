@@ -29,6 +29,8 @@ struct PictureInspector: View {
                 Divider()
                 if still { Text("Zoom").font(.callout.weight(.semibold)) } else { ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID) }
                 Divider()
+                FramingSection(model: model, ids: ids, cut: cut, still: still).id("framing-" + cutID)
+                Divider()
                 InspectorSection("Sound") {
                     let muted = cut.includeAudio == false
                     Button(muted ? "Unmute This Clip" : "Mute This Clip") { model.timeline.toggleSound(ofClip: cutID) }.controlSize(.small)

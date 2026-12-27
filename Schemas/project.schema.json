@@ -261,7 +261,11 @@
       "type": "object",
       "additionalProperties": true,
       "required": ["mode"],
-      "properties": { "mode": { "type": "string" }, "params": {} }
+      "properties": {
+        "mode": { "type": "string", "description": "center or auto-face. Both show the middle, unless follow is true." },
+        "follow": { "type": "boolean", "description": "With auto-face: keep the speaker's face in the frame. Where the faces are is measured into derived/faces, never stored here." },
+        "params": {}
+      }
     },
     "highlight": {
       "type": "object",
@@ -317,6 +321,7 @@
           "description": "Marks drawn on the picture, under graphics and captions. Times are source seconds.",
           "items": { "$ref": "#/$defs/highlight" }
         },
+        "punchIn": { "$ref": "#/$defs/punchIn" },
         "zoomKeyframes": {
           "type": "array",
           "items": {
@@ -334,6 +339,16 @@
         "stabilize": { "$ref": "#/$defs/stabilization" },
         "transition": { "$ref": "#/$defs/transition" },
         "crop": { "$ref": "#/$defs/crop" }
+      }
+    },
+    "punchIn": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Shows the clip a little closer, standing still, so that a jump cut to it looks meant. Absent = as recorded. Not drawn while the clip has zoomKeyframes.",
+      "properties": {
+        "scale": { "type": "number", "minimum": 1, "maximum": 4, "description": "1.12 = 12 % closer (the default)." },
+        "x": { "type": "number", "minimum": 0, "maximum": 1, "description": "The point that keeps its place in the frame, in fractions of the upright picture from its top left. Absent = the middle." },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
     "transition": {

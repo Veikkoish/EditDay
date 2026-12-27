@@ -90,7 +90,7 @@ public enum PreviewBuilder {
         }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
-        let steady = await SteadySet.load(content.inputs)
+        let steady = await SteadySet.load(content.inputs), faces = await FaceCache.load(content.inputs)
         let built: BuiltComposition
         do {
             let sources: [String: URL]
@@ -103,7 +103,8 @@ public enum PreviewBuilder {
             built = try await CompositionBuilder.build(timeline: timeline, sources: sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: renderSize, renderID: layers.renderID,
-                                                       cutout: cutout.input, steady: steady, audio: content.inputs.project.audioMix,
+                                                       cutout: cutout.input, steady: steady, faces: faces,
+                                                       audio: content.inputs.project.audioMix,
                                                        projectDir: content.inputs.projectDir)
         } catch {
             layers.unregister()
@@ -189,13 +190,14 @@ public enum StillFrame {
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)
         defer { layers.unregister() }  // also keeps the registration alive until the frame is generated
-        let steady = await SteadySet.load(content.inputs)
+        let steady = await SteadySet.load(content.inputs), faces = await FaceCache.load(content.inputs)
         let built: BuiltComposition
         do {
             built = try await CompositionBuilder.build(timeline: timeline, sources: content.inputs.sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: size, renderID: layers.renderID,
-                                                       cutout: cutout.input, steady: steady, audio: content.inputs.project.audioMix,
+                                                       cutout: cutout.input, steady: steady, faces: faces,
+                                                       audio: content.inputs.project.audioMix,
                                                        projectDir: content.inputs.projectDir)
         } catch { throw .render(error) }
         let generator = AVAssetImageGenerator(asset: built.composition)

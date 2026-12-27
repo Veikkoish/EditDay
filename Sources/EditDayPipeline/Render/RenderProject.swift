@@ -162,6 +162,13 @@ public struct RenderProject: Sendable {
             motionNotes.append("stabilization: not measured yet (eday stabilize or a final eday render does it)")
         }
         let steady = StabilizationCache.existing(inputs)
+        // After steadying: the face is followed as it is drawn.
+        if !preview {
+            motionNotes += try await FaceCache.ensure(inputs, progress: preparing.map { p in { @Sendable done in p("Finding faces", done) } })
+        } else if FaceCache.isMissing(inputs) {
+            motionNotes.append("face framing: not measured yet (eday reframe or a final eday render does it)")
+        }
+        let faces = FaceCache.existing(inputs)
         let project = inputs.project, contentKey = RenderRecord.contentKey(inputs.project, projectDir: projectDir)
         let style = (caption: inputs.style, audio: inputs.audio)
         var timeline = inputs.timeline
@@ -187,7 +194,7 @@ public struct RenderProject: Sendable {
         do {
             let built = try await CompositionBuilder.build(
                 timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
-                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout, steady: steady,
+                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout, steady: steady, faces: faces,
                 audio: project.audioMix?.forPlatform(platform), projectDir: projectDir)
             notes = built.cutawayNotes
             drawn = built.drawnCutaways

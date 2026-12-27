@@ -108,7 +108,7 @@ Rule: everything in `derived/` and `assets/` can be regenerated from `project.js
       "rotation": -90, "duration": 115.2 }
   ],
   "transcript": { "engine": "apple", "file": "derived/words.json", "corrections": [ { "word": 213, "text": "Ki" } ] },
-  "cuts": [ { "id": "c1", "source": "a", "in": 0.42, "out": 6.10, "crop": { "mode": "auto-face" } } ],
+  "cuts": [ { "id": "c1", "source": "a", "in": 0.42, "out": 6.10, "crop": { "mode": "auto-face", "follow": true } } ],
   "captions": { "mode": "auto", "overrides": [ { "card": 17, "text": "Ki can't be" } ] },
   "cutaways": [
     { "id": "k1", "start": { "word": 40 }, "end": { "word": 52 }, "placement": "full",

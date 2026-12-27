@@ -12,12 +12,13 @@ extension EditDayCompositor {
     /// through the identical `fill` so both line up pixel for pixel. Nil when the matte frame is unavailable: the
     /// caller then draws plain A (today's output).
     func cutoutImage(_ cutout: CutoutLayer, person: CIImage, request: AVAsynchronousVideoCompositionRequest,
-                     renderID: UUID, canvas: CGSize, zoom: Double = 1, steady: AffineMap? = nil) -> CIImage? {
+                     renderID: UUID, canvas: CGSize, zoom: Double = 1, steady: AffineMap? = nil,
+                     view: CameraView? = nil) -> CIImage? {
         guard let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: cutout.matte.trackID) else { return nil }
         let bounds = CGRect(origin: .zero, size: canvas)
         let frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
         let mask = Self.clampMatte(Self.fill(frame, transform: cutout.matte.preferredTransform,
-                                             naturalSize: cutout.matte.naturalSize, canvas: canvas, steady: steady))
+                                             naturalSize: cutout.matte.naturalSize, canvas: canvas, steady: steady, view: view))
         var background = CIImage(color: .black).cropped(to: bounds)
         if let bg = cutout.background, let layer = backgroundImage(bg, request: request, renderID: renderID, canvas: canvas) {
             background = layer.composited(over: background)

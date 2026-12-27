@@ -71,20 +71,21 @@ extension EditDayCompositor {
         let canvas = frame.canvas, request = frame.request
         guard section?.mode != .hidden, clip.isShown, let source = picture(clip.trackID, request) else { return nil }
         let moved = frame.steady.map(cut: clip.cutID, at: clip.sourceTime(at: frame.time))
-        var person = Self.fill(source, transform: clip.preferredTransform, naturalSize: clip.naturalSize, canvas: canvas, steady: moved)
+        let view = clip.framing(at: frame.time, canvas: canvas)
+        var person = Self.fill(source, transform: clip.preferredTransform, naturalSize: clip.naturalSize, canvas: canvas, steady: moved, view: view)
         if let id = clip.cutID { person = Self.graded(person, by: frame.grades, of: GradeSet.key(cut: id), canvas: canvas) }
         let zoom = clip.zoom(at: frame.time)
-        let marks = { self.clipMarks(clip, on: $0, time: frame.time, zoom: zoom, canvas: canvas, renderID: frame.instruction.renderID, steady: moved) }
+        let marks = { self.clipMarks(clip, on: $0, time: frame.time, zoom: zoom, canvas: canvas, renderID: frame.instruction.renderID, steady: moved, view: view) }
         if let section {
             // In a section the picture is moved and scaled, and its marks with it.
             let subject = sectionSubject(section, person: person, cutout: clip.cutout, request: request, canvas: canvas, zoom: zoom,
-                                         steady: moved, marks: marks)
+                                         steady: moved, view: view, marks: marks)
             if subject == nil, clip.cutout != nil { throw MissingMatte() }
             return subject
         }
         if let cutout = clip.cutout, cutout.background != nil,
            let masked = cutoutImage(cutout, person: person, request: request, renderID: frame.instruction.renderID, canvas: canvas,
-                                    zoom: zoom, steady: moved) {
+                                    zoom: zoom, steady: moved, view: view) {
             return marks(masked)
         }
         return marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: backdrop(nil, frame)))

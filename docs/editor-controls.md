@@ -40,6 +40,12 @@ Ask Claude Code: "highlight the trackpad in this shot", or "just the ring around
 
 Select a clip on V1 or a video overlay and turn on **Stabilize** in the inspector. The first time, EditDay measures how the camera moved (progress and Cancel are in the inspector and the top bar). **Strength** decides how much is smoothed and how much may be cropped; the caption says how much is cropped. **Hold camera still** keeps the view of the playhead, like a tripod. The eye shows the picture as recorded. With several clips selected, a change goes to all of them. The recording itself is never changed. Command: `eday stabilize`.
 
+## Keep the face in the frame
+
+A horizontal recording shows its middle in a vertical video. Select the clip and turn on **Keep face in frame** under **Framing** in the inspector: the frame goes with the speaker. EditDay looks for faces once per recording (progress and Cancel are in the inspector and the top bar). The frame stands still while the face stays about where it is, and moves slowly when it does not. With several people it is the one seen largest and longest; when nobody is seen it waits where it was. Nothing happens to clips where you have not turned it on. Command: `eday reframe`.
+
+**Punch in** shows a clip a little closer, about the face, so that a jump cut looks meant. **All Clips → Punch In on Jump Cuts** does it for every other jump cut of a recording, **Remove Punch-Ins** takes them all away; each is one undo step. After more cutting, choose it again to put the pattern right. **Closer** sets how much. It never goes so close that the picture gets soft, and it leaves clips with a zoom of their own alone; the section says so. Command: `eday punch`.
+
 ## Transitions
 
 Clips on V1 follow each other with a plain cut. To change one, select the clip after the cut and choose a kind under **Transition** in the inspector: **Dissolve**, **Dip to Color**, **Slide**, **Zoom** or **Whip Blur**. Set its length, and the color or the way it moves. **Apply to All Joins** puts the same one at every cut, **Remove All** goes back to plain cuts; each is one undo step. Nothing on the timeline moves and sound still cuts at once. While two pictures show, the one that is waiting or leaving stands still, so footage you cut away never appears. A small mark on V1 shows where a transition is and a line how long it lasts; click it to select the clip, right-click for another kind. A short clip gets a shorter transition, and the inspector says so.

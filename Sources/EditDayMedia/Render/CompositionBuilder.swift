@@ -126,10 +126,12 @@ public enum CompositionBuilder {
     /// Builds the composition. `renderSize` defaults to the timeline size (preview passes 540×960).
     /// `cutawayAssets` maps `RenderTimeline.Cutaway.id` to the asset file; a missing file skips that cutaway.
     /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions and stills.
+    /// `faces`: per cut, for those that keep the speaker's face in the frame; a cut that is missing shows the middle.
     /// `cutout` (layout C) adds a matte track per source and a background; nil (every other layout) adds nothing.
     public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
                              renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil,
-                             steady: SteadySet = SteadySet(), audio: ProjectAudio? = nil, projectDir: URL? = nil) async throws(RenderError)
+                             steady: SteadySet = SteadySet(), faces: [String: FacePath] = [:], audio: ProjectAudio? = nil,
+                             projectDir: URL? = nil) async throws(RenderError)
         -> BuiltComposition
     {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
@@ -190,7 +192,7 @@ public enum CompositionBuilder {
         }
         let instructions = makeInstructions(timeline: timeline, placed: placed, sources: loaded,
                                             cutaways: cutaways.layers, total: total, renderID: renderID,
-                                            cutouts: cut.layers, steady: steady, colors: RecordedColor.relabel(composition),
+                                            cutouts: cut.layers, steady: steady, faces: faces, colors: RecordedColor.relabel(composition),
                                             transitions: transitions, heldTracks: heldTracks.mapValues(\.trackID),
                                             heldCutouts: cut.heldLayers)
         let config = AVVideoComposition.Configuration(

@@ -67,6 +67,8 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday look <clip> --at S [--region x,y,w,h]` | A clip's own picture with a grid of picture fractions, to find where something is. |
 | `eday mask add\|fix\|check\|track\|remove <clip> …` | Highlight or ring a thing; the mark stays on it while it moves. See "Highlight a thing". |
 | `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
+| `eday reframe <V1:c3…\|--all> [--off]` | Keep the speaker's face in the frame of footage with another shape than the video (horizontal into vertical). Only when asked. Without it the middle shows. |
+| `eday punch alternate <V1:c3…\|--all> [--scale 1.12]` | Show every other jump cut a little closer so it looks meant. Only when asked. Run again after cutting; `list`, `set`, `remove`. Clips with their own zoom stay as they are. |
 | `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |

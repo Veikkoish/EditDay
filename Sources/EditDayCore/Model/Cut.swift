@@ -1,21 +1,37 @@
 import Foundation
 
-/// Framing for a cut, e.g. `{ "mode": "auto-face" }`. Unknown JSON fields are kept in `extras`.
+/// Framing for a cut. Unknown JSON fields are kept in `extras`.
 public struct Crop: Codable, Sendable, Equatable {
+    /// `center`, or `auto-face`, which alone shows the middle too: older projects may say it and must not change.
     public var mode: String
+    /// With `auto-face`: keep the speaker's face in the frame. Where the faces are is measured, never stored here.
+    public var follow: Bool?
     /// Mode-specific parameters.
     public var params: JSONValue?
     public var extras: [String: JSONValue]
 
-    public init(mode: String, params: JSONValue? = nil, extras: [String: JSONValue] = [:]) {
-        self.mode = mode; self.params = params; self.extras = extras
+    public init(mode: String, follow: Bool? = nil, params: JSONValue? = nil, extras: [String: JSONValue] = [:]) {
+        self.mode = mode; self.follow = follow; self.params = params; self.extras = extras
     }
 
-    enum CodingKeys: String, ExtrasCodingKeys { case mode, params }
+    public static let autoFace = "auto-face"
+    public var followsFace: Bool { mode == Self.autoFace && follow == true }
+
+    /// `crop` with following switched on or off; other fields stay. Nil when nothing is left to say.
+    public static func following(_ on: Bool, _ crop: Crop?) -> Crop? {
+        guard on != (crop?.followsFace ?? false) else { return crop }
+        var out = crop ?? Crop(mode: autoFace)
+        if on { (out.mode, out.follow) = (autoFace, true); return out }
+        out.follow = nil
+        return out == Crop(mode: autoFace) ? nil : out
+    }
+
+    enum CodingKeys: String, ExtrasCodingKeys { case mode, follow, params }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mode = try c.decode(String.self, forKey: .mode)
+        follow = try c.decodeIfPresent(Bool.self, forKey: .follow)
         params = try c.decodeJSONIfPresent(forKey: .params)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
@@ -23,6 +39,7 @@ public struct Crop: Codable, Sendable, Equatable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(mode, forKey: .mode)
+        try c.encodeIfPresent(follow, forKey: .follow)
         try c.encodeIfPresent(params, forKey: .params)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
@@ -53,6 +70,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var highlights: [PictureHighlight]?
     /// Steadies a shaky picture (nil = as recorded).
     public var stabilize: Stabilization?
+    /// Shows it a little closer (nil = as recorded). Not drawn while there are zoom keys: those are the clip's zoom then.
+    public var punchIn: PunchIn?
     /// True = its picture is not shown; the sound plays on (nil = shown).
     public var hidden: Bool?
     /// How the video goes into this clip from the one before (nil = a plain cut).
@@ -68,7 +87,8 @@ public struct Cut: Codable, Sendable, Equatable {
         crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
-            && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize && hidden ?? false == other.hidden ?? false
+            && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize && punchIn == other.punchIn
+            && hidden ?? false == other.hidden ?? false
     }
 
     public init(
@@ -90,7 +110,7 @@ public struct Cut: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, hidden, transition
+        case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, punchIn, hidden, transition
     }
 
     public init(from decoder: any Decoder) throws {
@@ -108,6 +128,7 @@ public struct Cut: Codable, Sendable, Equatable {
         zoomKeyframes = try c.decodeIfPresent([ZoomKeyframe].self, forKey: .zoomKeyframes)
         highlights = try c.decodeIfPresent([PictureHighlight].self, forKey: .highlights)
         stabilize = try c.decodeIfPresent(Stabilization.self, forKey: .stabilize)
+        punchIn = try c.decodeIfPresent(PunchIn.self, forKey: .punchIn)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
         transition = try c.decodeIfPresent(ClipTransition.self, forKey: .transition)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
@@ -128,6 +149,7 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(zoomKeyframes, forKey: .zoomKeyframes)
         try c.encodeIfPresent(highlights, forKey: .highlights)
         try c.encodeIfPresent(stabilize, forKey: .stabilize)
+        try c.encodeIfPresent(punchIn, forKey: .punchIn)
         try c.encodeIfPresent(hidden, forKey: .hidden)
         try c.encodeIfPresent(transition, forKey: .transition)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)

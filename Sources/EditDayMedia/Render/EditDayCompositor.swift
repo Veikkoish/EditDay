@@ -151,20 +151,25 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
 
     /// Source frame → upright (preferredTransform applied once) → scale-to-fill → center crop to `canvas`.
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, canvas: CGSize,
-                     steady: AffineMap? = nil) -> CIImage
+                     steady: AffineMap? = nil, view: CameraView? = nil) -> CIImage
     {
-        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas), steady: steady)
+        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas), steady: steady, view: view)
     }
 
     /// Source frame → upright → `crop` (normalized, top-left origin, of the upright frame; nil = all) →
-    /// scale-to-fill `rect` (CI space, bottom-left origin) → center crop to `rect`.
+    /// scale-to-fill `rect` (CI space, bottom-left origin) → crop to `rect`: its center, or what `view` looks at.
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect,
-                     crop: NormalizedRect? = nil, steady: AffineMap? = nil) -> CIImage
+                     crop: NormalizedRect? = nil, steady: AffineMap? = nil, view: CameraView? = nil) -> CIImage
     {
         var image = upright(frame, transform: t, naturalSize: naturalSize, steady: steady)
         if let crop { image = Self.crop(image, to: crop) }
         let w = image.extent.width, h = image.extent.height
         guard w > 0, h > 0 else { return image }
+        if let view {
+            // Moved and enlarged in one go, so the picture is sampled once. It may lie against its very edge.
+            let placement = PicturePlacement(box: rect, pictureSize: image.extent.size, view: view)
+            return image.clampedToExtent().transformed(by: placement.transform).cropped(to: rect)
+        }
         let scale = max(rect.width / w, rect.height / h)
         let tx = rect.minX + (rect.width - w * scale) / 2, ty = rect.minY + (rect.height - h * scale) / 2
         image = image.transformed(by: CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty))

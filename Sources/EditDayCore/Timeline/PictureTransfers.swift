@@ -33,7 +33,7 @@ extension PrecisionPicture {
             throw Failure("Video tracks play at normal speed. Set this clip's speed to 1× before moving it.")
         }
         guard cut.crop == nil || (cut.crop?.mode == "center" && cut.crop?.params == nil && cut.crop?.extras.isEmpty == true),
-              cut.extras.isEmpty, cut.zoomKeyframes?.isEmpty != false else {
+              cut.extras.isEmpty, cut.punchIn == nil, cut.zoomKeyframes?.isEmpty != false else {
             throw Failure("Remove picture-specific settings before moving this clip to a video track.")
         }
         guard !timeline.cutaways.contains(where: {

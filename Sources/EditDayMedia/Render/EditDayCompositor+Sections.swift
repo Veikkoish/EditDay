@@ -15,7 +15,7 @@ extension EditDayCompositor {
     /// once, so the edges stay registered even at fractional scales.
     func sectionSubject(_ section: CompositionSection, person: CIImage, cutout: CutoutLayer?,
                         request: AVAsynchronousVideoCompositionRequest, canvas: CGSize, zoom: Double = 1,
-                        steady: AffineMap? = nil, marks: (CIImage) -> CIImage = { $0 }) -> CIImage? {
+                        steady: AffineMap? = nil, view: CameraView? = nil, marks: (CIImage) -> CIImage = { $0 }) -> CIImage? {
         let bounds = CGRect(origin: .zero, size: canvas)
         var subject = person
         if section.mode == .cutout {
@@ -24,7 +24,7 @@ extension EditDayCompositor {
                   let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: matte.trackID) else { return nil }
             let frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
             let mask = Self.clampMatte(Self.fill(frame, transform: matte.preferredTransform,
-                                                 naturalSize: matte.naturalSize, canvas: canvas, steady: steady))
+                                                 naturalSize: matte.naturalSize, canvas: canvas, steady: steady, view: view))
             subject = Self.zoom(person, scale: zoom, canvas: canvas).applyingFilter("CIBlendWithRedMask", parameters: [
                 kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: bounds),
                 kCIInputMaskImageKey: Self.zoom(mask, scale: zoom, canvas: canvas),

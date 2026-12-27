@@ -16,6 +16,8 @@ public struct NormalizedRect: Codable, Sendable, Equatable, Hashable {
 
     public var maxX: Double { x + width }
     public var maxY: Double { y + height }
+    public var midX: Double { x + width / 2 }
+    public var midY: Double { y + height / 2 }
 
     /// True when `other` lies entirely inside this rect (same coordinate space).
     public func contains(_ other: NormalizedRect, tolerance: Double = 1e-9) -> Bool {

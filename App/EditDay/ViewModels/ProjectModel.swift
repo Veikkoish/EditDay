@@ -107,6 +107,7 @@ final class ProjectModel {
     var panels = PanelsModel.shared
     let color = ColorModel()
     let stabilizer = StabilizeModel()
+    let framing = FramingModel()
     let blender = BlenderPanelModel()
     let agents: AgentTabs
     /// Lives here so results survive switching tabs.
@@ -140,6 +141,7 @@ final class ProjectModel {
         model.timeline.project = model
         model.color.attach(to: model)
         model.stabilizer.project = model
+        model.framing.project = model
         model.agents.project = model
         model.playback.installed = { [weak model] in
             model?.color.previewReplaced()
@@ -150,6 +152,7 @@ final class ProjectModel {
         model.sectionPreparationEnabled = live
         model.prepareSectionMattesIfNeeded()
         model.stabilizer.measureMissing()
+        model.framing.measureMissing()
         if let events {
             model.listen(to: events)
             model.playback.rebuild(session: session, debounce: false)
@@ -182,6 +185,7 @@ final class ProjectModel {
         timeline.close()
         color.close()
         stabilizer.close()
+        framing.close()
         agents.close()
         images.close()
         blender.cancelFrame()
@@ -238,6 +242,7 @@ final class ProjectModel {
         defer {
             prepareSectionMattesIfNeeded()
             stabilizer.measureMissing()
+            framing.measureMissing()
         }
         guard new != old else { return }
         content = new
