@@ -52,7 +52,7 @@ public enum TimelineBuilder {
         // Placed items determine the current end, including independent audio.
         let audioEnd = (project.audioMix?.tracks ?? []).compactMap(\.outputEnd).max() ?? 0
         let graphicEnd = project.cutaways.filter {
-            ["photo", "video", "motion"].contains($0.kind.rawValue) && $0.placement.rawValue == "full"
+            ["photo", "video", "motion"].contains($0.kind.rawValue) && $0.placement.isRendered
                 && $0.asset?.isEmpty == false
         }.compactMap { $0.manualRange?.upperBound }.filter(\.isFinite).max() ?? 0
         let captionEnd = project.captions.manual.map(\.end).filter(\.isFinite).max() ?? 0
@@ -60,10 +60,11 @@ public enum TimelineBuilder {
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
             var segment = RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
                                                  outputStart: e.outputStart, cropMode: cut.crop?.mode ?? "center",
-                                                 includeAudio: cut.includeAudio, speed: e.speed, adjust: cut.adjust,
+                                                 includeAudio: cut.includeAudio, speed: e.pace.speed, adjust: cut.adjust,
                                                  zoomKeyframes: cut.zoomKeyframes)
             segment.cutID = cut.id
             segment.freeze = e.freeze
+            segment.ramp = e.pace.ramp
             segment.highlights = cut.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }
             segment.videoGrade = cut.videoGrade
             segment.hidden = cut.hidden
@@ -73,6 +74,7 @@ public enum TimelineBuilder {
             segment.orientation = cut.orientation.isRest ? nil : cut.orientation
             segment.punchIn = cut.zoomKeyframes?.isEmpty == false ? nil : cut.punchIn.flatMap { $0.isValid ? $0 : nil }
             segment.followsFace = cut.crop?.followsFace == true ? true : nil
+            segment.backdrop = cut.backdrop.flatMap { $0.blur == nil ? nil : $0 }
             segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
             return segment
         }
@@ -115,7 +117,7 @@ public enum TimelineBuilder {
         }
         out.sort { $0.caption.start < $1.caption.start }
         let cutaways = mapCutaways(project.cutaways, words: words, map: map,
-                                   talentSourceId: talentSource(project)?.id ?? speechSource)
+                                   talentSourceId: talentSource(project)?.id ?? speechSource, format: project.format)
         var timeline = RenderTimeline(width: project.format.width, height: project.format.height,
                                       fps: project.format.fps, segments: segments, captions: out.map(\.caption),
                                       cutaways: cutaways.kept, background: background(of: project))
@@ -139,7 +141,7 @@ public enum TimelineBuilder {
         return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped,
                         hiddenCutaways: hiddenCutaways(off, words: words, cuts: cuts, end: map.duration,
-                                                       talentSourceId: talentSource(project)?.id ?? speechSource))
+                                                       talentSourceId: talentSource(project)?.id ?? speechSource, format: project.format))
     }
 
     /// A mapped caption and its grouped-card index.
@@ -303,7 +305,7 @@ public enum TimelineBuilder {
             }
             let e = map.entries[first]
             let s = e.output(atSource: card.start, unclamped: true)
-            return Mapped(caption: .init(text: text, start: s, end: s + (card.end - card.start) / e.speed), card: index)
+            return Mapped(caption: .init(text: text, start: s, end: s + e.pace.length(from: card.start, to: card.end)), card: index)
         }.sorted { $0.caption.start < $1.caption.start }
     }
 

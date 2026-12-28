@@ -81,7 +81,7 @@ public enum PrecisionPicture {
         let minimum = grid.seconds(1)
         let start = entry.outputStart, end = entry.outputEnd
         func sourceTime(_ output: Double) -> Double {
-            entry.sourceIn + (output - start) * entry.speed
+            entry.pace.source(from: entry.sourceIn, after: output - start)
         }
         switch edit {
         case .split(_, let frame):
@@ -125,7 +125,7 @@ public enum PrecisionPicture {
                 new = min(nextStart, end + entry.roomAfter(source.duration), max(proposed, start + minimum))
                 cuts[i].out = sourceTime(new)
             }
-            guard abs(old - new) > 1e-9, (cuts[i].out - cuts[i].in) / entry.speed >= minimum - 1e-9
+            guard abs(old - new) > 1e-9, entry.pace.length(from: cuts[i].in, to: cuts[i].out) >= minimum - 1e-9
             else { throw Failure("Picture edge is already at its limit.") }
             cuts[i].settleStill()
             for n in cuts.indices where n != i || edge != .start {
@@ -248,7 +248,7 @@ extension PrecisionPicture {
     public static func playsInOrder(_ project: Project) -> Bool {
         let clips = TimelineMap(cuts: TimelineBuilder.effectiveCuts(project)).entries
         return zip(clips, clips.dropFirst()).allSatisfy { $0.sourceOut <= $1.sourceIn + 1e-9 && abs($0.outputEnd - $1.outputStart) < 1e-6 }
-            && clips.allSatisfy { $0.speed == 1 && $0.sourceId == clips.first?.sourceId } && clips.first?.outputStart == 0
+            && clips.allSatisfy { $0.pace.isNormal && $0.sourceId == clips.first?.sourceId } && clips.first?.outputStart == 0
     }
 
     /// Puts a new cut list of one recording, `duration` seconds long, in place of the old one. What was placed on the footage moves

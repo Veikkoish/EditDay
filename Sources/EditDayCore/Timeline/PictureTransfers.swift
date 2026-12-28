@@ -30,12 +30,15 @@ extension PrecisionPicture {
         }
         let cut = cuts[i], start = max(0, grid.seconds(frame)), end = start + cut.out - cut.in
         guard cut.freeze == nil else { throw Failure("A freeze frame stays on V1.") }
-        guard cut.effectiveSpeed == 1 else {
+        guard cut.pace.isNormal else {
             throw Failure("Video tracks play at normal speed. Set this clip's speed to 1× before moving it.")
         }
         guard cut.crop == nil || (cut.crop?.mode == "center" && cut.crop?.params == nil && cut.crop?.extras.isEmpty == true),
               cut.extras.isEmpty, cut.punchIn == nil, cut.zoomKeyframes?.isEmpty != false else {
             throw Failure("Remove picture-specific settings before moving this clip to a video track.")
+        }
+        guard cut.backdrop == nil else {
+            throw Failure("Video tracks have no blurred background. Turn this clip's off before moving it.")
         }
         guard cut.orientation.isRest else {
             throw Failure("Video tracks cannot turn or flip a picture. Set this clip's rotation to 0 and its flips off before moving it.")
@@ -76,6 +79,9 @@ extension PrecisionPicture {
               item.transformKeyframes?.isEmpty != false, item.camera == nil,
               own.animateIn == nil, own.animateOut == nil else {
             throw Failure("Remove this clip's crop, keyframes, animations and camera moves before moving it to V1.")
+        }
+        guard own.placement.side == nil else {
+            throw Failure("This clip is half of a split screen. Show it on the whole picture before moving it to V1.")
         }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration

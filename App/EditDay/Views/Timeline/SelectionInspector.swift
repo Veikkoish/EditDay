@@ -118,6 +118,8 @@ private struct OverlayInspector: View {
                 }
                 Divider()
             }
+            SplitSection(model: model, cutaway: c, still: still).id("split-" + c.id)
+            Divider()
             OverlayTransformEditor(model: model, cutaway: c, still: still).id(c.id)
             Divider()
             if c.kind == .video && c.lane < 0 {

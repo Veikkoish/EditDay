@@ -10,13 +10,17 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var sourceIn: Double
         public var sourceOut: Double
         public var outputStart: Double
-        /// Crop mode from the cut (`center` default). Every mode shows the middle, unless `followsFace`.
+        /// Crop mode from the cut (`center` default). Every mode shows the middle, unless `followsFace` or `fits`.
         public var cropMode: String
         /// The framing goes with the speaker's face (`Crop.follow`).
         public var followsFace: Bool?
+        public var fits: Bool { cropMode == Crop.fit }
         public var includeAudio: Bool?
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
+        /// As in `Cut.ramp`.
+        public var ramp: SpeedRamp?
+        public var pace: Pace { freeze == nil ? Pace(speed: speed, ramp: ramp) : .normal }
         /// As in `Cut.freeze`.
         public var freeze: Double?
         public var adjust: ColorAdjust?
@@ -39,6 +43,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var transform: OverlayTransform?
         public var fades: ClipFades?
         public var orientation: ClipOrientation?
+        /// Only what is drawn: nil for unknown kinds.
+        public var backdrop: ClipBackdrop?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
@@ -53,7 +59,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var sourceSpan: Double { sourceOut - sourceIn }
         /// What is shown of the source: a still shows one moment of it.
         public var shownRange: ClosedRange<Double> { freeze.map { $0...$0 } ?? sourceIn...max(sourceIn, sourceOut) }
-        public var duration: Double { sourceSpan / speed }
+        public var duration: Double { pace.length(from: sourceIn, to: sourceOut) }
         public var outputEnd: Double { outputStart + duration }
     }
 
@@ -116,6 +122,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// "slow-push" or nil.
         public var motion: String?
         public var placement: LayerPlacement
+        /// Set when it shares the picture with the speaker; `placement` is then its part.
+        public var split: SplitLayout?
         /// `params.crop` (photo/video only; nil for motion): the part of the upright asset frame to show, normalized,
         /// top-left origin. Applied before cover-fit. Use `validCrop`: an out-of-range crop is ignored with a note.
         public var crop: NormalizedRect?

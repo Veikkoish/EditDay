@@ -156,6 +156,9 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         if seen.rotation != 0 { out["rotation"] = .number(seen.rotation) }
         if seen.flipX { out["flipX"] = .bool(true) }
         if seen.flipY { out["flipY"] = .bool(true) }
+        if cut.crop?.fits == true { out["fit"] = .bool(true) }
+        if let blur = cut.backdrop?.blur { out["blur"] = .number(blur) }
+        if let entry = content.map.entries.first(where: { $0.cutID == cut.id }), let ramp = entry.pace.ramp { out["ramp"] = .string(AgentEdits.rampText(ramp, entry)) }
         if let note = content.timeline.fadeNote(cut.id) { out["fades"] = .string(note) }
         return out
     }
@@ -185,6 +188,13 @@ public struct TimelineReport: Codable, Sendable, Equatable {
             settings[end == .in ? "animateIn" : "animateOut"] = .string(animation.summary(end) + (animation.kind.isKnown ? "" : " (not drawn: made by a newer EditDay)"))
         }
         if c.includeAudio == true { settings["sound"] = .bool(true) }
+        if c.placement != .full {
+            settings["placement"] = .string(c.placement.rawValue + (c.placement.isRendered ? "" : " (not drawn: made by a newer EditDay)"))
+        }
+        if c.placement.side != nil {
+            settings["share"] = .number(c.split?.share ?? 0.5)
+            if let gap = c.split?.gap, gap != 0 { settings["gap"] = .number(gap) }
+        }
         if c.kind == .motion {
             var values = c.params?["values"] ?? .object([:])
             if let schema = try? MotionSettings.schema(params: c.params, projectDir: projectDir) {

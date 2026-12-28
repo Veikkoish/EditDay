@@ -48,7 +48,7 @@ public struct AgentEdits: Sendable {
 
     /// Applies all `fields` to overlay `id` as one version. A motion graphic is rendered first, so the edit and its
     /// new picture land together.
-    public func set(_ id: String, _ fields: [AgentField]) async throws(PipelineError) -> AgentEditResult {
+    public func set(_ id: String, _ fields: [AgentField], findingFaces: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> AgentEditResult {
         let opened = try await open(), dir = projectDir
         if id.hasPrefix("V1:") { return try await setClip(id, fields, opened) }
         let index = try ProjectSession.cutawayIndex(id, in: opened.project)
@@ -79,6 +79,7 @@ public struct AgentEdits: Sendable {
             if let ready { project.cutaways[i] = MotionPipeline.stamped(project.cutaways[i], piece: ready) }
             return "\(project.cutaways[i].title): " + fields.map { "\($0.key)=\($0.value.prefix(40))" }.joined(separator: ", ")
         }
+        if changed.placement.side != nil { note += try await splitNotes(id, progress: findingFaces) }
         let what = fields.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
         return AgentEditResult(version: saved.version, id: id, lines: ["set \(id) \(what) (v\(saved.version))"] + note)
     }

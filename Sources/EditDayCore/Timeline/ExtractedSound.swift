@@ -46,7 +46,7 @@ public enum ExtractedSound {
             restore(into: &pieces, added: added(origin.source, old: old, new: new), origin: origin)
             // Footage used twice, or at another speed, has no single place for the sound.
             guard zip(here, here.dropFirst()).allSatisfy({ $0.sourceOut <= $1.sourceIn + tolerance }),
-                  !here.contains(where: { entry in entry.speed != 1 && pieces.contains { overlap($0.range, entry) != nil } }) else { continue }
+                  !here.contains(where: { entry in !entry.pace.isNormal && pieces.contains { overlap($0.range, entry) != nil } }) else { continue }
             let result = pieces.flatMap { placed($0, on: here, origin: origin) }
             let gone = Set(mine.map(\.id))
             let index = mix.tracks[..<first].filter { !gone.contains($0.id) }.count
@@ -101,14 +101,14 @@ public enum ExtractedSound {
             cuts[i].out = part.lowerBound
             piece = piece.piece(first: false)
             piece.in = part.lowerBound
-            piece.outputStart = cut.outputStart.map { $0 + (part.lowerBound - cut.in) / cut.effectiveSpeed }
+            piece.outputStart = cut.outputStart.map { $0 + cut.pace.length(from: cut.in, to: part.lowerBound) }
             if i + 1 < cuts.count, cuts[i + 1].source == source, abs(cuts[i + 1].in - cut.out) < tolerance, piece.continues(into: cuts[i + 1]) {
                 cuts[i + 1].in = piece.in
                 cuts[i + 1].outputStart = piece.outputStart
             } else { cuts.insert(piece, at: i + 1) }
         } else {
             cuts[i].in = part.upperBound
-            cuts[i].outputStart = cut.outputStart.map { $0 + (part.upperBound - cut.in) / cut.effectiveSpeed }
+            cuts[i].outputStart = cut.outputStart.map { $0 + cut.pace.length(from: cut.in, to: part.upperBound) }
             cuts[i].fades = cut.fades?.halves.right
             piece = piece.piece(last: false)
             piece.out = part.upperBound
@@ -127,7 +127,7 @@ public enum ExtractedSound {
         let low = origin.start + (track.trimIn ?? 0), high = origin.start + min(length, track.trimOut ?? length)
         guard low.isFinite, high.isFinite, high > low else { return nil }
         let sits = map.entries.contains { entry in
-            !entry.isFrozen && entry.sourceId == origin.source && entry.speed == 1 && low >= entry.sourceIn - tolerance && high <= entry.sourceOut + 0.05
+            !entry.isFrozen && entry.sourceId == origin.source && entry.pace.isNormal && low >= entry.sourceIn - tolerance && high <= entry.sourceOut + 0.05
                 && abs(entry.outputStart - entry.sourceIn - (track.offset - origin.start)) < tolerance
         }
         return sits ? low...high : nil

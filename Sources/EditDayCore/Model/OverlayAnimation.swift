@@ -154,17 +154,18 @@ public struct OverlayMotion: Equatable, Sendable {
         return (first * factor, last * factor)
     }
 
-    /// `time`: since the overlay appeared. `resting`: where it is without animations, in canvas fractions.
-    public func look(at time: Double, duration: Double, resting: NormalizedRect) -> OverlayLook {
+    /// `time`: since the overlay appeared. `resting`: where it is without animations, in canvas fractions. `part`: what it is seen
+    /// in, its part of a split screen or the whole canvas; it slides in from the edge of that.
+    public func look(at time: Double, duration: Double, resting: NormalizedRect, in part: NormalizedRect = .full) -> OverlayLook {
         guard time.isFinite else { return .rest }
         let length = seconds(duration: duration), left = duration - time
         // Media times are rounded, so the very end of an animation counts as rest.
         let slack = 1e-4
         if let animateIn, time < length.in - slack {
-            return Self.look(animateIn, .in, shown: time / length.in, resting: resting)
+            return Self.look(animateIn, .in, shown: time / length.in, resting: resting, part)
         }
         if let animateOut, left < length.out - slack {
-            return Self.look(animateOut, .out, shown: left / length.out, resting: resting)
+            return Self.look(animateOut, .out, shown: left / length.out, resting: resting, part)
         }
         return .rest
     }
@@ -172,15 +173,15 @@ public struct OverlayMotion: Equatable, Sendable {
     static let popFrom = 0.8
 
     /// `shown`: 0 = not there yet (or gone), 1 = at rest. Going out is coming in, backwards.
-    static func look(_ animation: OverlayAnimation, _ end: OverlayEnd, shown: Double, resting r: NormalizedRect) -> OverlayLook {
+    static func look(_ animation: OverlayAnimation, _ end: OverlayEnd, shown: Double, resting r: NormalizedRect, _ part: NormalizedRect = .full) -> OverlayLook {
         let x = min(1, max(0, shown)), away = (1 - x) * (1 - x) * (1 - x)
         switch animation.kind {
         case .slide:
-            // Just outside the canvas on the side it comes from or goes to.
+            // Just outside its part on the side it comes from or goes to.
             let way = animation.way(end), fromAfter = (way == .left || way == .up) == (end == .in)
             switch way {
-            case .left, .right: return OverlayLook(x: away * (fromAfter ? max(0, 1 - r.x) : min(0, -r.maxX)))
-            case .up, .down: return OverlayLook(y: away * (fromAfter ? max(0, 1 - r.y) : min(0, -r.maxY)))
+            case .left, .right: return OverlayLook(x: away * (fromAfter ? max(0, part.maxX - r.x) : min(0, part.x - r.maxX)))
+            case .up, .down: return OverlayLook(y: away * (fromAfter ? max(0, part.maxY - r.y) : min(0, part.y - r.maxY)))
             }
         case .pop:
             // The usual "back" curve goes a tenth past its goal: 2 % of the overlay's size.

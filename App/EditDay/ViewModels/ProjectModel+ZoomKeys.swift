@@ -11,7 +11,7 @@ struct ZoomKeyContext {
     var visible: [ZoomKeyframe] { ZoomKeyframeEditing.visible(keys, in: entry) }
     var index: Int? {
         guard let sourceTime else { return nil }
-        return ZoomKeyframeEditing.keyIndex(at: sourceTime, keys: keys, speed: entry.speed, grid: grid)
+        return ZoomKeyframeEditing.keyIndex(at: sourceTime, keys: keys, speed: entry.pace.rate(at: sourceTime), grid: grid)
     }
     var scale: Double { ZoomKeyframe.scale(at: sourceTime ?? entry.sourceIn, keys: keys) }
 
@@ -39,7 +39,7 @@ extension ProjectModel {
     func insertZoomKeyframe(cutID: String) {
         guard let context = zoomContext(cutID: cutID), let time = context.sourceTime else { return }
         let keys = ZoomKeyframeEditing.setting(context.scale, at: time, keys: context.keys,
-                                               speed: context.entry.speed, grid: context.grid)
+                                               speed: context.entry.pace.rate(at: time), grid: context.grid)
         saveZoomKeys(keys, cutID: cutID, base: base)
     }
 }

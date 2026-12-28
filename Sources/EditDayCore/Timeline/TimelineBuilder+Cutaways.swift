@@ -57,7 +57,7 @@ extension TimelineBuilder {
     /// `talentSourceId`. The range is clamped to kept material: the start moves to the next kept instant, the end
     /// to the previous one. When cutaways overlap, the later start truncates the earlier one.
     static func mapCutaways(_ cutaways: [Cutaway], words: WordTranscript?, map: TimelineMap,
-                            talentSourceId: String) -> (kept: [RenderTimeline.Cutaway], dropped: [DroppedCutaway]) {
+                            talentSourceId: String, format: Format = .vertical1080) -> (kept: [RenderTimeline.Cutaway], dropped: [DroppedCutaway]) {
         var mapped: [RenderTimeline.Cutaway] = []
         var dropped: [DroppedCutaway] = []
         func drop(_ id: String, _ reason: DroppedCutaway.Reason, _ note: String) {
@@ -67,7 +67,7 @@ extension TimelineBuilder {
             guard ["photo", "video", "motion"].contains(c.kind.rawValue) else {
                 drop(c.id, .unsupportedKind, "kind \(c.kind.rawValue) is not rendered yet; skipped"); continue
             }
-            guard c.placement.rawValue == "full" else {
+            guard c.placement.isRendered else {
                 drop(c.id, .unsupportedPlacement, "placement \(c.placement.rawValue) is not rendered yet; skipped"); continue
             }
             guard let asset = c.asset, !asset.isEmpty else {
@@ -109,6 +109,10 @@ extension TimelineBuilder {
                 transformKeyframes: c.transformKeyframes.map { KeyframeCurve.ordered($0) },
                 camera: c.kind == .motion ? nil : c.camera.map { KeyframeCurve.ordered($0) }.flatMap { $0.isEmpty ? nil : $0 },
                 highlights: c.kind == .motion ? nil : c.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 })
+            if let split = SplitLayout(c, format: format) {
+                item.split = split
+                item.placement = LayerPlacement(box: split.overlay, fit: .cover)
+            }
             item.adjust = c.kind == .motion ? nil : c.adjust
             item.videoGrade = c.videoGrade
             item.animateIn = c.animateIn.flatMap { $0.isDrawn ? $0 : nil }
@@ -141,11 +145,11 @@ extension TimelineBuilder {
     /// Places of cutaways that are switched off. Each on its own, so that they neither shorten what is shown nor each other, and
     /// with room past the end of the video, which may be shorter without them.
     static func hiddenCutaways(_ cutaways: [Cutaway], words: WordTranscript?, cuts: [Cut], end: Double,
-                               talentSourceId: String) -> [RenderTimeline.Cutaway] {
+                               talentSourceId: String, format: Format) -> [RenderTimeline.Cutaway] {
         guard !cutaways.isEmpty else { return [] }
         let last = cutaways.compactMap { $0.manualRange?.upperBound }.filter(\.isFinite).max() ?? 0
         let map = TimelineMap(cuts: cuts, minimumDuration: max(end, last))
-        return cutaways.flatMap { mapCutaways([$0], words: words, map: map, talentSourceId: talentSourceId).kept }
+        return cutaways.flatMap { mapCutaways([$0], words: words, map: map, talentSourceId: talentSourceId, format: format).kept }
     }
 
     /// `params.crop` `{x, y, w, h}` as a rect (unvalidated; see `RenderTimeline.Cutaway.validCrop`), nil if absent

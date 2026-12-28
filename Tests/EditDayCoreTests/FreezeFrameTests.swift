@@ -89,7 +89,7 @@ import Testing
             let shown = map(p).entries[0].source(atOutput: 1)
             let id = try FreezeFrame.insert(.at(1), seconds: 1, into: &p)
             let entry = try #require(map(p).entries.first { $0.cutID == id })
-            #expect(abs((entry.freeze ?? 0) - shown) < 1e-9 && entry.speed == 1 && abs(entry.duration - 1) < 1e-9)
+            #expect(abs((entry.freeze ?? 0) - shown) < 1e-9 && entry.pace.isNormal && abs(entry.duration - 1) < 1e-9)
             #expect(p.cuts[0].speed == speed && p.cuts[2].speed == speed && abs(p.cuts[2].in - shown) < 1e-9)
         }
     }

@@ -14,12 +14,12 @@ extension EditDayCompositor {
     /// the person alone when `apart`, else person and background as one.
     func cutoutImage(_ cutout: CutoutLayer, person: CIImage, request: AVAsynchronousVideoCompositionRequest,
                      renderID: UUID, canvas: CGSize, zoom: Double = 1, steady: AffineMap? = nil,
-                     view: CameraView? = nil, apart: Bool = false, placed: ((CIImage) -> CIImage)? = nil) -> CIImage? {
+                     view: CameraView? = nil, fits: Bool = false, apart: Bool = false, placed: ((CIImage) -> CIImage)? = nil) -> CIImage? {
         guard let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: cutout.matte.trackID) else { return nil }
         let bounds = CGRect(origin: .zero, size: canvas)
         let frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
         let mask = Self.clampMatte(Self.fill(frame, transform: cutout.matte.preferredTransform,
-                                             naturalSize: cutout.matte.naturalSize, canvas: canvas, steady: steady, view: view))
+                                             naturalSize: cutout.matte.naturalSize, canvas: canvas, steady: steady, view: view, fits: fits))
         var background = CIImage(color: .black).cropped(to: bounds)
         if let bg = cutout.background, let layer = backgroundImage(bg, request: request, renderID: renderID, canvas: canvas) {
             background = layer.composited(over: background)

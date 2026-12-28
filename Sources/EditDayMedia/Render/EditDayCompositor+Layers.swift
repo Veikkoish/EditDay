@@ -40,7 +40,8 @@ extension EditDayCompositor {
     /// Nil when the video frame or the still is unavailable, so the A roll shows through.
     func cutawayImage(_ cutaway: CutawayLayer, request: AVAsynchronousVideoCompositionRequest, renderID: UUID,
                       canvas: CGSize, grades: GradeSet, steady: SteadySet) -> CIImage? {
-        let box = Self.ciRect(cutaway.box, canvas: canvas), moved = steady.map(cutaway, at: request.compositionTime)
+        let box = cutaway.split == nil ? Self.ciRect(cutaway.box, canvas: canvas) : Self.pixels(cutaway.box, canvas: canvas)
+        let moved = steady.map(cutaway, at: request.compositionTime)
         let picture = cutaway.camera.isEmpty && cutaway.highlights.isEmpty
             ? plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
             : markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
@@ -48,7 +49,8 @@ extension EditDayCompositor {
         let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
                                       duration: (cutaway.end - cutaway.start).seconds) ?? 1
         return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade,
-                                       look: cutaway.look(at: request.compositionTime), hasBackdrop: cutaway.hasBackdrop)
+                                       look: cutaway.look(at: request.compositionTime), hasBackdrop: cutaway.hasBackdrop,
+                                       seenIn: cutaway.split == nil ? nil : box)
     }
 
     /// The cover-fit picture with its slow push, not yet cropped to `box`.
@@ -78,15 +80,17 @@ extension EditDayCompositor {
 
     /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space. `look` comes on top, and
     /// may go past the limits of a transform. While it moves, a backdrop that covers the canvas at rest goes on covering it.
+    /// `part`: what it is seen in, when that is not the whole canvas.
     static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, fade: Double = 1,
-                                   look: OverlayLook = .rest, hasBackdrop: Bool = false) -> CIImage {
+                                   look: OverlayLook = .rest, hasBackdrop: Bool = false, seenIn part: CGRect? = nil) -> CIImage {
+        let bounds = part ?? CGRect(origin: .zero, size: canvas)
         let transform = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
         let opacity = transform.opacity * min(1, max(0, fade)) * look.opacity
         guard !transform.isIdentity || opacity != 1 || look != .rest else { return image }
         let scale = transform.scale * look.scale
         guard scale > 1e-3 else { return CIImage.empty() }
         let covers = hasBackdrop && look != .rest
-            && resting(box, transform, canvas).insetBy(dx: -0.5, dy: -0.5).contains(CGRect(origin: .zero, size: canvas))
+            && resting(box, transform, canvas).insetBy(dx: -0.5, dy: -0.5).contains(bounds)
         let image = covers ? image.clampedToExtent() : image
         let affine = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
             tx: box.midX * (1 - scale) + (transform.x + look.x) * canvas.width,
@@ -98,7 +102,7 @@ extension EditDayCompositor {
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)
             ])
         }
-        return result.cropped(to: CGRect(origin: .zero, size: canvas))
+        return result.cropped(to: bounds)
     }
 
     private static func resting(_ box: CGRect, _ t: OverlayTransform, _ canvas: CGSize) -> CGRect {
@@ -147,5 +151,12 @@ extension EditDayCompositor {
     static func ciRect(_ r: NormalizedRect, canvas: CGSize) -> CGRect {
         CGRect(x: r.x * canvas.width, y: canvas.height - r.maxY * canvas.height,
                width: r.width * canvas.width, height: r.height * canvas.height)
+    }
+
+    /// The same on whole pixels, so that two parts of a split screen meet without a seam.
+    static func pixels(_ r: NormalizedRect, canvas: CGSize) -> CGRect {
+        let rect = ciRect(r, canvas: canvas)
+        let (left, right, low, high) = (rect.minX.rounded(), rect.maxX.rounded(), rect.minY.rounded(), rect.maxY.rounded())
+        return CGRect(x: left, y: low, width: right - left, height: high - low)
     }
 }

@@ -40,7 +40,7 @@ extension Cut {
     /// Framed, placed and turned like `other`, another clip of the same recording: for footage that comes back.
     mutating func takeLook(of other: Cut?) {
         guard let other else { return }
-        (crop, videoGrade, transform, orientation) = (other.crop, other.videoGrade, other.transform, other.orientation)
+        (crop, videoGrade, transform, orientation, backdrop) = (other.crop, other.videoGrade, other.transform, other.orientation, other.backdrop)
     }
 }
 
@@ -62,15 +62,21 @@ public struct ClipPictureChange: Sendable, Equatable {
     /// Leaning this much beside the quarter turn each clip has.
     public var tilt: Double?
     public var hidden: Bool?
+    /// Show the whole picture, instead of filling the frame. It does not follow a face then.
+    public var fits: Bool?
+    /// The strength of the blurred copy around it; 0 = none.
+    public var blur: Double?
 
     public init(x: Double? = nil, y: Double? = nil, scale: Double? = nil, opacity: Double? = nil, fadeIn: Double? = nil, fadeOut: Double? = nil,
-                rotation: Double? = nil, flipX: Bool? = nil, flipY: Bool? = nil, turn: Double? = nil, tilt: Double? = nil, hidden: Bool? = nil) {
+                rotation: Double? = nil, flipX: Bool? = nil, flipY: Bool? = nil, turn: Double? = nil, tilt: Double? = nil, hidden: Bool? = nil,
+                fits: Bool? = nil, blur: Double? = nil) {
         self.x = x; self.y = y; self.scale = scale; self.opacity = opacity
         self.fadeIn = fadeIn; self.fadeOut = fadeOut
         self.rotation = rotation; self.flipX = flipX; self.flipY = flipY; self.turn = turn; self.tilt = tilt; self.hidden = hidden
+        self.fits = fits; self.blur = blur
     }
 
-    /// Fills the canvas again, as recorded. The fades stay.
+    /// In the middle at full size again, as recorded. Its fades, framing and backdrop stay.
     public static let reset = Self(x: 0, y: 0, scale: 1, opacity: 1, rotation: 0, flipX: false, flipY: false)
 
     public func applied(to cut: Cut) -> Cut {
@@ -94,6 +100,12 @@ public struct ClipPictureChange: Sendable, Equatable {
             out.orientation = turn.map(o.turned) ?? o
         }
         if let hidden { out.hidden = hidden ? true : nil }
+        if let fits { out.crop = Crop.fitting(fits, cut.crop) }
+        if let blur {
+            var backdrop = cut.backdrop ?? ClipBackdrop()
+            (backdrop.kind, backdrop.strength) = (.blur, blur)
+            out.backdrop = blur == 0 ? nil : backdrop
+        }
         return out
     }
 }
@@ -111,7 +123,7 @@ extension RenderTimeline.Segment {
     /// Nothing of the picture is ever on the canvas: switched off, see-through or moved out of it.
     public var isNeverSeen: Bool {
         guard hidden != true else { return true }
-        guard let transform else { return false }
+        guard backdrop == nil, let transform else { return false }
         let r = GraphicFootprint.rect(.full, transform), slack = 1e-6
         return transform.opacity <= 0 || r.x >= 1 - slack || r.y >= 1 - slack || r.maxX <= slack || r.maxY <= slack
     }

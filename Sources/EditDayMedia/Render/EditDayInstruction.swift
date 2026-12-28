@@ -41,6 +41,8 @@ struct CutawayLayer: Sendable, Equatable {
     let slowPush: Bool
     /// CANVAS space, top-left origin.
     let box: NormalizedRect
+    /// Set when it shares the picture with the speaker; `box` is then its part, and it is never seen outside it.
+    var split: SplitLayout? = nil
     /// Video only (a still arrives already cropped from its `LayerProvider`): validated `params.crop` of the
     /// upright frame, applied before cover-fit; slow push applies after.
     var crop: NormalizedRect? = nil
@@ -93,7 +95,7 @@ struct CutawayLayer: Sendable, Equatable {
     func look(at time: CMTime) -> OverlayLook {
         guard inOut.isDrawn else { return .rest }
         return inOut.look(at: (time - start).seconds, duration: (end - start).seconds,
-                          resting: GraphicFootprint.rect(box, transform(at: time)))
+                          resting: GraphicFootprint.rect(box, transform(at: time)), in: split?.overlay ?? .full)
     }
 
     /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).
@@ -126,6 +128,8 @@ final class EditDayInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let cutaways: [CutawayLayer]
     var cutaway: CutawayLayer? { cutaways.last }
     let sections: [CompositionSection]
+    /// The split screen all of this range is shown in: the top overlay's that has one.
+    var split: SplitLayout? { cutaways.last { $0.split != nil }?.split }
     /// The grades this render started with (a preview may replace them, see `LiveGrades`).
     let grades: GradeSet
     let steady: SteadySet

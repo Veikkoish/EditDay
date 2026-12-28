@@ -132,6 +132,12 @@ extension CompositionBuilder {
                     cursor = output.end
                     continue
                 }
+                if segment.pace.ramp != nil {
+                    if output.start > cursor { track.insertEmptyTimeRange(CMTimeRange(start: cursor, end: output.start)) }
+                    try insert(parts((segment, output)), of: video, footage: available, into: track)
+                    cursor = output.end
+                    continue
+                }
                 let wanted = CMTime(value: CMTimeValue((Double(output.duration.value) * speed).rounded()),
                                     timescale: output.duration.timescale)
                 let duration = min(wanted, available.end - sourceIn)

@@ -48,7 +48,7 @@ extension CompositionBuilder {
                     continue
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
-                                                  box: c.placement.box, mediaOffset: c.mediaOffset,
+                                                  box: c.placement.box, split: c.split, mediaOffset: c.mediaOffset,
                                                   pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
                                                   inOut: c.motionInOut, camera: c.camera ?? [], highlights: c.highlights ?? []))
                 continue
@@ -56,7 +56,7 @@ extension CompositionBuilder {
             do {
                 let loaded = try await loadVideo(c, url: url, start: start, end: end, into: composition)
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
-                                                  slowPush: push, box: c.placement.box,
+                                                  slowPush: push, box: c.placement.box, split: c.split,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
                                                   mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
                                                   inOut: c.motionInOut, hasBackdrop: c.hasBackdrop == true,
@@ -189,6 +189,9 @@ extension CompositionBuilder {
             let segment = timeline.segments[i]
             var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: cutout, facePath: face(segment))
             clip.duration = placed[i].duration.seconds
+            for split in timeline.splits(from: segment.outputStart, to: segment.outputEnd) {
+                clip.splitFaces[split] = segment.cutID.flatMap { faces[FacePath.key(cut: $0, in: split)] }
+            }
             // A transition takes the place of a fade at the same end, or its held frame would be black.
             if transitions.contains(where: { $0.index == i }) { clip.fades?.fadeIn = 0 }
             if transitions.contains(where: { $0.index == i + 1 }) { clip.fades?.fadeOut = 0 }

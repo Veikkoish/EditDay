@@ -57,7 +57,7 @@ extension ProjectSession {
         // A picked part is copied: silencing the whole clip for it would also take the voice.
         let whole = Self.takesAll(options, of: cut.in...cut.out)
         guard cut.freeze == nil else { throw .user("A freeze frame has no sound.") }
-        guard cut.effectiveSpeed == 1 else { throw .user("Set the clip's speed back to 1× before extracting its sound.") }
+        guard cut.pace.isNormal else { throw .user("Set the clip's speed back to 1× before extracting its sound.") }
         let (range, at) = try Self.placed(options, visible: cut.in...cut.out, outputStart: clip.outputStart)
         // All of the clip's sound is the camera's own. A recording linked to the clip stays whole on its own track: cutting a piece out
         // of it would lose that piece with the next trim of the copy.

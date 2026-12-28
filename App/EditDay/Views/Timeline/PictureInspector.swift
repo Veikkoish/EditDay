@@ -29,7 +29,10 @@ struct PictureInspector: View {
                     TransitionSection(model: model, ids: ids, join: join, still: still).id("transition-" + cutID)
                     Divider()
                 }
-                InspectorSection("Background") { BackgroundRow(model: model, range: Self.ms(entry.outputStart)..<Self.ms(entry.outputEnd)) }
+                InspectorSection("Background") {
+                    BackgroundRow(model: model, range: Self.ms(entry.outputStart)..<Self.ms(entry.outputEnd))
+                    BackdropRow(model: model, ids: ids, cut: cut, range: Self.ms(entry.outputStart)..<Self.ms(entry.outputEnd), still: still).id("backdrop-" + cutID)
+                }
                 Divider()
                 if still { Text("Zoom").font(.callout.weight(.semibold)) } else { ZoomKeyframeControls(model: model, cutID: cutID).id("zoom-" + cutID) }
                 Divider()
@@ -45,6 +48,7 @@ struct PictureInspector: View {
                 Divider()
                 if !entry.isFrozen {
                     if still { Text("Speed").font(.callout.weight(.semibold)) } else { SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed).id("speed-" + cutID) }
+                    RampSection(model: model, ids: ids, cut: cut, entry: entry, still: still, now: now).id("ramp-" + cutID)
                     Divider()
                 }
                 ClipColorRow(model: model, grade: cut.adjust)

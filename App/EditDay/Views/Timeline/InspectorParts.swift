@@ -195,6 +195,35 @@ struct BackgroundRow: View {
     private func note(_ text: String) -> some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
+/// A name with a small switch at the right.
+struct InspectorSwitch: View {
+    let name: String
+    let isOn: Bool
+    let enabled: Bool
+    let still: Bool
+    let set: (Bool) -> Void
+
+    init(_ name: String, isOn: Bool, enabled: Bool = true, still: Bool = false, set: @escaping (Bool) -> Void) {
+        self.name = name; self.isOn = isOn; self.enabled = enabled; self.still = still; self.set = set
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name).font(.caption)
+            Spacer()
+            if still {
+                // AppKit's switch does not draw in snapshots.
+                Capsule().fill(isOn ? Surface.accent : Color.secondary.opacity(0.4)).frame(width: 26, height: 15)
+                    .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(.white).padding(2) }
+                    .opacity(enabled ? 1 : 0.4)
+            } else {
+                Toggle(name, isOn: Binding(get: { isOn }, set: { set($0) })).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    .disabled(!enabled).accessibilityLabel(name)
+            }
+        }
+    }
+}
+
 /// The words of one caption, saved with Return or by leaving the field. Empty hides the caption.
 struct CaptionWordsField: View {
     let model: ProjectModel

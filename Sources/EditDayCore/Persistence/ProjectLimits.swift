@@ -13,7 +13,8 @@ enum ProjectLimits {
     /// another tool) may hold dates or any other number, whatever it is called.
     private static let parts: Set<String> = [
         "sources", "cuts", "cutaways", "captions", "audioMix", "transcript", "zoomKeyframes", "start", "end", "manualRange", "motionRange",
-        "transformKeyframes", "camera", "highlights", "stabilize", "path", "seeds", "params", "cues", "manual", "overrides", "boundaries", "corrections", "tracks", "origin", "volumeKeyframes",
+        "transformKeyframes", "camera", "highlights", "stabilize", "path", "seeds", "params", "cues", "manual", "overrides", "boundaries", "corrections",
+        "ramp", "points", "tracks", "origin", "volumeKeyframes",
     ]
 
     /// Not part of the video, or unknown to this version: these may hold dates or anything else.

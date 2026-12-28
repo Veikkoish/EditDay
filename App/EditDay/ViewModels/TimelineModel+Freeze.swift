@@ -38,3 +38,15 @@ extension TimelineModel {
         Task { _ = await project.commit { session throws(PipelineError) in try await session.setFreezeLength(ids: ids, seconds: seconds, expected: base) } }
     }
 }
+
+/// Speed that changes inside a clip.
+extension TimelineModel {
+    func setRamp(_ change: SpeedRampChange, ids: [String], base: EditBase? = nil) {
+        guard let project else { return }
+        let base = base ?? project.base
+        project.statusLine = nil
+        Task { _ = await project.commit { session throws(PipelineError) in try await session.setSpeedRamp(ids: ids, change, expected: base) } }
+    }
+
+    func hasRamp(_ cutID: String) -> Bool { project?.content.map.entries.first { $0.cutID == cutID }?.pace.ramp != nil }
+}

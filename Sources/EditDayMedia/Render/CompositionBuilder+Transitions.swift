@@ -62,7 +62,8 @@ extension CompositionBuilder {
         func hold(_ segment: RenderTimeline.Segment, at moment: CMTime, over output: CMTimeRange) {
             guard segment.hidden != true, let run = runs.first(where: { $0.output.containsTime(moment) }) else { return }
             // The very mapping the clip itself plays with.
-            let at = run.segment.freeze.map(time) ?? CMTimeMapTimeFromRangeToRange(moment, fromRange: run.output, toRange: sourceRange(run))
+            let part = parts(run).last { $0.output.start <= moment }
+            guard let at = run.segment.freeze.map(time) ?? part.map({ CMTimeMapTimeFromRangeToRange(moment, fromRange: $0.output, toRange: $0.source) }) else { return }
             held[segment.sourceId, default: []].append(HeldFrame(sourceTime: at, output: output))
         }
         for t in transitions where t.transition.kind.showsBothClips {
@@ -78,7 +79,7 @@ extension CompositionBuilder {
         return CMTimeRange(start: max(footage.start, min(moment, footage.end - tick)), duration: tick)
     }
 
-    /// The part of the recording a run plays; `footage` is all there is of it, for a freeze frame.
+    /// The part of the recording a run without a ramp plays; `footage` is all there is of it, for a freeze frame.
     static func sourceRange(_ run: Run, of footage: CMTimeRange? = nil) -> CMTimeRange {
         if let moment = run.segment.freeze { return instant(at: time(moment), of: footage ?? CMTimeRange(start: .zero, end: .positiveInfinity)) }
         let duration = run.segment.speed == 1 ? run.output.duration

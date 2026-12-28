@@ -34,6 +34,7 @@ public enum ReverseClip {
         out.source = source
         out.in = max(0, end - cut.out)
         out.out = out.in + (cut.out - cut.in)
+        out.ramp = cut.ramp.map { SpeedRamp($0.points.map { .init(time: end - $0.time, speed: $0.speed) }, extras: $0.extras) }
         let keys = ZoomKeyframe.ordered(cut.zoomKeyframes ?? [])
         if !keys.isEmpty {
             out.zoomKeyframes = turned(keys, same: { $0.scale == $1.scale }) { key, time, interpolation in

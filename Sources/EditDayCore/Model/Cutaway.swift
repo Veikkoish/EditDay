@@ -8,6 +8,8 @@ public struct Cutaway: Codable, Sendable, Equatable {
     public var start: Anchor
     public var end: Anchor
     public var placement: CutawayPlacement
+    /// How the picture is shared when `placement` is a side (nil = half and half).
+    public var split: SplitSettings?
     public var kind: CutawayKind
     /// Project-relative asset path.
     public var asset: String?
@@ -55,7 +57,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, animateIn, animateOut, camera, highlights, adjust, videoGrade, stabilize, hidden
+        case id, name, start, end, placement, kind, asset, motion, params, lane, mediaOffset, manualRange, motionRange, includeAudio, transform, transformKeyframes, fades, animateIn, animateOut, camera, highlights, adjust, videoGrade, stabilize, hidden, split
     }
 
     public init(from decoder: any Decoder) throws {
@@ -65,6 +67,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         start = try c.decode(Anchor.self, forKey: .start)
         end = try c.decode(Anchor.self, forKey: .end)
         placement = try c.decode(CutawayPlacement.self, forKey: .placement)
+        split = try c.decodeIfPresent(SplitSettings.self, forKey: .split)
         kind = try c.decode(CutawayKind.self, forKey: .kind)
         asset = try c.decodeIfPresent(String.self, forKey: .asset)
         motion = try c.decodeIfPresent(String.self, forKey: .motion)
@@ -95,6 +98,7 @@ public struct Cutaway: Codable, Sendable, Equatable {
         try c.encode(start, forKey: .start)
         try c.encode(end, forKey: .end)
         try c.encode(placement, forKey: .placement)
+        try c.encodeIfPresent(split, forKey: .split)
         try c.encode(kind, forKey: .kind)
         try c.encodeIfPresent(asset, forKey: .asset)
         try c.encodeIfPresent(motion, forKey: .motion)

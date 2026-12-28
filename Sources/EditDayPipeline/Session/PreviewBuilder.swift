@@ -150,6 +150,8 @@ extension PreviewBuilder {
             cut.in = 0
             cut.out = max(cut.freeze == nil ? source.duration : FreezeFrame.range.upperBound, cut.out)
             cut.outputStart = nil
+            // Its sound would be made anew for all of the recording; nobody listens while trimming.
+            if cut.pace.ramp != nil { cut.includeAudio = false }
             // They belong to the clip's ends, which are being chosen here.
             cut.fades = nil
             project.cuts = [cut]

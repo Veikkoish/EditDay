@@ -98,3 +98,10 @@ public struct FacePath: Sendable, Equatable {
         return out
     }
 }
+
+extension FacePath {
+    /// The name of a cut's path inside the speaker's part of a split screen, which has another shape than the whole picture.
+    public static func key(cut: String, in split: SplitLayout) -> String {
+        "\(cut) in \(split.side.rawValue) \(split.speaker.width)x\(split.speaker.height)"
+    }
+}

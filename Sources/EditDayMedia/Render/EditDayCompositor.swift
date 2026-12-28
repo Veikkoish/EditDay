@@ -151,15 +151,16 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
 
     /// Source frame → upright (preferredTransform applied once) → scale-to-fill → center crop to `canvas`.
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, canvas: CGSize,
-                     steady: AffineMap? = nil, view: CameraView? = nil) -> CIImage
+                     steady: AffineMap? = nil, view: CameraView? = nil, fits: Bool = false) -> CIImage
     {
-        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas), steady: steady, view: view)
+        fill(frame, transform: t, naturalSize: naturalSize, into: CGRect(origin: .zero, size: canvas), steady: steady, view: view, fits: fits)
     }
 
     /// Source frame → upright → `crop` (normalized, top-left origin, of the upright frame; nil = all) →
-    /// scale-to-fill `rect` (CI space, bottom-left origin) → crop to `rect`: its center, or what `view` looks at.
+    /// scale-to-fill `rect` (CI space, bottom-left origin) → crop to `rect`: its center, or what `view` looks at. `fits`: the view
+    /// shows all of the picture, and what is around it stays see-through.
     static func fill(_ frame: CIImage, transform t: CGAffineTransform, naturalSize: CGSize, into rect: CGRect,
-                     crop: NormalizedRect? = nil, steady: AffineMap? = nil, view: CameraView? = nil) -> CIImage
+                     crop: NormalizedRect? = nil, steady: AffineMap? = nil, view: CameraView? = nil, fits: Bool = false) -> CIImage
     {
         var image = upright(frame, transform: t, naturalSize: naturalSize, steady: steady)
         if let crop { image = Self.crop(image, to: crop) }
@@ -168,7 +169,15 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
         if let view {
             // Moved and enlarged in one go, so the picture is sampled once. It may lie against its very edge.
             let placement = PicturePlacement(box: rect, pictureSize: image.extent.size, view: view)
-            return image.clampedToExtent().transformed(by: placement.transform).cropped(to: rect)
+            guard fits else { return image.clampedToExtent().transformed(by: placement.transform).cropped(to: rect) }
+            // Straight edges lie on whole pixels: half a pixel would be a faint line along the canvas.
+            guard view.rotation.truncatingRemainder(dividingBy: 90) == 0 else {
+                return image.transformed(by: placement.transform, highQualityDownsample: true).cropped(to: rect)
+            }
+            let area = CGRect(origin: .zero, size: image.extent.size).applying(placement.transform)
+            let x = area.minX.rounded(), y = area.minY.rounded()
+            return image.clampedToExtent().transformed(by: placement.transform, highQualityDownsample: true)
+                .cropped(to: CGRect(x: x, y: y, width: area.maxX.rounded() - x, height: area.maxY.rounded() - y).intersection(rect))
         }
         let scale = max(rect.width / w, rect.height / h)
         let tx = rect.minX + (rect.width - w * scale) / 2, ty = rect.minY + (rect.height - h * scale) / 2

@@ -30,7 +30,13 @@ public enum RenderLayers {
             stills[c.id] = .init(url: url, placement: c.placement, crop: c.validCrop,
                                 zoom: c.camera.map(CameraPath.maxZoom))
         }
-        let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement,
+        var seams: [Int: CaptionPlace] = [:]
+        if !inputs.seamPlacements.isEmpty {
+            for (i, caption) in inputs.timeline.shownCaptions.enumerated() where inputs.timeline.seam(of: caption) != nil {
+                seams[i] = inputs.look(of: caption)
+            }
+        }
+        let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement, seams: seams,
                                            stills: stills,
                                            background: background.flatMap { b in
                                                b.kind == .image
@@ -64,14 +70,15 @@ final class RenderLayerProvider: LayerProvider {
         min(maxDecodeSide, max(1, (max(frame.width, frame.height) * pushHeadroom).rounded(.up)))
     }
 
-    private let style: CaptionStyle
-    private let captionPlacement: LayerPlacement
+    private let usual: CaptionPlace
+    /// Captions on the seam of a split screen, by their index.
+    private let seams: [Int: CaptionPlace]
     private let stills: [String: Still]
     private let backgroundStill: Still?
     private let rasterizer = CaptionRasterizer()
 
-    init(style: CaptionStyle, captionPlacement: LayerPlacement, stills: [String: Still], background: Still? = nil) {
-        self.style = style; self.captionPlacement = captionPlacement; self.stills = stills
+    init(style: CaptionStyle, captionPlacement: LayerPlacement, seams: [Int: CaptionPlace] = [:], stills: [String: Still], background: Still? = nil) {
+        usual = CaptionPlace(style: style, placement: captionPlacement); self.seams = seams; self.stills = stills
         backgroundStill = background
     }
 
@@ -81,12 +88,14 @@ final class RenderLayerProvider: LayerProvider {
     }
 
     func caption(index: Int, text: String, canvas: CGSize) -> OverlayImage? {
-        let r = rasterizer.render(text: text, style: style, placement: captionPlacement, canvas: canvas)
+        let place = seams[index] ?? usual
+        let r = rasterizer.render(text: text, style: place.style, placement: place.placement, canvas: canvas)
         return OverlayImage(image: r.image, frame: r.frame)
     }
 
     func caption(index: Int, text: String, words: [CaptionWord], part: CaptionPart, canvas: CGSize) -> OverlayImage? {
-        rasterizer.render(text: text, words: words, part: part, style: style, placement: captionPlacement, canvas: canvas)
+        let place = seams[index] ?? usual
+        return rasterizer.render(text: text, words: words, part: part, style: place.style, placement: place.placement, canvas: canvas)
             .map { OverlayImage(image: $0.image, frame: $0.frame) }
     }
 

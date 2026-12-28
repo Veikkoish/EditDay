@@ -69,7 +69,7 @@ extension CutEditor {
                 next.in = piece.lowerBound; next.out = piece.upperBound
                 if i > 0 { next.id = freshId(&ids) }
                 if positioned { next.outputStart = at }
-                at += (next.out - next.in) / next.effectiveSpeed
+                at += next.pace.length(from: next.in, to: next.out)
                 out.append(next)
             }
             removed += map.entries[entry].outputEnd - removed - at
@@ -126,12 +126,12 @@ extension CutEditor {
                 // Two clips with other settings (marks, zoom) meet there, but stay two.
                 if joins { end = out[before + 1].in }
                 let merges = joins && out[before].continues(into: out[before + 1])
-                shift(from: before + 1, by: (end - out[before].out) / out[before].effectiveSpeed)
+                shift(from: before + 1, by: out[before].pace.length(from: out[before].out, to: end))
                 out[before].out = end
                 if merges { out[before].append(out.remove(at: before + 1)) }
             } else if let after, out[after].source == id, !holdsBefore(after, out, from: high), out[after].in - high <= reach,
                       out[after].in >= words[run.upperBound].start, low < out[after].in {
-                let added = (out[after].in - low) / out[after].effectiveSpeed
+                let added = out[after].pace.length(from: low, to: out[after].in)
                 out[after].in = low
                 shift(from: after + 1, by: added)
             } else if high - low > sliver {

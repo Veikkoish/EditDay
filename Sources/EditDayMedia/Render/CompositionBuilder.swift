@@ -85,7 +85,7 @@ public enum CompositionBuilder {
         for (segment, output) in zip(segments, placed) {
             if let last = runs.last, last.segment.sourceId == segment.sourceId,
                last.segment.includeAudio == segment.includeAudio,
-               last.segment.speed == segment.speed, last.segment.freeze == segment.freeze,
+               last.segment.pace == segment.pace, last.segment.freeze == segment.freeze,
                last.output.end == output.start, time(last.segment.sourceOut) == time(segment.sourceIn) {
                 let index = runs.count - 1
                 runs[index].segment.sourceOut = segment.sourceOut
@@ -159,6 +159,10 @@ public enum CompositionBuilder {
         for run in runs {
             let (seg, output) = run
             guard let src = loaded[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
+            if seg.pace.ramp != nil {
+                try await insertRamped(run, src, ends: &trackEnds, usedAudio: &usedAudio)
+                continue
+            }
             let at = output.start, range = sourceRange(run, of: src.footage)
             try insert(range, of: src.video, into: src.compVideo, at: at, ends: &trackEnds, outputDuration: output.duration)
             if seg.includeAudio != false, seg.freeze == nil, let audio = src.audio, let compAudio = src.compAudio {
@@ -224,6 +228,23 @@ public enum CompositionBuilder {
             trimmedTracks: extra.trimmed.merging(cutaways.audio.trimmed) { $1 },
             cutawayNotes: cutaways.notes + cut.notes,
             drawnCutaways: cutaways.layers.count, audioRamps: extra.ramps)
+    }
+
+    private static func insertRamped(_ run: Run, _ src: Source, ends: inout [CMPersistentTrackID: CMTime],
+                                     usedAudio: inout Set<CMPersistentTrackID>) async throws(RenderError) {
+        let (seg, output) = run
+        let end = ends[src.compVideo.trackID] ?? .zero
+        guard output.start >= end else { throw .invalidTimeline("segments overlap at \(output.start.seconds) s") }
+        do {
+            if output.start > end { src.compVideo.insertEmptyTimeRange(CMTimeRange(start: end, end: output.start)) }
+            try insert(parts(run), of: src.video, footage: src.footage, into: src.compVideo)
+        } catch { throw .invalidTimeline("speed ramp at \(output.start.seconds) s: \(error.localizedDescription)") }
+        ends[src.compVideo.trackID] = output.end
+        guard seg.includeAudio != false, src.audio != nil, let compAudio = src.compAudio else { return }
+        let sound = try await RampSound.file(of: src.asset, pace: seg.pace, from: seg.sourceIn, to: seg.sourceOut)
+        guard let track = try? await sound.loadTracks(withMediaType: .audio).first else { throw .reader("no sound for the speed ramp") }
+        try insert(CMTimeRange(start: .zero, duration: output.duration), of: track, into: compAudio, at: output.start, ends: &ends, outputDuration: output.duration)
+        usedAudio.insert(compAudio.trackID)
     }
 
     private static func uniqueSourceIDs(_ timeline: RenderTimeline) -> [String] {

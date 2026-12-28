@@ -64,6 +64,40 @@ public enum SafeArea {
         return NormalizedRect(x: minX + margin, y: top, width: max(0, maxX - minX - 2 * margin), height: bottom - top)
     }
 
+    /// Room a graphic in a part of a split screen needs, as a part of the canvas's height: two lines of text.
+    static let leastPartHeight = 0.1
+
+    /// The same for a graphic in its part of a split screen, in fractions of that part: clear of the captions, which sit on the
+    /// seam between a top and a bottom part and otherwise where they always are.
+    public static func motionBox(in split: SplitLayout, captionPlacement: LayerPlacement, style: CaptionStyle, platforms: [Platform],
+                                 margin: Double = 0.01) -> NormalizedRect {
+        var style = style, free = split.overlay
+        if let seam = split.seam {
+            style.centerY = seam
+            let caption = SafeArea.captionPlacement(style: style, platforms: platforms).box
+            let center = min(max(seam, caption.y), max(caption.y, caption.maxY)), room = style.size + 0.02
+            let above = NormalizedRect(x: 0, y: 0, width: 1, height: max(0, center - room))
+            let below = NormalizedRect(x: 0, y: center + room, width: 1, height: max(0, 1 - center - room))
+            free = free.clipped(to: split.side == .top ? above : below)
+        } else {
+            free = free.clipped(to: motionBox(captionPlacement: captionPlacement, style: style, platforms: platforms, margin: margin))
+        }
+        // A small part at the very bottom lies under the platforms' titles. Text squeezed to nothing would be worse.
+        let safe = platforms.reduce(free) { $0.clipped(to: $1.safeZone.inset(by: margin)) }
+        if safe.height >= leastPartHeight {
+            free = safe
+        } else {
+            for p in platforms { free = free.clipped(to: NormalizedRect(x: p.safeZone.x + margin, y: 0, width: p.safeZone.width - 2 * margin, height: 1)) }
+        }
+        for p in platforms {
+            for overlay in p.overlays where overlay.kind == "rightColumn" {
+                let o = p.canvasRect(fromScreen: overlay.rect)
+                if o.y < free.maxY, free.y < o.maxY { free.width = max(0, min(free.maxX, o.x - margin) - free.x) }
+            }
+        }
+        return free.clipped(to: split.overlay.inset(by: margin)).within(split.overlay)
+    }
+
     /// Frame of a caption bitmap of `imagePixels` on `canvas`: centered in the box horizontally, vertical center at
     /// `centerY` (the style's) clamped so the frame stays inside the box. The origin is rounded to whole pixels.
     public static func captionFrame(imagePixels: CGSize, centerY: Double, placement: LayerPlacement,

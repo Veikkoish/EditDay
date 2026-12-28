@@ -36,6 +36,7 @@ import Testing
         check(defs?["overlayAnimation"], known: OverlayAnimation.CodingKeys.allCases.map(\.rawValue), name: "overlayAnimation")
         check(defs?["stabilization"], known: Stabilization.CodingKeys.allCases.map(\.rawValue), name: "stabilization")
         check(defs?["cutaway"], known: Cutaway.CodingKeys.allCases.map(\.rawValue), name: "cutaway")
+        check(defs?["splitSettings"], known: SplitSettings.CodingKeys.allCases.map(\.rawValue), name: "splitSettings")
         check(defs?["format"], known: Format.CodingKeys.allCases.map(\.rawValue), name: "format")
         check(defs?["pixelSize"], known: PixelSize.CodingKeys.allCases.map(\.rawValue), name: "pixelSize")
         check(defs?["crop"], known: Crop.CodingKeys.allCases.map(\.rawValue), name: "crop")

@@ -2,7 +2,7 @@ import EditDayCore
 import Foundation
 
 /// One `key=value` of `eday set`. Keys: `name`, `start`, `end`, `duration`, `in`, `lane`, `x`, `y`, `scale`, `opacity`,
-/// `fadeIn`, `fadeOut`, `animateIn`, `animateOut`, `hidden`, `sound`, `backdrop`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
+/// `fadeIn`, `fadeOut`, `animateIn`, `animateOut`, `hidden`, `sound`, `backdrop`, `placement`, `share`, `gap`, `values.<setting>`, and `<mark>.<field>` (`marks.<field>` = every mark).
 /// Times are timeline seconds.
 public struct AgentField: Sendable, Equatable {
     public var key: String
@@ -25,7 +25,7 @@ public struct AgentField: Sendable, Equatable {
     }
 
     static let clipKeys = ["name", "start", "end", "duration", "in", "lane", "x", "y", "scale", "opacity",
-                           "fadeIn", "fadeOut", "animateIn", "animateOut", "hidden", "sound", "backdrop"]
+                           "fadeIn", "fadeOut", "animateIn", "animateOut", "hidden", "sound", "backdrop", "placement", "share", "gap"]
     private static let timing: Set<String> = ["start", "end", "duration", "in"]
     private static let markTiming: Set<String> = ["start", "until"]
 
@@ -108,9 +108,12 @@ public struct AgentField: Sendable, Equatable {
         var start: Double?, end: Double?, duration: Double?, mediaIn: Double?, lane: Int?
         var transform = project.cutaways[index].transform ?? OverlayTransform()
         var fades = project.cutaways[index].fades ?? ClipFades()
+        try applySplit(fields, id: id, to: &project.cutaways[index])
+        if fields.contains(where: { $0.key == "placement" }) { transform = project.cutaways[index].transform ?? OverlayTransform() }
         let before = (transform, fades)
         for field in fields {
             switch field.key {
+            case "placement", "share", "gap": break
             case "name": project.cutaways[index].name = Cutaway.cleanName(field.value)
             case "start": start = try field.number()
             case "end": end = try field.number()

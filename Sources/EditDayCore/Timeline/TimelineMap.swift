@@ -10,8 +10,7 @@ public struct TimelineMap: Sendable, Equatable {
         public var sourceIn: Double
         public var sourceOut: Double
         public var outputStart: Double
-        /// Playback speed multiplier (1 = real time).
-        public var speed: Double = 1
+        public var pace = Pace.normal
         /// The second of the source it stands still on. Its range then only says how long: no word or sound of the source is in it.
         public var freeze: Double?
         public var isFrozen: Bool { freeze != nil }
@@ -19,21 +18,21 @@ public struct TimelineMap: Sendable, Equatable {
         public var shownRange: ClosedRange<Double> { freeze.map { $0...$0 } ?? sourceIn...max(sourceIn, sourceOut) }
         /// Length of the kept source range in source seconds.
         public var sourceSpan: Double { max(0, sourceOut - sourceIn) }
-        public var duration: Double { sourceSpan / speed }
+        public var duration: Double { pace.length(from: sourceIn, to: max(sourceIn, sourceOut)) }
         public var outputEnd: Double { outputStart + duration }
         /// Output time of a source instant (clamped into this entry's range).
         public func output(atSource time: Double) -> Double {
-            outputStart + (min(max(time, sourceIn), sourceOut) - sourceIn) / speed
+            outputStart + pace.length(from: sourceIn, to: min(max(time, sourceIn), sourceOut))
         }
         /// Like `output(atSource:)` but optionally extrapolating past the entry at its playback speed.
         public func output(atSource time: Double, unclamped: Bool) -> Double {
-            unclamped ? outputStart + (time - sourceIn) / speed : output(atSource: time)
+            unclamped ? outputStart + pace.length(from: sourceIn, to: time) : output(atSource: time)
         }
         /// Source instant shown at an output time (clamped into this entry's range).
         public func source(atOutput t: Double) -> Double { freeze ?? cutTime(atOutput: t) }
         /// Where a clip is divided at an output time, on the clock of its `in` and `out`. The same instant, unless it stands still.
         public func cutTime(atOutput t: Double) -> Double {
-            min(sourceOut, sourceIn + max(0, t - outputStart) * speed)
+            min(sourceOut, pace.source(from: sourceIn, after: max(0, t - outputStart)))
         }
     }
 
@@ -55,7 +54,7 @@ public struct TimelineMap: Sendable, Equatable {
         var list: [Entry] = []
         for cut in cuts where cut.out > cut.in {
             let e = Entry(cutID: cut.id, sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out,
-                          outputStart: max(t, cut.outputStart ?? t), speed: cut.effectiveSpeed, freeze: cut.freeze)
+                          outputStart: max(t, cut.outputStart ?? t), pace: cut.pace, freeze: cut.freeze)
             list.append(e)
             t = e.outputEnd
         }

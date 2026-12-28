@@ -48,7 +48,7 @@ struct ZoomKeyframeControls: View {
         defer { draft = nil; editBase = nil }
         guard let value, let time = context.sourceTime else { return }
         let keys = ZoomKeyframeEditing.setting(value, at: time, keys: context.keys,
-                                               speed: context.entry.speed, grid: context.grid)
+                                               speed: context.entry.pace.rate(at: context.sourceTime ?? context.entry.sourceIn), grid: context.grid)
         model.saveZoomKeys(keys, cutID: cutID, base: editBase ?? model.base)
     }
 

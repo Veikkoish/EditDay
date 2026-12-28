@@ -74,6 +74,8 @@ public enum CutawayPlacement: OpenStringEnum {
     case full
     case top
     case bottom
+    case left
+    case right
     case pip
     case unknown(String)
 
@@ -82,6 +84,8 @@ public enum CutawayPlacement: OpenStringEnum {
         case "full": self = .full
         case "top": self = .top
         case "bottom": self = .bottom
+        case "left": self = .left
+        case "right": self = .right
         case "pip": self = .pip
         default: self = .unknown(rawValue)
         }
@@ -92,6 +96,8 @@ public enum CutawayPlacement: OpenStringEnum {
         case .full: "full"
         case .top: "top"
         case .bottom: "bottom"
+        case .left: "left"
+        case .right: "right"
         case .pip: "pip"
         case .unknown(let value): value
         }

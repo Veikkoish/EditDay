@@ -68,9 +68,12 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday mask add\|fix\|check\|track\|remove <clip> …` | Highlight or ring a thing; the mark stays on it while it moves. See "Highlight a thing". |
 | `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
 | `eday reframe <V1:c3…\|--all> [--off]` | Keep the speaker's face in the frame of footage with another shape than the video (horizontal into vertical). Only when asked. Without it the middle shows. |
+| `eday fit <V1:c3…\|--all> [--blur] [--strength 0.5] [--no-blur] [--off]` | Show wide recordings whole, black or a blurred copy around them, instead of cropped to fill. Only when asked. Instead of following a face. |
+| `eday split <id> top\|bottom [--share 0.5] [--gap 0.01] [--off]` | Split screen while that photo, video or graphic shows: it gets that part, the speaker's face stays in the other, captions sit between. Only when asked. `left`/`right` for wide videos. |
 | `eday punch alternate <V1:c3…\|--all> [--scale 1.12]` | Show every other jump cut a little closer so it looks meant. Only when asked. Run again after cutting; `list`, `set`, `remove`. Clips with their own zoom stay as they are. |
 | `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
 | `eday freeze at S \| end V1:c3 [--seconds 2]` | Hold the picture shown at S, or a clip's last one. Only when asked. Silent, later clips move along. `set V1:c5 --seconds 3`, `remove V1:c5`. |
+| `eday ramp set <V1:c3…> --preset ease-in\|ease-out\|slow-middle\|fast-middle` | Speed that changes smoothly inside a clip. Only when asked. Own points for one clip: `--points 4:1,5:0.5` (timeline second:times the clip's speed, 0.25–8). Later clips move along. `remove V1:c3`. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday audio duck [ids] [--by 12\|--off]` | Music goes down under speech and follows later edits. Only when music and speech overlap and the user wants the music under the voice. For another shape: `eday audio volume <id> 0=-20 4.5=0` (timeline seconds=dB). `eday audio voice <id> on` marks an imported voice-over. |
@@ -199,9 +202,11 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
   fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
   `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default.
+  `placement` (`full`, `top`, `bottom`), `share`, `gap`: as `eday split`.
 - V1 clips (`V1:c3`): `x`/`y`, `scale`, `opacity`, `fadeIn`/`fadeOut` as above (from and to black; the sound does not fade, and a
   transition at the same end is drawn instead). `rotation`: clockwise degrees, `90` for a sideways recording, `1.5` to level one;
-  it always fills the frame. `flipX=on` mirrors left to right (text too), `flipY`. Only when asked.
+  it always fills the frame. `flipX=on` mirrors left to right (text too), `flipY`. `fit=on` shows the whole
+  picture instead; `blur=0.5` (0.1–1, `off`) puts a blurred copy around a fitted or smaller clip. Only when asked.
 - V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
   `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.

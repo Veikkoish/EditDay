@@ -75,10 +75,14 @@ public enum MotionPieces {
         guard let backdrop = Backdrop(rawValue: raw) else { throw .user("backdrop must be scrim, solid or none") }
         let platforms: [Platform]
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
-        let box = SafeArea.motionBox(captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms)
+        // Half of a split screen: the graphic is laid out for that half, not cut out of one for the whole picture.
+        let split = SplitLayout(cutaway, format: project.format)
+        let size = split?.overlaySize(project.format) ?? (project.format.width, project.format.height)
+        let box = split.map { SafeArea.motionBox(in: $0, captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms) }
+            ?? SafeArea.motionBox(captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms)
 
         var spec = MotionSpec(template: template, htmlPath: html, values: values, cues: cues, safeBox: box,
-                              backdrop: backdrop, width: project.format.width, height: project.format.height,
+                              backdrop: backdrop, width: size.0, height: size.1,
                               fps: fps, duration: duration)
         // The card's own fade would hide most of an in or out animation. With a backdrop the fade stays, for the backdrop.
         if template == "text-card", backdrop == .none {

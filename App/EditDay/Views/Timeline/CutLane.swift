@@ -17,18 +17,11 @@ struct CutLane: View {
                 let width = max(1, entry.duration * viewport.pixelsPerSecond)
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Lane.picture.opacity(selected ? 0.75 : i.isMultiple(of: 2) ? 0.38 : 0.26))
-                    .overlay {
-                        if let url = model.content.inputs.sources[entry.sourceId] {
-                            TimelineFilmstrip(url: url, from: entry.shownRange.lowerBound, to: entry.shownRange.upperBound,
-                                cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters"))
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .overlay { Lane.picture.opacity(0.30).clipShape(RoundedRectangle(cornerRadius: 4)) }
-                        }
-                    }
+                    .overlay { footage(entry) }
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.picture, lineWidth: 1.5))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
-                            Text("\(entry.isFrozen ? "❄︎ " : model.timeline.isReversed(target) ? "◀ " : "")\(sourceName(entry.sourceId)) • \(i + 1)")
+                            Text(title(entry, i))
                                 .font(.system(size: 10, weight: .medium)).shadow(color: Color(nsColor: .textBackgroundColor), radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
@@ -77,6 +70,21 @@ struct CutLane: View {
 }
 
 extension CutLane {
+    private func title(_ entry: TimelineMap.Entry, _ index: Int) -> String {
+        let sign = entry.isFrozen ? "❄︎ " : model.timeline.isReversed(.picture(entry.cutID)) ? "◀ " : ""
+        return "\(sign)\(sourceName(entry.sourceId)) • \(index + 1)"
+    }
+
+    @ViewBuilder private func footage(_ entry: TimelineMap.Entry) -> some View {
+        if let url = model.content.inputs.sources[entry.sourceId] {
+            TimelineFilmstrip(url: url, from: entry.shownRange.lowerBound, to: entry.shownRange.upperBound,
+                cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters"))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay { Lane.picture.opacity(0.30).clipShape(RoundedRectangle(cornerRadius: 4)) }
+        }
+        ClipRampLine(entry: entry)
+    }
+
     /// The source's file name (e.g. `IMG_4580.MOV`), or its id when the source is unknown.
     fileprivate func sourceName(_ id: String) -> String {
         model.content.inputs.project.sources.first { $0.id == id }
@@ -150,6 +158,12 @@ struct ClipMenu: View {
         if !group, case .picture(let id) = target, !timeline.isFrozen(id) {
             Button("Freeze Frame at Playhead  F") { timeline.select(target); timeline.freezeFrame() }
             Button("Hold Last Picture") { timeline.freezeFrame(.end(of: id)) }
+            Menu("Speed Ramp") {
+                Button("None") { timeline.setRamp(.off, ids: [id]) }.disabled(!timeline.hasRamp(id))
+                Divider()
+                ForEach(SpeedRampPreset.allCases, id: \.self) { preset in Button(preset.title) { timeline.setRamp(.preset(preset), ids: [id]) } }
+            }
+            .disabled(timeline.isLocked(target))
         }
         if case .graphic(let id) = target {
             Button("Copy Overlays  ⌘C") { if !group { timeline.select(target) }; timeline.copyOverlays() }

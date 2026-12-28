@@ -19,6 +19,8 @@ public struct RenderInputs: Sendable, Equatable {
     public var sources: [String: URL]
     /// Where captions are drawn: the platforms' shared safe box for `style` (ADR 0016).
     public var captionPlacement: LayerPlacement
+    /// The same for captions on the seam of a split screen, by the height of that seam.
+    public var seamPlacements: [Double: LayerPlacement] = [:]
     /// Cutaway id (hidden ones too) → absolute asset URL. The file is not checked for existence, except for
     /// `motion`: `assets/motion/<current hash>.mov` when that file exists (a `prepare`d piece), else the recorded
     /// `asset` (D6: hash-resolved preview assets; nothing is written).
@@ -28,6 +30,16 @@ public struct RenderInputs: Sendable, Equatable {
     public var trackSignature: String = ""
 
     public var timeline: RenderTimeline { detailed.timeline }
+
+    /// How and where one caption is drawn. Everything that draws or measures captions asks here.
+    func look(of caption: RenderTimeline.Caption) -> CaptionPlace {
+        guard let seam = timeline.seam(of: caption), let placement = seamPlacements[seam] else {
+            return CaptionPlace(style: style, placement: captionPlacement)
+        }
+        var style = style
+        style.centerY = seam
+        return CaptionPlace(style: style, placement: placement)
+    }
 
     public static func load(projectDir: URL) throws(PipelineError) -> RenderInputs {
         let store = ProjectStore(directory: projectDir)
@@ -124,6 +136,11 @@ public struct RenderInputs: Sendable, Equatable {
                                   detailed: detailed, sources: sources,
                                   captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
                                   cutawayAssets: cutawayAssets, projectDir: projectDir, trackSignature: trackState.renderSignature)
+        for seam in Set(detailed.timeline.cutaways.compactMap { $0.split?.seam }) {
+            var moved = style.caption
+            moved.centerY = seam
+            inputs.seamPlacements[seam] = SafeArea.captionPlacement(style: moved, platforms: platforms)
+        }
         inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
         return inputs
     }
@@ -150,4 +167,10 @@ public struct RenderInputs: Sendable, Equatable {
         let root = projectDir.standardizedFileURL.resolvingSymlinksInPath().path
         return !url.resolvingSymlinksInPath().path.hasPrefix(root + "/")
     }
+}
+
+/// Style and safe box of one caption.
+struct CaptionPlace: Sendable, Equatable {
+    var style: CaptionStyle
+    var placement: LayerPlacement
 }

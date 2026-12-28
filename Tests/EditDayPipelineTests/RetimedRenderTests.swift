@@ -72,7 +72,7 @@ import Testing
         #expect(onTime, "\(beeps)")
     }
 
-    private static func ffmpeg(_ arguments: [String]) throws {
+    static func ffmpeg(_ arguments: [String]) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: try #require(ffmpegPath))
         p.arguments = ["-y", "-v", "error"] + arguments

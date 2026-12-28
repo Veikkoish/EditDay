@@ -23,9 +23,15 @@ struct MainClip: Sendable, Equatable {
     var zoomKeyframes: [ZoomKeyframe] = []
     /// Where the speaker's face is, when the framing goes with it. Nil = the middle.
     var facePath: FacePath?
+    /// The same inside the speaker's part of the split screens it is shown in, for those where the face is known.
+    var splitFaces: [SplitLayout: FacePath] = [:]
     var punchIn: PunchIn?
     /// Turned and mirrored inside the frame.
     var orientation = ClipOrientation()
+    /// The whole picture lies in the frame, instead of filling it.
+    var fits = false
+    /// The strength of the blurred copy around a picture that does not cover the canvas. Nil = none.
+    var blur: Double?
     /// Where the finished picture lies on the canvas. Nil = it fills it.
     var place: OverlayTransform?
     /// Without those a transition takes the place of. `duration` is the whole clip's, however many instructions draw it.
@@ -35,7 +41,7 @@ struct MainClip: Sendable, Equatable {
     var highlights: [PictureHighlight] = []
     var sourceIn = 0.0
     var outputStart = 0.0
-    var speed = 1.0
+    var pace = Pace.normal
     /// The second of the source it stands still on (a freeze frame). Its zoom and marks run on.
     var freeze: Double?
     /// Set when the clip stands still: it is drawn as at this output time, whatever time it is.
@@ -55,9 +61,10 @@ struct MainClip: Sendable, Equatable {
         punchIn = segment.punchIn
         (place, fades, duration) = (segment.transform, segment.fades, segment.duration)
         orientation = segment.orientation ?? ClipOrientation()
+        (fits, blur) = (segment.fits, segment.backdrop?.blur)
         zoomKeyframes = ZoomKeyframe.ordered(segment.zoomKeyframes ?? [])
         highlights = segment.highlights ?? []
-        (sourceIn, speed, freeze) = (segment.sourceIn, segment.speed, segment.freeze)
+        (sourceIn, pace, freeze) = (segment.sourceIn, segment.pace, segment.freeze)
     }
 
     /// Whether there is footage to draw.
@@ -70,17 +77,38 @@ struct MainClip: Sendable, Equatable {
     func sourceTime(at time: CMTime) -> Double { freeze ?? cutTime(at: time) }
 
     /// The clock of its zoom keys and marks: the same, except in a freeze frame.
-    func cutTime(at time: CMTime) -> Double { sourceIn + (clock(time).seconds - outputStart) * speed }
+    func cutTime(at time: CMTime) -> Double { pace.source(from: sourceIn, after: clock(time).seconds - outputStart) }
 
     func zoom(at time: CMTime) -> Double { ZoomKeyframe.scale(at: cutTime(at: time), keys: zoomKeyframes) }
 
     /// Which part of the upright picture fills the canvas, before its zoom keys. Nil = the middle, drawn as it always was.
     func framing(at time: CMTime, canvas: CGSize) -> CameraView? {
-        guard facePath != nil || punchIn != nil || !orientation.isRest else { return nil }
+        guard facePath != nil || punchIn != nil || !orientation.isRest || fits else { return nil }
         let picture = uprightSize
         guard picture.height > 0, canvas.height > 0 else { return nil }
-        return ClipFraming.view(face: facePath?.center(at: sourceTime(at: time)), punch: punchIn, orientation: orientation,
+        return ClipFraming.view(face: facePath?.center(at: sourceTime(at: time)), punch: punchIn, orientation: orientation, fits: fits,
                                 pictureAspect: picture.width / picture.height, frameAspect: canvas.width / canvas.height)
+    }
+
+    /// The clip as drawn inside the speaker's part of `split`: the face is kept there, whether or not it is in the whole picture.
+    func framed(in split: SplitLayout?) -> MainClip {
+        guard let split else { return self }
+        var clip = self
+        clip.facePath = splitFaces[split]
+        return clip
+    }
+
+    /// What the blurred copy around it shows: the same, but filling the canvas.
+    func blurFraming(at time: CMTime, canvas: CGSize) -> CameraView? {
+        guard fits else { return framing(at: time, canvas: canvas) }
+        var filling = self
+        (filling.fits, filling.punchIn) = (false, nil)
+        return filling.framing(at: time, canvas: canvas)
+    }
+
+    /// Whether anything of the canvas can be seen around the picture in this layout.
+    func leavesRoom(in section: CompositionSection?) -> Bool {
+        fits || place.map { !$0.isIdentity } == true || section.map { $0.scale != 1 || $0.centerX != 0.5 || $0.centerY != 0.5 } == true
     }
 
     /// How much of the picture is there at `time`: 0 at the very edge of a clip that fades.

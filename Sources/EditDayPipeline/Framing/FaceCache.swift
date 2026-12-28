@@ -69,10 +69,15 @@ public enum FaceCache {
     /// The files whose clips are to keep the face in the frame.
     public static func files(_ inputs: RenderInputs) -> [URL] {
         var out: [URL] = []
-        for s in inputs.timeline.segments where s.followsFace == true {
+        for s in inputs.timeline.segments where s.followsFace == true || !splits(of: s, inputs).isEmpty {
             if let file = file(s.sourceId, inputs), !out.contains(file) { out.append(file) }
         }
         return out
+    }
+
+    /// The split screens a clip is seen in, where the face is kept in the speaker's part without being asked to. A fitted clip shows whole.
+    private static func splits(of s: RenderTimeline.Segment, _ inputs: RenderInputs) -> [SplitLayout] {
+        s.fits || s.hidden == true ? [] : inputs.timeline.splits(from: s.outputStart, to: s.outputEnd)
     }
 
     /// Whether a clip is to follow a face but cannot yet.
@@ -81,29 +86,34 @@ public enum FaceCache {
         return files(inputs).contains { FileManager.default.fileExists(atPath: $0.path) && track(of: $0, projectDir: dir) == nil }
     }
 
-    /// How each following cut is framed, for what has been measured. Reads files the first time: not for the main thread.
+    /// How each following cut is framed, and each cut inside its split screens (`FacePath.key`), for what has been measured. Reads files the first time: not for the main thread.
     public static func existing(_ inputs: RenderInputs) -> [String: FacePath] {
         guard inputs.projectDir != nil else { return [:] }
         var out: [String: FacePath] = [:]
-        for s in inputs.timeline.segments where s.followsFace == true {
-            if let id = s.cutID, let path = path(of: s, inputs) { out[id] = path }
+        for s in inputs.timeline.segments {
+            guard let id = s.cutID else { continue }
+            if s.followsFace == true, let path = path(of: s, inputs) { out[id] = path }
+            for split in splits(of: s, inputs) {
+                let aspect = split.speakerAspect(width: inputs.timeline.width, height: inputs.timeline.height)
+                if let path = path(of: s, inputs, frameAspect: aspect) { out[FacePath.key(cut: id, in: split)] = path }
+            }
         }
         return out
     }
 
     /// `existing`, off the main thread.
     static func load(_ inputs: RenderInputs) async -> [String: FacePath] {
-        guard inputs.timeline.segments.contains(where: { $0.followsFace == true }) else { return [:] }
+        guard !files(inputs).isEmpty else { return [:] }
         return await Task.detached { existing(inputs) }.value
     }
 
     /// Nil when the file is not measured, or shows no face.
-    static func path(of segment: RenderTimeline.Segment, _ inputs: RenderInputs) -> FacePath? {
+    static func path(of segment: RenderTimeline.Segment, _ inputs: RenderInputs, frameAspect: Double? = nil) -> FacePath? {
         guard let dir = inputs.projectDir, let file = file(segment.sourceId, inputs), let url = location(file, projectDir: dir),
               let track = track(of: file, projectDir: dir) else { return nil }
         let steady = segment.stabilize.flatMap { StabilizationCache.path(file, $0, projectDir: dir) }
         let key = PathKey(url: url, steady: steady == nil ? nil : segment.stabilize,
-                          aspect: Double(inputs.timeline.width) / Double(max(1, inputs.timeline.height)),
+                          aspect: frameAspect ?? Double(inputs.timeline.width) / Double(max(1, inputs.timeline.height)),
                           orientation: segment.orientation ?? ClipOrientation())
         if let known = paths.withLock({ $0.last { $0.key == key } }) { return known.path }
         let path = FacePath(track, frameAspect: key.aspect, steady: steady, orientation: key.orientation)

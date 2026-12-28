@@ -37,9 +37,9 @@ public enum GraphicFootprint {
 }
 
 extension RenderTimeline.Cutaway {
-    /// True for an untransformed full-frame cover graphic: a background that is meant to fill the screen.
+    /// True for an untransformed cover graphic that fills the screen, or its part of a split screen, as it is meant to.
     public func isBackground(transform t: OverlayTransform) -> Bool {
-        placement.box == .full && placement.fit == .cover && t.isIdentity
+        (placement.box == .full || split != nil) && placement.fit == .cover && t.isIdentity
     }
 
     /// True when nothing of the canvas shows around or through this graphic: a background, also when it is enlarged or moved.
@@ -56,6 +56,8 @@ extension RenderTimeline.Cutaway {
         let keys = (transformKeyframes ?? []).filter(\.isValid)
         let fallback = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
         let t = keys.isEmpty ? fallback : OverlayKeyframe.value(at: time - outputStart, keys: keys, fallback: fallback)
-        return isBackground(transform: t) ? nil : GraphicFootprint.rect(placement.box, t)
+        guard !isBackground(transform: t) else { return nil }
+        let rect = GraphicFootprint.rect(placement.box, t)
+        return split.map { rect.clipped(to: $0.overlay) } ?? rect
     }
 }

@@ -17,14 +17,14 @@ extension PrecisionPicture {
         let at: Double, change: Double
         if edge == .start {
             let new = max(start - entry.roomBefore, min(proposed, end - minimum))
-            cuts[i].in = entry.sourceIn + (new - start) * entry.speed
+            cuts[i].in = entry.pace.source(from: entry.sourceIn, after: new - start)
             (at, change) = (start, start - new)
         } else {
             let new = min(end + entry.roomAfter(sourceDuration), max(proposed, start + minimum))
-            cuts[i].out = entry.sourceIn + (new - start) * entry.speed
+            cuts[i].out = entry.pace.source(from: entry.sourceIn, after: new - start)
             (at, change) = (min(end, new), new - end)
         }
-        guard abs(change) > 1e-9, (cuts[i].out - cuts[i].in) / entry.speed >= minimum - 1e-9 else {
+        guard abs(change) > 1e-9, entry.pace.length(from: cuts[i].in, to: cuts[i].out) >= minimum - 1e-9 else {
             throw Failure("Picture edge is already at its limit.")
         }
         cuts[i].settleStill()

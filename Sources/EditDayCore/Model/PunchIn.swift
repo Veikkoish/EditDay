@@ -47,9 +47,9 @@ public struct PunchIn: Codable, Sendable, Equatable {
     /// The closest a picture may be shown without going past `mostEnlarged`; below `range` there are too few pixels for a punch-in.
     /// `steadied` is what stabilization enlarges it by; a turned picture is enlarged to fill the frame too.
     public static func closest(picture: (width: Double, height: Double), video: (width: Double, height: Double), steadied: Double = 1,
-                               orientation: ClipOrientation = .init()) -> Double {
+                               orientation: ClipOrientation = .init(), fits: Bool = false) -> Double {
         guard picture.width > 0, picture.height > 0, steadied > 0 else { return 1 }
-        let fill = orientation.cover(picture: picture, frame: video).scale
+        let fill = fits ? orientation.contain(picture: picture, frame: video).scale : orientation.cover(picture: picture, frame: video).scale
         return min(range.upperBound, mostEnlarged / (fill * steadied))
     }
 }
@@ -57,13 +57,14 @@ public struct PunchIn: Codable, Sendable, Equatable {
 /// Which part of its upright picture a V1 clip shows.
 public enum ClipFraming {
     /// Nil = the middle, as every clip without these settings has always been drawn. `face`: the middle of the frame when it goes
-    /// with the speaker. A turned picture always fills the frame: a punch-in comes on top of the enlargement that takes.
-    public static func view(face: PicturePoint?, punch: PunchIn?, orientation: ClipOrientation = .init(),
+    /// with the speaker. A turned picture always fills the frame: a punch-in comes on top of the enlargement that takes. `fits`: the
+    /// whole picture lies in the frame instead. It has no `face` then, and stays in the middle along a side it does not fill.
+    public static func view(face: PicturePoint?, punch: PunchIn?, orientation: ClipOrientation = .init(), fits: Bool = false,
                             pictureAspect: Double, frameAspect: Double) -> CameraView? {
-        guard face != nil || punch != nil || !orientation.isRest,
+        guard face != nil || punch != nil || !orientation.isRest || fits,
               pictureAspect > 0, pictureAspect.isFinite, frameAspect > 0, frameAspect.isFinite else { return nil }
         let picture = (width: pictureAspect, height: 1.0), frame = (width: frameAspect, height: 1.0)
-        let seen = orientation.cover(picture: picture, frame: frame)
+        let seen = fits ? orientation.contain(picture: picture, frame: frame) : orientation.cover(picture: picture, frame: frame), face = fits ? nil : face
         func inside(_ v: Double, _ part: Double) -> Double { part >= 1 ? 0.5 : min(max(v, part / 2), 1 - part / 2) }
         var view = CameraView(x: inside(face?.x ?? 0.5, seen.width), y: inside(face?.y ?? 0.5, seen.height),
                               zoom: seen.scale / ClipOrientation().cover(picture: picture, frame: frame).scale, rotation: orientation.rotation)
@@ -78,6 +79,7 @@ public enum ClipFraming {
         if face == nil { view.x = near(punch.x ?? 0.5, view.x, seen.width) }
         view.y = near(punch.y ?? view.y, view.y, seen.height)
         view.zoom *= punch.scale
+        if fits { (view.x, view.y) = (inside(view.x, seen.width / punch.scale), inside(view.y, seen.height / punch.scale)) }
         return view
     }
 }

@@ -150,7 +150,7 @@ extension Cut {
         zoomKeyframes = scale.flatMap { $0 == 1 ? nil : [ZoomKeyframe(sourceTime: `in`, scale: $0)] }
         highlights = highlights?.compactMap { $0.frozen(at: moment, clock: `in`) }
         if highlights?.isEmpty == true { highlights = nil }
-        (freeze, speed, includeAudio) = (moment, nil, false)
+        (freeze, speed, ramp, includeAudio) = (moment, nil, nil, false)
     }
 
     /// A still that was made longer at its start can count from before the recording; its clock is set right then.
@@ -190,6 +190,6 @@ extension PictureHighlight {
 
 extension TimelineMap.Entry {
     /// Output seconds it could begin earlier; a still has no end to its footage.
-    var roomBefore: Double { isFrozen ? FreezeFrame.range.upperBound : sourceIn / speed }
-    func roomAfter(_ recording: Double) -> Double { isFrozen ? FreezeFrame.range.upperBound : (recording - sourceOut) / speed }
+    var roomBefore: Double { isFrozen ? FreezeFrame.range.upperBound : pace.length(from: 0, to: sourceIn) }
+    func roomAfter(_ recording: Double) -> Double { isFrozen ? FreezeFrame.range.upperBound : pace.length(from: sourceOut, to: recording) }
 }

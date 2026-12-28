@@ -97,7 +97,19 @@ extension CompositionBuilder {
                     ramps += Self.ramps(shape, sourceStart: first, sourceEnd: last, outputStart: at, speed: speed)
                 }
                 if let id = clip.referenceSource {
-                    for segment in timeline.segments where segment.sourceId == id && segment.freeze == nil {
+                    for segment in rampsJoined(timeline.segments) where segment.sourceId == id && segment.freeze == nil {
+                        let pace = segment.pace
+                        if pace.ramp != nil {
+                            let first = max(segment.sourceIn, usableStart + clip.offset), last = min(segment.sourceOut, usableEnd + clip.offset)
+                            guard last - first > 0.001 else { continue }
+                            let at = time(segment.outputStart + pace.length(from: segment.sourceIn, to: first))
+                            let until = time(segment.outputStart + pace.length(from: segment.sourceIn, to: last))
+                            let sound = try await RampSound.file(of: asset, pace: pace, from: first, to: last, offset: clip.offset)
+                            guard until > at, let track = try await sound.loadTracks(withMediaType: .audio).first else { continue }
+                            try dst.insertTimeRange(CMTimeRange(start: .zero, duration: until - at), of: track, at: at)
+                            ramps += Self.ramps(shape, pace: pace, from: first, to: last, offset: clip.offset, outputStart: at)
+                            continue
+                        }
                         try place(start: segment.sourceIn, end: segment.sourceOut, output: segment.outputStart,
                                   speed: segment.speed)
                     }

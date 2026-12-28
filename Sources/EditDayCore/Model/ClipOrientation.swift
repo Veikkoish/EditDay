@@ -57,6 +57,14 @@ public struct ClipOrientation: Codable, Sendable, Equatable {
         return (scale, min(1, width / (scale * picture.width)), min(1, height / (scale * picture.height)))
     }
 
+    /// How the whole of a picture lies inside a frame: as `cover`, with parts above 1 along a side it does not fill.
+    public func contain(picture: (width: Double, height: Double), frame: (width: Double, height: Double)) -> (scale: Double, width: Double, height: Double) {
+        guard picture.width > 0, picture.height > 0, frame.width > 0, frame.height > 0 else { return (1, 1, 1) }
+        let c = abs(axes.cos), s = abs(axes.sin)
+        let scale = min(frame.width / (picture.width * c + picture.height * s), frame.height / (picture.width * s + picture.height * c))
+        return (scale, (frame.width * c + frame.height * s) / (scale * picture.width), (frame.width * s + frame.height * c) / (scale * picture.height))
+    }
+
     /// The way down in the frame, as a direction in the recording.
     var down: (x: Double, y: Double) { (flipX ? -axes.sin : axes.sin, flipY ? -axes.cos : axes.cos) }
 }

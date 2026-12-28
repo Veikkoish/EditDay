@@ -125,7 +125,7 @@ public enum CutEditor {
                 while seen + 1 < old.count, shares(old[seen + 1]), !ids.contains(old[seen + 1].cutID) { seen += 1 }
             }
             out[i].outputStart = cursor
-            cursor += (out[i].out - out[i].in) / out[i].effectiveSpeed
+            cursor += out[i].pace.length(from: out[i].in, to: out[i].out)
         }
         return out
     }

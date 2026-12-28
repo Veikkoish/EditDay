@@ -73,7 +73,7 @@ struct VolumeLine: View {
     }
 
     private func x(of recording: Double) -> Double? {
-        let time = span.range.lowerBound + (recording - span.audioAt) / span.speed
+        let time = span.time(ofRecording: recording)
         guard time >= span.range.lowerBound - 1e-6, time <= span.range.upperBound + 1e-6 else { return nil }
         let x = (time - from) * scale
         return x >= -1 && x <= size.width + 1 ? x : nil
@@ -127,7 +127,7 @@ struct VolumeLine: View {
                 let first = span.recording(at: span.range.lowerBound), last = span.recording(at: span.range.upperBound)
                 let y = Self.y(VolumeCurve.amplitude(key.gainDB), height: size.height) + value.translation.height
                 let gain = abs(value.translation.height) < 1 ? key.gainDB : Self.gainDB(y: y, height: size.height)
-                now.curve = now.start.moving(now.index, to: key.time + moved / scale * span.speed, gainDB: gain, limits: first...last)
+                now.curve = now.start.moving(now.index, to: span.recording(at: span.time(ofRecording: key.time) + moved / scale), gainDB: gain, limits: first...last)
                 draft = now
             }
             .onEnded { _ in

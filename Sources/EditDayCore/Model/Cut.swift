@@ -2,7 +2,8 @@ import Foundation
 
 /// Framing for a cut. Unknown JSON fields are kept in `extras`.
 public struct Crop: Codable, Sendable, Equatable {
-    /// `center`, or `auto-face`, which alone shows the middle too: older projects may say it and must not change.
+    /// `center`, or `auto-face`, which alone shows the middle too: older projects may say it and must not change. Or `fit`: the
+    /// whole picture, with room around it. One word for all, so a clip that shows everything cannot go with a face.
     public var mode: String
     /// With `auto-face`: keep the speaker's face in the frame. Where the faces are is measured, never stored here.
     public var follow: Bool?
@@ -24,6 +25,18 @@ public struct Crop: Codable, Sendable, Equatable {
         if on { (out.mode, out.follow) = (autoFace, true); return out }
         out.follow = nil
         return out == Crop(mode: autoFace) ? nil : out
+    }
+
+    public static let fit = "fit"
+    /// The whole picture lies inside the frame, instead of filling it.
+    public var fits: Bool { mode == Self.fit }
+
+    /// `crop` with fitting switched on or off; other fields stay. Nil when nothing is left to say.
+    public static func fitting(_ on: Bool, _ crop: Crop?) -> Crop? {
+        guard on != (crop?.fits ?? false) else { return crop }
+        var out = crop ?? Crop(mode: fit)
+        (out.mode, out.follow) = (on ? fit : "center", nil)
+        return out == Crop(mode: "center") ? nil : out
     }
 
     enum CodingKeys: String, ExtrasCodingKeys { case mode, follow, params }
@@ -58,8 +71,10 @@ public struct Cut: Codable, Sendable, Equatable {
     /// Nil follows the source audio. False mutes this picture's linked sound.
     public var includeAudio: Bool?
     public var crop: Crop?
-    /// Playback speed multiplier (nil = 1). Output length is `(out - in) / speed`.
+    /// Playback speed multiplier (nil = 1). Output length is `pace.length(from: in, to: out)`.
     public var speed: Double?
+    /// Speed that changes inside the clip, times `speed` (nil = it does not).
+    public var ramp: SpeedRamp?
     /// The picture stands still on this second of the source (nil = it plays). `in…out` then only say how long, see `FreezeFrame`.
     public var freeze: Double?
     /// Basic picture adjustments (nil = untouched).
@@ -87,6 +102,8 @@ public struct Cut: Codable, Sendable, Equatable {
     /// Mirrored left to right, and top to bottom, before it is turned (nil = as recorded).
     public var flipX: Bool?
     public var flipY: Bool?
+    /// What is around a picture that does not cover the canvas (nil = black, or the colour of its layout).
+    public var backdrop: ClipBackdrop?
     public var extras: [String: JSONValue]
 
     /// Speed clamped to the supported range; 1 when unset or invalid. A still has none.
@@ -96,11 +113,11 @@ public struct Cut: Codable, Sendable, Equatable {
     /// does not count: it goes with the cut it was on. Nor do fades: `continues(into:)` looks at those.
     func hasSameSettings(as other: Self) -> Bool {
         crop == other.crop && freeze == other.freeze && includeAudio == other.includeAudio && extras == other.extras
-            && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
+            && pace == other.pace && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
             && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize && punchIn == other.punchIn
             && hidden ?? false == other.hidden ?? false && transform ?? .init() == other.transform ?? .init()
-            && orientation == other.orientation
+            && orientation == other.orientation && backdrop == other.backdrop
     }
 
     public init(
@@ -123,7 +140,7 @@ public struct Cut: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, punchIn, hidden, transition
-        case transform, fades, rotation, flipX, flipY, freeze
+        case transform, fades, rotation, flipX, flipY, freeze, ramp, backdrop
     }
 
     public init(from decoder: any Decoder) throws {
@@ -150,6 +167,8 @@ public struct Cut: Codable, Sendable, Equatable {
         flipX = try c.decodeIfPresent(Bool.self, forKey: .flipX)
         flipY = try c.decodeIfPresent(Bool.self, forKey: .flipY)
         freeze = try c.decodeIfPresent(Double.self, forKey: .freeze)
+        ramp = try c.decodeIfPresent(SpeedRamp.self, forKey: .ramp)
+        backdrop = try c.decodeIfPresent(ClipBackdrop.self, forKey: .backdrop)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -177,6 +196,8 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(flipX, forKey: .flipX)
         try c.encodeIfPresent(flipY, forKey: .flipY)
         try c.encodeIfPresent(freeze, forKey: .freeze)
+        try c.encodeIfPresent(ramp, forKey: .ramp)
+        try c.encodeIfPresent(backdrop, forKey: .backdrop)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

@@ -201,7 +201,7 @@ public enum ExportChecks {
         var covered = timeline.segments.filter { !$0.isNeverSeen }.map { s in
             // Cameras often record a little more sound than picture.
             let missing = s.freeze != nil ? 0 : pictureEnds[s.sourceId].map { s.sourceOut - max(s.sourceIn, $0) } ?? 0
-            return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - missing / s.speed : s.outputEnd)
+            return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - s.pace.length(from: s.sourceOut - missing, to: s.sourceOut) : s.outputEnd)
         }
         for c in timeline.cutaways where c.kind == "motion"
             || ((c.transformKeyframes ?? []).isEmpty && c.fillsCanvas(transform: c.transform ?? OverlayTransform())) {

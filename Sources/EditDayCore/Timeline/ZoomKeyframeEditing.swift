@@ -36,7 +36,7 @@ public enum ZoomKeyframeEditing {
         let last = max(entry.outputStart, entry.outputEnd - frame)
         let snapped = grid.seconds(grid.frame(at: min(max(outputTime, entry.outputStart), last)))
         let target = entry.cutTime(atOutput: min(max(snapped, entry.outputStart), last))
-        let tolerance = frame * entry.speed / 2 + 1e-9
+        let tolerance = frame * entry.pace.rate(at: target) / 2 + 1e-9
         for (i, key) in ordered.enumerated() where i != index && abs(key.sourceTime - target) <= tolerance { return keys }
         var result = ordered
         result[index].sourceTime = target

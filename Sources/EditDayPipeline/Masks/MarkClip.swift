@@ -10,7 +10,7 @@ public struct MarkClip: Sendable, Equatable {
     /// Timeline seconds.
     public let start: Double, end: Double
     /// The marks' clock at `start`, and how fast it runs.
-    let clockIn: Double, speed: Double
+    let clockIn: Double, pace: Pace
     /// File time = marks' clock + this.
     let fileOffset: Double
     /// Marks are placed in this part of the upright frame.
@@ -28,12 +28,12 @@ public struct MarkClip: Sendable, Equatable {
                 throw .user("No clip \(id) on V1 (see eday timeline)")
             }
             return MarkClip(target: .cut(String(id.dropFirst(3))), url: content.inputs.sources[s.sourceId], isPhoto: false, start: s.outputStart,
-                            end: s.outputEnd, clockIn: s.sourceIn, speed: s.speed, fileOffset: 0, crop: .full, still: s.freeze)
+                            end: s.outputEnd, clockIn: s.sourceIn, pace: s.pace, fileOffset: 0, crop: .full, still: s.freeze)
         }
         let c = try AgentTime.overlay(id, content)
         guard c.kind == "photo" || c.kind == "video" else { throw .user("\(id) is a graphic, not a picture with marks") }
         return MarkClip(target: .overlay(id), url: content.inputs.cutawayAssets[id], isPhoto: c.kind == "photo", start: c.outputStart,
-                        end: c.outputEnd, clockIn: c.mediaOffset, speed: 1, fileOffset: c.assetIn, crop: c.validCrop ?? .full,
+                        end: c.outputEnd, clockIn: c.mediaOffset, pace: .normal, fileOffset: c.assetIn, crop: c.validCrop ?? .full,
                         startsOver: c.isManual && c.kind == "video")
     }
 
@@ -42,10 +42,10 @@ public struct MarkClip: Sendable, Equatable {
         guard time.isFinite, time >= start - 0.04, time <= end + 0.04 else {
             throw .user(String(format: "Time %.2f is outside the clip (%.2f–%.2f)", time, start, end))
         }
-        return clockIn + (min(max(time, start), end) - start) * speed
+        return pace.source(from: clockIn, after: min(max(time, start), end) - start)
     }
 
-    func output(_ local: Double) -> Double { start + (local - clockIn) / speed }
+    func output(_ local: Double) -> Double { start + pace.length(from: clockIn, to: local) }
 
     /// The second of the file shown at a moment of the marks' clock.
     func fileTime(_ local: Double) -> Double { still ?? local + fileOffset }
@@ -54,7 +54,7 @@ public struct MarkClip: Sendable, Equatable {
     var standsStill: Bool { isPhoto || still != nil }
 
     /// The marks' clock while the clip shows.
-    var shown: ClosedRange<Double> { clockIn...(clockIn + max(0, end - start) * speed) }
+    var shown: ClosedRange<Double> { clockIn...max(clockIn, pace.source(from: clockIn, after: max(0, end - start))) }
 
     /// From fractions of the cropped picture to fractions of the whole upright frame.
     var uncrop: AffineMap { AffineMap(a: crop.width, d: crop.height, tx: crop.x, ty: crop.y) }

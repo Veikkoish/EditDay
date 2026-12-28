@@ -99,7 +99,7 @@ extension ProjectSession {
             let steadied = clip.stabilize.flatMap { StabilizationCache.path(file, $0, projectDir: dir)?.zoom } ?? 1
             out[id] = PunchIn.closest(picture: (track.width, track.height),
                                       video: (Double(inputs.timeline.width), Double(inputs.timeline.height)), steadied: steadied,
-                                      orientation: clip.orientation ?? ClipOrientation())
+                                      orientation: clip.orientation ?? ClipOrientation(), fits: clip.fits)
         }
         return out
     }

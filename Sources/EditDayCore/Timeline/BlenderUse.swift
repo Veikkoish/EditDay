@@ -94,6 +94,7 @@ extension Cut {
         c.out -= shift
         c.highlights = highlights?.compactMap { $0.moved(by: -shift) }
         c.stabilize?.hold = stabilize?.hold.map { max(0, $0 - shift) }
+        c.ramp = ramp.map { SpeedRamp($0.points.map { .init(time: $0.time - shift, speed: $0.speed) }, extras: $0.extras) }
         c.zoomKeyframes = zoomKeyframes.map { keys in
             KeyframeCurve.shifted(keys, by: -shift, time: \.sourceTime) { ZoomKeyframe(sourceTime: 0, scale: ZoomKeyframe.scale(at: $0, keys: keys)) }
         }

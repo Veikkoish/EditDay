@@ -14,6 +14,7 @@ struct FramingSection: View {
 
     private var framing: FramingModel { model.framing }
     private var follows: Bool { cut.crop?.followsFace == true }
+    private var fits: Bool { cut.crop?.fits == true }
     private var ownZoom: Bool { cut.zoomKeyframes?.isEmpty == false }
     private var asked: [String] { [cut.id] + ids.filter { $0 != cut.id }.sorted() }
     private var fills: Bool { framing.info == .fills }
@@ -28,6 +29,8 @@ struct FramingSection: View {
             row("Keep face in frame", isOn: follows, enabled: follows || !fills) { framing.follow($0, asked) }
                 .help("For a recording with another shape than the video: the frame goes with the speaker, slowly")
             if let summary { note(summary) }
+            row("Show whole picture", isOn: fits, enabled: fits || !fills) { model.fitPictures(asked, $0) }
+                .help("Nothing is cropped; what is around it is set under Background")
             row("Punch in", isOn: cut.punchIn != nil, enabled: cut.punchIn != nil || !ownZoom) { framing.punch($0 ? .set(nil) : .off, asked) }
                 .help("Shows the clip a little closer, so that a jump cut to it looks meant")
             if let punch = cut.punchIn, !ownZoom {
@@ -71,6 +74,10 @@ struct FramingSection: View {
                 Button("Show the Middle") { framing.follow(false, nil) }
                     .disabled(!model.content.timeline.segments.contains { $0.followsFace == true })
                 Divider()
+                Button("Show Whole Pictures") { model.fitPictures(nil, true) }
+                Button("Fill the Frame") { model.fitPictures(nil, false) }
+                    .disabled(!model.content.timeline.segments.contains(where: \.fits))
+                Divider()
                 Button("Punch In on Jump Cuts") { framing.punch(.alternate(cut.punchIn?.scale), nil) }
                     .disabled(model.content.timeline.jumpCuts.isEmpty)
                 Button("Remove Punch-Ins") { framing.punch(.off, nil) }
@@ -101,18 +108,6 @@ struct FramingSection: View {
     }
 
     private func row(_ name: String, isOn: Bool, enabled: Bool, set: @escaping (Bool) -> Void) -> some View {
-        HStack(spacing: 8) {
-            Text(name).font(.caption)
-            Spacer()
-            if still {
-                // AppKit's switch does not draw in snapshots.
-                Capsule().fill(isOn ? Surface.accent : Color.secondary.opacity(0.4)).frame(width: 26, height: 15)
-                    .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(.white).padding(2) }
-                    .opacity(enabled ? 1 : 0.4)
-            } else {
-                Toggle(name, isOn: Binding(get: { isOn }, set: { set($0) })).toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                    .disabled(framing.busy || !enabled).accessibilityLabel(name)
-            }
-        }
+        InspectorSwitch(name, isOn: isOn, enabled: enabled && !framing.busy, still: still, set: set)
     }
 }

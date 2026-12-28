@@ -146,7 +146,6 @@ public struct Eval: Sendable {
             return nil
         }
         let inputs = try RenderInputs.load(project: project, projectDir: projectDir)
-        let style = inputs.style
         let timeline = inputs.timeline
         guard timeline.width > 0, timeline.height > 0 else {
             notes.append("invalid project format; safe zones skipped")
@@ -154,7 +153,7 @@ public struct Eval: Sendable {
         }
         let platforms: [Platform]
         do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
-        let rects = CaptionBounds.normalized(timeline: timeline, style: style, placement: inputs.captionPlacement)
+        let rects = CaptionBounds.normalized(inputs: inputs)
         let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
         return SafeZoneCheck.evaluate(captions: frames, graphics: GraphicFrames.frames(timeline: timeline), platforms: platforms)
     }

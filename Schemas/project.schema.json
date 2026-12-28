@@ -289,7 +289,7 @@
       "additionalProperties": true,
       "required": ["mode"],
       "properties": {
-        "mode": { "type": "string", "description": "center or auto-face. Both show the middle, unless follow is true." },
+        "mode": { "type": "string", "description": "center, auto-face or fit. center and auto-face show the middle, unless follow is true; fit shows the whole picture, with room around it." },
         "follow": { "type": "boolean", "description": "With auto-face: keep the speaker's face in the frame. Where the faces are is measured into derived/faces, never stored here." },
         "params": {}
       }
@@ -366,12 +366,50 @@
         "stabilize": { "$ref": "#/$defs/stabilization" },
         "transition": { "$ref": "#/$defs/transition" },
         "transform": { "$ref": "#/$defs/transform" },
-        "fades": { "$ref": "#/$defs/clipFades", "description": "Of the picture, in timeline seconds, from and to what is behind it. Its sound does not fade. A transition at the same end is drawn instead." },
+        "fades": { "$ref": "#/$defs/clipFades", "description": "Of the picture, in timeline seconds, from and to what is behind it: black or its layout's color; its blurred backdrop fades with it. Its sound does not fade. A transition at the same end is drawn instead." },
         "rotation": { "type": "number", "description": "Clockwise degrees as seen. The turned picture fills the frame. Absent = as recorded." },
         "flipX": { "type": "boolean", "description": "Mirrored left to right, before it is turned." },
         "flipY": { "type": "boolean", "description": "Mirrored top to bottom, before it is turned." },
+        "ramp": { "$ref": "#/$defs/speedRamp" },
+        "backdrop": { "$ref": "#/$defs/clipBackdrop" },
         "freeze": { "type": "number", "minimum": 0, "description": "A freeze frame: the picture stands still on this second of the source, silent, at speed 1. in and out then only say how long it lasts, on the clock of its zoomKeyframes and highlights. Absent = it plays." },
         "crop": { "$ref": "#/$defs/crop" }
+      }
+    },
+    "speedRamp": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Speed that changes inside a V1 clip. Between two points it changes smoothly; before the first and after the last it stays. Absent = one speed. An app that does not know it plays the clip at its speed, so with another length.",
+      "properties": {
+        "points": {
+          "type": "array", "minItems": 1, "maxItems": 40,
+          "items": {
+            "type": "object",
+            "required": ["time", "speed"],
+            "properties": {
+              "time": { "type": "number", "description": "Seconds of the source, ascending." },
+              "speed": { "type": "number", "minimum": 0.25, "maximum": 8, "description": "Times the clip's own speed." }
+            }
+          }
+        }
+      }
+    },
+    "splitSettings": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "How a cutaway whose placement is a side shares the picture with the speaker. Absent = half and half.",
+      "properties": {
+        "share": { "type": "number", "minimum": 0.2, "maximum": 0.8, "description": "The cutaway's part of the height (top, bottom) or width (left, right). Absent = 0.5." },
+        "gap": { "type": "number", "minimum": 0, "maximum": 0.05, "description": "Room between the two, in the color of the layout there. Absent = 0." }
+      }
+    },
+    "clipBackdrop": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "What is around a V1 clip that does not cover the canvas: one that is fitted (crop.mode fit), smaller or moved. Absent = black, or the color of its layout.",
+      "properties": {
+        "kind": { "type": "string", "description": "blur (default): the clip's own picture, filling the canvas, blurred and a little darker. Others are kept and drawn as none." },
+        "strength": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "How blurred it is. Absent = 0.5." }
       }
     },
     "punchIn": {
@@ -504,7 +542,8 @@
         "hidden": { "type": "boolean", "description": "Not shown and not heard." },
         "start": { "$ref": "#/$defs/anchor" },
         "end": { "$ref": "#/$defs/anchor" },
-        "placement": { "type": "string", "description": "Known: full, top, bottom, pip." },
+        "placement": { "type": "string", "description": "Known: full, top, bottom, left, right, pip. A side is a split screen for as long as the cutaway shows: it fills that part and the speaker keeps the other. pip and others are kept and not drawn." },
+        "split": { "$ref": "#/$defs/splitSettings" },
         "kind": { "type": "string", "description": "Known: photo, video, motion, text." },
         "asset": { "type": "string" },
         "motion": { "type": "string" },
