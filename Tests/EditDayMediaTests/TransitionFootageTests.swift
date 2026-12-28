@@ -31,7 +31,7 @@ import Testing
     static let shared = Result { try Footage() }
 
     enum Case: CaseIterable {
-        case sameRecording, hdrInto709, hdrOnBothSides, rotatedInto, steadied, marked, zoomed, faster, hiddenBefore, hiddenAfter
+        case sameRecording, hdrInto709, hdrOnBothSides, rotatedInto, steadied, marked, zoomed, faster, hiddenBefore, hiddenAfter, turnedAndPlaced
     }
 
     static func timeline(_ footage: Case) -> RenderTimeline {
@@ -49,6 +49,9 @@ import Testing
         case .zoomed:
             a.zoomKeyframes = [ZoomKeyframe(sourceTime: 0.2, scale: 1), ZoomKeyframe(sourceTime: 1.2, scale: 1.6)]
             b.zoomKeyframes = [ZoomKeyframe(sourceTime: 2.5, scale: 1.4), ZoomKeyframe(sourceTime: 3.5, scale: 1)]
+        case .turnedAndPlaced:
+            a.orientation = ClipOrientation(rotation: 90, flipX: true)
+            b.transform = OverlayTransform(x: 0.1, scale: 0.6, opacity: 0.7)
         case .hiddenBefore: a.hidden = true
         case .hiddenAfter: b.hidden = true
         default: break

@@ -15,6 +15,8 @@ public struct SoundPart: Sendable, Equatable {
     public var usable: ClosedRange<Double>?
     /// Fades over `usable`, baked into the result.
     public var fades: ClipFades?
+    /// Volume points in the recording's own time, baked in too.
+    public var volume: [VolumeKeyframe]?
 
     public init(file: URL, start: Double, duration: Double, at: Double = 0, gain: Float = 1,
                 usable: ClosedRange<Double>? = nil, fades: ClipFades? = nil) {
@@ -93,8 +95,10 @@ public enum SoundExtractor {
             let from = usable.map { frame($0.lowerBound) - first } ?? 0, to = usable.map { frame($0.upperBound) - first } ?? count
             let low = max(0, from, -at), high = min(count, to, mix.count / channels - at)
             guard high > low else { continue }
+            let volume = VolumeCurve(part.volume)
             for i in low..<high {
                 var gain = part.gain
+                if !volume.keys.isEmpty { gain *= Float(volume.amplitude(at: Double(first + i) / SoundReader.rate)) }
                 if let fades = part.fades, let usable {
                     gain *= Float(fades.gain(at: Double(first + i) / SoundReader.rate - usable.lowerBound,
                                              duration: usable.upperBound - usable.lowerBound))

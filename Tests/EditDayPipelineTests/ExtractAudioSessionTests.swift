@@ -213,6 +213,25 @@ import Testing
         #expect(whole.snapshot.project.compositionSections == before.compositionSections)
     }
 
+    /// A part of a recording takes its volume points along, in the new file's seconds.
+    @Test(.enabled(if: hasFFmpeg)) func aPartTakesItsVolumePoints() async throws {
+        let points = [VolumeKeyframe(time: 4, gainDB: -20), VolumeKeyframe(time: 4.5, gainDB: 0)]
+        let (f, session) = try await fixture { p in
+            link(&p)
+            p.audioMix?.tracks[0].volumeKeyframes = points
+        }
+        defer { withExtendedLifetime(f) {} }
+        // The recording starts half a second before the clip, so 3.5 s of the clip is second 4 of it.
+        let (after, id) = try await session.extractAudio(from: .clip(.picture("c2")), options: .init(range: 3.5...4), expected: EditBase(await session.snapshot))
+        let part = try #require(after.project.audioMix?.tracks.first { $0.id == id })
+        #expect(part.volumeKeyframes?.map(\.gainDB) == [-20, 0] && part.volumeKeyframes?.map(\.time) == [0, 0.5])
+        #expect(!part.isVoice, "a picked sound is not known to be speech")
+        // A shorter part of that track again.
+        let (shorter, same) = try await session.extractAudio(from: .clip(.audio(id)), options: .init(range: 0.25...0.5), expected: EditBase(after))
+        let curve = VolumeCurve(shorter.project.audioMix?.tracks.first { $0.id == same }?.volumeKeyframes)
+        #expect(abs(curve.amplitude(at: 0) - 0.55) < 1e-6 && curve.amplitude(at: 0.25) == 1)
+    }
+
     @Test(.enabled(if: hasFFmpeg)) func existingTrackIsProcessedInPlace() async throws {
         let id = UUID()
         let (f, session) = try await fixture { p in
@@ -221,6 +240,8 @@ import Testing
             track.trimIn = 1
             track.trimOut = 3
             track.fades = ClipFades(fadeIn: 0.2, fadeOut: 0.1)
+            track.volumeKeyframes = [VolumeKeyframe(time: 1, gainDB: -20), VolumeKeyframe(time: 3, gainDB: 0)]
+            track.duck = AudioDuck(by: 8)
             var mix = ProjectAudio()
             mix.tracks = [track]
             p.audioMix = mix
@@ -232,6 +253,7 @@ import Testing
         let track = try #require(after.project.audioMix?.tracks.first)
         #expect(same == id && track.id == id && track.asset != "assets/audio/mic.wav")
         #expect(track.offset == 2 && track.trimIn == 1 && track.trimOut == 3 && track.fades == ClipFades(fadeIn: 0.2, fadeOut: 0.1))
+        #expect(track.volumeKeyframes?.map(\.time) == [1, 3] && track.duck == AudioDuck(by: 8))
         #expect(abs(loudest(try samples(f.dir.appendingPathComponent(track.asset))) - 0.501) < 0.005)
     }
 

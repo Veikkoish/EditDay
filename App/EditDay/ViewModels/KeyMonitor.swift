@@ -126,6 +126,7 @@ final class KeyMonitor {
         case "l": project.playback.forward()
         case "n": if !event.isARepeat { timeline.snap.toggle() }
         case "h": if !event.isARepeat { timeline.toggleItemUnderPointer() }
+        case "f": if !event.isARepeat, timeline.canFreeze { timeline.freezeFrame() }
         case "z": if !event.isARepeat { timeline.fit() }
         default: return false
         }

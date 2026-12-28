@@ -15,6 +15,8 @@ public struct MarkClip: Sendable, Equatable {
     let fileOffset: Double
     /// Marks are placed in this part of the upright frame.
     let crop: NormalizedRect
+    /// The second of the file a freeze frame shows all the time.
+    var still: Double?
     /// A video placed by hand starts over when it lasts longer than its file.
     var startsOver = false
 
@@ -26,7 +28,7 @@ public struct MarkClip: Sendable, Equatable {
                 throw .user("No clip \(id) on V1 (see eday timeline)")
             }
             return MarkClip(target: .cut(String(id.dropFirst(3))), url: content.inputs.sources[s.sourceId], isPhoto: false, start: s.outputStart,
-                            end: s.outputEnd, clockIn: s.sourceIn, speed: s.speed, fileOffset: 0, crop: .full)
+                            end: s.outputEnd, clockIn: s.sourceIn, speed: s.speed, fileOffset: 0, crop: .full, still: s.freeze)
         }
         let c = try AgentTime.overlay(id, content)
         guard c.kind == "photo" || c.kind == "video" else { throw .user("\(id) is a graphic, not a picture with marks") }
@@ -44,6 +46,12 @@ public struct MarkClip: Sendable, Equatable {
     }
 
     func output(_ local: Double) -> Double { start + (local - clockIn) / speed }
+
+    /// The second of the file shown at a moment of the marks' clock.
+    func fileTime(_ local: Double) -> Double { still ?? local + fileOffset }
+
+    /// Nothing in it moves, so marks need no following.
+    var standsStill: Bool { isPhoto || still != nil }
 
     /// The marks' clock while the clip shows.
     var shown: ClosedRange<Double> { clockIn...(clockIn + max(0, end - start) * speed) }

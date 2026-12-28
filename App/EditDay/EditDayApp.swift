@@ -98,6 +98,7 @@ struct AppCommands: Commands {
                 .disabled(app.project?.timeline.canPasteOverlays != true)
             Divider()
             item(.split)
+            item(.freeze)
             item(.delete)
             item(.join)
             item(.duplicate)

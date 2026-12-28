@@ -55,9 +55,20 @@ extension Project {
         var result: [CompositionSection] = [], last: Int?
         for target in new.entries {
             var pieces: [(from: Int, section: CompositionSection)] = []
+            if target.isFrozen, let still = old.entries.first(where: { $0.cutID == target.cutID }) {
+                // It shows no footage to go by, only its own time.
+                for (index, section) in sections.enumerated() {
+                    var piece = section
+                    func now(_ ms: Int) -> Int {
+                        Int((min(target.outputEnd, max(target.outputStart, Double(ms) / 1000 - still.outputStart + target.outputStart)) * 1000).rounded())
+                    }
+                    (piece.startMs, piece.endMs) = (now(section.startMs), now(section.endMs))
+                    if piece.endMs > piece.startMs { pieces.append((index, piece)) }
+                }
+            }
             // The same footage can play more than once: the clip itself decides, then the nearest one on the timeline.
-            let origins = old.entries.filter {
-                $0.sourceId == target.sourceId && $0.sourceIn < target.sourceOut && target.sourceIn < $0.sourceOut
+            let origins = target.isFrozen ? [] : old.entries.filter {
+                !$0.isFrozen && $0.sourceId == target.sourceId && $0.sourceIn < target.sourceOut && target.sourceIn < $0.sourceOut
             }.sorted {
                 ($0.cutID != target.cutID ? 1 : 0, distance($0, target)) < ($1.cutID != target.cutID ? 1 : 0, distance($1, target))
             }

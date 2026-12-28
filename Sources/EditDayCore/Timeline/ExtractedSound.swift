@@ -40,7 +40,7 @@ public enum ExtractedSound {
             let kept = Set(mix.tracks.map(\.id))
             guard !mine.isEmpty, mine.allSatisfy({ kept.contains($0.id) }),
                   let first = mix.tracks.firstIndex(where: { $0.id == mine[0].id }) else { continue }
-            let here = new.entries.filter { $0.sourceId == origin.source }.sorted { $0.sourceIn < $1.sourceIn }
+            let here = new.entries.filter { !$0.isFrozen && $0.sourceId == origin.source }.sorted { $0.sourceIn < $1.sourceIn }
             var pieces = mine.compactMap { one in range(of: one, on: old).map { Piece(range: $0, settings: one, made: [(one, $0)]) } }
                 .sorted { $0.range.lowerBound < $1.range.lowerBound }
             restore(into: &pieces, added: added(origin.source, old: old, new: new), origin: origin)
@@ -71,7 +71,7 @@ public enum ExtractedSound {
                 return origin.start...(origin.start + length)
             }.filter { sound in
                 // Only where the camera was silenced for it.
-                before.contains { $0.source == source && $0.includeAudio == false && $0.in < sound.upperBound && $0.out > sound.lowerBound }
+                before.contains { $0.freeze == nil && $0.source == source && $0.includeAudio == false && $0.in < sound.upperBound && $0.out > sound.lowerBound }
             }
             let edges = Set(sounds.flatMap { [$0.lowerBound, $0.upperBound] }).sorted()
             guard !edges.isEmpty else { continue }
@@ -88,7 +88,7 @@ public enum ExtractedSound {
     /// Gives one end of a clip to the neighbour that is heard (or muted) as it should be, or makes it a clip of its own.
     private static func setSound(_ part: ClosedRange<Double>, source: String, muted: Bool, cuts: inout [Cut]) {
         guard let i = cuts.firstIndex(where: {
-            $0.source == source && $0.in <= part.lowerBound + 1e-6 && $0.out >= part.upperBound - 1e-6
+            $0.freeze == nil && $0.source == source && $0.in <= part.lowerBound + 1e-6 && $0.out >= part.upperBound - 1e-6
         }), (cuts[i].includeAudio == false) != muted else { return }
         let cut = cuts[i], starts = part.lowerBound - cut.in <= CutEditor.sliver, ends = cut.out - part.upperBound <= CutEditor.sliver
         // A clip of its own is as the user left it.
@@ -97,19 +97,22 @@ public enum ExtractedSound {
         piece.includeAudio = muted ? false : nil
         piece.id = CutEditor.freshId(&ids)
         if ends {
+            cuts[i] = cut.piece(last: false)
             cuts[i].out = part.lowerBound
-            piece.transition = nil
+            piece = piece.piece(first: false)
             piece.in = part.lowerBound
             piece.outputStart = cut.outputStart.map { $0 + (part.lowerBound - cut.in) / cut.effectiveSpeed }
-            if i + 1 < cuts.count, cuts[i + 1].source == source, abs(cuts[i + 1].in - cut.out) < tolerance, piece.hasSameSettings(as: cuts[i + 1]) {
+            if i + 1 < cuts.count, cuts[i + 1].source == source, abs(cuts[i + 1].in - cut.out) < tolerance, piece.continues(into: cuts[i + 1]) {
                 cuts[i + 1].in = piece.in
                 cuts[i + 1].outputStart = piece.outputStart
             } else { cuts.insert(piece, at: i + 1) }
         } else {
             cuts[i].in = part.upperBound
             cuts[i].outputStart = cut.outputStart.map { $0 + (part.upperBound - cut.in) / cut.effectiveSpeed }
+            cuts[i].fades = cut.fades?.halves.right
+            piece = piece.piece(last: false)
             piece.out = part.upperBound
-            if i > 0, cuts[i - 1].source == source, abs(cuts[i - 1].out - cut.in) < tolerance, piece.hasSameSettings(as: cuts[i - 1]) {
+            if i > 0, cuts[i - 1].source == source, abs(cuts[i - 1].out - cut.in) < tolerance, cuts[i - 1].continues(into: piece) {
                 cuts[i - 1].out = piece.out
             } else {
                 cuts[i].transition = nil
@@ -124,7 +127,7 @@ public enum ExtractedSound {
         let low = origin.start + (track.trimIn ?? 0), high = origin.start + min(length, track.trimOut ?? length)
         guard low.isFinite, high.isFinite, high > low else { return nil }
         let sits = map.entries.contains { entry in
-            entry.sourceId == origin.source && entry.speed == 1 && low >= entry.sourceIn - tolerance && high <= entry.sourceOut + 0.05
+            !entry.isFrozen && entry.sourceId == origin.source && entry.speed == 1 && low >= entry.sourceIn - tolerance && high <= entry.sourceOut + 0.05
                 && abs(entry.outputStart - entry.sourceIn - (track.offset - origin.start)) < tolerance
         }
         return sits ? low...high : nil
@@ -176,7 +179,10 @@ public enum ExtractedSound {
     }
 
     private static func placed(_ piece: Piece, on entries: [TimelineMap.Entry], origin: SoundOrigin) -> [ProjectAudioTrack] {
-        let settings = piece.settings
+        var settings = piece.settings
+        settings.volumeKeyframes = piece.made.isEmpty ? settings.volumeKeyframes : VolumeCurve.joined(piece.made.map { made in
+            (made.track.volumeKeyframes, (made.range.lowerBound - origin.start)...(made.range.upperBound - origin.start))
+        })
         guard let length = settings.sourceDuration else { return [] }
         var spans: [(range: ClosedRange<Double>, offset: Double)] = []
         for entry in entries {

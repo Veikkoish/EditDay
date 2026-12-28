@@ -16,6 +16,7 @@ struct MarkFollower: Sendable {
     }
 
     func follow(_ seeds: [MarkSeed], on clip: MarkClip) async throws(PipelineError) -> Result {
+        guard clip.still == nil else { throw .user("a freeze frame does not move; its marks need no following") }
         guard !clip.isPhoto else { throw .user("a photo does not move; its marks need no following") }
         guard let url = clip.url else { throw .user("the file of \(clip.id) is missing") }
         try await Self.checkLength(clip, url)

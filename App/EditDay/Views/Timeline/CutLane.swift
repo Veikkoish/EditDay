@@ -19,7 +19,7 @@ struct CutLane: View {
                     .fill(Lane.picture.opacity(selected ? 0.75 : i.isMultiple(of: 2) ? 0.38 : 0.26))
                     .overlay {
                         if let url = model.content.inputs.sources[entry.sourceId] {
-                            TimelineFilmstrip(url: url, from: entry.sourceIn, to: entry.sourceOut,
+                            TimelineFilmstrip(url: url, from: entry.shownRange.lowerBound, to: entry.shownRange.upperBound,
                                 cacheDirectory: model.paths.cacheDir.appendingPathComponent("posters"))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                                 .overlay { Lane.picture.opacity(0.30).clipShape(RoundedRectangle(cornerRadius: 4)) }
@@ -28,7 +28,7 @@ struct CutLane: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.picture, lineWidth: 1.5))
                     .overlay(alignment: .leading) {
                         if width + min(0, x) > 45 {
-                            Text("\(model.timeline.isReversed(target) ? "◀ " : "")\(sourceName(entry.sourceId)) • \(i + 1)")
+                            Text("\(entry.isFrozen ? "❄︎ " : model.timeline.isReversed(target) ? "◀ " : "")\(sourceName(entry.sourceId)) • \(i + 1)")
                                 .font(.system(size: 10, weight: .medium)).shadow(color: Color(nsColor: .textBackgroundColor), radius: 2).lineLimit(1).padding(.leading, 10).offset(x: max(0, -x))
                         }
                     }
@@ -47,7 +47,7 @@ struct CutLane: View {
                     .contextMenu { ClipMenu(timeline: model.timeline, target: target) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityIdentifier("clip-\(entry.cutID)")
-                    .accessibilityLabel("Video clip \(i + 1)")
+                    .accessibilityLabel(entry.isFrozen ? "Freeze frame \(i + 1)" : "Video clip \(i + 1)")
                     .accessibilityValue(selected ? "selected" : "not selected")
                     .accessibilityAddTraits(.isButton)
                     // After the clip's own element, so its keyframes stay reachable beside it.
@@ -146,6 +146,10 @@ struct ClipMenu: View {
         if !group {
             Button("Trim Start to Playhead  ⌥[") { timeline.select(target); timeline.trim(.start) }
             Button("Trim End to Playhead  ⌥]") { timeline.select(target); timeline.trim(.end) }
+        }
+        if !group, case .picture(let id) = target, !timeline.isFrozen(id) {
+            Button("Freeze Frame at Playhead  F") { timeline.select(target); timeline.freezeFrame() }
+            Button("Hold Last Picture") { timeline.freezeFrame(.end(of: id)) }
         }
         if case .graphic(let id) = target {
             Button("Copy Overlays  ⌘C") { if !group { timeline.select(target) }; timeline.copyOverlays() }

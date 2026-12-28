@@ -60,6 +60,8 @@ public struct Cut: Codable, Sendable, Equatable {
     public var crop: Crop?
     /// Playback speed multiplier (nil = 1). Output length is `(out - in) / speed`.
     public var speed: Double?
+    /// The picture stands still on this second of the source (nil = it plays). `in…out` then only say how long, see `FreezeFrame`.
+    public var freeze: Double?
     /// Basic picture adjustments (nil = untouched).
     public var adjust: ColorAdjust?
     /// Whether the grade of the whole video is drawn on it (nil = yes).
@@ -76,19 +78,29 @@ public struct Cut: Codable, Sendable, Equatable {
     public var hidden: Bool?
     /// How the video goes into this clip from the one before (nil = a plain cut).
     public var transition: ClipTransition?
+    /// Where the picture lies on the canvas, how big and how see-through (nil = it fills the canvas).
+    public var transform: OverlayTransform?
+    /// Fades of the picture from and to what is behind it, in timeline seconds. The sound does not fade.
+    public var fades: ClipFades?
+    /// Turned clockwise in degrees, filling the frame (nil = as recorded).
+    public var rotation: Double?
+    /// Mirrored left to right, and top to bottom, before it is turned (nil = as recorded).
+    public var flipX: Bool?
+    public var flipY: Bool?
     public var extras: [String: JSONValue]
 
-    /// Speed clamped to the supported range; 1 when unset or invalid.
-    public var effectiveSpeed: Double { PlaybackSpeed.clamp(speed) }
+    /// Speed clamped to the supported range; 1 when unset or invalid. A still has none.
+    public var effectiveSpeed: Double { freeze == nil ? PlaybackSpeed.clamp(speed) : 1 }
 
     /// Everything but the footage and place matches, so two neighbours can become one clip. A transition between them
-    /// does not count: it goes with the cut it was on.
+    /// does not count: it goes with the cut it was on. Nor do fades: `continues(into:)` looks at those.
     func hasSameSettings(as other: Self) -> Bool {
-        crop == other.crop && includeAudio == other.includeAudio && extras == other.extras
+        crop == other.crop && freeze == other.freeze && includeAudio == other.includeAudio && extras == other.extras
             && effectiveSpeed == other.effectiveSpeed && adjust == other.adjust
             && videoGrade ?? true == other.videoGrade ?? true && zoomKeyframes == other.zoomKeyframes
             && highlights ?? [] == other.highlights ?? [] && stabilize == other.stabilize && punchIn == other.punchIn
-            && hidden ?? false == other.hidden ?? false
+            && hidden ?? false == other.hidden ?? false && transform ?? .init() == other.transform ?? .init()
+            && orientation == other.orientation
     }
 
     public init(
@@ -111,6 +123,7 @@ public struct Cut: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case id, source, `in`, out, crop, outputStart, includeAudio, speed, adjust, videoGrade, zoomKeyframes, highlights, stabilize, punchIn, hidden, transition
+        case transform, fades, rotation, flipX, flipY, freeze
     }
 
     public init(from decoder: any Decoder) throws {
@@ -131,6 +144,12 @@ public struct Cut: Codable, Sendable, Equatable {
         punchIn = try c.decodeIfPresent(PunchIn.self, forKey: .punchIn)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
         transition = try c.decodeIfPresent(ClipTransition.self, forKey: .transition)
+        transform = try c.decodeIfPresent(OverlayTransform.self, forKey: .transform)
+        fades = try c.decodeIfPresent(ClipFades.self, forKey: .fades)
+        rotation = try c.decodeIfPresent(Double.self, forKey: .rotation)
+        flipX = try c.decodeIfPresent(Bool.self, forKey: .flipX)
+        flipY = try c.decodeIfPresent(Bool.self, forKey: .flipY)
+        freeze = try c.decodeIfPresent(Double.self, forKey: .freeze)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -152,6 +171,12 @@ public struct Cut: Codable, Sendable, Equatable {
         try c.encodeIfPresent(punchIn, forKey: .punchIn)
         try c.encodeIfPresent(hidden, forKey: .hidden)
         try c.encodeIfPresent(transition, forKey: .transition)
+        try c.encodeIfPresent(transform, forKey: .transform)
+        try c.encodeIfPresent(fades, forKey: .fades)
+        try c.encodeIfPresent(rotation, forKey: .rotation)
+        try c.encodeIfPresent(flipX, forKey: .flipX)
+        try c.encodeIfPresent(flipY, forKey: .flipY)
+        try c.encodeIfPresent(freeze, forKey: .freeze)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

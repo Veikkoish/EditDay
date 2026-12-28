@@ -115,9 +115,9 @@ public enum PrecisionOverlay {
 
     static func sourceTime(_ t: Double, _ map: TimelineMap, _ source: String) -> Double? {
         let entries = map.entries.filter { $0.outputStart <= t && t <= $0.outputEnd }
-        guard entries.count == 1, let e = entries.first, e.sourceId == source else { return nil }
+        guard entries.count == 1, let e = entries.first, !e.isFrozen, e.sourceId == source else { return nil }
         let time = e.sourceIn + (t - e.outputStart) * e.speed
-        return map.entries.filter { $0.sourceId == source && $0.sourceIn <= time && time <= $0.sourceOut }.count == 1
+        return map.entries.filter { !$0.isFrozen && $0.sourceId == source && $0.sourceIn <= time && time <= $0.sourceOut }.count == 1
             ? time : nil
     }
 

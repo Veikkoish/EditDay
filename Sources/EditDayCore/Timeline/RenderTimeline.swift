@@ -17,6 +17,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var includeAudio: Bool?
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
+        /// As in `Cut.freeze`.
+        public var freeze: Double?
         public var adjust: ColorAdjust?
         /// As in `Cut.videoGrade`.
         public var videoGrade: Bool?
@@ -33,6 +35,10 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var hidden: Bool?
         /// From the segment before (`joins` says what is drawn).
         public var transition: ClipTransition?
+        /// Valid, and only when they change the picture.
+        public var transform: OverlayTransform?
+        public var fades: ClipFades?
+        public var orientation: ClipOrientation?
         public init(sourceId: String, sourceIn: Double, sourceOut: Double, outputStart: Double, cropMode: String = "center") {
             self.init(sourceId: sourceId, sourceIn: sourceIn, sourceOut: sourceOut, outputStart: outputStart,
                       cropMode: cropMode, includeAudio: nil)
@@ -45,6 +51,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
             self.speed = PlaybackSpeed.clamp(speed); self.adjust = adjust; self.zoomKeyframes = zoomKeyframes
         }
         public var sourceSpan: Double { sourceOut - sourceIn }
+        /// What is shown of the source: a still shows one moment of it.
+        public var shownRange: ClosedRange<Double> { freeze.map { $0...$0 } ?? sourceIn...max(sourceIn, sourceOut) }
         public var duration: Double { sourceSpan / speed }
         public var outputEnd: Double { outputStart + duration }
     }
@@ -186,6 +194,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var captionsHidden: Bool?
     /// Nil when captions stand still.
     public var captionLook: CaptionLook?
+    /// When somebody speaks. Set only when a sound goes down under it.
+    public var speech: HeardSpeech?
     public var shownCaptions: [Caption] { captionsHidden == true ? [] : captions }
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
@@ -197,7 +207,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade, captionsHidden, captionLook
+        case width, height, fps, segments, captions, cutaways, compositionSections, background, sequenceEnd, grade, captionsHidden, captionLook, speech
     }
 
     public init(from decoder: any Decoder) throws {
@@ -214,6 +224,7 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         grade = try c.decodeIfPresent(ColorAdjust.self, forKey: .grade)
         captionsHidden = try c.decodeIfPresent(Bool.self, forKey: .captionsHidden)
         captionLook = try c.decodeIfPresent(CaptionLook.self, forKey: .captionLook)
+        speech = try c.decodeIfPresent(HeardSpeech.self, forKey: .speech)
     }
 
     public var duration: Double { max(segments.last?.outputEnd ?? 0, sequenceEnd ?? 0) }

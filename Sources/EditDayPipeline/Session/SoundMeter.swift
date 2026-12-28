@@ -7,8 +7,10 @@ public enum SoundMeter {
         public var spans: [WaveformSpan]
         public var peaks: [UInt8]
         public var level: TrackLevel
-        public init(spans: [WaveformSpan], peaks: [UInt8], level: TrackLevel) {
-            self.spans = spans; self.peaks = peaks; self.level = level
+        /// Fades, volume points and ducking.
+        public var envelope: TrackEnvelope?
+        public init(spans: [WaveformSpan], peaks: [UInt8], level: TrackLevel, envelope: TrackEnvelope? = nil) {
+            self.spans = spans; self.peaks = peaks; self.level = level; self.envelope = envelope
         }
     }
 
@@ -19,7 +21,7 @@ public enum SoundMeter {
         let loudest = sounds.map { sound -> Double in
             guard let span = sound.spans.first(where: { $0.range.contains(time) }),
                   let peak = span.peak(sound.peaks, from: time, to: time + 0.05) else { return 0 }
-            return Double(peak) / 255 * Double(sound.level.volume)
+            return Double(peak) / 255 * Double(sound.level.volume) * (sound.envelope?.gain(at: span.recording(at: time), output: time) ?? 1)
         }.max() ?? 0
         guard loudest > 0 else { return 0 }
         return min(1, max(0, 1 - 20 * log10(loudest) / floorDB))

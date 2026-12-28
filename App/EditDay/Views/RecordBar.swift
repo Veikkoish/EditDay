@@ -1,3 +1,4 @@
+import EditDayCore
 import EditDayMedia
 import EditDayPipeline
 import SwiftUI
@@ -94,7 +95,7 @@ struct RecordBar: View {
             let base = model.base
             return await model.commit { session throws(PipelineError) in
                 try await session.importAudio(file: file, referenceSource: nil, expected: base,
-                                              name: "Voice-over", startOffset: time)
+                                              name: ProjectAudioTrack.voiceOverName, startOffset: time, voice: true)
             }
         })
     }

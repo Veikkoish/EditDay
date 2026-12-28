@@ -24,7 +24,7 @@ struct Mixer: View {
                 MixerRow(name: "Camera", label: "A1", level: mix.camera, solo: solo.map { $0 == .camera }, still: still,
                          meter: MixerMeter(model: model, row: nil, now: now), base: { model.base }) { level, base in
                     update(base) { $0.camera = level }
-                } toggleSolo: { toggle(.camera) } more: { EmptyView() }
+                } toggleSolo: { toggle(.camera) } more: { EmptyView() } duck: { EmptyView() }
                 ForEach(Array(timeline.audioRows.enumerated()), id: \.element.first?.id) { index, tracks in
                     let ids = Set(tracks.map(\.id))
                     MixerRow(name: name(tracks), label: "A\(index + 2)", level: level(tracks), solo: solo.map { $0 == .tracks(ids) }, still: still,
@@ -36,6 +36,15 @@ struct Mixer: View {
                         }
                     } toggleSolo: { toggle(.tracks(ids)) } more: {
                         ForEach(tracks) { MixerTrackDetails(model: model, track: $0) }
+                    } duck: {
+                        let music = tracks.filter { !$0.isVoice }
+                        if !music.isEmpty {
+                            DuckControl(name: name(music), duck: music.lazy.compactMap(\.duck).first, note: model.duckNote, still: still, base: { model.base }) { by, base in
+                                update(base) { mix in
+                                    for i in mix.tracks.indices where music.contains(where: { $0.id == mix.tracks[i].id }) { mix.tracks[i].setDuck(by) }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -80,7 +89,7 @@ struct Mixer: View {
 }
 
 /// One row: name, M, S, level and meter. The slider shows the value while it is dragged and saves once, on release.
-struct MixerRow<Meter: View, More: View>: View {
+struct MixerRow<Meter: View, More: View, Duck: View>: View {
     let name: String
     let label: String
     let level: TrackLevel
@@ -93,6 +102,7 @@ struct MixerRow<Meter: View, More: View>: View {
     let save: (TrackLevel, EditBase) -> Void
     let toggleSolo: () -> Void
     @ViewBuilder let more: () -> More
+    @ViewBuilder let duck: () -> Duck
     @State private var showMore = false
 
     private var silent: Bool { solo.map { !$0 } ?? level.muted }
@@ -118,6 +128,7 @@ struct MixerRow<Meter: View, More: View>: View {
             }
             LevelSlider(name: name, level: level, still: still, base: base, save: save)
             meter
+            duck()
         }
         .padding(12)
         .background(Surface.raised, in: RoundedRectangle(cornerRadius: 8))

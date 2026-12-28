@@ -27,7 +27,10 @@ public extension RenderTimeline {
         joins.map { join in
             let segment = segments[join.index]
             guard join.isJoin, join.index > 0, segments[join.index - 1].sourceId == segment.sourceId else { return (segment, .other) }
-            let runsOn = abs(segments[join.index - 1].sourceOut - segment.sourceIn) < 1e-3
+            let before = segments[join.index - 1]
+            // Into and out of a still the picture may be a frame or two apart.
+            let slack = before.freeze ?? segment.freeze == nil ? 1e-3 : 0.1
+            let runsOn = abs((before.freeze ?? before.sourceOut) - (segment.freeze ?? segment.sourceIn)) < slack
             return (segment, runsOn || join.isDrawn ? .same : .jump)
         }
     }

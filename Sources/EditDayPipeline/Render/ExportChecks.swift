@@ -195,12 +195,12 @@ public enum ExportChecks {
     }
 
     /// Stretches where neither the main track nor a full-screen picture draws anything. A motion graphic counts as a picture:
-    /// a title on black is a choice. A hidden clip draws nothing. `pictureEnds`: where a source's picture stops, when its sound goes on.
+    /// a title on black is a choice. A hidden clip draws nothing, nor does one that is see-through or moved out of the picture. `pictureEnds`: where a source's picture stops, when its sound goes on.
     static func gaps(_ timeline: RenderTimeline, pictureEnds: [String: Double] = [:]) -> [ExportIssue] {
         guard !timeline.segments.isEmpty, timeline.fps > 0 else { return [] }
-        var covered = timeline.segments.filter { $0.hidden != true }.map { s in
+        var covered = timeline.segments.filter { !$0.isNeverSeen }.map { s in
             // Cameras often record a little more sound than picture.
-            let missing = pictureEnds[s.sourceId].map { s.sourceOut - max(s.sourceIn, $0) } ?? 0
+            let missing = s.freeze != nil ? 0 : pictureEnds[s.sourceId].map { s.sourceOut - max(s.sourceIn, $0) } ?? 0
             return s.outputStart...max(s.outputStart, missing > 0.1 ? s.outputEnd - missing / s.speed : s.outputEnd)
         }
         for c in timeline.cutaways where c.kind == "motion"

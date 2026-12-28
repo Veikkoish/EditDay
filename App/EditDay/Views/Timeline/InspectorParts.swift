@@ -67,7 +67,7 @@ struct InspectorHeader: View {
 
     private var kind: String {
         switch target {
-        case .picture: return "Video clip"
+        case .picture(let id): return timeline.isFrozen(id) ? "Freeze frame" : "Video clip"
         case .audio(let id):
             let row = timeline.audioRows.firstIndex { $0.contains { $0.id == id } }
             return row.map { "Audio · A\($0 + 2)" } ?? "Audio"

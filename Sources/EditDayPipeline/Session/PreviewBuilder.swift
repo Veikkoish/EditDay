@@ -148,8 +148,10 @@ extension PreviewBuilder {
             guard var cut = TimelineBuilder.effectiveCuts(project).first(where: { $0.id == id }),
                   let source = project.sources.first(where: { $0.id == cut.source }) else { throw .user("Clip no longer available.") }
             cut.in = 0
-            cut.out = max(source.duration, cut.out)
+            cut.out = max(cut.freeze == nil ? source.duration : FreezeFrame.range.upperBound, cut.out)
             cut.outputStart = nil
+            // They belong to the clip's ends, which are being chosen here.
+            cut.fades = nil
             project.cuts = [cut]
             project.cutaways = []
             project.audioMix = nil

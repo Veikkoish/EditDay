@@ -63,7 +63,7 @@ extension AgentEdits {
         do throws(MediaError) {
             // Enough pixels for the part that is shown.
             let part = min(region.width, region.height, clip.crop.width, clip.crop.height, 0.6)
-            whole = try await SourceStill.image(file, time: clip.isPhoto ? nil : local + clip.fileOffset, maxSize: LookPicture.longSide / part)
+            whole = try await SourceStill.image(file, time: clip.isPhoto ? nil : clip.fileTime(local), maxSize: LookPicture.longSide / part)
         } catch { throw .media(error) }
         let w = Double(whole.width), h = Double(whole.height), crop = clip.crop
         guard let picture = crop == .full ? whole
@@ -86,7 +86,7 @@ extension AgentEdits {
         mark.name = name.flatMap(Cutaway.cleanName)
         look.apply(to: &mark)
         var notes: [String] = []
-        if following, !clip.isPhoto {
+        if following, !clip.standsStill {
             let found = try await follower.follow([seed], on: clip)
             mark.path = found.path
             notes = found.notes
@@ -102,6 +102,7 @@ extension AgentEdits {
         var mark = try Self.mark(markID, in: before, clip: id)
         let seed = MarkSeed(time: try clip.local(spot.time), rect: .around(spot.points), points: spot.isBox ? nil : spot.points)
         var notes: [String] = []
+        if clip.standsStill { mark.path = nil }
         if let path = mark.path {
             let found = try await follower.follow(path.seeds.filter { abs($0.time - seed.time) > 0.1 } + [seed], on: clip)
             mark.path = found.path

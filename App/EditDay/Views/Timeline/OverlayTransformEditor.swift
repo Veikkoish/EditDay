@@ -23,11 +23,13 @@ struct OverlayTransformEditor: View {
                     .controlSize(.small)
                     .disabled(value.isIdentity || (!context.keys.isEmpty && context.localTime == nil))
                 }
-                control("Size", \.scale, 0.1...4, value: value, context: context)
-                control("Opacity", \.opacity, 0...1, value: value, context: context)
-                place(value, context)
-                control("Horizontal", \.x, -2...2, value: value, context: context)
-                control("Vertical", \.y, -2...2, value: value, context: context)
+                TransformSliders(value: value, still: still, change: { key, newValue in
+                    if base == nil { base = model.base; editing = context; model.playback.pause() }
+                    var next = draft ?? value
+                    next[keyPath: key] = newValue
+                    draft = next
+                }, end: finish) { place(value, context) }
+                    .disabled(!context.keys.isEmpty && context.localTime == nil)
                 KeyframeControls(times: context.times, now: model.playback.time, grid: context.editing.grid,
                     canInsert: context.localTime != nil, interpolation: context.index.map { context.keys[$0].interpolation },
                     insertOrRemove: { toggle(context) },
@@ -43,18 +45,6 @@ struct OverlayTransformEditor: View {
         }
     }
 
-    private func control(_ title: String, _ key: WritableKeyPath<OverlayTransform, Double>, _ range: ClosedRange<Double>,
-                         value: OverlayTransform, context: OverlayKeyContext) -> some View {
-        InspectorSlider(title: title, value: value[keyPath: key], range: range, text: value[keyPath: key].formatted(.percent.precision(.fractionLength(0))),
-                        still: still, labelWidth: 64, change: { newValue in
-            if base == nil { base = model.base; editing = context; model.playback.pause() }
-            var next = draft ?? value
-            next[keyPath: key] = newValue
-            draft = next
-        }, end: finish)
-        .disabled(!context.keys.isEmpty && context.localTime == nil)
-    }
-
     /// Top, middle or bottom, for graphics small enough to have a place.
     @ViewBuilder private func place(_ value: OverlayTransform, _ context: OverlayKeyContext) -> some View {
         if let box = model.content.editing.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
@@ -67,7 +57,6 @@ struct OverlayTransformEditor: View {
                     model.editOverlayTransform(GraphicFootprint.placed(box, value, at: place), id: cutaway.id, context: context, base: model.base)
                 }, label: { $0.rawValue.capitalized }, horizontalPadding: 8)
             }
-            .disabled(!context.keys.isEmpty && context.localTime == nil)
         }
     }
 

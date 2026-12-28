@@ -54,13 +54,13 @@ public enum PrecisionPicture {
             guard entries.count == cuts.count else { throw Failure("Picture timing is invalid.") }
             for index in (first + 1)...last {
                 let left = cuts[index - 1], right = cuts[index]
-                guard left.source == right.source, abs(left.out - right.in) <= 1e-9,
+                guard left.source == right.source, left.freeze != nil || abs(left.out - right.in) <= 1e-9,
                       abs(entries[index - 1].outputEnd - entries[index].outputStart) <= 1e-9,
-                      left.hasSameSettings(as: right) else {
+                      left.continues(into: right) else {
                     throw Failure("Join requires continuous footage from one source with matching clip settings.")
                 }
             }
-            cuts[first].out = cuts[last].out
+            for index in (first + 1)...last { cuts[first].append(cuts[index]) }
             cuts.removeSubrange((first + 1)...last)
             project.cuts = cuts
             return true
@@ -89,11 +89,12 @@ public enum PrecisionPicture {
             guard time - start >= minimum - 1e-9, end - time >= minimum - 1e-9 else {
                 throw Failure("Place the playhead at least one frame inside both picture edges.")
             }
-            var right = cuts[i].laterPiece()
+            var right = cuts[i].piece(first: false)
             var ids = Set(cuts.map(\.id))
             right.id = CutEditor.freshId(&ids)
-            right.in = entry.source(atOutput: time)
+            right.in = entry.cutTime(atOutput: time)
             if right.outputStart != nil { right.outputStart = time }
+            cuts[i] = cuts[i].piece(last: false)
             cuts[i].out = right.in
             cuts.insert(right, at: i + 1)
         case .delete:
@@ -117,15 +118,16 @@ public enum PrecisionPicture {
             let previousEnd = i > 0 ? map.entries[i - 1].outputEnd : 0
             let nextStart = i + 1 < map.entries.count ? map.entries[i + 1].outputStart : .infinity
             if edge == .start {
-                new = max(previousEnd, start - entry.sourceIn / entry.speed, min(proposed, end - minimum))
+                new = max(previousEnd, start - entry.roomBefore, min(proposed, end - minimum))
                 cuts[i].in = sourceTime(new)
                 cuts[i].outputStart = new
             } else {
-                new = min(nextStart, end + (source.duration - entry.sourceOut) / entry.speed, max(proposed, start + minimum))
+                new = min(nextStart, end + entry.roomAfter(source.duration), max(proposed, start + minimum))
                 cuts[i].out = sourceTime(new)
             }
             guard abs(old - new) > 1e-9, (cuts[i].out - cuts[i].in) / entry.speed >= minimum - 1e-9
             else { throw Failure("Picture edge is already at its limit.") }
+            cuts[i].settleStill()
             for n in cuts.indices where n != i || edge != .start {
                 cuts[n].outputStart = map.entries[n].outputStart
             }
@@ -212,7 +214,8 @@ extension PrecisionPicture {
         var gaps: [Range<Double>] = []
         let kept = Dictionary(uniqueKeysWithValues: Set(longer.entries.map(\.sourceId)).map { ($0, shorter.keptRanges(for: $0)) })
         let repeated = Set(kept.keys.filter { !restoring && old.playsTwice($0) })
-        for entry in longer.entries {
+        // Words are cut and restored, never a still: it has none.
+        for entry in longer.entries where !entry.isFrozen {
             var cursor = entry.sourceIn
             func gap(to end: Double) {
                 guard end > cursor + 1e-9 else { return }
@@ -251,6 +254,8 @@ extension PrecisionPicture {
     /// Puts a new cut list of one recording, `duration` seconds long, in place of the old one. What was placed on the footage moves
     /// along: first as if all of the recording were back, then for what the new cuts leave out.
     public static func replaceCuts(_ project: inout Project, with cuts: [Cut], duration: Double) {
+        let stills = FreezeFrame.takeOut(of: &project)
+        defer { FreezeFrame.putBack(stills, into: &project) }
         var before = project
         guard playsInOrder(project), let source = cuts.first?.source else {
             project.cuts = cuts

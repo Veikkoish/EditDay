@@ -85,7 +85,7 @@ public struct AgentPolicy: Sendable {
     private static let commands: [String: Rule] = [
         "status": .any, "here": .any, "timeline": .any, "transcript": .any, "check": .any, "doctor": .any, "usage": .any, "history": .any,
         "eval": .any, "suggest": .any, "set": .any, "text": .any, "words": .any, "undo": .any, "frame": .any, "sheet": .any,
-        "look": .any, "mask": .any, "marks": .any, "camera": .any, "keyframes": .any, "stabilize": .any, "transition": .any, "reframe": .any, "punch": .any, "grade": .any,
+        "look": .any, "mask": .any, "marks": .any, "camera": .any, "keyframes": .any, "stabilize": .any, "transition": .any, "reframe": .any, "punch": .any, "freeze": .any, "grade": .any,
         "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "script": .any, "layout": .any, "background": .any,
         "render": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
         "motion": .only(["templates", "add", "render"]),

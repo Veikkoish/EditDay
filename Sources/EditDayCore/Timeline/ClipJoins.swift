@@ -92,15 +92,6 @@ extension ClipJoin {
     }
 }
 
-public extension Cut {
-    /// The part of this clip after its first piece, when it is divided. The transition leads into the beginning only.
-    func laterPiece() -> Cut {
-        var piece = self
-        piece.transition = nil
-        return piece
-    }
-}
-
 public extension Project {
     /// Changes the transitions into the clips `ids`; nil = at every join. `change` gets what is there now and returns what
     /// comes instead, nil for a plain cut. A clip that nothing comes before, or that has a gap before it, gets no new one,

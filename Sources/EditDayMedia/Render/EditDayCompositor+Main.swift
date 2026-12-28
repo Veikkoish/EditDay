@@ -65,8 +65,10 @@ extension EditDayCompositor {
         section.map { Self.sectionBackground($0, bounds: frame.bounds) } ?? CIImage(color: .black).cropped(to: frame.bounds)
     }
 
-    /// A main clip on the canvas with its framing, grade and marks. See-through around the person in a cutout section,
-    /// and around a picture that a section makes smaller. Nil when nothing of it is shown.
+    /// A main clip on the canvas: its recording steadied, framed, mirrored and turned in one go, then graded, zoomed by its keys
+    /// and marked; that finished picture is placed and faded (`transformedOverlay`, as for overlays), and last comes the layout.
+    /// See-through around the person in a cutout section, and around a picture that does not fill the canvas. Nil when nothing
+    /// of it is shown.
     func mainPicture(_ clip: MainClip, section: CompositionSection?, _ frame: FrameContext) throws(MissingMatte) -> CIImage? {
         let canvas = frame.canvas, request = frame.request
         guard section?.mode != .hidden, clip.isShown, let source = picture(clip.trackID, request) else { return nil }
@@ -76,19 +78,25 @@ extension EditDayCompositor {
         if let id = clip.cutID { person = Self.graded(person, by: frame.grades, of: GradeSet.key(cut: id), canvas: canvas) }
         let zoom = clip.zoom(at: frame.time)
         let marks = { self.clipMarks(clip, on: $0, time: frame.time, zoom: zoom, canvas: canvas, renderID: frame.instruction.renderID, steady: moved, view: view) }
+        // A clip that fills the canvas, not fading now, is drawn exactly as before there were places and fades.
+        let plain = clip.isPlain(at: frame.time), fade = clip.fade(at: frame.time)
+        let placed = { (image: CIImage) in
+            plain ? image : Self.transformedOverlay(image.cropped(to: frame.bounds), box: frame.bounds, transform: clip.place, canvas: canvas, fade: fade)
+        }
         if let section {
             // In a section the picture is moved and scaled, and its marks with it.
             let subject = sectionSubject(section, person: person, cutout: clip.cutout, request: request, canvas: canvas, zoom: zoom,
-                                         steady: moved, view: view, marks: marks)
+                                         steady: moved, view: view, marks: marks, placed: placed)
             if subject == nil, clip.cutout != nil { throw MissingMatte() }
             return subject
         }
+        // Without a new place the background is in the picture that fades: a spotlight dims it too, and must not jump at the end.
         if let cutout = clip.cutout, cutout.background != nil,
            let masked = cutoutImage(cutout, person: person, request: request, renderID: frame.instruction.renderID, canvas: canvas,
-                                    zoom: zoom, steady: moved, view: view) {
-            return marks(masked)
+                                    zoom: zoom, steady: moved, view: view, apart: clip.place?.moves == true, placed: plain ? nil : { placed(marks($0)) }) {
+            return plain ? marks(masked) : masked
         }
-        return marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: backdrop(nil, frame)))
+        return placed(marks(Self.zoom(person, scale: zoom, canvas: canvas).composited(over: backdrop(nil, frame))))
     }
 }
 

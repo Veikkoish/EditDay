@@ -174,6 +174,10 @@ public struct RenderProject: Sendable {
         var timeline = inputs.timeline
         let subtitleText = subtitles ? Subtitles.srt(timeline.shownCaptions) : nil
         if !captions { timeline.captions = [] }
+        let mix = project.audioMix?.forPlatform(platform)
+        // A voice-over that is left out for this platform is no reason to turn the music down.
+        if let mix, mix != project.audioMix { timeline.speech = inputs.speech(in: mix) }
+        if let note = inputs.duckNote { motionNotes.append(note) }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         let sources = inputs.sources
 
@@ -195,7 +199,7 @@ public struct RenderProject: Sendable {
             let built = try await CompositionBuilder.build(
                 timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
                 renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout, steady: steady, faces: faces,
-                audio: project.audioMix?.forPlatform(platform), projectDir: projectDir)
+                audio: mix, projectDir: projectDir)
             notes = built.cutawayNotes
             drawn = built.drawnCutaways
             report = try await Exporter.export(

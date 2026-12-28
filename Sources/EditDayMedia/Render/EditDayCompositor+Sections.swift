@@ -12,10 +12,11 @@ extension EditDayCompositor {
     }
 
     /// Mask in canvas coordinates first. Transform the resulting premultiplied image
-    /// once, so the edges stay registered even at fractional scales.
+    /// once, so the edges stay registered even at fractional scales. The clip's own place is inside the layout's frame.
     func sectionSubject(_ section: CompositionSection, person: CIImage, cutout: CutoutLayer?,
                         request: AVAsynchronousVideoCompositionRequest, canvas: CGSize, zoom: Double = 1,
-                        steady: AffineMap? = nil, view: CameraView? = nil, marks: (CIImage) -> CIImage = { $0 }) -> CIImage? {
+                        steady: AffineMap? = nil, view: CameraView? = nil, marks: (CIImage) -> CIImage = { $0 },
+                        placed: (CIImage) -> CIImage = { $0 }) -> CIImage? {
         let bounds = CGRect(origin: .zero, size: canvas)
         var subject = person
         if section.mode == .cutout {
@@ -34,6 +35,7 @@ extension EditDayCompositor {
         } else {
             subject = marks(Self.zoom(person, scale: zoom, canvas: canvas))
         }
+        subject = placed(subject)
         let scale = section.scale
         let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
                                           tx: (section.centerX - scale / 2) * canvas.width,

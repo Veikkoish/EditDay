@@ -7,9 +7,14 @@ import Foundation
 public enum MediaPoster {
     /// Fixed-size sample set, independent of timeline zoom. PosterCache reuses decoded frames on disk.
     public static func filmstrip(_ url: URL, from: Double, to: Double, cacheDirectory: URL, count: Int = 7) async -> [CGImage] {
-        guard from.isFinite, to.isFinite, from >= 0, to > from else { return [] }
+        guard from.isFinite, to.isFinite, from >= 0, to >= from else { return [] }
         let count = min(8, max(1, count))
         let cache = PosterCache(directory: cacheDirectory)
+        // A picture that stands still.
+        if to == from {
+            guard let image = await cache.image(url, maxSize: 160, videoTime: from) else { return [] }
+            return Array(repeating: image, count: count)
+        }
         var result: [CGImage] = []
         for index in 0..<count {
             guard !Task.isCancelled else { return [] }

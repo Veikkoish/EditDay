@@ -188,7 +188,8 @@ extension TimelineBuilder {
     /// run of consecutive cuts that keep it. Nil when nothing is kept.
     static func outputRange(source: String, from: Double, to: Double, map: TimelineMap) -> ClosedRange<Double>? {
         var result: ClosedRange<Double>?
-        for e in map.entries {
+        // What lies over footage stays over a still in the middle of it.
+        for e in map.entries where !e.isFrozen {
             let lo = max(from, e.sourceIn), hi = min(to, e.sourceOut)
             guard e.sourceId == source, hi - lo > 1e-9 else {
                 if result != nil { break }

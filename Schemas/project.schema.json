@@ -60,7 +60,10 @@
             "trimIn": { "type": "number", "minimum": 0 }, "trimOut": { "type": "number", "minimum": 0 },
             "sourceDuration": { "type": "number", "exclusiveMinimum": 0 },
             "lane": { "type": "integer", "minimum": 0, "description": "Timeline row, 0 = A2. Absent = placed automatically." },
-            "level": { "$ref": "#/$defs/trackLevel" }, "fades": { "$ref": "#/$defs/clipFades" }
+            "level": { "$ref": "#/$defs/trackLevel" }, "fades": { "$ref": "#/$defs/clipFades" },
+            "duck": { "$ref": "#/$defs/audioDuck" },
+            "volumeKeyframes": { "type": "array", "items": { "$ref": "#/$defs/volumeKeyframe" }, "description": "Volume at moments of the recording, on top of level. Absent = the same all the time." },
+            "voice": { "type": "boolean", "description": "Whether this is somebody speaking. Absent = linked microphones, sound taken out of a clip and voice-overs are." }
           }
         } }
       }
@@ -120,11 +123,35 @@
       "type": "array", "maxItems": 16,
       "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
     },
+    "transform": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Where a finished picture lies: moved by x/y canvas fractions (positive y is down), scaled about its middle.",
+      "required": ["x", "y", "scale", "opacity"],
+      "properties": {
+        "x": { "type": "number", "minimum": -2, "maximum": 2 },
+        "y": { "type": "number", "minimum": -2, "maximum": 2 },
+        "scale": { "type": "number", "minimum": 0.1, "maximum": 4 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
     "clipFades": {
       "type": "object", "required": ["fadeIn", "fadeOut"], "additionalProperties": true,
       "properties": {
         "fadeIn": { "type": "number", "minimum": 0, "maximum": 10 },
         "fadeOut": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "audioDuck": {
+      "type": "object", "additionalProperties": true,
+      "description": "Goes down while somebody speaks. Where that is comes from the edit. Absent = never.",
+      "properties": { "by": { "type": "number", "minimum": 1, "maximum": 40, "description": "How much lower, in dB. Absent = 12." } }
+    },
+    "volumeKeyframe": {
+      "type": "object", "required": ["time", "gainDB"], "additionalProperties": true,
+      "properties": {
+        "time": { "type": "number", "description": "Seconds in the recording, like trimIn." },
+        "gainDB": { "type": "number", "minimum": -60, "maximum": 0 }
       }
     },
     "trackLevel": {
@@ -338,6 +365,12 @@
         "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes." },
         "stabilize": { "$ref": "#/$defs/stabilization" },
         "transition": { "$ref": "#/$defs/transition" },
+        "transform": { "$ref": "#/$defs/transform" },
+        "fades": { "$ref": "#/$defs/clipFades", "description": "Of the picture, in timeline seconds, from and to what is behind it. Its sound does not fade. A transition at the same end is drawn instead." },
+        "rotation": { "type": "number", "description": "Clockwise degrees as seen. The turned picture fills the frame. Absent = as recorded." },
+        "flipX": { "type": "boolean", "description": "Mirrored left to right, before it is turned." },
+        "flipY": { "type": "boolean", "description": "Mirrored top to bottom, before it is turned." },
+        "freeze": { "type": "number", "minimum": 0, "description": "A freeze frame: the picture stands still on this second of the source, silent, at speed 1. in and out then only say how long it lasts, on the clock of its zoomKeyframes and highlights. Absent = it plays." },
         "crop": { "$ref": "#/$defs/crop" }
       }
     },
@@ -524,17 +557,7 @@
           "description": "Marks drawn on a photo or video. Times are overlay-local seconds.",
           "items": { "$ref": "#/$defs/highlight" }
         },
-        "transform": {
-          "type": "object",
-          "additionalProperties": true,
-          "required": ["x", "y", "scale", "opacity"],
-          "properties": {
-            "x": { "type": "number", "minimum": -2, "maximum": 2 },
-            "y": { "type": "number", "minimum": -2, "maximum": 2 },
-            "scale": { "type": "number", "minimum": 0.1, "maximum": 4 },
-            "opacity": { "type": "number", "minimum": 0, "maximum": 1 }
-          }
-        },
+        "transform": { "$ref": "#/$defs/transform" },
         "name": { "type": "string", "description": "Shown on the timeline. Absent = named after its text, template or file." },
         "mediaOffset": { "type": "number", "minimum": 0 },
         "fades": { "$ref": "#/$defs/clipFades" },

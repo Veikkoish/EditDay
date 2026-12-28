@@ -19,7 +19,7 @@ public enum StabilizationChange: Sendable, Equatable {
         case .strength(let value):
             guard (0...1).contains(value) else { throw .user("Strength goes from 0 to 1.") }
             out.strength = value
-        case .hold(let time): out.hold = try clip.local(time ?? (clip.start + clip.end) / 2) + clip.fileOffset
+        case .hold(let time): out.hold = clip.fileTime(try clip.local(time ?? (clip.start + clip.end) / 2))
         case .smooth: out.hold = nil
         }
         return out

@@ -63,10 +63,14 @@ public enum TimelineBuilder {
                                                  includeAudio: cut.includeAudio, speed: e.speed, adjust: cut.adjust,
                                                  zoomKeyframes: cut.zoomKeyframes)
             segment.cutID = cut.id
+            segment.freeze = e.freeze
             segment.highlights = cut.highlights.map { $0.filter(\.isValid) }.flatMap { $0.isEmpty ? nil : $0 }
             segment.videoGrade = cut.videoGrade
             segment.hidden = cut.hidden
             segment.transition = cut.transition
+            segment.transform = cut.transform.flatMap { $0.isValid && !$0.isIdentity ? $0 : nil }
+            segment.fades = cut.fades.flatMap { $0.isValid && $0.fadeIn + $0.fadeOut > 0 ? $0 : nil }
+            segment.orientation = cut.orientation.isRest ? nil : cut.orientation
             segment.punchIn = cut.zoomKeyframes?.isEmpty == false ? nil : cut.punchIn.flatMap { $0.isValid ? $0 : nil }
             segment.followsFace = cut.crop?.followsFace == true ? true : nil
             segment.stabilize = cut.stabilize.flatMap { $0.isValid ? $0 : nil }
@@ -118,6 +122,9 @@ public enum TimelineBuilder {
         timeline.compositionSections = project.compositionSections ?? []
         timeline.grade = project.grade
         timeline.captionLook = CaptionLook(style)
+        if let mix = project.audioMix, mix.tracks.contains(where: \.ducks) {
+            timeline.speech = HeardSpeech.find(in: project, mix: mix, words: words, map: map)
+        }
         let visibleEnd = max(pictureEnd, audioEnd, cutaways.kept.map(\.outputEnd).max() ?? 0,
                              timeline.captions.map(\.end).max() ?? 0)
         timeline.sequenceEnd = visibleEnd > pictureEnd ? visibleEnd : nil
@@ -250,12 +257,12 @@ public enum TimelineBuilder {
     }
 
     static func exactJoin(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
-        a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) < 1e-9
+        !a.isFrozen && !b.isFrozen && a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) < 1e-9
             && abs(b.outputStart - a.outputEnd) < 1e-9
     }
 
     static func contiguous(_ a: TimelineMap.Entry, _ b: TimelineMap.Entry) -> Bool {
-        a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) <= contiguity
+        !a.isFrozen && !b.isFrozen && a.sourceId == b.sourceId && abs(b.sourceIn - a.sourceOut) <= contiguity
             && abs(b.outputStart - a.outputEnd) < 1e-9
     }
 
@@ -287,7 +294,7 @@ public enum TimelineBuilder {
             let text = overrides[index] ?? card.text
             guard !text.isEmpty, card.end > card.start,
                   let first = map.entries.firstIndex(where: {
-                      $0.sourceId == sourceId && card.start >= $0.sourceIn && card.start < $0.sourceOut
+                      !$0.isFrozen && $0.sourceId == sourceId && card.start >= $0.sourceIn && card.start < $0.sourceOut
                   }) else { return nil }
             var last = first
             while map.entries[last].sourceOut < card.end {

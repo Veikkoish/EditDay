@@ -29,6 +29,12 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     /// Set on sound extracted from a camera clip, so word cuts can follow it. See `ExtractedSound`.
     public var origin: SoundOrigin?
     public var level = TrackLevel()
+    /// Goes down under speech. Nil = never. See `HeardSpeech`, `DuckCurve`.
+    public var duck: AudioDuck?
+    /// The volume at moments of the recording, on top of `level`. Nil = the same all the time. See `VolumeCurve`.
+    public var volumeKeyframes: [VolumeKeyframe]?
+    /// Whether this is somebody speaking. Nil = worked out, see `isVoice`.
+    public var voice: Bool?
 
     /// End in output time for an independent recording, after trimming.
     public var outputEnd: Double? {
@@ -63,6 +69,9 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
         copy.lane = lane
         copy.origin = origin
         copy.level = level
+        copy.duck = duck
+        copy.volumeKeyframes = volumeKeyframes
+        copy.voice = voice
         return copy
     }
 }

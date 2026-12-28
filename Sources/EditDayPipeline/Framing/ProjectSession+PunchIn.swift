@@ -98,7 +98,8 @@ extension ProjectSession {
             guard let id = clip.cutID, let file = FaceCache.file(clip.sourceId, inputs), let track = FaceCache.track(of: file, projectDir: dir) else { continue }
             let steadied = clip.stabilize.flatMap { StabilizationCache.path(file, $0, projectDir: dir)?.zoom } ?? 1
             out[id] = PunchIn.closest(picture: (track.width, track.height),
-                                      video: (Double(inputs.timeline.width), Double(inputs.timeline.height)), steadied: steadied)
+                                      video: (Double(inputs.timeline.width), Double(inputs.timeline.height)), steadied: steadied,
+                                      orientation: clip.orientation ?? ClipOrientation())
         }
         return out
     }
@@ -134,7 +135,7 @@ extension ProjectSession {
             let scale = min(asked, ((limits[id] ?? asked) * 100 + 1e-6).rounded(.down) / 100)
             if scale < asked { result.reduced.append(id) }
             let steady = clip.stabilize.flatMap { StabilizationCache.path(file, $0, projectDir: dir) }
-            let face = FaceCache.track(of: file, projectDir: dir)?.place(in: clip.sourceIn...clip.sourceOut, steady: steady)
+            let face = FaceCache.track(of: file, projectDir: dir)?.place(in: clip.freeze.map { ($0 - 0.5)...($0 + 0.5) } ?? clip.sourceIn...clip.sourceOut, steady: steady)
             if face == nil { result.faceless.append(id) }
             next[id] = PunchIn(scale: scale, x: face?.x, y: face?.y, extras: old?.extras ?? [:])
             result.closer[id] = scale

@@ -14,7 +14,7 @@ public struct WaveformSpan: Sendable, Equatable {
 
     /// The camera's own sound under a clip; nil when the clip plays without it.
     public init?(_ segment: RenderTimeline.Segment) {
-        guard segment.includeAudio != false, segment.outputEnd > segment.outputStart else { return nil }
+        guard segment.includeAudio != false, segment.freeze == nil, segment.outputEnd > segment.outputStart else { return nil }
         self.init(range: segment.outputStart..<segment.outputEnd, audioAt: segment.sourceIn, speed: segment.speed)
     }
 
@@ -27,7 +27,7 @@ public struct WaveformSpan: Sendable, Equatable {
             return from < to ? [WaveformSpan(range: from..<to, audioAt: from - track.offset)] : []
         }
         return entries.compactMap { clip in
-            guard clip.sourceId == source, clip.speed > 0 else { return nil }
+            guard clip.sourceId == source, !clip.isFrozen, clip.speed > 0 else { return nil }
             let from = max(track.offset + first, clip.sourceIn), to = min(track.offset + last, clip.sourceOut)
             guard from < to else { return nil }
             func output(_ time: Double) -> Double { clip.outputStart + (time - clip.sourceIn) / clip.speed }
@@ -35,11 +35,13 @@ public struct WaveformSpan: Sendable, Equatable {
         }
     }
 
+    /// The second of the sound file heard at a timeline time (kept inside the span).
+    public func recording(at time: Double) -> Double { audioAt + (min(max(time, range.lowerBound), range.upperBound) - range.lowerBound) * speed }
+
     /// The loudest of `peaks` (`LinkedWaveform.rate` a second) heard between two timeline times.
     public func peak(_ peaks: [UInt8], from: Double, to: Double) -> UInt8? {
         let rate = Double(LinkedWaveform.rate)
-        func audio(_ time: Double) -> Double { audioAt + (min(max(time, range.lowerBound), range.upperBound) - range.lowerBound) * speed }
-        let a = max(0, Int(audio(from) * rate)), b = min(peaks.count, Int((audio(to) * rate).rounded(.up)))
+        let a = max(0, Int(recording(at: from) * rate)), b = min(peaks.count, Int((recording(at: to) * rate).rounded(.up)))
         return a < b ? peaks[a..<b].max() : nil
     }
 }

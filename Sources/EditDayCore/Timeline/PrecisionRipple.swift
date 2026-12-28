@@ -16,17 +16,18 @@ extension PrecisionPicture {
         let entry = map.entries[i], start = entry.outputStart, end = entry.outputEnd, before = project
         let at: Double, change: Double
         if edge == .start {
-            let new = max(start - entry.sourceIn / entry.speed, min(proposed, end - minimum))
+            let new = max(start - entry.roomBefore, min(proposed, end - minimum))
             cuts[i].in = entry.sourceIn + (new - start) * entry.speed
             (at, change) = (start, start - new)
         } else {
-            let new = min(end + (sourceDuration - entry.sourceOut) / entry.speed, max(proposed, start + minimum))
+            let new = min(end + entry.roomAfter(sourceDuration), max(proposed, start + minimum))
             cuts[i].out = entry.sourceIn + (new - start) * entry.speed
             (at, change) = (min(end, new), new - end)
         }
         guard abs(change) > 1e-9, (cuts[i].out - cuts[i].in) / entry.speed >= minimum - 1e-9 else {
             throw Failure("Picture edge is already at its limit.")
         }
+        cuts[i].settleStill()
         if cuts.contains(where: { $0.outputStart != nil }) {
             for n in cuts.indices { cuts[n].outputStart = map.entries[n].outputStart + (n > i ? change : 0) }
         }

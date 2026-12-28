@@ -12,6 +12,11 @@ public struct TimelineMap: Sendable, Equatable {
         public var outputStart: Double
         /// Playback speed multiplier (1 = real time).
         public var speed: Double = 1
+        /// The second of the source it stands still on. Its range then only says how long: no word or sound of the source is in it.
+        public var freeze: Double?
+        public var isFrozen: Bool { freeze != nil }
+        /// What is shown of the source: a still shows one moment of it.
+        public var shownRange: ClosedRange<Double> { freeze.map { $0...$0 } ?? sourceIn...max(sourceIn, sourceOut) }
         /// Length of the kept source range in source seconds.
         public var sourceSpan: Double { max(0, sourceOut - sourceIn) }
         public var duration: Double { sourceSpan / speed }
@@ -24,8 +29,10 @@ public struct TimelineMap: Sendable, Equatable {
         public func output(atSource time: Double, unclamped: Bool) -> Double {
             unclamped ? outputStart + (time - sourceIn) / speed : output(atSource: time)
         }
-        /// Source instant at an output time (clamped into this entry's range).
-        public func source(atOutput t: Double) -> Double {
+        /// Source instant shown at an output time (clamped into this entry's range).
+        public func source(atOutput t: Double) -> Double { freeze ?? cutTime(atOutput: t) }
+        /// Where a clip is divided at an output time, on the clock of its `in` and `out`. The same instant, unless it stands still.
+        public func cutTime(atOutput t: Double) -> Double {
             min(sourceOut, sourceIn + max(0, t - outputStart) * speed)
         }
     }
@@ -48,13 +55,13 @@ public struct TimelineMap: Sendable, Equatable {
         var list: [Entry] = []
         for cut in cuts where cut.out > cut.in {
             let e = Entry(cutID: cut.id, sourceId: cut.source, sourceIn: cut.in, sourceOut: cut.out,
-                          outputStart: max(t, cut.outputStart ?? t), speed: cut.effectiveSpeed)
+                          outputStart: max(t, cut.outputStart ?? t), speed: cut.effectiveSpeed, freeze: cut.freeze)
             list.append(e)
             t = e.outputEnd
         }
         entries = list
         var places: [String: Places] = [:]
-        for (i, e) in list.enumerated() {
+        for (i, e) in list.enumerated() where !e.isFrozen {
             if let last = places[e.sourceId]?.indices.last, list[last].sourceOut > e.sourceIn { places[e.sourceId]?.ascending = false }
             places[e.sourceId, default: Places()].indices.append(i)
         }
@@ -94,7 +101,7 @@ public struct TimelineMap: Sendable, Equatable {
     /// Whether some footage of the source is in more than one place on the timeline.
     public func playsTwice(_ sourceId: String) -> Bool {
         guard places[sourceId]?.ascending == false else { return false }
-        let mine = entries.filter { $0.sourceId == sourceId }.sorted { $0.sourceIn < $1.sourceIn }
+        let mine = entries.filter { $0.sourceId == sourceId && !$0.isFrozen }.sorted { $0.sourceIn < $1.sourceIn }
         return zip(mine, mine.dropFirst()).contains { $0.sourceOut > $1.sourceIn + 0.005 }
     }
 
@@ -115,7 +122,7 @@ public struct TimelineMap: Sendable, Equatable {
 
     /// Kept source ranges of one source, sorted and merged (touching ranges merge).
     public func keptRanges(for sourceId: String) -> [ClosedRange<Double>] {
-        let ranges = entries.filter { $0.sourceId == sourceId }
+        let ranges = entries.filter { $0.sourceId == sourceId && !$0.isFrozen }
             .map { $0.sourceIn...$0.sourceOut }
             .sorted { $0.lowerBound < $1.lowerBound }
         var merged: [ClosedRange<Double>] = []

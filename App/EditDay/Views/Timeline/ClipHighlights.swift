@@ -22,7 +22,7 @@ struct ClipHighlights: View {
     private var clock: MarkClock {
         guard let entry = model.content.map.entries.first(where: { $0.cutID == cutID }) else { return MarkClock(localTime: nil) { $0 } }
         let time = now ?? model.playback.time
-        return MarkClock(localTime: time >= entry.outputStart && time < entry.outputEnd ? entry.source(atOutput: time) : nil) {
+        return MarkClock(localTime: time >= entry.outputStart && time < entry.outputEnd ? entry.cutTime(atOutput: time) : nil) {
             entry.outputStart + ($0 - entry.sourceIn) / entry.speed
         }
     }

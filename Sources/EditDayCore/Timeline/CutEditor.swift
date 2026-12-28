@@ -91,13 +91,14 @@ public enum CutEditor {
             }
             var pieces: [Cut] = []
             if range.lowerBound - entry.outputStart > sliver {
-                var left = cut; left.out = entry.source(atOutput: range.lowerBound); pieces.append(left)
+                var left = cut; left.out = entry.cutTime(atOutput: range.lowerBound); pieces.append(left)
             }
             if entry.outputEnd - range.upperBound > sliver {
-                var right = cut; right.in = entry.source(atOutput: range.upperBound); pieces.append(right)
+                var right = cut; right.in = entry.cutTime(atOutput: range.upperBound); pieces.append(right)
             }
-            for (index, var piece) in pieces.enumerated() {
-                if index > 0 { (piece.id, piece.transition) = (freshId(&ids), nil) }
+            for (index, piece) in pieces.enumerated() {
+                var piece = piece.piece(first: index == 0, last: index == pieces.count - 1)
+                if index > 0 { piece.id = freshId(&ids) }
                 result.append(piece)
             }
         }
@@ -113,7 +114,7 @@ public enum CutEditor {
         var out = cuts, cursor = 0.0, seen = -1
         for i in out.indices where out[i].out > out[i].in {
             func shares(_ e: TimelineMap.Entry) -> Bool {
-                e.sourceId == out[i].source && e.sourceIn < out[i].out && out[i].in < e.sourceOut
+                e.isFrozen == (out[i].freeze != nil) && e.sourceId == out[i].source && e.sourceIn < out[i].out && out[i].in < e.sourceOut
             }
             let origin = old.firstIndex { $0.cutID == out[i].id && shares($0) }
                 ?? old.indices.first { $0 >= max(seen, 0) && shares(old[$0]) }
@@ -136,7 +137,7 @@ public enum CutEditor {
         var ids = Set(cuts.map(\.id))
         var out: [Cut] = []
         for cut in cuts {
-            guard cut.source == sourceId, range.lowerBound < cut.out, range.upperBound > cut.in else {
+            guard cut.source == sourceId, cut.freeze == nil, range.lowerBound < cut.out, range.upperBound > cut.in else {
                 out.append(cut); continue
             }
             var pieces: [Cut] = []
@@ -146,8 +147,9 @@ public enum CutEditor {
             if cut.out - range.upperBound > sliver {
                 var right = cut; right.in = range.upperBound; pieces.append(right)
             }
-            for (i, var piece) in pieces.enumerated() {
-                if i > 0 { (piece.id, piece.transition) = (freshId(&ids), nil) }
+            for (i, piece) in pieces.enumerated() {
+                var piece = piece.piece(first: i == 0, last: i == pieces.count - 1)
+                if i > 0 { piece.id = freshId(&ids) }
                 out.append(piece)
             }
         }
@@ -171,19 +173,15 @@ public enum CutEditor {
 
     /// Only the immediate neighbours of a missing interval can be joined.
     private static func fill(_ range: ClosedRange<Double>, into out: inout [Cut], sourceId: String) {
-        let cuts = out
-        let left = cuts.indices.filter {
-            cuts[$0].source == sourceId && cuts[$0].out <= range.lowerBound
-                && cuts[$0].out >= range.lowerBound - mergeTolerance
-        }.max { cuts[$0].out < cuts[$1].out }
-        let right = cuts.indices.filter {
-            cuts[$0].source == sourceId && cuts[$0].in >= range.upperBound
-                && cuts[$0].in <= range.upperBound + mergeTolerance
-        }.min { cuts[$0].in < cuts[$1].in }
+        let cuts = out, mine = cuts.indices.filter { cuts[$0].source == sourceId && cuts[$0].freeze == nil }
+        let left = mine.filter { cuts[$0].out <= range.lowerBound && cuts[$0].out >= range.lowerBound - mergeTolerance }
+            .max { cuts[$0].out < cuts[$1].out }.flatMap { holdsAfter($0, cuts, upTo: range.lowerBound) ? nil : $0 }
+        let right = mine.filter { cuts[$0].in >= range.upperBound && cuts[$0].in <= range.upperBound + mergeTolerance }
+            .min { cuts[$0].in < cuts[$1].in }.flatMap { holdsBefore($0, cuts, from: range.upperBound) ? nil : $0 }
         if let left {
             out[left].out = range.upperBound
-            if let right, right == left + 1, cuts[left].hasSameSettings(as: cuts[right]) {
-                out[left].out = cuts[right].out
+            if let right, right == left + 1, cuts[left].continues(into: cuts[right]) {
+                out[left].append(cuts[right])
                 out.remove(at: right)
             }
             return
@@ -193,24 +191,42 @@ public enum CutEditor {
             return
         }
         var ids = Set(cuts.map(\.id))
-        let earlier = cuts.filter { $0.source == sourceId && $0.out <= range.lowerBound }.max { $0.out < $1.out }
-        let later = cuts.filter { $0.source == sourceId && $0.in >= range.upperBound }.min { $0.in < $1.in }
+        let footage = mine.map { cuts[$0] }
+        let earlier = footage.filter { $0.out <= range.lowerBound }.max { $0.out < $1.out }
+        let later = footage.filter { $0.in >= range.upperBound }.min { $0.in < $1.in }
         var cut = Cut(id: "", source: sourceId, in: range.lowerBound, out: range.upperBound)
-        if let earlier, let later, earlier.hasSameSettings(as: later) {
+        if let earlier, let later, earlier.continues(into: later) {
             // From the middle of what was one clip: it looks and plays like the rest of it.
-            cut = earlier.laterPiece()
+            cut = earlier.piece(first: false, last: false)
             (cut.in, cut.out, cut.outputStart) = (range.lowerBound, range.upperBound, nil)
         } else {
             let near = [earlier, later].compactMap { $0 }.min { a, b in
                 max(range.lowerBound - a.out, a.in - range.upperBound) < max(range.lowerBound - b.out, b.in - range.upperBound)
             }
-            (cut.crop, cut.adjust, cut.videoGrade) = (near?.crop, near?.adjust, near?.videoGrade)
+            cut.takeLook(of: near)
+            cut.adjust = near?.adjust
         }
         cut.id = freshId(&ids)
-        let after = cuts.indices.last { cuts[$0].source == sourceId && cuts[$0].out <= range.lowerBound }
+        let after = mine.last { cuts[$0].out <= range.lowerBound }
         let before = cuts.indices.first { cuts[$0].source == sourceId }
-        let position = after.map { $0 + 1 } ?? before ?? cuts.count
+        var position = after.map { $0 + 1 } ?? before ?? cuts.count
+        if let after { position = pastStills(after, cuts, upTo: range.lowerBound) }
         out.insert(cut, at: position)
+    }
+
+    /// The clip's own picture stands still right after it, so footage that comes back goes after the still.
+    static func holdsAfter(_ i: Int, _ cuts: [Cut], upTo time: Double) -> Bool {
+        pastStills(i, cuts, upTo: time) > i + 1
+    }
+
+    /// The place after clip `i` and the stills of its picture up to `time`.
+    static func pastStills(_ i: Int, _ cuts: [Cut], upTo time: Double) -> Int {
+        i + 1 + cuts[(i + 1)...].prefix { $0.source == cuts[i].source && $0.freeze.map { $0 <= time + 1e-6 } ?? false }.count
+    }
+
+    /// The same right before it, for footage that comes back before the still.
+    static func holdsBefore(_ i: Int, _ cuts: [Cut], from time: Double) -> Bool {
+        i > 0 && cuts[i - 1].source == cuts[i].source && cuts[i - 1].freeze.map { $0 >= time - 1e-6 } ?? false
     }
 
     /// The next unused `cN` id.

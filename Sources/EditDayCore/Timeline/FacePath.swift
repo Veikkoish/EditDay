@@ -45,14 +45,16 @@ public struct FacePath: Sendable, Equatable {
     }
 
     /// Nil when no face was seen. `frameAspect` is the width of the video over its height. A steadied picture is followed as it is
-    /// drawn, or the shaking would come back.
-    public init?(_ track: FaceTrack, frameAspect: Double, steady: SteadyPath? = nil) {
+    /// drawn, or the shaking would come back. In a turned picture the head is above the middle of the frame as it is seen.
+    public init?(_ track: FaceTrack, frameAspect: Double, steady: SteadyPath? = nil, orientation: ClipOrientation = .init()) {
         guard frameAspect.isFinite, frameAspect > 0 else { return nil }
-        let size = CameraView().visible(pictureAspect: track.width / track.height, frameAspect: frameAspect)
+        let picture = (width: track.width / track.height, height: 1.0)
+        let size = orientation.cover(picture: picture, frame: (frameAspect, 1)), lift = (0.5 - Self.height) / size.scale
+        let below = (x: orientation.down.x * lift / picture.width, y: orientation.down.y * lift)
         let wanted = track.speaker.map { seen -> (time: Double, at: PicturePoint) in
             let face = PicturePoint(x: seen.face.midX, y: seen.face.midY), shown = steady?.map(at: seen.time).apply(face) ?? face
             func inside(_ v: Double, _ part: Double) -> Double { min(max(v, part / 2), 1 - part / 2) }
-            return (seen.time, PicturePoint(x: inside(shown.x, size.width), y: inside(shown.y + (0.5 - Self.height) * size.height, size.height)))
+            return (seen.time, PicturePoint(x: inside(shown.x + below.x, size.width), y: inside(shown.y + below.y, size.height)))
         }
         guard !wanted.isEmpty else { return nil }
         holds = Self.holds(wanted, zone: (Self.zone.x * size.width, Self.zone.y * size.height))

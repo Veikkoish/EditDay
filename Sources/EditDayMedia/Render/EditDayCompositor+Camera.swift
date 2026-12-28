@@ -21,10 +21,10 @@ struct PicturePlacement: Equatable {
     }
 
     /// Picture units with a bottom-left origin → canvas (CI space). The view's point lands on the box center and the
-    /// picture turns clockwise about it.
+    /// picture is mirrored and turned clockwise about it.
     var transform: CGAffineTransform {
         CGAffineTransform(translationX: -view.x * pictureSize.width, y: -(1 - view.y) * pictureSize.height)
-            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(scaleX: view.flipX ? -scale : scale, y: view.flipY ? -scale : scale))
             .concatenating(CGAffineTransform(rotationAngle: -view.rotation * .pi / 180))
             .concatenating(CGAffineTransform(translationX: box.midX, y: box.midY))
     }
@@ -67,7 +67,7 @@ extension EditDayCompositor {
         var seen = view ?? CameraView()
         seen.zoom *= zoom
         let placement = PicturePlacement(box: bounds, pictureSize: shown.uprightSize, view: seen)
-        return drawMarks(shown.highlights, at: shown.sourceTime(at: time), on: image, box: bounds, placement: placement,
+        return drawMarks(shown.highlights, at: shown.cutTime(at: time), on: image, box: bounds, placement: placement,
                          renderID: renderID, clip: GradeSet.key(cut: cut), canvas: canvas, steady: steady)
     }
 

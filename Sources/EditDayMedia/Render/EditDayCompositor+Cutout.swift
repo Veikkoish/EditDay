@@ -10,10 +10,11 @@ extension EditDayCompositor {
 
     /// Layout C: background, then the A frame (`person`, already filled to the canvas) masked by its matte, which goes
     /// through the identical `fill` so both line up pixel for pixel. Nil when the matte frame is unavailable: the
-    /// caller then draws plain A (today's output).
+    /// caller then draws plain A (today's output). `placed` moves or fades the picture over a background that stays where it is:
+    /// the person alone when `apart`, else person and background as one.
     func cutoutImage(_ cutout: CutoutLayer, person: CIImage, request: AVAsynchronousVideoCompositionRequest,
                      renderID: UUID, canvas: CGSize, zoom: Double = 1, steady: AffineMap? = nil,
-                     view: CameraView? = nil) -> CIImage? {
+                     view: CameraView? = nil, apart: Bool = false, placed: ((CIImage) -> CIImage)? = nil) -> CIImage? {
         guard let buffer = request.sourceReadOnlyPixelBuffer(byTrackID: cutout.matte.trackID) else { return nil }
         let bounds = CGRect(origin: .zero, size: canvas)
         let frame = buffer.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
@@ -23,9 +24,11 @@ extension EditDayCompositor {
         if let bg = cutout.background, let layer = backgroundImage(bg, request: request, renderID: renderID, canvas: canvas) {
             background = layer.composited(over: background)
         }
-        return Self.zoom(person, scale: zoom, canvas: canvas).applyingFilter("CIBlendWithRedMask", parameters: [
-            kCIInputBackgroundImageKey: background, kCIInputMaskImageKey: Self.zoom(mask, scale: zoom, canvas: canvas),
+        let subject = Self.zoom(person, scale: zoom, canvas: canvas).applyingFilter("CIBlendWithRedMask", parameters: [
+            kCIInputBackgroundImageKey: apart ? CIImage(color: .clear).cropped(to: bounds) : background,
+            kCIInputMaskImageKey: Self.zoom(mask, scale: zoom, canvas: canvas),
         ]).cropped(to: bounds)
+        return placed.map { $0(subject).composited(over: background) } ?? subject
     }
 
     /// The background on the full canvas: the provider's still, or the video frame cover-fit after its crop.

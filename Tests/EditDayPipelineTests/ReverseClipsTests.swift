@@ -56,9 +56,11 @@ import Testing
 
     @Test(.enabled(if: hasFFmpeg)) func linkedSoundIsReversedAndUndoRestoresIt() async throws {
         let track = ProjectAudioTrack(id: UUID(), name: "mic", asset: "assets/audio/mic.wav", referenceSource: "a", offset: 0)
+        let louder = [VolumeKeyframe(time: 3, gainDB: -20), VolumeKeyframe(time: 5, gainDB: 0)]
         let (f, session) = try await fixture { p in
             var mix = p.audioMix ?? ProjectAudio()
             mix.tracks = [track]
+            mix.tracks[0].volumeKeyframes = louder
             p.audioMix = mix
         }
         // Sound only in the first half second of c2.
@@ -69,6 +71,9 @@ import Testing
         let cut = try #require(project.cuts.first { $0.id == "c2" })
         let made = try #require(project.audioMix?.tracks.first { $0.referenceSource == cut.source })
         #expect(project.audioMix?.tracks.count == 2)
+        // Its volume points run backwards with it.
+        let volume = VolumeCurve(made.volumeKeyframes), shift = made.offset
+        #expect(abs(volume.gainDB(at: cut.in - shift)) < 0.01 && abs(volume.gainDB(at: cut.out - shift) + 20) < 0.01)
         let file = try AVAudioFile(forReading: f.dir.appendingPathComponent(made.asset))
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
         try file.read(into: buffer)

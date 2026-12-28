@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ShortcutAction: String, CaseIterable {
     case playPause, reverse, pause, forward, stepBack, stepForward
-    case split, delete, join, trimStart, trimEnd, hide, restoreWords, duplicate
+    case split, freeze, delete, join, trimStart, trimEnd, hide, restoreWords, duplicate
     case selectAll, extendSelection
     case snap, zoomIn, zoomOut, fit, zoomSelection
     case undo, redo, export, shortcutSheet, toggleLibrary
@@ -38,6 +38,7 @@ enum Shortcuts {
         .init(action: .stepForward, group: .playback, title: "Next Frame", keys: "→"),
         .init(action: .split, group: .editing, title: "Split at Playhead", keys: "⌘B",
               equivalent: .init("b", modifiers: .command)),
+        .init(action: .freeze, group: .editing, title: "Freeze Frame at Playhead", keys: "F"),
         .init(action: .delete, group: .editing, title: "Delete Selection", keys: "⌫"),
         .init(action: .join, group: .editing, title: "Join Selected Pictures", keys: "⌘J",
               equivalent: .init("j", modifiers: .command)),
@@ -117,6 +118,7 @@ enum Shortcuts {
         case .stepBack: timeline.step(-1)
         case .stepForward: timeline.step(1)
         case .split: timeline.split()
+        case .freeze: timeline.freezeFrame()
         case .delete: timeline.deleteSelection()
         case .join: timeline.joinPictures()
         case .duplicate: timeline.duplicateSelection()
@@ -161,6 +163,7 @@ enum Shortcuts {
         let timeline = project.timeline
         switch action {
         case .split, .trimStart, .trimEnd, .delete: return timeline.drag == nil && !project.content.map.entries.isEmpty
+        case .freeze: return timeline.canFreeze
         case .join: return timeline.pictureIDs.count > 1
         case .duplicate: return timeline.drag == nil && timeline.duplicableGraphic != nil
         case .selectAll: return timeline.drag == nil && !project.content.map.entries.isEmpty

@@ -13,7 +13,7 @@ extension CompositionBuilder {
         var trimmed: [CMPersistentTrackID: CMTimeRange] = [:]
     }
 
-    struct AudioRamp {
+    struct AudioRamp: Equatable {
         var range: CMTimeRange
         /// Relative to the track's static level, before mastering.
         var start: Float
@@ -23,29 +23,34 @@ extension CompositionBuilder {
     /// Maps the original asset's fade envelope onto this placed portion of the clip, which plays at `speed`.
     static func fadeRamps(_ fades: ClipFades?, asset: CMTimeRange, sourceStart: CMTime, sourceEnd: CMTime,
                           outputStart: CMTime, speed: Double = 1) -> [AudioRamp] {
-        guard let fades, fades.isValid, fades.fadeIn > 0 || fades.fadeOut > 0 else { return [] }
-        let duration = asset.duration.seconds
-        guard duration.isFinite, duration > 0 else { return [] }
-        let normalized = fades.normalized(duration: duration)
-        let origin = asset.start.seconds
-        let first = sourceStart.seconds, last = sourceEnd.seconds
-        guard origin.isFinite, first.isFinite, last.isFinite, last > first else { return [] }
-        let points = ([first, last, origin + normalized.fadeIn, origin + duration - normalized.fadeOut])
-            .filter { $0 >= first && $0 <= last }.sorted()
-        var ramps: [AudioRamp] = []
-        for (a, b) in zip(points, points.dropFirst()) where b > a {
-            let start = outputStart + time((a - first) / speed)
-            let end = outputStart + time((b - first) / speed)
-            guard end > start else { continue }
-            ramps.append(AudioRamp(range: CMTimeRange(start: start, end: end),
-                                  start: Float(normalized.gain(at: a - origin, duration: duration)),
-                                  end: Float(normalized.gain(at: b - origin, duration: duration))))
+        ramps(TrackEnvelope(start: asset.start.seconds, length: asset.duration.seconds, fades: fades),
+              sourceStart: sourceStart, sourceEnd: sourceEnd, outputStart: outputStart, speed: speed)
+    }
+
+    /// Everything that changes the volume of this placed portion, as straight ramps one after the other.
+    static func ramps(_ envelope: TrackEnvelope, sourceStart: CMTime, sourceEnd: CMTime, outputStart: CMTime, speed: Double) -> [AudioRamp] {
+        let first = sourceStart.seconds
+        return envelope.steps(from: first, to: sourceEnd.seconds, output: outputStart.seconds, speed: speed).compactMap { step in
+            let start = outputStart + time((step.from - first) / speed), end = outputStart + time((step.to - first) / speed)
+            guard end > start else { return nil }
+            return AudioRamp(range: CMTimeRange(start: start, end: end), start: Float(step.start), end: Float(step.end))
         }
-        return ramps
+    }
+
+    /// In order and never over each other, which AVFoundation answers with an exception. Each portion of a track rounds its own
+    /// times, so the end of one can be a tick past the start of the next.
+    static func separated(_ ramps: [AudioRamp]) -> [AudioRamp] {
+        var out: [AudioRamp] = []
+        for ramp in ramps.sorted(by: { $0.range.start < $1.range.start }) {
+            guard let end = out.last?.range.end, ramp.range.start < end else { out.append(ramp); continue }
+            guard ramp.range.end > end else { continue }
+            out.append(AudioRamp(range: CMTimeRange(start: end, end: ramp.range.end), start: ramp.start, end: ramp.end))
+        }
+        return out
     }
 
     static func addAudio(_ audio: ProjectAudio?, directory: URL?, composition: AVMutableComposition,
-                         segments: [RenderTimeline.Segment], duration: CMTime) async throws(RenderError) -> AdditionalAudio {
+                         timeline: RenderTimeline, duration: CMTime) async throws(RenderError) -> AdditionalAudio {
         var result = AdditionalAudio()
         for clip in audio?.tracks ?? [] {
             guard let root = directory?.resolvingSymlinksInPath(), clip.offset.isFinite else {
@@ -76,6 +81,8 @@ extension CompositionBuilder {
                 let usableEnd = min(range.end.seconds, clip.trimOut ?? .infinity)
                 guard usableEnd > usableStart else { throw RenderError.invalidTimeline("Empty trim for " + clip.name) }
                 let envelope = CMTimeRange(start: time(usableStart), end: time(usableEnd))
+                let shape = TrackEnvelope(start: envelope.start.seconds, length: envelope.duration.seconds, fades: clip.fades,
+                                          volume: clip.volumeKeyframes, duck: TrackEnvelope.duck(clip, timeline: timeline))
                 func place(start: Double, end: Double, output: Double, speed: Double = 1) throws {
                     let first = time(max(usableStart, start - clip.offset))
                     let last = time(min(usableEnd, end - clip.offset))
@@ -87,11 +94,10 @@ extension CompositionBuilder {
                         let until = time(output + (last.seconds + clip.offset - start) / speed)
                         dst.scaleTimeRange(CMTimeRange(start: at, duration: last - first), toDuration: max(until - at, time(0.001)))
                     }
-                    ramps += fadeRamps(clip.fades, asset: envelope, sourceStart: first, sourceEnd: last, outputStart: at,
-                                       speed: speed)
+                    ramps += Self.ramps(shape, sourceStart: first, sourceEnd: last, outputStart: at, speed: speed)
                 }
                 if let id = clip.referenceSource {
-                    for segment in segments where segment.sourceId == id {
+                    for segment in timeline.segments where segment.sourceId == id && segment.freeze == nil {
                         try place(start: segment.sourceIn, end: segment.sourceOut, output: segment.outputStart,
                                   speed: segment.speed)
                     }
@@ -104,7 +110,7 @@ extension CompositionBuilder {
                     result.trimmed[dst.trackID] = try await dst.load(.segments).filter { !$0.isEmpty }.last?.timeMapping.target
                 }
                 if clip.referenceSource != nil { result.linked.insert(dst.trackID) }
-                if !ramps.isEmpty { result.ramps[dst.trackID] = ramps }
+                if !ramps.isEmpty { result.ramps[dst.trackID] = separated(ramps) }
             } catch {
                 throw .reader("Cannot place audio " + clip.name + ": " + error.localizedDescription)
             }

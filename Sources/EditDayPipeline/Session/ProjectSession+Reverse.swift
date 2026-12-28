@@ -8,7 +8,7 @@ extension ProjectSession {
     /// V1 clips and video overlays that can be reversed.
     public nonisolated static func canReverse(_ target: PrecisionTarget, in project: Project) -> Bool {
         switch target {
-        case .picture: true
+        case .picture(let id): TimelineBuilder.effectiveCuts(project).first { $0.id == id }?.freeze == nil
         case .graphic(let id): project.cutaways.contains { $0.id == id && $0.kind == .video && $0.asset != nil }
         case .caption, .audio: false
         }
@@ -52,7 +52,7 @@ extension ProjectSession {
             case .caption, .audio: break
             }
         }
-        guard !pictures.isEmpty || !overlays.isEmpty else { throw .user("Select a video clip to reverse.") }
+        guard !pictures.isEmpty || !overlays.isEmpty else { throw .user("Select a video clip to reverse. A freeze frame has no direction.") }
         let count = pictures.count + overlays.count
         let turnedPictures = pictures, turnedOverlays = overlays
         return try await edit(command: "reverse", expected: nil) { project, content throws(PipelineError) in
@@ -117,6 +117,9 @@ extension ProjectSession {
             var copy = ProjectAudioTrack(id: UUID(), name: track.name, asset: path, referenceSource: nil, offset: 0)
             copy.sourceDuration = next.duration
             copy.level = track.level
+            copy.duck = track.duck
+            copy.volumeKeyframes = VolumeCurve(track.volumeKeyframes).cut(to: heard, backwards: true).stored
+            copy.voice = track.voice
             copy.platforms = track.platforms
             copy.licensedPlatforms = track.licensedPlatforms
             copy.attribution = track.attribution

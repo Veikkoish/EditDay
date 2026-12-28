@@ -39,6 +39,8 @@ extension SnapshotKind {
         ]
         mix.tracks[0].level.gainDB = -18
         mix.tracks[1].level.muted = true
+        mix.tracks[0].duck = AudioDuck()
+        mix.tracks[0].volumeKeyframes = [(0.5, -30.0), (3, 0), (9, 0), (12, -9)].map { VolumeKeyframe(time: $0.0, gainDB: $0.1) }
         let value = mix, base = model.base
         guard await model.commit({ s throws(PipelineError) in try await s.setAudioMix(value, expected: base) }) else {
             throw PipelineError.user(model.errorMessage ?? "sample audio failed")

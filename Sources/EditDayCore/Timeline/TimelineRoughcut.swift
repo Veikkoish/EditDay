@@ -103,7 +103,7 @@ public enum TimelineRoughcut {
             guard let source = word.source ?? words.source, repeated.contains(source) else { continue }
             let middle = (word.start + word.end) / 2, home = map.entryIndex(forSource: source, time: middle)
             for (index, entry) in map.entries.enumerated()
-            where index != home && entry.sourceId == source && middle >= entry.sourceIn && middle <= entry.sourceOut {
+            where index != home && !entry.isFrozen && entry.sourceId == source && middle >= entry.sourceIn && middle <= entry.sourceOut {
                 again.append((entry.output(atSource: word.start), entry.output(atSource: word.end), true))
             }
         }

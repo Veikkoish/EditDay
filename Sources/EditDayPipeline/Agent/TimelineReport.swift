@@ -100,12 +100,13 @@ public struct TimelineReport: Codable, Sendable, Equatable {
                                 settings: stabilization("V1:" + e.cutID, content)
                                     .merging(hidden(cuts[e.cutID]?.hidden, row: rows.pictureHidden)) { a, _ in a }
                                     .merging(transition(joins[e.cutID])) { a, _ in a }
-                                    .merging(framing(cuts[e.cutID])) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
+                                    .merging(framing(cuts[e.cutID])) { a, _ in a }
+                                    .merging(picture(cuts[e.cutID], content)) { a, _ in a }, marks: marks("V1:" + e.cutID, content))
         }
         items += (project.audioMix?.tracks ?? []).map { track in
             TimelineItem(kind: "audio", id: track.id.uuidString, name: track.name, lane: "audio",
                          start: track.outputEnd.map { _ in max(0, track.offset + (track.trimIn ?? 0)) }, end: track.outputEnd,
-                         settings: [:], marks: [])
+                         settings: sound(track, content), marks: [])
         }
         return TimelineReport(title: project.title, version: version, duration: content.duration, items: items)
     }
@@ -137,6 +138,40 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         return out
     }
 
+    private static func placed(_ transform: OverlayTransform?, _ fades: ClipFades?) -> [String: JSONValue] {
+        var out: [String: JSONValue] = [:]
+        if let t = transform {
+            out = ["x": .number(t.x), "y": .number(t.y), "scale": .number(t.scale), "opacity": .number(t.opacity)]
+        }
+        if let fades { out["fadeIn"] = .number(fades.fadeIn); out["fadeOut"] = .number(fades.fadeOut) }
+        return out
+    }
+
+    private static func picture(_ cut: Cut?, _ content: SessionContent) -> [String: JSONValue] {
+        guard let cut else { return [:] }
+        var out = placed(cut.transform, cut.fades)
+        // `eday freeze` changes it, not `eday set`.
+        if let moment = cut.freeze { out["freeze"] = .string("stands still, second \(Format.number(moment, 2)) of the recording") }
+        let seen = cut.orientation
+        if seen.rotation != 0 { out["rotation"] = .number(seen.rotation) }
+        if seen.flipX { out["flipX"] = .bool(true) }
+        if seen.flipY { out["flipY"] = .bool(true) }
+        if let note = content.timeline.fadeNote(cut.id) { out["fades"] = .string(note) }
+        return out
+    }
+
+    /// As words: `eday audio` changes them, not `eday set`. A voice is named only where something could go down under it.
+    private static func sound(_ track: ProjectAudioTrack, _ content: SessionContent) -> [String: JSONValue] {
+        var out: [String: JSONValue] = [:]
+        if let duck = track.duck {
+            let why = track.isVoice ? "not used: this is a voice" : content.duckNote.map { $0.replacing("ducking: ", with: "") }
+            out["duck"] = .string("\(TimelineItem.number(duck.by)) dB under speech" + (why.map { ", \($0)" } ?? ""))
+        }
+        if let volume = content.volumeText(track) { out["volume"] = .string(volume) }
+        if track.isVoiceOver, content.timeline.speech != nil { out["voice"] = .bool(true) }
+        return out
+    }
+
     /// As words: `eday stabilize` changes it, not `eday set`.
     private static func stabilization(_ id: String, _ content: SessionContent) -> [String: JSONValue] {
         guard let clip = try? MarkClip.find(id, in: content), let s = clip.stabilization(in: content.inputs.project) else { return [:] }
@@ -144,12 +179,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
     }
 
     private static func overlay(_ c: Cutaway, clip: RenderTimeline.Cutaway?, hidden: [String: JSONValue], content: SessionContent, projectDir: URL) -> TimelineItem {
-        var settings = stabilization(c.id, content).merging(hidden) { a, _ in a }
-        if let t = c.transform {
-            settings["x"] = .number(t.x); settings["y"] = .number(t.y)
-            settings["scale"] = .number(t.scale); settings["opacity"] = .number(t.opacity)
-        }
-        if let fades = c.fades { settings["fadeIn"] = .number(fades.fadeIn); settings["fadeOut"] = .number(fades.fadeOut) }
+        var settings = stabilization(c.id, content).merging(hidden) { a, _ in a }.merging(placed(c.transform, c.fades)) { a, _ in a }
         for end in OverlayEnd.allCases {
             guard let animation = c[animation: end] else { continue }
             settings[end == .in ? "animateIn" : "animateOut"] = .string(animation.summary(end) + (animation.kind.isKnown ? "" : " (not drawn: made by a newer EditDay)"))

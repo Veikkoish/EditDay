@@ -91,13 +91,7 @@ public struct RenderInputs: Sendable, Equatable {
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
         var renderable = project
-        if var mix = renderable.audioMix {
-            for i in mix.tracks.indices where mix.tracks[i].sourceDuration == nil {
-                let file = projectDir.appendingPathComponent(mix.tracks[i].asset)
-                mix.tracks[i].sourceDuration = MediaProbe.audioDuration(file)
-            }
-            renderable.audioMix = mix
-        }
+        renderable.audioMix = renderable.audioMix.map { measured($0, projectDir: projectDir) }
         let trackState = EditorTrackState.load(directory: projectDir)
         let hidden = trackState.hidden
         renderable.cutaways.removeAll { outside.contains($0.id) || excluding.contains($0.id) }

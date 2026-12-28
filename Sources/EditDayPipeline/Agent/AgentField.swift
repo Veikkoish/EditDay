@@ -29,13 +29,13 @@ public struct AgentField: Sendable, Equatable {
     private static let timing: Set<String> = ["start", "end", "duration", "in"]
     private static let markTiming: Set<String> = ["start", "until"]
 
-    private func number() throws(PipelineError) -> Double {
+    func number() throws(PipelineError) -> Double {
         guard let number = Double(value), number.isFinite else { throw .user("\(key) must be a number") }
         return number
     }
 
-    func hides() throws(PipelineError) -> Bool {
-        guard let on = Self.flag(value) else { throw .user("hidden must be on or off") }
+    func isOn() throws(PipelineError) -> Bool {
+        guard let on = Self.flag(value) else { throw .user("\(key) must be on or off") }
         return on
     }
 
@@ -129,7 +129,7 @@ public struct AgentField: Sendable, Equatable {
                 let end = field.key == "animateIn" ? OverlayEnd.in : .out, old = project.cutaways[index][animation: end]
                 project.cutaways[index][animation: end] = ["none", "off", ""].contains(field.value.lowercased()) ? nil
                     : try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
-            case "hidden": project.cutaways[index].hidden = try field.hides() ? true : nil
+            case "hidden": project.cutaways[index].hidden = try field.isOn() ? true : nil
             case "sound":
                 guard let on = flag(field.value) else { throw .user("sound must be on or off") }
                 guard project.cutaways[index].kind == .video, (lane ?? project.cutaways[index].lane) < 0 else {
@@ -143,18 +143,20 @@ public struct AgentField: Sendable, Equatable {
                 var params = project.cutaways[index].params?.objectValue ?? [:]
                 params["backdrop"] = .string(field.value)
                 project.cutaways[index].params = .object(params)
+            case let key where mainOnly.contains(key):
+                throw .user("\(key) works on V1 clips only; a photo or video overlay is turned with the rotation of eday camera")
             default: throw .user("unknown key '\(field.key)' (keys: \(clipKeys.joined(separator: ", ")), values.<setting>, <mark>.<field>)")
             }
         }
         if transform != before.0 {
-            guard transform.isValid else { throw .user("x/y must be -2…2, scale 0.1…4, opacity 0…1") }
+            guard transform.isValid else { throw .user(PictureLimits.transform) }
             guard project.cutaways[index].transformKeyframes?.isEmpty != false else {
                 throw .user("\(id) is animated; change it with eday keyframes")
             }
             project.cutaways[index].transform = transform.isIdentity ? nil : transform
         }
         if fades != before.1 {
-            guard fades.isValid else { throw .user("fades must be 0…10 seconds") }
+            guard fades.isValid else { throw .user(PictureLimits.fades) }
             project.cutaways[index].fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades
         }
         if let end {

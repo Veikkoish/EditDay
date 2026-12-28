@@ -29,12 +29,16 @@ extension PrecisionPicture {
             throw Failure("Choose a video track and an available picture.")
         }
         let cut = cuts[i], start = max(0, grid.seconds(frame)), end = start + cut.out - cut.in
+        guard cut.freeze == nil else { throw Failure("A freeze frame stays on V1.") }
         guard cut.effectiveSpeed == 1 else {
             throw Failure("Video tracks play at normal speed. Set this clip's speed to 1× before moving it.")
         }
         guard cut.crop == nil || (cut.crop?.mode == "center" && cut.crop?.params == nil && cut.crop?.extras.isEmpty == true),
               cut.extras.isEmpty, cut.punchIn == nil, cut.zoomKeyframes?.isEmpty != false else {
             throw Failure("Remove picture-specific settings before moving this clip to a video track.")
+        }
+        guard cut.orientation.isRest else {
+            throw Failure("Video tracks cannot turn or flip a picture. Set this clip's rotation to 0 and its flips off before moving it.")
         }
         guard !timeline.cutaways.contains(where: {
             $0.lane == lane && start < $0.outputEnd - 1e-9 && end > $0.outputStart + 1e-9
@@ -49,6 +53,8 @@ extension PrecisionPicture {
         video.videoGrade = cut.videoGrade
         video.stabilize = cut.stabilize
         video.hidden = cut.hidden
+        video.transform = cut.transform
+        video.fades = cut.fades
         // Marks count from `params.in` on an overlay, from the start of the file on V1.
         video.highlights = cut.highlights?.compactMap { $0.moved(by: -cut.in) }
         for n in cuts.indices { cuts[n].outputStart = map.entries[n].outputStart }
@@ -66,10 +72,10 @@ extension PrecisionPicture {
               let item = timeline.cutaways.first(where: { $0.id == id }), item.kind == "video" else {
             throw Failure("Video no longer available.")
         }
-        guard item.crop == nil, item.transform == nil, item.fades == nil, item.motion == nil,
+        guard item.crop == nil, item.motion == nil,
               item.transformKeyframes?.isEmpty != false, item.camera == nil,
               own.animateIn == nil, own.animateOut == nil else {
-            throw Failure("Remove this clip's transform, fades, animations and camera moves before moving it to V1.")
+            throw Failure("Remove this clip's crop, keyframes, animations and camera moves before moving it to V1.")
         }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration
@@ -85,13 +91,15 @@ extension PrecisionPicture {
             left.outputStart = entry.outputStart
             if entry.outputEnd <= start || entry.outputStart >= end { result.append(left); continue }
             if start - entry.outputStart >= grid.seconds(1) - 1e-9 {
-                left.out = entry.source(atOutput: start)
+                if entry.outputEnd - end >= grid.seconds(1) - 1e-9 { left = left.piece(last: false) }
+                left.out = entry.cutTime(atOutput: start)
                 result.append(left)
             }
             if entry.outputEnd - end >= grid.seconds(1) - 1e-9 {
                 var right = cut
+                if start - entry.outputStart >= grid.seconds(1) - 1e-9 { right = right.piece(first: false) }
                 if start > entry.outputStart { (right.id, right.transition) = (CutEditor.freshId(&ids), nil) }
-                right.in = entry.source(atOutput: end)
+                right.in = entry.cutTime(atOutput: end)
                 right.outputStart = end
                 result.append(right)
             }
@@ -102,7 +110,7 @@ extension PrecisionPicture {
         cut.adjust = item.adjust
         cut.videoGrade = item.videoGrade
         cut.stabilize = item.stabilize
-        cut.hidden = project.cutaways.first { $0.id == id }?.hidden
+        (cut.hidden, cut.transform, cut.fades) = (own.hidden, own.transform, own.fades)
         cut.highlights = item.highlights?.compactMap { $0.moved(by: item.assetIn) }
         result.append(cut)
         pinOverlays(&project, to: timeline)

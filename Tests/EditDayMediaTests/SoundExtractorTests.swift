@@ -1,4 +1,5 @@
 import AVFoundation
+import EditDayCore
 import Foundation
 import Testing
 @testable import EditDayMedia
@@ -108,6 +109,23 @@ struct SyntheticSound {
         let s = try SyntheticSound.read(out).samples
         #expect(abs(peak(Array(s[4_800..<14_400])) - (-20 + 3.52)) < 0.1)
         #expect(abs(peak(Array(s[24_000..<43_200])) - (-20 - 6.02)) < 0.1)
+    }
+
+    /// Volume points are in the recording's own time, whichever second the part starts at.
+    @Test func volumePointsAreBakedIn() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("in.wav"), out = dir.appendingPathComponent("out.wav")
+        var sound = SyntheticSound(seconds: 3)
+        sound.tone(440, db: -20)
+        try sound.write(to: file)
+        var part = SoundPart(file: file, start: 1, duration: 2, at: 0.5)
+        part.volume = [VolumeKeyframe(time: 1.5, gainDB: -12), VolumeKeyframe(time: 2, gainDB: 0)]
+        try await SoundExtractor.extract([part], duration: 2.5, to: out)
+        let s = try SyntheticSound.read(out).samples
+        // Recording second 1.5 is at 1.0 of the new file, second 2 at 1.5.
+        #expect(abs(peak(Array(s[28_800..<46_000])) + 32) < 0.1)
+        #expect(abs(peak(Array(s[74_400..<110_000])) + 20) < 0.1)
     }
 
     @Test func normalizeRaisesToMinusSixButNeverMoreThanForty() async throws {

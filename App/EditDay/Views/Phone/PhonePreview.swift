@@ -96,8 +96,17 @@ struct PhonePreview: View {
         let layer = visible.first { $0.id == selectedID } ?? visible.last { layer in
             clips.first { $0.id == layer.id }?.params?["template"]?.stringValue == "text-card"
         }
+        if layer == nil, let cut = placedClip(at: time) { return { _ in AnyView(ClipTransformHandles(model: model, cut: cut).id("V1:" + cut.id)) } }
         guard let layer, let clip = clips.first(where: { $0.id == layer.id }) else { return nil }
         return { _ in AnyView(OverlayTransformHandles(model: model, cutaway: clip, box: layer.placement.box).id(clip.id)) }
+    }
+
+    /// The selected V1 clip, when it was given a place. One that fills the canvas gets no handles: a careless drag would move it. In a
+    /// layout the picture is in the layout's frame, so its numbers are not the canvas's.
+    private func placedClip(at time: Double) -> Cut? {
+        guard case .picture(let id) = model.timeline.selected, model.content.timeline.compositionSection(atMs: Int((time * 1000).rounded())) == nil,
+              let entry = model.content.map.entries.first(where: { $0.cutID == id }), entry.outputStart <= time, time < entry.outputEnd else { return nil }
+        return TimelineBuilder.effectiveCuts(model.content.inputs.project).first { $0.id == id && $0.transform?.moves == true && $0.hidden != true }
     }
 
     private func editOnScreen() {

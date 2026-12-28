@@ -62,7 +62,7 @@ extension CompositionBuilder {
         func hold(_ segment: RenderTimeline.Segment, at moment: CMTime, over output: CMTimeRange) {
             guard segment.hidden != true, let run = runs.first(where: { $0.output.containsTime(moment) }) else { return }
             // The very mapping the clip itself plays with.
-            let at = CMTimeMapTimeFromRangeToRange(moment, fromRange: run.output, toRange: sourceRange(run))
+            let at = run.segment.freeze.map(time) ?? CMTimeMapTimeFromRangeToRange(moment, fromRange: run.output, toRange: sourceRange(run))
             held[segment.sourceId, default: []].append(HeldFrame(sourceTime: at, output: output))
         }
         for t in transitions where t.transition.kind.showsBothClips {
@@ -72,8 +72,15 @@ extension CompositionBuilder {
         return held.mapValues { $0.sorted { $0.output.start < $1.output.start } }
     }
 
-    /// The part of the recording a run plays.
-    static func sourceRange(_ run: Run) -> CMTimeRange {
+    /// The shortest part of a recording there is: stretched, it is a picture that stands still. `footage`: all of the recording.
+    static func instant(at moment: CMTime, of footage: CMTimeRange) -> CMTimeRange {
+        let tick = CMTime(value: 1, timescale: timescale)
+        return CMTimeRange(start: max(footage.start, min(moment, footage.end - tick)), duration: tick)
+    }
+
+    /// The part of the recording a run plays; `footage` is all there is of it, for a freeze frame.
+    static func sourceRange(_ run: Run, of footage: CMTimeRange? = nil) -> CMTimeRange {
+        if let moment = run.segment.freeze { return instant(at: time(moment), of: footage ?? CMTimeRange(start: .zero, end: .positiveInfinity)) }
         let duration = run.segment.speed == 1 ? run.output.duration
             : CMTime(value: CMTimeValue((Double(run.output.duration.value) * run.segment.speed).rounded()), timescale: timescale)
         return CMTimeRange(start: time(run.segment.sourceIn), duration: duration)
@@ -87,15 +94,15 @@ extension CompositionBuilder {
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw .invalidTimeline("cannot add video track") }
         do {
-            let footage = try await video.load(.timeRange), instant = CMTime(value: 1, timescale: timescale)
+            let footage = try await video.load(.timeRange)
             var end = CMTime.zero
             for frame in frames {
                 let start = max(frame.output.start, end)
                 guard frame.output.end > start else { continue }
                 if start > end { track.insertEmptyTimeRange(CMTimeRange(start: end, end: start)) }
-                let at = max(footage.start, min(frame.sourceTime, footage.end - instant))
-                try track.insertTimeRange(CMTimeRange(start: at, duration: instant), of: video, at: start)
-                track.scaleTimeRange(CMTimeRange(start: start, duration: instant), toDuration: frame.output.end - start)
+                let instant = instant(at: frame.sourceTime, of: footage)
+                try track.insertTimeRange(instant, of: video, at: start)
+                track.scaleTimeRange(CMTimeRange(start: start, duration: instant.duration), toDuration: frame.output.end - start)
                 end = frame.output.end
             }
         } catch {

@@ -18,21 +18,21 @@ public enum FaceFraming: Sendable, Equatable {
     /// Reads a measurement the first time: not for the main thread.
     public static func of(_ cutID: String, in content: SessionContent) -> FaceFraming? {
         guard let segment = content.timeline.segments.first(where: { $0.cutID == cutID }) else { return nil }
-        guard segment.followsFace == true else { return fills(segment.sourceId, content.inputs, measured: true) == true ? .fills : .middle }
+        guard segment.followsFace == true else { return fills(segment.sourceId, segment.orientation, content.inputs, measured: true) == true ? .fills : .middle }
         guard let dir = content.inputs.projectDir, let file = FaceCache.file(segment.sourceId, content.inputs),
               FaceCache.track(of: file, projectDir: dir) != nil else { return .notMeasured }
         guard let path = FaceCache.path(of: segment, content.inputs) else { return .nobody }
-        return fills(segment.sourceId, content.inputs, measured: true) == true ? .fills : .follows(moves: path.moves(in: segment.sourceIn...segment.sourceOut))
+        return fills(segment.sourceId, segment.orientation, content.inputs, measured: true) == true ? .fills : .follows(moves: path.moves(in: segment.shownRange))
     }
 
     /// Whether the picture fills the video without anything to choose; nil when its size is not known.
-    static func fills(_ sourceID: String, _ inputs: RenderInputs, measured: Bool) -> Bool? {
+    static func fills(_ sourceID: String, _ orientation: ClipOrientation?, _ inputs: RenderInputs, measured: Bool) -> Bool? {
         var size = inputs.project.sources.first { $0.id == sourceID }?.display.map { (Double($0.width), Double($0.height)) }
         if size == nil, measured, let dir = inputs.projectDir, let file = FaceCache.file(sourceID, inputs) {
             size = FaceCache.track(of: file, projectDir: dir).map { ($0.width, $0.height) }
         }
         guard let size, size.0 > 0, size.1 > 0, inputs.timeline.width > 0, inputs.timeline.height > 0 else { return nil }
-        let seen = CameraView().visible(pictureAspect: size.0 / size.1, frameAspect: Double(inputs.timeline.width) / Double(inputs.timeline.height))
+        let seen = (orientation ?? ClipOrientation()).cover(picture: size, frame: (Double(inputs.timeline.width), Double(inputs.timeline.height)))
         return min(seen.width, seen.height) > 0.98
     }
 }
@@ -58,15 +58,14 @@ extension ProjectSession {
         var result = FaceFramingResult(snapshot: snapshot), wanted: [Cut] = []
         if on {
             guard let dir = inputs.projectDir else { throw .user("no project folder") }
-            let open = asked.filter { FaceFraming.fills($0.source, inputs, measured: false) != true }
+            let open = asked.filter { FaceFraming.fills($0.source, $0.orientation, inputs, measured: false) != true }
             var sources: [String] = []
             for cut in open where !sources.contains(cut.source) { sources.append(cut.source) }
             for (n, source) in sources.enumerated() {
                 guard let file = FaceCache.file(source, inputs) else { continue }
                 let count = Double(sources.count)
                 let track = try await FaceCache.measure(file, projectDir: dir) { progress?((Double(n) + $0) / count) }
-                let clips = open.filter { $0.source == source }
-                if FaceFraming.fills(source, inputs, measured: true) == true { continue }
+                let clips = open.filter { $0.source == source && FaceFraming.fills(source, $0.orientation, inputs, measured: true) != true }
                 if track.speaker.isEmpty { result.nobody += clips.map(\.id) } else { wanted += clips }
             }
             let used = Set(result.nobody + wanted.map(\.id))

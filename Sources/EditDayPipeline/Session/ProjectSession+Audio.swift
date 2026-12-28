@@ -36,7 +36,7 @@ extension ProjectSession {
     @discardableResult
     public func importAudio(file: URL, referenceSource: String?, expected: EditBase,
                             licensedPlatforms: [String]? = nil, attribution: String? = nil,
-                            name: String? = nil, startOffset: Double? = nil) async throws(PipelineError) -> ProjectSnapshot {
+                            name: String? = nil, startOffset: Double? = nil, voice: Bool? = nil) async throws(PipelineError) -> ProjectSnapshot {
         let store = ProjectStore(directory: directory)
         let diskBase = try await io.run { () throws(PipelineError) -> EditBase in
             try wrapStore { () throws(StoreError) in EditBase(try store.loadSnapshot()) }
@@ -68,6 +68,7 @@ extension ProjectSession {
         track.licensedPlatforms = licensedPlatforms
         track.platforms = licensedPlatforms
         track.attribution = attribution
+        track.voice = voice
         do {
             return try await add(track, alignedTo: source)
         } catch {
@@ -97,7 +98,8 @@ extension ProjectSession {
 
     private static func checked(_ mix: ProjectAudio) throws(PipelineError) -> ProjectAudio {
         guard ([-mix.camera.gainDB] + mix.tracks.map { -$0.level.gainDB }).allSatisfy({ (0...60).contains($0) }),
-              mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true) }) else {
+              mix.tracks.allSatisfy({ $0.offset.isFinite && $0.isTrimValid && ($0.fades?.isValid ?? true)
+                  && ($0.duck?.isValid ?? true) && VolumeCurve.isValid($0.volumeKeyframes) }) else {
             throw .user("Invalid track level or offset.")
         }
         let range = ProjectAudio.loudnessRange

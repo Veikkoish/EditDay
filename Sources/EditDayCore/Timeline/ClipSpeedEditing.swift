@@ -6,7 +6,7 @@ public enum ClipSpeedEditing {
     /// recording as one. Composition sections follow the footage too.
     public static func setSpeed(_ speed: Double, ids: Set<String>, project: inout Project) -> Int {
         let old = TimelineBuilder.effectiveCuts(project)
-        let matching = old.filter { ids.contains($0.id) }.count
+        let matching = old.filter { ids.contains($0.id) && $0.freeze == nil }.count
         guard matching > 0 else { return 0 }
         let before = TimelineMap(cuts: old)
         var cuts = old, shift = 0.0
@@ -14,7 +14,7 @@ public enum ClipSpeedEditing {
             let entry = before.entries.first { $0.cutID == cuts[i].id }
             // A placed clip keeps its distance to the clip before it.
             if cuts[i].outputStart != nil, let entry { cuts[i].outputStart = entry.outputStart + shift }
-            guard ids.contains(cuts[i].id) else { continue }
+            guard ids.contains(cuts[i].id), cuts[i].freeze == nil else { continue }
             cuts[i].speed = speed == 1 ? nil : speed
             if let entry { shift += entry.sourceSpan / cuts[i].effectiveSpeed - entry.duration }
         }

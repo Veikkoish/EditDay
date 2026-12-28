@@ -10,6 +10,9 @@ public struct CameraView: Codable, Sendable, Equatable {
     public var zoom: Double
     /// Clockwise turn of the picture in degrees, like nudging a sheet of paper on a table.
     public var rotation: Double
+    /// The picture is mirrored about `x`/`y` before it is turned. Only a V1 clip does that (`ClipOrientation`), so it is never saved.
+    public var flipX = false
+    public var flipY = false
 
     public init(x: Double = 0.5, y: Double = 0.5, zoom: Double = 1, rotation: Double = 0) {
         self.x = x; self.y = y; self.zoom = zoom; self.rotation = rotation

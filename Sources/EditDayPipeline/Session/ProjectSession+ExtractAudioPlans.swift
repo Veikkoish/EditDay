@@ -56,6 +56,7 @@ extension ProjectSession {
         let clip = try picture(id, in: project), cut = clip.cut
         // A picked part is copied: silencing the whole clip for it would also take the voice.
         let whole = Self.takesAll(options, of: cut.in...cut.out)
+        guard cut.freeze == nil else { throw .user("A freeze frame has no sound.") }
         guard cut.effectiveSpeed == 1 else { throw .user("Set the clip's speed back to 1× before extracting its sound.") }
         let (range, at) = try Self.placed(options, visible: cut.in...cut.out, outputStart: clip.outputStart)
         // All of the clip's sound is the camera's own. A recording linked to the clip stays whole on its own track: cutting a piece out
@@ -77,10 +78,14 @@ extension ProjectSession {
                 var part = SoundPart(file: try mediaFile(sound.track.asset), start: range.lowerBound - sound.track.offset,
                                      duration: range.upperBound - range.lowerBound, usable: sound.usable, fades: sound.track.fades)
                 // Several recordings become one, so their balance is baked in; a single one keeps its own level.
-                if linked.count > 1 { part.gain = sound.track.level.volume }
+                if linked.count > 1 { (part.gain, part.volume) = (sound.track.level.volume, sound.track.volumeKeyframes) }
                 parts.append(part)
             }
-            if linked.count == 1 { track.level.gainDB = linked[0].track.level.gainDB }
+            if linked.count == 1 {
+                let only = linked[0].track, shift = only.offset
+                track.level.gainDB = only.level.gainDB
+                track.volumeKeyframes = VolumeCurve(only.volumeKeyframes).cut(to: (range.lowerBound - shift)...(range.upperBound - shift)).stored
+            }
             track.platforms = Self.shared(linked.map(\.track.platforms))
             track.licensedPlatforms = Self.shared(linked.map(\.track.licensedPlatforms))
             let credits = linked.compactMap(\.track.attribution)
@@ -121,6 +126,8 @@ extension ProjectSession {
             track.trimIn = nil
             track.trimOut = nil
             track.origin = nil
+            track.volumeKeyframes = VolumeCurve(old.volumeKeyframes).cut(to: range).stored
+            if old.isVoice { track.voice = true }
         } else {
             // The whole recording, so the clip can still be trimmed longer.
             parts = Self.part(file, 0...end, end: end)

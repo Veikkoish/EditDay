@@ -25,7 +25,7 @@ extension TimelineModel {
         if case .picture(let id) = target {
             guard let entry = project.content.map.entries.first(where: { $0.cutID == id }) else { return }
             // The trim item is the whole take from its first frame, at the clip's speed.
-            project.playback.showTrim(at: entry.sourceIn / entry.speed + frame - entry.outputStart)
+            project.playback.showTrim(at: entry.isFrozen ? 0 : entry.sourceIn / entry.speed + frame - entry.outputStart)
         } else {
             project.playback.showTrim(at: frame)
         }

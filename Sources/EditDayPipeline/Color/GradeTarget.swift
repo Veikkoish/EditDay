@@ -49,7 +49,7 @@ extension SessionContent {
             let file = inputs.sources[s.sourceId]
             let name = inputs.project.sources.first { $0.id == s.sourceId }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
             return GradeClip(target: .cut(s.cutID ?? "c\(i + 1)"), name: name ?? s.sourceId, start: s.outputStart, end: s.outputEnd, lane: .min,
-                             grade: s.adjust ?? ColorAdjust(), takesVideoGrade: s.takesVideoGrade, url: file, media: s.sourceIn...max(s.sourceIn, s.sourceOut))
+                             grade: s.adjust ?? ColorAdjust(), takesVideoGrade: s.takesVideoGrade, url: file, media: s.shownRange)
         }
         let names = Dictionary(inputs.project.cutaways.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         let overlays = timeline.cutaways.filter { $0.kind == "photo" || $0.kind == "video" }.map { c in

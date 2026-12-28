@@ -47,7 +47,7 @@ struct MaskTests {
         _ = try await edits.set("V1:c2", [AgentField("h1.grow=1.5"), AgentField("h1.shape=box"), AgentField("h1.start=1.5"), AgentField("h1.color=#FFFFFF")])
         let changed = try #require(try f.store.load().cuts[1].highlights?.first)
         #expect(changed.grow == 1.5 && changed.shape == .box && changed.start == 3 && changed.path == mark.path)
-        for bad in ["h1.x=0.1", "h1.grow=99", "x=0.1", "h2.width=0.02", "h1.round=maybe", "h1.start=9"] {
+        for bad in ["h1.x=0.1", "h1.grow=99", "lane=V2", "h2.width=0.02", "h1.round=maybe", "h1.start=9"] {
             await #expect(throws: PipelineError.self, "\(bad)") { try await edits.set("V1:c2", [AgentField(bad)]) }
         }
         _ = try await edits.undo()

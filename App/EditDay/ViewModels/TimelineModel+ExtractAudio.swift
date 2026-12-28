@@ -24,7 +24,7 @@ extension TimelineModel {
         case .picture(let id):
             guard let entry = content.map.entries.first(where: { $0.cutID == id }),
                   let source = content.inputs.project.sources.first(where: { $0.id == entry.sourceId }),
-                  source.hasAudio != false, entry.sourceIn < entry.sourceOut else { return nil }
+                  source.hasAudio != false, !entry.isFrozen, entry.sourceIn < entry.sourceOut else { return nil }
             let file = content.inputs.sources[source.id] ?? mediaURL(source.path, in: project.directory)
             return AudioExtractRequest(source: .clip(target), title: file.lastPathComponent, file: file,
                 part: entry.sourceIn...entry.sourceOut)

@@ -18,7 +18,7 @@ import Testing
 
     /// Everything on screen at one moment.
     struct Shown {
-        var picture: (source: String, time: Double, zoom: Double)?
+        var picture: (source: String, time: Double, zoom: Double, turned: Double)?
         var overlays: [Int: (id: String, start: Double, end: Double, values: [Double])] = [:]
         var caption: String?
         var mode: CompositionSection.Mode?
@@ -59,6 +59,7 @@ import Testing
             }
             // Each is one of a kind, so a copy is noticed (`problems`).
             cut.transition = ClipTransition(TransitionKind.known[i % 5], seconds: 0.3 + 0.35 * Double(i), extras: ["tag": .string(cut.id)])
+            (cut.fades, cut.rotation) = (ClipFades(fadeIn: 0.1 + 0.01 * Double(i), fadeOut: 0.2 + 0.01 * Double(i)), piece.source == "a" ? 90 : 5)
             p.cuts.append(cut)
         }
         let total = Int((TimelineMap(cuts: p.cuts).duration * fps).rounded())
@@ -98,7 +99,7 @@ import Testing
         var out = Shown()
         if let s = timeline.segments.first(where: { $0.outputStart <= t && t < $0.outputStart + $0.duration }) {
             let time = s.sourceIn + (t - s.outputStart) * s.speed
-            out.picture = (s.sourceId, time, ZoomKeyframe.scale(at: time, keys: s.zoomKeyframes ?? []))
+            out.picture = (s.sourceId, time, ZoomKeyframe.scale(at: time, keys: s.zoomKeyframes ?? []), s.orientation?.rotation ?? 0)
         }
         for c in timeline.cutaways where c.outputStart <= t && t < c.outputEnd {
             let local = t - c.outputStart + c.mediaOffset
@@ -133,7 +134,7 @@ import Testing
             let a = shown(t, before), b = shown(u, after)
             if layers.contains(.picture) {
                 let same = a.picture == nil ? b.picture == nil : b.picture.map { p in
-                    a.picture.map { $0.source == p.source && near($0.time, p.time) && near($0.zoom, p.zoom) } ?? false } ?? false
+                    a.picture.map { $0.source == p.source && near($0.time, p.time) && near($0.zoom, p.zoom) && $0.turned == p.turned } ?? false } ?? false
                 if !same { out.append("picture at \(t): \(String(describing: a.picture)) → \(String(describing: b.picture))") }
             }
             if layers.contains(.overlays) {
@@ -196,6 +197,9 @@ import Testing
         }
         let transitions = p.cuts.compactMap(\.transition)
         if Set(transitions.map { $0.extras["tag"]?.stringValue }).count != transitions.count { out.append("a transition was copied") }
+        // A cut inside a clip never fades: each fade stays at one end of what was its clip.
+        for ends in [p.cuts.compactMap { $0.fades?.fadeIn }, p.cuts.compactMap { $0.fades?.fadeOut }].map({ $0.filter { $0 > 0 } })
+        where Set(ends).count != ends.count { out.append("a fade was copied") }
         let joins = p.clipJoins
         for (i, join) in joins.enumerated() {
             let taken = join.seconds / 2 + (i + 1 < joins.count ? joins[i + 1].seconds / 2 : 0)

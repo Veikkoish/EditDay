@@ -58,7 +58,8 @@ struct MixerMeter: View {
         return tracks.compactMap { track in
             guard let sound = peaks[track.asset] else { return nil }
             let length = Double(sound.count) / Double(LinkedWaveform.rate)
-            return .init(spans: WaveformSpan.spans(of: track, duration: length, entries: model.content.map.entries), peaks: sound, level: track.level)
+            return .init(spans: WaveformSpan.spans(of: track, duration: length, entries: model.content.map.entries), peaks: sound, level: track.level,
+                         envelope: TrackEnvelope(track, duration: length, timeline: model.content.timeline))
         }
     }
 }

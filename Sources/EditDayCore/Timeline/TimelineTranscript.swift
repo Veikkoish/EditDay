@@ -3,13 +3,14 @@ import Foundation
 /// Ties words heard on the edited timeline back to the clip playing under them, so captions and word edits keep
 /// following that clip when the timeline changes afterwards. Pure.
 public enum TimelineTranscript {
-    /// `words` are in output time. Words with no picture under their midpoint cannot be anchored and are left out.
+    /// `words` are in output time. Words with no footage under their midpoint (nothing, or a freeze frame) cannot be anchored and
+    /// are left out.
     public static func anchor(_ words: WordTranscript, map: TimelineMap) -> (transcript: WordTranscript, dropped: Int) {
         var out = words
         out.words = []
         for word in words.words {
             let middle = (word.start + word.end) / 2
-            guard middle.isFinite, let entry = map.entries.first(where: { $0.outputStart <= middle && middle < $0.outputEnd })
+            guard middle.isFinite, let entry = map.entries.first(where: { $0.outputStart <= middle && middle < $0.outputEnd }), !entry.isFrozen
             else { continue }
             var placed = word
             placed.source = entry.sourceId
@@ -64,9 +65,9 @@ extension CutEditor {
             if cut.out - cursor > sliver { keep.append(cursor...cut.out) }
             var at = map.entries[entry].outputStart - removed
             for (i, piece) in keep.enumerated() {
-                var next = cut
+                var next = cut.piece(first: i == 0, last: i == keep.count - 1)
                 next.in = piece.lowerBound; next.out = piece.upperBound
-                if i > 0 { (next.id, next.transition) = (freshId(&ids), nil) }
+                if i > 0 { next.id = freshId(&ids) }
                 if positioned { next.outputStart = at }
                 at += (next.out - next.in) / next.effectiveSpeed
                 out.append(next)
@@ -117,30 +118,30 @@ extension CutEditor {
             }
             // The silence left at a removal belongs to the join, so rejoin across up to `keepGap`.
             let reach = options.keepGap + mergeTolerance
-            if let before, out[before].source == id, low - out[before].out <= reach,
+            if let before, out[before].source == id, !holdsAfter(before, out, upTo: low), low - out[before].out <= reach,
                out[before].out <= words[run.lowerBound].end, high > out[before].out {
                 var end = high
-                let joins = before + 1 < out.count && out[before + 1].source == id && out[before + 1].in - high <= reach
+                let joins = before + 1 < out.count && out[before + 1].source == id && out[before + 1].freeze == nil && out[before + 1].in - high <= reach
                     && out[before + 1].in >= words[run.lowerBound].start
                 // Two clips with other settings (marks, zoom) meet there, but stay two.
                 if joins { end = out[before + 1].in }
-                let merges = joins && out[before].hasSameSettings(as: out[before + 1])
+                let merges = joins && out[before].continues(into: out[before + 1])
                 shift(from: before + 1, by: (end - out[before].out) / out[before].effectiveSpeed)
                 out[before].out = end
-                if merges { out[before].out = out[before + 1].out; out.remove(at: before + 1) }
-            } else if let after, out[after].source == id, out[after].in - high <= reach,
+                if merges { out[before].append(out.remove(at: before + 1)) }
+            } else if let after, out[after].source == id, !holdsBefore(after, out, from: high), out[after].in - high <= reach,
                       out[after].in >= words[run.upperBound].start, low < out[after].in {
                 let added = (out[after].in - low) / out[after].effectiveSpeed
                 out[after].in = low
                 shift(from: after + 1, by: added)
             } else if high - low > sliver {
                 var ids = Set(out.map(\.id))
-                let index = before.map { $0 + 1 } ?? after ?? out.count
+                let index = before.map { out[$0].source == id ? pastStills($0, out, upTo: low) : $0 + 1 } ?? after ?? out.count
                 let at = index < out.count ? starts[index] : map.entries.last?.outputEnd ?? 0
                 shift(from: index, by: high - low)
-                let sibling = out.first { $0.source == id }
-                var cut = Cut(id: freshId(&ids), source: id, in: low, out: high, crop: sibling?.crop, outputStart: positioned ? at : nil)
-                cut.videoGrade = sibling?.videoGrade
+                let sibling = out.first { $0.source == id && $0.freeze == nil }
+                var cut = Cut(id: freshId(&ids), source: id, in: low, out: high, outputStart: positioned ? at : nil)
+                cut.takeLook(of: sibling)
                 out.insert(cut, at: index)
             }
         }

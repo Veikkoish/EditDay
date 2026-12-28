@@ -23,7 +23,7 @@ public enum PicturePlace: Sendable, Equatable {
         case .playhead(let time, let source):
             guard let source else { return self }
             // Footage can play more than once: the place nearest to the one clicked.
-            let times = content.map.entries.filter { $0.sourceId == source.id && source.time >= $0.sourceIn - 0.001 && source.time <= $0.sourceOut + 0.001 }
+            let times = content.map.entries.filter { !$0.isFrozen && $0.sourceId == source.id && source.time >= $0.sourceIn - 0.001 && source.time <= $0.sourceOut + 0.001 }
                 .map { $0.output(atSource: source.time) }
             guard let nearest = times.min(by: { abs($0 - time) < abs($1 - time) }) else {
                 throw .user("The place you chose was cut while the picture downloaded. Add it again where you want it.")

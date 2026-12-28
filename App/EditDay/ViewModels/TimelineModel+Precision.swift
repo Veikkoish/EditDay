@@ -264,12 +264,13 @@ extension TimelineModel {
             var low = 0.0, high = Double.infinity
             if case .picture(let id) = target, let clip = project.content.map.entries.first(where: { $0.cutID == id }),
                let source = project.content.inputs.project.sources.first(where: { $0.id == clip.sourceId }) {
+                let endless = clip.isFrozen  // a still has no end to its footage
                 let entries = project.content.map.entries
                 let index = entries.firstIndex { $0.cutID == id } ?? 0
                 // When later clips move along, only the footage limits a trim.
-                low = max(pullsLater ? -.infinity : index > 0 ? entries[index - 1].outputEnd : 0, clip.output(atSource: 0, unclamped: true))
+                low = max(pullsLater ? -.infinity : index > 0 ? entries[index - 1].outputEnd : 0, endless ? -.infinity : clip.output(atSource: 0, unclamped: true))
                 high = min(!pullsLater && index + 1 < entries.count ? entries[index + 1].outputStart : .infinity,
-                           clip.output(atSource: source.duration, unclamped: true))
+                           endless ? .infinity : clip.output(atSource: source.duration, unclamped: true))
             }
             if edge == .start, case .graphic(let id) = target,
                let item = project.content.editing.cutaways.first(where: { $0.id == id }),

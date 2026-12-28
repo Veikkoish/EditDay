@@ -11,7 +11,9 @@ extension ProjectSession {
         let value = PlaybackSpeed.snapped(speed)
         return try await edit(command: "cut-speed", expected: expected) { project, _ throws(PipelineError) in
             let changed = ClipSpeedEditing.setSpeed(value, ids: Set(ids), project: &project)
-            guard changed > 0 else { throw .user("No matching clip.") }
+            guard changed > 0 else {
+                throw .user(project.cuts.contains { ids.contains($0.id) && $0.freeze != nil } ? "A freeze frame has no speed. Set how long it lasts." : "No matching clip.")
+            }
             return "Speed \(PlaybackSpeed.label(value)) on \(changed) clip(s)"
         }
     }

@@ -2,7 +2,7 @@ import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
-/// Background, zoom, sound and speed for the selected main-track clip(s). The speed slider is drafted locally and
+/// Background, zoom, position, sound, fades and speed for the selected main-track clip(s). The speed slider is drafted locally and
 /// committed once on release, so one drag is one undo step.
 struct PictureInspector: View {
     let model: ProjectModel
@@ -21,6 +21,10 @@ struct PictureInspector: View {
         if let cut, let entry = model.content.map.entries.first(where: { $0.cutID == cutID }) {
             let mix = model.content.inputs.project.audioMix ?? ProjectAudio()
             VStack(alignment: .leading, spacing: 12) {
+                if entry.isFrozen {
+                    FreezeLengthRow(model: model, ids: ids, seconds: entry.duration, still: still).id("freeze-" + cutID)
+                    Divider()
+                }
                 if let join = model.join(into: cutID), join.isJoin || join.transition != nil {
                     TransitionSection(model: model, ids: ids, join: join, still: still).id("transition-" + cutID)
                     Divider()
@@ -31,19 +35,18 @@ struct PictureInspector: View {
                 Divider()
                 FramingSection(model: model, ids: ids, cut: cut, still: still).id("framing-" + cutID)
                 Divider()
-                InspectorSection("Sound") {
-                    let muted = cut.includeAudio == false
-                    Button(muted ? "Unmute This Clip" : "Mute This Clip") { model.timeline.toggleSound(ofClip: cutID) }.controlSize(.small)
-                    Text("Camera volume, all clips").font(.caption).foregroundStyle(.secondary)
-                    LevelSlider(name: "Camera", level: mix.camera, still: still, base: { model.base }) { level, base in
-                        model.timeline.changeMix(base: base) { $0.camera = level }
-                    }
-                    InspectorLink("Open in Mixer") { model.panels.show(.mixer) }
+                ClipPositionSection(model: model, ids: ids, cut: cut, still: still).id("position-" + cutID)
+                Divider()
+                if !entry.isFrozen {
+                    sound(cut, mix)
+                    Divider()
                 }
-                .disabled(model.timeline.committing)
+                ClipPictureFades(model: model, ids: ids, cut: cut, still: still).id("fades-" + cutID)
                 Divider()
-                if still { Text("Speed").font(.callout.weight(.semibold)) } else { SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed).id("speed-" + cutID) }
-                Divider()
+                if !entry.isFrozen {
+                    if still { Text("Speed").font(.callout.weight(.semibold)) } else { SpeedControl(model: model, ids: ids, value: cut.effectiveSpeed).id("speed-" + cutID) }
+                    Divider()
+                }
                 ClipColorRow(model: model, grade: cut.adjust)
                 Divider()
                 StabilizeSection(model: model, id: "V1:" + cutID, setting: cut.stabilize, still: still)
@@ -53,13 +56,29 @@ struct PictureInspector: View {
                     Divider()
                 }
                 InspectorFold("Layout") { SectionEditor(model: model) }
-                InspectorFold("Timing") { EdgeControls(timeline: model.timeline, target: .picture(cutID)) }
+                InspectorFold("Timing") {
+                    if !entry.isFrozen { FreezeButtons(timeline: model.timeline, cutID: cutID) }
+                    EdgeControls(timeline: model.timeline, target: .picture(cutID))
+                }
                 InspectorFold("Details") {
-                    Text("Source \(entry.sourceId)  ·  \(TimeLabel.format(entry.sourceIn)) – \(TimeLabel.format(entry.sourceOut))")
+                    Text("Source \(entry.sourceId)  ·  \(TimeLabel.format(entry.shownRange.lowerBound))\(entry.isFrozen ? "" : " – \(TimeLabel.format(entry.sourceOut))")")
                         .font(.caption.monospacedDigit()).textSelection(.enabled)
                 }
             }
         }
+    }
+
+    private func sound(_ cut: Cut, _ mix: ProjectAudio) -> some View {
+        InspectorSection("Sound") {
+            let muted = cut.includeAudio == false
+            Button(muted ? "Unmute This Clip" : "Mute This Clip") { model.timeline.toggleSound(ofClip: cutID) }.controlSize(.small)
+            Text("Camera volume, all clips").font(.caption).foregroundStyle(.secondary)
+            LevelSlider(name: "Camera", level: mix.camera, still: still, base: { model.base }) { level, base in
+                model.timeline.changeMix(base: base) { $0.camera = level }
+            }
+            InspectorLink("Open in Mixer") { model.panels.show(.mixer) }
+        }
+        .disabled(model.timeline.committing)
     }
 
     private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }

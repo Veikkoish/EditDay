@@ -70,8 +70,10 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday reframe <V1:c3…\|--all> [--off]` | Keep the speaker's face in the frame of footage with another shape than the video (horizontal into vertical). Only when asked. Without it the middle shows. |
 | `eday punch alternate <V1:c3…\|--all> [--scale 1.12]` | Show every other jump cut a little closer so it looks meant. Only when asked. Run again after cutting; `list`, `set`, `remove`. Clips with their own zoom stay as they are. |
 | `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
+| `eday freeze at S \| end V1:c3 [--seconds 2]` | Hold the picture shown at S, or a clip's last one. Only when asked. Silent, later clips move along. `set V1:c5 --seconds 3`, `remove V1:c5`. |
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
+| `eday audio duck [ids] [--by 12\|--off]` | Music goes down under speech and follows later edits. Only when music and speech overlap and the user wants the music under the voice. For another shape: `eday audio volume <id> 0=-20 4.5=0` (timeline seconds=dB). `eday audio voice <id> on` marks an imported voice-over. |
 | `eday blender find\|inspect\|still\|add\|render\|frame\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
 | `eday frame <seconds>` | PNG of the edited frame at a time. |
 | `eday undo` | Undo the last edit. |
@@ -197,6 +199,9 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
   fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
   `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default.
+- V1 clips (`V1:c3`): `x`/`y`, `scale`, `opacity`, `fadeIn`/`fadeOut` as above (from and to black; the sound does not fade, and a
+  transition at the same end is drawn instead). `rotation`: clockwise degrees, `90` for a sideways recording, `1.5` to level one;
+  it always fills the frame. `flipX=on` mirrors left to right (text too), `flipY`. Only when asked.
 - V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
   `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.

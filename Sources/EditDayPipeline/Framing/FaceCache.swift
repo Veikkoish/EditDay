@@ -16,7 +16,7 @@ public enum FaceCache {
     private static let jobs = SharedJobs<FaceTrack, VisionError>()
     private static let tracks = Mutex<[URL: FaceTrack]>([:])
 
-    private struct PathKey: Equatable { let url: URL, steady: Stabilization?, aspect: Double }
+    private struct PathKey: Equatable { let url: URL, steady: Stabilization?, aspect: Double, orientation: ClipOrientation }
     private static let paths = Mutex<[(key: PathKey, path: FacePath?)]>([])
 
     static func location(_ file: URL, projectDir: URL) -> URL? {
@@ -103,9 +103,10 @@ public enum FaceCache {
               let track = track(of: file, projectDir: dir) else { return nil }
         let steady = segment.stabilize.flatMap { StabilizationCache.path(file, $0, projectDir: dir) }
         let key = PathKey(url: url, steady: steady == nil ? nil : segment.stabilize,
-                          aspect: Double(inputs.timeline.width) / Double(max(1, inputs.timeline.height)))
+                          aspect: Double(inputs.timeline.width) / Double(max(1, inputs.timeline.height)),
+                          orientation: segment.orientation ?? ClipOrientation())
         if let known = paths.withLock({ $0.last { $0.key == key } }) { return known.path }
-        let path = FacePath(track, frameAspect: key.aspect, steady: steady)
+        let path = FacePath(track, frameAspect: key.aspect, steady: steady, orientation: key.orientation)
         paths.withLock {
             $0.append((key, path))
             if $0.count > 48 { $0.removeFirst($0.count - 48) }

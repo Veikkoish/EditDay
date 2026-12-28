@@ -185,11 +185,19 @@ extension CompositionBuilder {
         let grades = GradeSet(timeline)
         let bounds = Set(cutaways.flatMap { [$0.start, $0.end] } + transitions.flatMap { [$0.range.start, $0.range.end] }).sorted()
         func face(_ segment: RenderTimeline.Segment) -> FacePath? { segment.cutID.flatMap { faces[$0] } }
+        func main(_ i: Int, cutout: CutoutLayer?) -> MainClip {
+            let segment = timeline.segments[i]
+            var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: cutout, facePath: face(segment))
+            clip.duration = placed[i].duration.seconds
+            // A transition takes the place of a fade at the same end, or its held frame would be black.
+            if transitions.contains(where: { $0.index == i }) { clip.fades?.fadeIn = 0 }
+            if transitions.contains(where: { $0.index == i + 1 }) { clip.fades?.fadeOut = 0 }
+            return clip
+        }
         /// The clip on the other side of a join, on its edge frame.
         func held(_ i: Int, at moment: CMTime) -> MainClip? {
             let segment = timeline.segments[i]
-            var clip = MainClip(sources[segment.sourceId], segment: segment, start: placed[i].start, cutout: heldCutouts[segment.sourceId],
-                                facePath: face(segment))
+            var clip = main(i, cutout: heldCutouts[segment.sourceId])
             guard clip.isShown, let track = heldTracks[segment.sourceId] else { return nil }
             (clip.trackID, clip.heldAt) = (track, moment)
             return clip
@@ -227,8 +235,7 @@ extension CompositionBuilder {
             if start > cursor { append(CMTimeRange(start: cursor, end: start)) }
             let from = max(start, cursor)
             if end > from {
-                append(CMTimeRange(start: from, end: end),
-                       MainClip(sources[seg.sourceId], segment: seg, start: output.start, cutout: cutouts[seg.sourceId], facePath: face(seg)), segment: i)
+                append(CMTimeRange(start: from, end: end), main(i, cutout: cutouts[seg.sourceId]), segment: i)
             }
             cursor = max(cursor, end)
         }

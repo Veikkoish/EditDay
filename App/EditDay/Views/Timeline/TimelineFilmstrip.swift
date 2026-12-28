@@ -39,8 +39,8 @@ struct TimelineFilmstrip: View {
         var result: [String: [CGImage]] = [:]
         for entry in inputs.detailed.map.entries.prefix(16) {
             guard let url = inputs.sources[entry.sourceId] else { continue }
-            let key = key(url, from: entry.sourceIn, to: entry.sourceOut)
-            result[key] = await MediaPoster.filmstrip(url, from: entry.sourceIn, to: entry.sourceOut, cacheDirectory: cacheDirectory)
+            let shown = entry.shownRange, key = key(url, from: shown.lowerBound, to: shown.upperBound)
+            result[key] = await MediaPoster.filmstrip(url, from: shown.lowerBound, to: shown.upperBound, cacheDirectory: cacheDirectory)
         }
         return result
     }

@@ -120,7 +120,7 @@ import Testing
         #expect(most > 4000 && at.dropLast(4).allSatisfy { Double($0.count) > Double(most) * 0.95 && abs($0.x / 540 - 0.5) < 0.24 }, "\(at.map(\.count).min() ?? 0) of \(most)")
     }
 
-    @Test func marksStayOnTheirThing() async throws {
+    @Test(arguments: [false, true]) func marksStayOnTheirThing(turned: Bool) async throws {
         let f = try await Self.project { p in
             // A frame around the face, made to follow it.
             let s = WideFilm.place(0), w = WideFilm.size.width, h = WideFilm.size.height, half = 32.0
@@ -131,6 +131,9 @@ import Testing
                 return .init(time: Double(n) / 30, map: AffineMap(tx: (at.x - s.x) / w, ty: (at.y - s.y) / h))
             })
             p.cuts[0].highlights = [mark]
+            guard turned else { return }
+            p.cuts[0].orientation = ClipOrientation(rotation: 8, flipX: true)
+            p.cuts[0].transform = OverlayTransform(y: 0.05, scale: 0.9)
         }
         _ = try await follow(f)
         let out = try await export(f), white = try await ShakyFilm.find(.white, in: out), blue = try await ShakyFilm.find(.blue, in: out)
@@ -286,7 +289,7 @@ import Testing
         _ = try await punch(f, .set(1.12), ["V1:c2"])
         let whole = try await still(f, 1.3) { _ in }
         let split = try await still(f, 1.3) { p in
-            var right = p.cuts[1].laterPiece()
+            var right = p.cuts[1].piece(first: false)
             right.id = "c9"; right.in = 1.4; p.cuts[1].out = 1.4
             p.cuts.insert(right, at: 2)
         }

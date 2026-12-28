@@ -24,11 +24,20 @@ struct MainClip: Sendable, Equatable {
     /// Where the speaker's face is, when the framing goes with it. Nil = the middle.
     var facePath: FacePath?
     var punchIn: PunchIn?
+    /// Turned and mirrored inside the frame.
+    var orientation = ClipOrientation()
+    /// Where the finished picture lies on the canvas. Nil = it fills it.
+    var place: OverlayTransform?
+    /// Without those a transition takes the place of. `duration` is the whole clip's, however many instructions draw it.
+    var fades: ClipFades?
+    var duration = 0.0
     /// Marks on the clip's picture, in source seconds.
     var highlights: [PictureHighlight] = []
     var sourceIn = 0.0
     var outputStart = 0.0
     var speed = 1.0
+    /// The second of the source it stands still on (a freeze frame). Its zoom and marks run on.
+    var freeze: Double?
     /// Set when the clip stands still: it is drawn as at this output time, whatever time it is.
     var heldAt: CMTime?
 
@@ -44,9 +53,11 @@ struct MainClip: Sendable, Equatable {
         hidden = segment.hidden == true
         self.facePath = facePath
         punchIn = segment.punchIn
+        (place, fades, duration) = (segment.transform, segment.fades, segment.duration)
+        orientation = segment.orientation ?? ClipOrientation()
         zoomKeyframes = ZoomKeyframe.ordered(segment.zoomKeyframes ?? [])
         highlights = segment.highlights ?? []
-        (sourceIn, speed) = (segment.sourceIn, segment.speed)
+        (sourceIn, speed, freeze) = (segment.sourceIn, segment.speed, segment.freeze)
     }
 
     /// Whether there is footage to draw.
@@ -56,18 +67,27 @@ struct MainClip: Sendable, Equatable {
     func clock(_ time: CMTime) -> CMTime { heldAt ?? time }
 
     /// The second of the source shown at `time`.
-    func sourceTime(at time: CMTime) -> Double { sourceIn + (clock(time).seconds - outputStart) * speed }
+    func sourceTime(at time: CMTime) -> Double { freeze ?? cutTime(at: time) }
 
-    func zoom(at time: CMTime) -> Double { ZoomKeyframe.scale(at: sourceTime(at: time), keys: zoomKeyframes) }
+    /// The clock of its zoom keys and marks: the same, except in a freeze frame.
+    func cutTime(at time: CMTime) -> Double { sourceIn + (clock(time).seconds - outputStart) * speed }
+
+    func zoom(at time: CMTime) -> Double { ZoomKeyframe.scale(at: cutTime(at: time), keys: zoomKeyframes) }
 
     /// Which part of the upright picture fills the canvas, before its zoom keys. Nil = the middle, drawn as it always was.
     func framing(at time: CMTime, canvas: CGSize) -> CameraView? {
-        guard facePath != nil || punchIn != nil else { return nil }
+        guard facePath != nil || punchIn != nil || !orientation.isRest else { return nil }
         let picture = uprightSize
         guard picture.height > 0, canvas.height > 0 else { return nil }
-        return ClipFraming.view(face: facePath?.center(at: sourceTime(at: time)), punch: punchIn,
+        return ClipFraming.view(face: facePath?.center(at: sourceTime(at: time)), punch: punchIn, orientation: orientation,
                                 pictureAspect: picture.width / picture.height, frameAspect: canvas.width / canvas.height)
     }
+
+    /// How much of the picture is there at `time`: 0 at the very edge of a clip that fades.
+    func fade(at time: CMTime) -> Double { fades?.gain(at: clock(time).seconds - outputStart, duration: duration) ?? 1 }
+
+    /// Whether the finished picture is drawn as it is.
+    func isPlain(at time: CMTime) -> Bool { place == nil && fade(at: time) == 1 }
 
     var uprightSize: CGSize { CGRect(origin: .zero, size: naturalSize).applying(preferredTransform).size }
 

@@ -10,7 +10,7 @@ public enum AudioLanes {
         guard let source = track.referenceSource else { return high > max(0, low) ? [max(0, low)...high] : [] }
         return map.entries.compactMap { entry in
             let from = max(low, entry.sourceIn), to = min(high, entry.sourceOut)
-            guard entry.sourceId == source, from < to else { return nil }
+            guard entry.sourceId == source, !entry.isFrozen, from < to else { return nil }
             return entry.output(atSource: from)...entry.output(atSource: to)
         }
     }

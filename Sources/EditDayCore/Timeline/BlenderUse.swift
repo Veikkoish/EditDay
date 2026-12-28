@@ -26,8 +26,8 @@ public struct BlenderUse: Sendable, Equatable {
                                    firstKey: keys.min().map { $0 + assetIn(c) }))
         }
         for cut in project.cuts where cut.source == source.id {
-            uses.append(BlenderUse(range: cut.in...max(cut.in, cut.out), loops: false,
-                                   firstKey: ((cut.zoomKeyframes ?? []).map(\.sourceTime) + (cut.highlights ?? []).map(\.start)).min()))
+            uses.append(BlenderUse(range: cut.freeze.map { $0...$0 } ?? cut.in...max(cut.in, cut.out), loops: false,
+                                   firstKey: cut.freeze != nil ? nil : ((cut.zoomKeyframes ?? []).map(\.sourceTime) + (cut.highlights ?? []).map(\.start)).min()))
         }
         return uses
     }

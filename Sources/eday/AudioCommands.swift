@@ -5,7 +5,69 @@ import Foundation
 
 struct AudioCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "audio", abstract: "Add, mix, find and extract sound.", subcommands: [Add.self, Mix.self, Sounds.self, Extract.self])
+        commandName: "audio", abstract: "Add, mix, find and extract sound.",
+        discussion: """
+            eday audio duck --by 12                       music goes down 12 dB while somebody speaks (every track that is no voice)
+            eday audio duck <id> --off                    no longer
+            eday audio volume <id> 0=-20 3=-20 4.5=0      volume points: timeline seconds = dB; 3=off removes one, --clear all
+            eday audio voice <id> on                      this track is speech, so ducked music goes down under it
+            Levels, fades and mute are in eday audio mix.
+            """,
+        subcommands: [Add.self, Mix.self, Duck.self, Volume.self, Voice.self, Sounds.self, Extract.self])
+
+    struct Duck: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Turn music down while somebody speaks.",
+            discussion: "Speech is where the transcript's words play on the timeline, and every voice-over clip. It follows later edits.")
+        @OptionGroup var options: EditOptions
+        @Argument(help: "Audio track ids. None = every track that is not a voice.") var tracks: [String] = []
+        @Option(help: "How much lower, 1–40 dB. Default 12.") var by: Double?
+        @Flag(help: "No longer.") var off = false
+
+        func validate() throws {
+            guard by == nil || !off else { throw ValidationError("give --by or --off") }
+        }
+
+        func run() async throws {
+            try await AgentCommand.run(options) { edits throws(PipelineError) in
+                try await edits.duck(tracks, by: off ? nil : by ?? AudioDuck.standard)
+            }
+        }
+    }
+
+    struct Volume: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Change the volume of a track over time.",
+            discussion: "Between two points it changes evenly, on top of the track's level. Points belong to the sound and move with it.")
+        @OptionGroup var options: EditOptions
+        @Argument(help: "Audio track id.") var track: String
+        @Argument(help: "seconds=dB (−60 to 0) or seconds=off, timeline seconds.") var points: [String] = []
+        @Flag(help: "Remove the points that are there first.") var clear = false
+
+        func validate() throws {
+            guard clear || !points.isEmpty else { throw ValidationError("give points such as 4.5=-18, or --clear") }
+        }
+
+        func run() async throws {
+            try await AgentCommand.run(options) { edits throws(PipelineError) in
+                var list: [VolumePoint] = []
+                for point in points { list.append(try VolumePoint(point)) }
+                return try await edits.setVolume(track, list, clear: clear)
+            }
+        }
+    }
+
+    struct Voice: AsyncParsableCommand {
+        enum State: String, ExpressibleByArgument, CaseIterable { case on, off }
+        static let configuration = CommandConfiguration(abstract: "Say whether a track is somebody speaking.")
+        @OptionGroup var options: EditOptions
+        @Argument(help: "Audio track id.") var track: String
+        @Argument(help: "on or off.") var state: State
+
+        func run() async throws {
+            try await AgentCommand.run(options) { edits throws(PipelineError) in try await edits.setVoice(track, state == .on) }
+        }
+    }
 
     struct Add: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Copy an audio file onto its own track.")

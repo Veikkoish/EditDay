@@ -49,7 +49,7 @@ struct InspectorView: View {
             if let caption = model.captionItem(target) { CaptionInspector(model: model, caption: caption, still: still).id(id) }
         case .audio(let id):
             if let track = model.content.inputs.project.audioMix?.tracks.first(where: { $0.id == id }) {
-                AudioInspector(model: model, track: track, still: still).id(id)
+                AudioInspector(model: model, track: track, still: still, now: now).id(id)
             }
         case .picture(let id):
             PictureInspector(model: model, cutID: id, still: still, now: now).id(id)
@@ -217,6 +217,7 @@ private struct AudioInspector: View {
     let model: ProjectModel
     let track: ProjectAudioTrack
     var still: Bool
+    var now: Double?
 
     var body: some View {
         InspectorSection("Sound") {
@@ -236,6 +237,10 @@ private struct AudioInspector: View {
             .controlSize(.small)
         }
         .disabled(model.timeline.committing)
+        Divider()
+        SpeechSection(model: model, track: track, still: still, edit: edit)
+        Divider()
+        VolumePointsSection(model: model, track: track, still: still, now: now, edit: edit)
         Divider()
         ClipFadeControls(title: "Fades", value: track.fades, base: model.base, still: still) { fades, base in
             edit(base) { $0.fades = fades.fadeIn == 0 && fades.fadeOut == 0 ? nil : fades }

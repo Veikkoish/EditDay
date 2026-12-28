@@ -19,6 +19,8 @@ public struct OverlayTransform: Codable, Sendable, Equatable {
     }
 
     public var isIdentity: Bool { self == Self() }
+    /// Whether it lies elsewhere or in another size than by itself. Opacity alone does not count.
+    public var moves: Bool { x != 0 || y != 0 || scale != 1 }
     enum CodingKeys: String, ExtrasCodingKeys { case x, y, scale, opacity }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

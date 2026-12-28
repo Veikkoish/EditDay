@@ -31,8 +31,6 @@ struct ImportedAudioLane: View {
         }
     }
 
-    /// A stretch of the track on the output timeline and the track time at its left end.
-
     /// The track as it would be after the running drag.
     private var shown: ProjectAudioTrack {
         if let delta = model.timeline.groupDelta(of: .audio(track.id)) {
@@ -74,15 +72,21 @@ struct ImportedAudioLane: View {
                             .frame(width: right - left)
                             .overlay { waveform(span, left: left, right: right, height: geo.size.height) }
                             .clipped()
+                            .overlay(alignment: .leading) {
+                                if editable { grips(span, left: left, right: right) } else { Color.clear.contentShape(Rectangle()).gesture(rowGesture) }
+                            }
+                            .overlay { volumeLine(span, left: left, size: CGSize(width: right - left, height: geo.size.height)) }
                             .overlay {
                                 RoundedRectangle(cornerRadius: 3)
                                     .strokeBorder(model.timeline.selection.contains(.audio(track.id)) ? Color.primary : .clear, lineWidth: 1.5)
                                     .allowsHitTesting(false)
                             }
-                            .overlay(alignment: .leading) {
-                                if editable { grips(span, left: left, right: right) } else { Color.clear.contentShape(Rectangle()).gesture(rowGesture) }
-                            }
                             .contentShape(Rectangle())
+                            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
+                                guard !model.timeline.committing else { return }
+                                saveVolume(VolumeLine.adding(at: tap.location.x, to: track, span: span, from: viewport.time(at: left),
+                                                             scale: viewport.pixelsPerSecond), base: model.base)
+                            })
                             .onTapGesture {
                                 model.timeline.click(.audio(track.id))
                             }
@@ -102,6 +106,18 @@ struct ImportedAudioLane: View {
             let values = await LinkedWaveform.shared.peaks(file: file)
             if !Task.isCancelled { peaks = values }
         }
+    }
+
+    private func volumeLine(_ span: WaveformSpan, left: Double, size: CGSize) -> some View {
+        VolumeLine(model: model, track: shown, span: span, duration: knownDuration, scale: viewport.pixelsPerSecond,
+                   from: viewport.time(at: left), size: size, selected: model.timeline.selection.contains(.audio(track.id)), save: saveVolume)
+            .opacity(track.level.muted ? 0.4 : 1)
+    }
+
+    private func saveVolume(_ curve: VolumeCurve, base: EditBase) {
+        var edited = track
+        edited.volumeKeyframes = curve.stored
+        commit(edited, base: base)
     }
 
     /// Move gesture over the whole span, trim grips at its true ends (not where the view or the video clips it).

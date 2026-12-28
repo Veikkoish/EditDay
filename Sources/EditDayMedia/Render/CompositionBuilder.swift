@@ -85,7 +85,7 @@ public enum CompositionBuilder {
         for (segment, output) in zip(segments, placed) {
             if let last = runs.last, last.segment.sourceId == segment.sourceId,
                last.segment.includeAudio == segment.includeAudio,
-               last.segment.speed == segment.speed,
+               last.segment.speed == segment.speed, last.segment.freeze == segment.freeze,
                last.output.end == output.start, time(last.segment.sourceOut) == time(segment.sourceIn) {
                 let index = runs.count - 1
                 runs[index].segment.sourceOut = segment.sourceOut
@@ -120,6 +120,7 @@ public enum CompositionBuilder {
         let compAudio: AVMutableCompositionTrack?
         let transform: CGAffineTransform
         let naturalSize: CGSize
+        let footage: CMTimeRange
         let channels: Int
     }
 
@@ -158,9 +159,9 @@ public enum CompositionBuilder {
         for run in runs {
             let (seg, output) = run
             guard let src = loaded[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
-            let at = output.start, range = sourceRange(run)
+            let at = output.start, range = sourceRange(run, of: src.footage)
             try insert(range, of: src.video, into: src.compVideo, at: at, ends: &trackEnds, outputDuration: output.duration)
-            if seg.includeAudio != false, let audio = src.audio, let compAudio = src.compAudio {
+            if seg.includeAudio != false, seg.freeze == nil, let audio = src.audio, let compAudio = src.compAudio {
                 try insert(range, of: audio, into: compAudio, at: at, ends: &trackEnds, outputDuration: output.duration)
                 usedAudio.insert(compAudio.trackID)
             }
@@ -208,7 +209,7 @@ public enum CompositionBuilder {
         let ordered = uniqueSourceIDs(timeline)
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
         let extra = try await addAudio(audio, directory: projectDir, composition: composition,
-                                       segments: timeline.segments, duration: total)
+                                       timeline: timeline, duration: total)
         let cameraTracks = ordered.compactMap { loaded[$0]?.compAudio }.filter { usedAudio.contains($0.trackID) }
         var levels = extra.levels
         for track in cameraTracks { levels[track.trackID] = audio?.camera.volume ?? 1 }
@@ -239,7 +240,7 @@ public enum CompositionBuilder {
                 throw RenderError.unreadableSource(path: url.path, message: "no video track")
             }
             let audio = try await asset.loadTracks(withMediaType: .audio).first
-            let (transform, natural) = try await video.load(.preferredTransform, .naturalSize)
+            let (transform, natural, footage) = try await video.load(.preferredTransform, .naturalSize, .timeRange)
             var channels = 1
             if let audio, let desc = try await audio.load(.formatDescriptions).first,
                let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee {
@@ -251,7 +252,7 @@ public enum CompositionBuilder {
             let compAudio = audio == nil ? nil : composition.addMutableTrack(
                 withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
             return Source(asset: asset, video: video, audio: audio, compVideo: compVideo, compAudio: compAudio,
-                          transform: transform, naturalSize: natural, channels: channels)
+                          transform: transform, naturalSize: natural, footage: footage, channels: channels)
         } catch let error as RenderError {
             throw error
         } catch {
