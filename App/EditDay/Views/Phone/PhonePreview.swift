@@ -6,7 +6,9 @@ import SwiftUI
 struct PhonePreviewContent: View {
     @Binding var mode: PreviewMode
     @Binding var safeZones: Bool
+    /// None for a video no phone app shows full screen: it is drawn plain, without the choice of an app.
     let platforms: [Platform]
+    var format: EditDayCore.Format = .vertical1080
     let video: PhoneVideoSource
     let captionRect: NormalizedRect?
     var graphicRects: [NormalizedRect] = []
@@ -24,33 +26,43 @@ struct PhonePreviewContent: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { controls }.fixedSize()
-                HStack(spacing: 4) {
-                    SegmentedBar(options: PreviewMode.allCases, selection: $mode) { $0.label }
-                    Button {
-                        safeZones.toggle()
-                    } label: {
-                        Image(systemName: "rectangle.dashed")
-                            .foregroundStyle(safeZones ? Surface.accent : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(mode == .raw)
-                    .accessibilityLabel("Safe zones")
-                    .accessibilityValue(safeZones ? "On" : "Off")
-                    .help("Toggle safe zones")
+            if !platforms.isEmpty { switcher }
+            Group {
+                if platforms.isEmpty {
+                    PlainFrame(aspect: format.aspect, video: video, overlay: overlay)
+                } else {
+                    PhoneFrame(mode: mode, platform: platforms.first { $0.id == mode.platformID }, video: video,
+                               showSafeZones: safeZones, captionRect: captionRect, graphicRects: graphicRects, title: title, overlay: overlay)
                 }
             }
-            PhoneFrame(mode: mode, platform: platforms.first { $0.id == mode.platformID }, video: video,
-                       showSafeZones: safeZones, captionRect: captionRect, graphicRects: graphicRects, title: title, overlay: overlay)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2, perform: onEditCaption)
-                .help("Double-click to edit the text card or caption on screen")
-            if safeZones, mode != .raw, let navigation {
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, perform: onEditCaption)
+            .help("Double-click to edit the text card or caption on screen")
+            if safeZones, mode != .raw, !platforms.isEmpty, let navigation {
                 navigation
             }
         }
         .padding(6)
+    }
+
+    private var switcher: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { controls }.fixedSize()
+            HStack(spacing: 4) {
+                SegmentedBar(options: PreviewMode.allCases, selection: $mode) { $0.label }
+                Button {
+                    safeZones.toggle()
+                } label: {
+                    Image(systemName: "rectangle.dashed")
+                        .foregroundStyle(safeZones ? Surface.accent : .secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(mode == .raw)
+                .accessibilityLabel("Safe zones")
+                .accessibilityValue(safeZones ? "On" : "Off")
+                .help("Toggle safe zones")
+            }
+        }
     }
 }
 
@@ -62,11 +74,12 @@ struct PhonePreview: View {
 
     var body: some View {
         PhonePreviewContent(
-            mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
+            mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms, format: model.content.inputs.project.format,
             video: model.playback.hasItem ? .player(model.playback.player) : .empty,
             captionRect: model.currentCaptionRect, graphicRects: model.currentGraphicRects, title: model.title,
             onEditCaption: { editOnScreen() }, overlay: overlayHandles, navigation: zoneControls)
         .popover(item: $editingText) { edit in TextCardEditor(model: model, edit: edit) }
+        .overlay(alignment: .bottomLeading) { FormatButton(format: model.content.inputs.project.format, model: model).padding(8) }
         .overlay(alignment: .bottomTrailing) {
             Button { enlarged = true } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -137,7 +150,7 @@ struct EnlargedPreview: View {
     var body: some View {
         VStack(spacing: 0) {
             PhonePreviewContent(
-                mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms,
+                mode: $model.previewMode, safeZones: $model.showSafeZones, platforms: model.platforms, format: model.content.inputs.project.format,
                 video: model.playback.hasItem ? .player(model.playback.player) : .empty,
                 captionRect: model.currentCaptionRect, graphicRects: model.currentGraphicRects, title: model.title, navigation: CaptionZoneControls(model: model))
             TransportBar(playback: model.playback)

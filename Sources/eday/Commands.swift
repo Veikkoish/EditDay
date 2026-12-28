@@ -9,15 +9,22 @@ struct NewCommand: AsyncParsableCommand {
     @Argument(help: "Project name (slugified for the folder).") var name: String
     @Option(help: "Display title.") var title: String?
     @Option(help: "ab-roll or cutout.") var layout = "ab-roll"
+    @Option(help: "Shape: 9:16, 4:5, 1:1 or 16:9.") var format = "9:16"
+    @Option(help: "Frames per second: 24, 25, 30, 50 or 60.") var fps = "30"
     @Option(help: "Script file to copy to script.md.") var script: String?
     @Option(name: .customLong("projects-dir"), help: "Parent folder (default: config projectsDir).") var projectsDir: String?
+
+    func validate() throws {
+        guard CanvasShape(text: format) != nil else { throw ValidationError("the format is 9:16, 4:5, 1:1 or 16:9") }
+        guard FrameRate(text: fps) != nil else { throw ValidationError("the rate is 24, 25, 30, 50 or 60") }
+    }
 
     func run() async throws {
         let paths = EditDayPaths()
         let summary = try await guarded {
             () throws(PipelineError) in
             try NewProject(paths: paths).run(
-                name: name, title: title, layout: layout, scriptFile: script.map(fileURL),
+                name: name, title: title, layout: layout, format: FormatEdit(shape: CanvasShape(text: format), rate: FrameRate(text: fps)), scriptFile: script.map(fileURL),
                 projectsDir: projectsDir.map(fileURL))
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)

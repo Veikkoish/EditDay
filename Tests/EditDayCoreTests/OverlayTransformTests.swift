@@ -25,10 +25,10 @@ import Testing
         var c = Cutaway(id: "g", start: .t(0), end: .t(2), kind: .photo, asset: "a.png")
         let map = TimelineMap(cuts: [Cut(id: "c", source: "a", in: 0, out: 4)])
         c.transform = valid
-        let mapped = TimelineBuilder.mapCutaways([c], words: nil, map: map, talentSourceId: "a")
+        let mapped = TimelineBuilder.mapCutaways([c], words: nil, map: map, talentSourceId: "a", format: .vertical1080)
         #expect(mapped.kept.first?.transform == valid)
         c.transform = OverlayTransform(scale: .nan)
-        let invalid = TimelineBuilder.mapCutaways([c], words: nil, map: map, talentSourceId: "a")
+        let invalid = TimelineBuilder.mapCutaways([c], words: nil, map: map, talentSourceId: "a", format: .vertical1080)
         #expect(invalid.kept.count == 1 && invalid.kept.first?.transform == nil)
     }
 }

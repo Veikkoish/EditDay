@@ -60,7 +60,9 @@ extension EditDayCompositor {
         switch cutaway.source {
         case .still:
             guard let still = cachedLayer(.still(cutaway.id), renderID: renderID, canvas: canvas, make: {
-                $0.still(cutawayID: cutaway.id, canvas: canvas)
+                // In 4K a photo is 50 MB. An export never comes back to one, so only those on screen are kept.
+                if ExportSize.isLarge(canvas) { dropPictures(renderID: renderID, keeping: request, stills: true) }
+                return $0.still(cutawayID: cutaway.id, canvas: canvas)
             }) else { return nil }
             image = still
         case .video(let trackID, let transform, let naturalSize, let alpha):

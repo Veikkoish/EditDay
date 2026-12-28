@@ -6,11 +6,13 @@ public struct NewProjectSummary: Codable, Sendable, Equatable {
     public var id: String
     public var title: String
     public var layout: String
+    /// "9:16, 1080×1920, 30 fps".
+    public var format: String
     public var path: String
     public var scriptCopied: Bool
 
     public var humanLines: [String] {
-        ["created \(id) at \(path)", "title: \(title)  layout: \(layout)", scriptCopied ? "script: script.md" : "script: none", "active project set"]
+        ["created \(id) at \(path)", "title: \(title)  layout: \(layout)  format: \(format)", scriptCopied ? "script: script.md" : "script: none", "active project set"]
     }
 }
 
@@ -21,7 +23,8 @@ public struct NewProject: Sendable {
     public init(paths: EditDayPaths) { self.paths = paths }
 
     public func run(
-        name: String, title: String? = nil, layout: String = "ab-roll", scriptFile: URL? = nil, projectsDir: URL? = nil, style: String = "default",
+        name: String, title: String? = nil, layout: String = "ab-roll", format: FormatEdit = FormatEdit(), scriptFile: URL? = nil,
+        projectsDir: URL? = nil, style: String = "default",
         captionDefault: CaptionDefault? = nil, cameraGainDB: Double? = nil
     ) throws(PipelineError) -> NewProjectSummary {
         guard Self.validLayouts.contains(layout) else {
@@ -59,6 +62,8 @@ public struct NewProject: Sendable {
             captionDefault.apply(to: &project)
         }
         if let cameraGainDB { CameraSoundDefault.apply(cameraGainDB, to: &project) }
+        // The saved look is one for 9:16; its captions go to the same place in another shape.
+        project.change(format, platforms: try ProjectSession.platforms())
         _ = try wrapStore { () throws(StoreError) in try ProjectStore.create(at: dir, project: project) }
 
         var copied = false
@@ -75,7 +80,7 @@ public struct NewProject: Sendable {
         }
         let abs = dir.standardizedFileURL.path
         _ = try wrapStore { () throws(StoreError) in try ActiveProject(path: abs).save(paths: paths) }
-        return NewProjectSummary(id: slug, title: projectTitle, layout: layout, path: abs, scriptCopied: copied)
+        return NewProjectSummary(id: slug, title: projectTitle, layout: layout, format: AgentEdits.line(project.format), path: abs, scriptCopied: copied)
     }
 
     static func writeClaudeMD(title: String, to dir: URL) throws {

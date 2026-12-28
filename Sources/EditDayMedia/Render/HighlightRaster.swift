@@ -225,9 +225,9 @@ extension EditDayCompositor {
         let opacity = shown.opacity * (spotlight ? shown.drawn : 1)
         guard opacity > 0 else { return nil }
         let want = HighlightRaster.Key(shape: mark.shape, rect: mark.rect, color: mark.color,
-                                       lineWidth: mark.width * canvas.width, drawn: spotlight ? 1 : shown.drawn,
+                                       lineWidth: mark.width * canvas.shorterSide, drawn: spotlight ? 1 : shown.drawn,
                                        placement: placement, points: mark.points, round: mark.round == true,
-                                       softness: spotlight ? (mark.soft ?? 0) * canvas.width : 0,
+                                       softness: spotlight ? (mark.soft ?? 0) * canvas.shorterSide : 0,
                                        dim: mark.dim ?? PictureHighlight.defaultDim, map: map)
         let image: CIImage?
         if let last = state.withLock({ $0.marks[key] }), last.key == want {

@@ -26,7 +26,7 @@ public enum MotionPieces {
     }
 
     static func resolve(_ cutaway: Cutaway, inputs: RenderInputs, projectDir: URL, templates: URL?,
-                        backend: String) throws(PipelineError) -> MotionPiece {
+                        backend: String, scale: Int? = nil) throws(PipelineError) -> MotionPiece {
         let params = cutaway.params?.objectValue ?? [:]
         let project = inputs.project
         guard let range = cutaway.motionRange ?? TimelineBuilder.soloOutputRange(of: cutaway, project: project, words: inputs.words) else {
@@ -73,13 +73,13 @@ public enum MotionPieces {
 
         let raw = params["backdrop"]?.stringValue ?? Backdrop.scrim.rawValue
         guard let backdrop = Backdrop(rawValue: raw) else { throw .user("backdrop must be scrim, solid or none") }
-        let platforms: [Platform]
-        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         // Half of a split screen: the graphic is laid out for that half, not cut out of one for the whole picture.
         let split = SplitLayout(cutaway, format: project.format)
-        let size = split?.overlaySize(project.format) ?? (project.format.width, project.format.height)
-        let box = split.map { SafeArea.motionBox(in: $0, captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms) }
-            ?? SafeArea.motionBox(captionPlacement: inputs.captionPlacement, style: inputs.style, platforms: platforms)
+        var size = split?.overlaySize(project.format) ?? (project.format.width, project.format.height)
+        var box = SafeArea.motionBox(in: split, captionPlacement: inputs.captionPlacement, style: inputs.drawnStyle, zones: inputs.zones)
+        // A page that places everything itself was made for this size.
+        if let own = cutaway.ownSize { (size, box) = ((own.width, own.height), .full) }
+        if template == "text-card" { values = textCardValues(values, shape: project.format.aspect) }
 
         var spec = MotionSpec(template: template, htmlPath: html, values: values, cues: cues, safeBox: box,
                               backdrop: backdrop, width: size.0, height: size.1,
@@ -89,10 +89,34 @@ public enum MotionPieces {
             if cutaway.animateIn?.isDrawn == true { spec.skipStart = textCardFade }
             if cutaway.animateOut?.isDrawn == true { spec.skipEnd = textCardFade }
         }
+        spec.scale = scale
         var renderSpec = spec
         if html != nil { renderSpec.htmlPath = page.path }
         return MotionPiece(spec: spec, renderSpec: renderSpec,
                            hash: try hash(spec: spec, page: page, backend: backend), notes: notes)
+    }
+
+    /// The card's `size` is meant for 1080 pixels of width. In a wide video that is the height, so the letters are as big as in any other
+    /// shape. Done here, not in the template, whose cards of upright videos would all be drawn again.
+    static func textCardValues(_ values: JSONValue, shape: Double) -> JSONValue {
+        guard shape > 1, var all = values.objectValue else { return values }
+        let size = all["size"]?.doubleValue ?? 96
+        all["size"] = .number((size / shape * 100).rounded() / 100)
+        return .object(all)
+    }
+
+    /// Whether an own page lays itself out for the size it is given: those that do go by the safe box.
+    static func adapts(_ cutaway: Cutaway, projectDir: URL) -> Bool {
+        guard let path = cutaway.params?["html"]?.stringValue, let page = try? bespokePage(path, projectDir: projectDir),
+              let text = try? String(contentsOf: page, encoding: .utf8) else { return true }
+        return text.contains("safeBox")
+    }
+
+    /// A page that has been rewritten to lay itself out no longer needs the size it was made for.
+    static func forgetOwnSizes(_ project: inout Project, projectDir: URL) {
+        for i in project.cutaways.indices where project.cutaways[i].ownSize != nil && adapts(project.cutaways[i], projectDir: projectDir) {
+            project.cutaways[i].setOwnSize(nil, in: project.format)
+        }
     }
 
     /// How long the `text-card` template takes to fade in, and to fade out.
@@ -103,7 +127,7 @@ public enum MotionPieces {
 
     /// The spec for a motion background: full canvas, no backdrop, no motion box, no cues, one loop long.
     static func resolveBackground(_ motion: ProjectBackground.Motion, project: Project, templates: URL?,
-                                  backend: String) throws(PipelineError) -> MotionPiece {
+                                  backend: String, scale: Int? = nil) throws(PipelineError) -> MotionPiece {
         let fps = project.format.fps
         guard fps.isFinite, fps > 0 else { throw .user("invalid project fps \(fps)") }
         guard loopRange.contains(motion.loopSeconds) else {
@@ -115,9 +139,10 @@ public enum MotionPieces {
             let problems = MotionTemplates.problems(values, schema: schema)
             guard problems.isEmpty else { throw .user(problems.prefix(5).joined(separator: "; ")) }
         }
-        let spec = MotionSpec(template: motion.template, values: values, safeBox: .full, backdrop: .none,
+        var spec = MotionSpec(template: motion.template, values: values, safeBox: .full, backdrop: .none,
                               width: project.format.width, height: project.format.height, fps: fps,
                               duration: (motion.loopSeconds * fps).rounded() / fps)
+        spec.scale = scale
         return MotionPiece(spec: spec, renderSpec: spec, hash: try hash(spec: spec, page: page, backend: backend),
                            notes: [])
     }

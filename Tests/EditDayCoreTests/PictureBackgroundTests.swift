@@ -55,14 +55,15 @@ import Testing
 
     @Test func placesAGraphicByItsEdges() {
         let box = NormalizedRect(x: 0.1, y: 0.4, width: 0.8, height: 0.3), t = OverlayTransform(x: 0.05, y: 0.2, scale: 0.5)
+        let edges = GraphicFootprint.edges(.vertical1080)
         for (place, middle) in [(GraphicPlace.top, 0.195), (.middle, 0.5), (.bottom, 0.725)] {
-            let moved = GraphicFootprint.placed(box, t, at: place)
+            let moved = GraphicFootprint.placed(box, t, at: place, edges: edges)
             let rect = GraphicFootprint.rect(box, moved)
             #expect(abs(rect.y + rect.height / 2 - middle) < 1e-9)
             #expect(moved.x == t.x && moved.scale == t.scale)
-            #expect(GraphicFootprint.place(box, moved) == place)
+            #expect(GraphicFootprint.place(box, moved, edges: edges) == place)
         }
-        #expect(GraphicFootprint.place(box, t) == nil)
+        #expect(GraphicFootprint.place(box, t, edges: edges) == nil)
         #expect(!GraphicFootprint.canPlace(.full, OverlayTransform()))
     }
 }

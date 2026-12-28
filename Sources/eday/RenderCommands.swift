@@ -24,18 +24,24 @@ struct RenderCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "render", abstract: "Render the project to renders/<id>-v<version>.mp4.")
     @OptionGroup var global: GlobalOptions
     @Option(help: "Audio mix for youtube, instagram or tiktok. Defaults to tracks cleared for all three.") var platform: String?
-    @Flag(help: "540×960 H.264 fast path.") var preview = false
+    @Flag(help: "Small H.264 fast path (540×960 for 9:16).") var preview = false
+    @Option(help: "hd (the project's size, default) or 4k (twice that: 2160×3840 for 9:16). 4k gets its own file and is not what eday publish uploads.") var size = "hd"
     @Flag(name: .customLong("no-captions"), help: "Leave the captions out of the picture.") var noCaptions = false
     @Flag(help: "Also save the captions beside the video as .srt.") var subtitles = false
     @Option(help: "Output file (default: renders/<id>-v<version>[-preview].mp4).") var out: String?
 
+    func validate() throws {
+        guard let size = ExportSize(rawValue: size.lowercased()) else { throw ValidationError("the size is hd or 4k") }
+        guard !preview || size == .standard else { throw ValidationError("--preview has one size") }
+    }
+
     func run() async throws {
-        let paths = EditDayPaths()
+        let paths = EditDayPaths(), size = ExportSize(rawValue: size.lowercased()) ?? .standard
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
             return try await AgentActivity.during("export", directory: dir) { () async throws(PipelineError) in
                 return try await RenderProject(paths: paths).run(preview: preview, out: out.map(fileURL), projectDir: dir, platform: platform,
-                                                                  captions: !noCaptions, subtitles: subtitles)
+                                                                  captions: !noCaptions, subtitles: subtitles, size: size)
             }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)

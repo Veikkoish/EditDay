@@ -20,7 +20,7 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
     public var draw: Double
     /// `#RRGGBB`.
     public var color: String
-    /// Stroke width as a fraction of the canvas width; it does not grow with the camera's zoom.
+    /// Stroke width as a fraction of the canvas's shorter side; it does not grow with the camera's zoom.
     public var width: Double
     /// What it marks, e.g. "trackpad".
     public var name: String?
@@ -28,7 +28,7 @@ public struct PictureHighlight: Codable, Sendable, Equatable, Identifiable {
     public var points: [PicturePoint]?
     /// An oval spotlight instead of a rounded box.
     public var round: Bool?
-    /// How soft a spotlight's edge is, as a fraction of the canvas width (nil = sharp).
+    /// How soft a spotlight's edge is, as a fraction of the canvas's shorter side (nil = sharp).
     public var soft: Double?
     /// How much a spotlight darkens the rest, 0…1 (nil = `defaultDim`).
     public var dim: Double?

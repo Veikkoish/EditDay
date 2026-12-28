@@ -114,13 +114,14 @@ public struct RenderProject: Sendable {
     /// `progress` receives 0…1 from the exporter (called on an arbitrary thread). `preparing` receives what is being
     /// made before that (graphics, cutouts) and how far along it is. Without `captions` the file gets its own name and is not
     /// recorded as the project's render, so publishing never picks it up.
-    /// `subtitles` also writes the captions beside the video as `.srt`.
-    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil, captions: Bool = true, subtitles: Bool = false,
+    /// So does a file of another `size` than the project's. `subtitles` also writes the captions beside the video as `.srt`.
+    public func run(preview: Bool = false, out: URL? = nil, projectDir: URL, platform: String? = nil, captions: Bool = true, subtitles: Bool = false, size exportSize: ExportSize = .standard,
                     progress: (@Sendable (Double) -> Void)? = nil,
                     preparing: (@Sendable (String, Double) -> Void)? = nil) async throws(PipelineError) -> RenderSummary {
         if let platform, !ProjectAudio.publishingPlatforms.contains(platform) {
             throw .user("Unknown audio platform " + platform)
         }
+        if preview, exportSize != .standard { throw .user("A preview has one size.") }
         // A final render can overwrite the file an upload is reading.
         let publishLock: PublishLock?
         do { publishLock = preview ? nil : try await PublishLock.acquireWaiting(projectDir: projectDir) }
@@ -179,31 +180,47 @@ public struct RenderProject: Sendable {
         if let mix, mix != project.audioMix { timeline.speech = inputs.speech(in: mix) }
         if let note = inputs.duckNote { motionNotes.append(note) }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
+        guard let pixels = exportSize.pixels(project.format) else { throw .user("The video is \(Format.size(project.format.width, project.format.height)) already.") }
+        var graphics = inputs.cutawayAssets, background = resolved.background
+        if exportSize != .standard {
+            let sharp = try await motion.sharp(exportSize.factor, inputs: inputs, projectDir: projectDir,
+                                               progress: preparing.map { p in { @Sendable done in p("Rendering graphics in 4K", done) } })
+            graphics.merge(sharp.files) { $1 }
+            motionNotes += sharp.notes
+            if let drawn = background {
+                let sharp = try await motion.sharpBackground(drawn, exportSize.factor, project: project, projectDir: projectDir)
+                background = sharp.background
+                motionNotes += sharp.note.map { [$0] } ?? []
+                cutout = cutout.flatMap { MatteCache.cutoutInput(background: sharp.background, mattes: $0.mattes) }
+            }
+            motionNotes.append("4K: " + timeline.footageDetail(project.sources).sentence)
+        }
         let sources = inputs.sources
 
         var base = Self.outputURL(project: project, preview: preview, projectDir: projectDir)
-        if !captions {
-            base = base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-no-captions.mp4")
+        for (left, name) in [(exportSize == .standard, exportSize.rawValue), (captions, "no-captions")] where !left {
+            base = base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-\(name).mp4")
         }
         let target = out ?? platform.map {
             base.deletingLastPathComponent().appendingPathComponent(base.deletingPathExtension().lastPathComponent + "-" + $0 + ".mp4")
         } ?? base
         let renderID = UUID()
-        let layers = RenderLayers.register(inputs: inputs, renderID: renderID, background: resolved.background)
+        let layers = RenderLayers.register(inputs: inputs, renderID: renderID, background: background)
         defer { layers.unregister() }  // also keeps the registration alive until the export is done
 
+        let size = preview ? PreviewBuilder.renderSize(timeline) : CGSize(width: pixels.width, height: pixels.height)
         let report: ExportReport
         let notes: [String]
         let drawn: Int
         do {
             let built = try await CompositionBuilder.build(
-                timeline: timeline, sources: sources, cutawayAssets: inputs.cutawayAssets,
-                renderSize: preview ? CGSize(width: 540, height: 960) : nil, renderID: renderID, cutout: cutout, steady: steady, faces: faces,
+                timeline: timeline, sources: sources, cutawayAssets: graphics,
+                renderSize: size, renderID: renderID, cutout: cutout, steady: steady, faces: faces,
                 audio: mix, projectDir: projectDir)
             notes = built.cutawayNotes
             drawn = built.drawnCutaways
             report = try await Exporter.export(
-                built: built, timeline: timeline, to: target, preset: preview ? .preview : .final, audio: style.audio,
+                built: built, timeline: timeline, to: target, preset: preview ? .preview : .final(size: size, fps: timeline.fps), audio: style.audio,
                 progress: progress)
         } catch { throw .render(error) }
 
@@ -212,7 +229,7 @@ public struct RenderProject: Sendable {
             report: report, preset: preview ? "preview" : "final", preview: preview, timelineDuration: timeline.duration, captionCount: timeline.shownCaptions.count,
             projectVersion: project.version, platform: platform, trackSignature: inputs.trackSignature, fileIdentity: fileIdentity,
             contentKey: contentKey)
-        if captions { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
+        if captions, exportSize == .standard { try TranscriptFiles.write(record, to: projectDir.appendingPathComponent(preview ? Self.previewRecordFile : Self.recordFile)) }
 
         if !preview {
             LeftoverFiles.sweep(projectDir: projectDir)
@@ -233,10 +250,9 @@ public struct RenderProject: Sendable {
             } catch { motionNotes.append("no subtitles: \(error.message)") }
         }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
-        let dims = preview ? (540, 960) : (timeline.width, timeline.height)
         return RenderSummary(
             file: Self.display(target, projectDir: projectDir), seconds: report.duration, bytes: bytes,
-            codec: preview ? "h264" : "hevc", width: dims.0, height: dims.1, preview: preview,
+            codec: preview ? "h264" : "hevc", width: Int(size.width), height: Int(size.height), preview: preview,
             captions: timeline.shownCaptions.count, lufsIn: report.loudnessIn?.integratedLUFS,
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,

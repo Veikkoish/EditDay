@@ -31,7 +31,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday here` | What the user points at in the app: selection, open mark, playhead. |
 | `eday timeline` | Everything on the timeline: ids, names, lanes, times, marks and editable settings. |
 | `eday set <id> key=value …` | Change one overlay or graphic, as one undo step. See "This, here". |
-| `eday new <name> [--title T] [--layout ab-roll\|cutout] [--script F] [--projects-dir D]` | Create a project and make it active. |
+| `eday new <name> [--title T] [--layout ab-roll\|cutout] [--script F] [--format 9:16\|4:5\|1:1\|16:9] [--fps 30] [--projects-dir D]` | Create a project and make it active. |
 | `eday open [<name or path>] [--no-launch]` | Make a project active and open the app. |
 | `eday ingest <files…> [--copy]` | Add media as sources (symlinked unless `--copy`). |
 | `eday transcribe [--engine apple\|whisper\|openai] [--source ID\|--timeline]` | Words with timestamps. `--timeline` transcribes the edited timeline as it sounds (added audio tracks, reordered clips); use it once cuts exist. `openai` costs money: ask first. |
@@ -44,7 +44,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday captions style [key=value …]` | Show or change how all captions look: `preset=word-box highlight=color pop=word "highlightColor=#FFE600"`. Presets with a highlighted word: `spoken-word`, `word-box`, `word-by-word`; `highlight=none` turns it off. Only when asked. |
 | `eday captions keyword [<word> \| <a>-<b> …]` | Give words the keyword color, by transcript index or `--at <s> --word <w>`; `--off` undoes it; without arguments it lists them. One per idea at most. |
 | `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
-| `eday render [--preview] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is 540×960 and fast. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
+| `eday render [--preview] [--size 4k] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is small and fast. `--size 4k` makes a second, larger file: only when asked, and pass on its note about the footage. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
 | `eday subtitles [--out F]` | Save the captions as an `.srt` file for YouTube, without rendering. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
@@ -69,7 +69,8 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday stabilize <clip…> [--strength 0.5] [--hold \| --hold-at S] [--off]` | Steady shaky videos (overlays or `V1:c3`; several at once). `--hold` = as on a tripod. Says how much it crops. Compare `eday frame` or `eday sheet` before and after; `--off` = as recorded. |
 | `eday reframe <V1:c3…\|--all> [--off]` | Keep the speaker's face in the frame of footage with another shape than the video (horizontal into vertical). Only when asked. Without it the middle shows. |
 | `eday fit <V1:c3…\|--all> [--blur] [--strength 0.5] [--no-blur] [--off]` | Show wide recordings whole, black or a blurred copy around them, instead of cropped to fill. Only when asked. Instead of following a face. |
-| `eday split <id> top\|bottom [--share 0.5] [--gap 0.01] [--off]` | Split screen while that photo, video or graphic shows: it gets that part, the speaker's face stays in the other, captions sit between. Only when asked. `left`/`right` for wide videos. |
+| `eday format [9:16\|4:5\|1:1\|16:9] [--fps 24\|25\|30\|50\|60] [--dry-run]` | Shape and frame rate of the video. Only when asked; pass on what it says it changed. Graphics are drawn again; look at a few frames after. Phone safe zones are for 9:16 only. |
+| `eday split <id> top\|bottom [--share 0.5] [--gap 0.01] [--off]` | Split screen while that photo, video or graphic shows: it gets that part, the speaker's face stays in the other, captions sit between. Only when asked. `left`/`right` for wide and square videos. |
 | `eday punch alternate <V1:c3…\|--all> [--scale 1.12]` | Show every other jump cut a little closer so it looks meant. Only when asked. Run again after cutting; `list`, `set`, `remove`. Clips with their own zoom stay as they are. |
 | `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
 | `eday freeze at S \| end V1:c3 [--seconds 2]` | Hold the picture shown at S, or a clip's last one. Only when asked. Silent, later clips move along. `set V1:c5 --seconds 3`, `remove V1:c5`. |

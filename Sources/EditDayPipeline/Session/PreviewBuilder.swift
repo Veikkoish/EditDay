@@ -61,9 +61,13 @@ public final class PreviewItem {
 }
 
 /// Builds preview player items and still frames with the same TimelineBuilder → CompositionBuilder → compositor
-/// path as the export (render size 540×960, layers via `RenderLayers`).
+/// path as the export (small, in the project's shape; layers via `RenderLayers`).
 public enum PreviewBuilder {
-    public static let renderSize = CGSize(width: 540, height: 960)
+    /// The size the preview, stills and draft renders of `timeline` are drawn at.
+    public static func renderSize(_ timeline: RenderTimeline) -> CGSize {
+        let size = timeline.format.previewSize
+        return CGSize(width: size.width, height: size.height)
+    }
 
     /// Preview volume for a final-render gain in dB.
     public static func volume(forGainDB gain: Double) -> Float {
@@ -102,7 +106,7 @@ public enum PreviewBuilder {
             }
             built = try await CompositionBuilder.build(timeline: timeline, sources: sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
-                                                       renderSize: renderSize, renderID: layers.renderID,
+                                                       renderSize: renderSize(timeline), renderID: layers.renderID,
                                                        cutout: cutout.input, steady: steady, faces: faces,
                                                        audio: content.inputs.project.audioMix,
                                                        projectDir: content.inputs.projectDir)
@@ -175,21 +179,21 @@ extension PreviewBuilder {
 /// Still frames of the edited output (for `--snapshot` and thumbnails), with cutaways and captions.
 public enum StillFrame {
     public static func image(_ session: ProjectSession, atOutput time: Double,
-                             size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
+                             size: CGSize? = nil) async throws(PipelineError) -> CGImage {
         try await image(content: await session.content, atOutput: time, size: size)
     }
 
-    /// Frame at output time `time` (clamped into the timeline), rendered at `size` through the compositor.
+    /// Frame at output time `time` (clamped into the timeline), rendered at `size` (nil = that of the preview) through the compositor.
     public static func image(content: SessionContent, atOutput time: Double,
-                             size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> CGImage {
+                             size: CGSize? = nil) async throws(PipelineError) -> CGImage {
         guard let image = try await images(content: content, atOutput: [time], size: size).first else { throw .user("nothing to show") }
         return image
     }
 
     /// Several frames from one build of the timeline.
     public static func images(content: SessionContent, atOutput times: [Double],
-                              size: CGSize = PreviewBuilder.renderSize) async throws(PipelineError) -> [CGImage] {
-        let timeline = content.timeline
+                              size: CGSize? = nil) async throws(PipelineError) -> [CGImage] {
+        let timeline = content.timeline, size = size ?? PreviewBuilder.renderSize(timeline)
         guard !timeline.segments.isEmpty else { throw .user("nothing to show: the timeline is empty") }
         let cutout = CutoutPreview(content.inputs)
         let layers = RenderLayers.register(inputs: content.inputs, renderID: UUID(), background: cutout.background)

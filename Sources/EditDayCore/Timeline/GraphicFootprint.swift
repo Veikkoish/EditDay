@@ -3,29 +3,29 @@ import Foundation
 /// The usual heights for a graphic.
 public enum GraphicPlace: String, CaseIterable, Sendable { case top, middle, bottom }
 
-/// Where a cutaway graphic lands on the 9:16 canvas, for safe-zone checks and the app's preview flag.
+/// Where a cutaway graphic lands on the canvas, for safe-zone checks and the app's preview flag.
 public enum GraphicFootprint {
-    /// Room kept free of phone buttons and titles above and below a graphic.
-    static let topEdge = 0.12, bottomEdge = 0.8
+    /// What is free of phone buttons and titles above and below a graphic; in a shape without them, all but a margin.
+    public static func edges(_ format: Format) -> ClosedRange<Double> { format.fillsPhone ? 0.12...0.8 : 0.05...0.95 }
 
     /// Whether it is small enough for top, middle and bottom to differ.
     public static func canPlace(_ box: NormalizedRect, _ t: OverlayTransform) -> Bool { box.height * t.scale <= 0.6 }
 
     /// `t` moved up or down so the graphic sits at `place`.
-    public static func placed(_ box: NormalizedRect, _ t: OverlayTransform, at place: GraphicPlace) -> OverlayTransform {
+    public static func placed(_ box: NormalizedRect, _ t: OverlayTransform, at place: GraphicPlace, edges: ClosedRange<Double>) -> OverlayTransform {
         var moved = t
         let height = box.height * t.scale, centre = box.y + box.height / 2
         switch place {
-        case .top: moved.y = topEdge + height / 2 - centre
+        case .top: moved.y = edges.lowerBound + height / 2 - centre
         case .middle: moved.y = 0.5 - centre
-        case .bottom: moved.y = bottomEdge - height / 2 - centre
+        case .bottom: moved.y = edges.upperBound - height / 2 - centre
         }
         return moved
     }
 
     /// Where it sits now, nil when it is somewhere else.
-    public static func place(_ box: NormalizedRect, _ t: OverlayTransform) -> GraphicPlace? {
-        GraphicPlace.allCases.first { abs(placed(box, t, at: $0).y - t.y) < 0.002 }
+    public static func place(_ box: NormalizedRect, _ t: OverlayTransform, edges: ClosedRange<Double>) -> GraphicPlace? {
+        GraphicPlace.allCases.first { abs(placed(box, t, at: $0, edges: edges).y - t.y) < 0.002 }
     }
 
     /// Mirrors the compositor: scale about the box center, then move by x/y canvas fractions (positive y is down).

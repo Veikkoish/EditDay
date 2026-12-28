@@ -64,7 +64,7 @@ public struct WebKitMotionRenderer: MotionRendering {
                              maxWall: Duration = defaultMaxWall, progress: (@Sendable (Double) -> Void)?)
         async throws(MotionError) -> MotionRenderReport
     {
-        guard spec.width > 0, spec.height > 0, spec.width % 2 == 0, spec.height % 2 == 0, spec.fps > 0,
+        guard (1...4).contains(spec.scale ?? 1), spec.width > 0, spec.height > 0, spec.width % 2 == 0, spec.height % 2 == 0, spec.fps > 0,
               spec.duration > 0, spec.duration <= 600
         else { throw .page("bad size, fps or duration: \(spec.width)x\(spec.height) @ \(spec.fps) for \(spec.duration) s") }
         guard spec.frameCount <= maxFrames else {
@@ -79,13 +79,13 @@ public struct WebKitMotionRenderer: MotionRendering {
             throw .writer("cannot create \(dir.path): \(error.localizedDescription)")
         }
         let temp = dir.appendingPathComponent(".\(url.deletingPathExtension().lastPathComponent).partial-\(UUID().uuidString).mov")
-        let capture = try WebFrameCapture(host: try PageHost(spec), method: .kvc, frameTimeout: frameTimeout,
+        let capture = try WebFrameCapture(host: try PageHost(spec), method: .kvc, density: spec.scale ?? 1, frameTimeout: frameTimeout,
                                           loadTimeout: loadTimeout)
         defer { capture.close() }
         var writer: AlphaVideoWriter?
         do throws(MotionError) {
             try await capture.load(page)
-            let w = try AlphaVideoWriter(url: temp, width: spec.width, height: spec.height, fps: spec.fps)
+            let w = try AlphaVideoWriter(url: temp, width: spec.pixelWidth, height: spec.pixelHeight, fps: spec.fps)
             writer = w
             let frames = spec.frameCount
             for n in 0..<frames {
@@ -94,9 +94,9 @@ public struct WebKitMotionRenderer: MotionRendering {
                     throw MotionError.limit("still rendering after \(Int(wallLimit)) s at frame \(n) of \(frames)")
                 }
                 let images = try await capture.frame(n, at: Double(n) / spec.fps + (spec.skipStart ?? 0))
-                guard images.primary.width == spec.width, images.primary.height == spec.height else {
+                guard images.primary.width == spec.pixelWidth, images.primary.height == spec.pixelHeight else {
                     throw MotionError.page("snapshot is \(images.primary.width)x\(images.primary.height), "
-                        + "expected \(spec.width)x\(spec.height)")
+                        + "expected \(spec.pixelWidth)x\(spec.pixelHeight)")
                 }
                 let buffer = try w.makeBuffer()
                 try PixelFrames.draw(images.primary, into: buffer)

@@ -28,15 +28,20 @@ public struct RenderInputs: Sendable, Equatable {
     /// The project folder these inputs were loaded from (mattes and backgrounds resolve against it).
     public var projectDir: URL? = nil
     public var trackSignature: String = ""
+    /// What may lie over a video of this shape.
+    public var zones: SafeZones
+
+    /// `style` with the size it is drawn at in a video of this shape.
+    var drawnStyle: CaptionStyle { style.drawn(on: project.format) }
 
     public var timeline: RenderTimeline { detailed.timeline }
 
     /// How and where one caption is drawn. Everything that draws or measures captions asks here.
     func look(of caption: RenderTimeline.Caption) -> CaptionPlace {
         guard let seam = timeline.seam(of: caption), let placement = seamPlacements[seam] else {
-            return CaptionPlace(style: style, placement: captionPlacement)
+            return CaptionPlace(style: drawnStyle, placement: captionPlacement)
         }
-        var style = style
+        var style = drawnStyle
         style.centerY = seam
         return CaptionPlace(style: style, placement: placement)
     }
@@ -72,7 +77,12 @@ public struct RenderInputs: Sendable, Equatable {
         var style: (caption: CaptionStyle, audio: AudioTarget)
         do { style = try StyleLoader.load(name: project.style) } catch { throw .graphics(error) }
         if let size = project.captions.size { style.caption.size = min(0.10, max(0.02, size)) }
-        if let y = project.captions.centerY { style.caption.centerY = min(0.9, max(0.1, y)) }
+        let zones: SafeZones
+        do { zones = SafeZones(format: project.format, platforms: try PlatformLoader.loadAll()) } catch { throw .user("cannot load platform safe zones: \(error)") }
+        if let y = project.captions.centerY { style.caption.centerY = min(0.9, max(0.1, y)) } else {
+            // Styles are made for 9:16; elsewhere the caption goes as far down as there.
+            style.caption.centerY = zones.height(style.caption.centerY, from: zones.vertical)
+        }
         if let font = project.captions.font { style.caption.font = font }
         if let color = project.captions.color { style.caption.color = color }
         if let color = project.captions.outlineColor { style.caption.outlineColor = color }
@@ -102,6 +112,8 @@ public struct RenderInputs: Sendable, Equatable {
         }
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
+        var project = project
+        MotionPieces.forgetOwnSizes(&project, projectDir: projectDir)
         var renderable = project
         renderable.audioMix = renderable.audioMix.map { measured($0, projectDir: projectDir) }
         let trackState = EditorTrackState.load(directory: projectDir)
@@ -128,18 +140,16 @@ public struct RenderInputs: Sendable, Equatable {
         }
         var sources: [String: URL] = [:]
         for s in project.sources { sources[s.id] = projectDir.appendingPathComponent(s.path) }
-        let platforms: [Platform]
-        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         var cutawayAssets: [String: URL] = [:]
         for c in detailed.editing.cutaways { cutawayAssets[c.id] = projectDir.appendingPathComponent(c.asset) }
         var inputs = RenderInputs(project: project, words: words, cards: cards, style: style.caption, audio: style.audio,
                                   detailed: detailed, sources: sources,
-                                  captionPlacement: SafeArea.captionPlacement(style: style.caption, platforms: platforms),
-                                  cutawayAssets: cutawayAssets, projectDir: projectDir, trackSignature: trackState.renderSignature)
+                                  captionPlacement: SafeArea.captionPlacement(style: style.caption.drawn(on: project.format), zones: zones),
+                                  cutawayAssets: cutawayAssets, projectDir: projectDir, trackSignature: trackState.renderSignature, zones: zones)
         for seam in Set(detailed.timeline.cutaways.compactMap { $0.split?.seam }) {
-            var moved = style.caption
+            var moved = style.caption.drawn(on: project.format)
             moved.centerY = seam
-            inputs.seamPlacements[seam] = SafeArea.captionPlacement(style: moved, platforms: platforms)
+            inputs.seamPlacements[seam] = SafeArea.captionPlacement(style: moved, zones: zones)
         }
         inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
         return inputs

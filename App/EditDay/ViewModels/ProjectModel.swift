@@ -97,7 +97,8 @@ final class ProjectModel {
     var statusLine: String?
     var errorMessage: String?
 
-    let platforms: [Platform]
+    /// The apps that show a video of this shape full screen: none unless it is 9:16.
+    var platforms: [Platform] { content.inputs.zones.platforms }
     var previewMode: PreviewMode = .reels
     var showSafeZones = false
     /// Choosing a tab, from anywhere, also opens its panel.
@@ -172,7 +173,6 @@ final class ProjectModel {
         agents = AgentTabs(directory: session.directory, paths: paths)
         self.content = content
         historyState = history
-        platforms = (try? PlatformLoader.loadAll()) ?? []
     }
 
     func close() {
@@ -353,9 +353,10 @@ final class ProjectModel {
         let step = work.stepReporter(job)
         let worker = Task.detached { () -> Result<RenderSummary, PipelineError> in
                 do throws(PipelineError) {
-                    return .success(try await RenderProject(paths: paths).run(projectDir: dir, platform: platform, captions: options.captions,
-                                                                                subtitles: options.subtitles, progress: progress,
-                                                                                preparing: { step($0, $1) }))
+                    let summary = try await RenderProject(paths: paths).run(
+                        projectDir: dir, platform: platform, captions: options.captions, subtitles: options.subtitles, size: options.size,
+                        progress: progress, preparing: { step($0, $1) })
+                    return .success(summary)
                 } catch {
                     return .failure(error)
                 }

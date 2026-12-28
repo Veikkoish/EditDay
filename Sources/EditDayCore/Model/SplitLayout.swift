@@ -71,11 +71,13 @@ public struct SplitLayout: Codable, Sendable, Equatable, Hashable {
     public let overlay: NormalizedRect
     public let speaker: NormalizedRect
 
-    /// Edges lie on every fourth pixel of the project's format, so that a preview at half the size has no seam between the parts.
+    /// Edges lie on every fourth pixel of the project's format (`CanvasShape.edgeStep`), so that the smaller preview has no seam
+    /// between the parts.
     public init(side: SplitSide, _ settings: SplitSettings = SplitSettings(), format: Format) {
         let settings = settings.isValid ? settings : SplitSettings()
         let length = Double(max(1, side.isStacked ? format.height : format.width))
-        func snapped(_ pixels: Double) -> Double { (pixels / 4).rounded() * 4 }
+        let step = format.shape?.edgeStep ?? 4
+        func snapped(_ pixels: Double) -> Double { (pixels / step).rounded() * step }
         let gap = snapped(settings.gap * length)
         let first = snapped((length - gap) * (side.isFirst ? settings.share : 1 - settings.share))
         func part(_ from: Double, _ to: Double) -> NormalizedRect {

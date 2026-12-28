@@ -16,8 +16,15 @@ public enum EditorLayout {
     public static let libraryWidth = 276.0
     public static let dividerWidth = 1.0
     public static let leftMin = 300.0, leftIdeal = 420.0
-    public static let previewMin = 300.0, previewIdeal = 388.0, previewMax = 640.0
+    public static let previewMin = 300.0, previewIdeal = 388.0
     public static let inspectorMin = 260.0, inspectorIdeal = 300.0, inspectorMax = 360.0
+
+    /// The preview's width beside an upright phone, and the more a wider video wants at the same height.
+    public static func previewIdeal(_ format: Format) -> Double {
+        format.fillsPhone ? previewIdeal : min(720, (previewIdeal + 290 * (format.aspect - 0.5625)).rounded())
+    }
+
+    public static func previewMax(_ format: Format) -> Double { format.fillsPhone ? 640 : 1100 }
 
     // MARK: Heights
     public static let headerHeight = 48.0
@@ -66,7 +73,7 @@ public enum EditorLayout {
     /// Column widths for a window `window` points wide. Below the minimum widths they stay at their minimums.
     /// Extra room goes to the preview and inspector up to their ideals, then the left panel up to its ideal,
     /// then the inspector up to its max, and the rest to the left panel.
-    public static func widths(window: Double, libraryOpen: Bool) -> Widths {
+    public static func widths(window: Double, libraryOpen: Bool, format: Format = .vertical1080) -> Widths {
         let mode = mode(window: window, libraryOpen: libraryOpen)
         let rail = mode == .column ? libraryWidth : railWidth
         var left = leftMin, preview = previewMin, inspector = inspectorMin
@@ -76,7 +83,7 @@ public enum EditorLayout {
             value += give
             extra -= give
         }
-        grow(&preview, to: previewIdeal)
+        grow(&preview, to: previewIdeal(format))
         grow(&inspector, to: inspectorIdeal)
         grow(&left, to: leftIdeal)
         grow(&inspector, to: inspectorMax)

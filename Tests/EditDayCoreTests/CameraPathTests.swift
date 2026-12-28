@@ -58,7 +58,7 @@ import Testing
         clip.manualRange = 0...2
         #expect(try JSONDecoder().decode(Cutaway.self, from: JSONEncoder().encode(clip)) == clip)
         let map = TimelineMap(cuts: [Cut(id: "c", source: "s", in: 0, out: 5)])
-        let shown = TimelineBuilder.mapCutaways([clip], words: nil, map: map, talentSourceId: "s").kept.first
+        let shown = TimelineBuilder.mapCutaways([clip], words: nil, map: map, talentSourceId: "s", format: .vertical1080).kept.first
         #expect(shown?.camera == clip.camera && shown?.highlights?.map(\.id) == ["h"])
     }
 }

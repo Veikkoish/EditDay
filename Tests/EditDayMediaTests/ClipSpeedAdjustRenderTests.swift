@@ -32,7 +32,7 @@ import Testing
         func graded(_ a: ColorAdjust) -> [Float] {
             var grades = GradeSet()
             grades.clips["c"] = GradeStage.make(a)
-            return pixel(EditDayCompositor.graded(base, by: grades, of: "c", canvas: CGSize(width: 4, height: 4)))
+            return pixel(EditDayCompositor.graded(base, by: grades, of: "c", strokes: 4))
         }
         #expect(graded(ColorAdjust()) == plain)
         #expect(graded(ColorAdjust(exposure: 1))[0] > plain[0] + 0.1)

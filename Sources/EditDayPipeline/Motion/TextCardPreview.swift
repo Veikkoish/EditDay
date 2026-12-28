@@ -14,7 +14,7 @@ public enum TextCardPreview {
         draft.params = params
         var spec = try MotionPieces.resolve(draft, inputs: inputs, projectDir: projectDir,
             templates: MotionRenderers.templatesDirectory, backend: MotionRenderers.defaultBackend).renderSpec
-        (spec.width, spec.height) = (spec.width / 4, spec.height / 4)
+        (spec.width, spec.height) = (spec.width / 8 * 2, spec.height / 8 * 2)
         spec.duration = 0.8
         spec.fps = 15
         return spec

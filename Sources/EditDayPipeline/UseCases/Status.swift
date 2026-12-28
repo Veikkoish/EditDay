@@ -18,6 +18,8 @@ public struct StatusSummary: Codable, Sendable, Equatable {
     public var id: String
     public var title: String
     public var layout: String
+    /// "9:16, 1080×1920, 30 fps".
+    public var format: String
     public var version: Int
     public var path: String
     public var sources: [SourceLine]
@@ -27,7 +29,7 @@ public struct StatusSummary: Codable, Sendable, Equatable {
     public var warnings: [String]
 
     public var humanLines: [String] {
-        var lines = ["\(id) — \(title)", "layout \(layout)  v\(version)  \(path)"]
+        var lines = ["\(id) — \(title)", "layout \(layout)  format \(format)  v\(version)  \(path)"]
         if sources.isEmpty { lines.append("sources: none") }
         for s in sources {
             let size = Format.size(s.width, s.height)
@@ -51,6 +53,9 @@ public struct Status: Sendable {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         var warnings: [String] = []
+        if let rate = AgentEdits.offer(project) {
+            warnings.append("the footage is \(rate.title) fps, the video \(Format.number(project.format.fps)); eday format --fps \(rate.title) uses the footage's")
+        }
         if project.sources.isEmpty { warnings.append("no sources; run eday ingest <files>") }
         let lines = project.sources.map { s -> StatusSummary.SourceLine in
             let present = FileManager.default.fileExists(atPath: projectDir.appendingPathComponent(s.path).path)
@@ -60,7 +65,7 @@ public struct Status: Sendable {
                 rotation: s.rotation, duration: s.duration, fps: s.fps, hasAudio: s.hasAudio, present: present)
         }
         return StatusSummary(
-            id: project.id, title: project.title, layout: project.layout.rawValue, version: project.version,
+            id: project.id, title: project.title, layout: project.layout.rawValue, format: AgentEdits.line(project.format), version: project.version,
             path: projectDir.standardizedFileURL.path, sources: lines,
             transcript: project.transcript.map { "\($0.engine) (\($0.file))" } ?? "none",
             cuts: project.cuts.count, cutaways: project.cutaways.count, warnings: warnings)

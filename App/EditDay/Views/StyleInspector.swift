@@ -74,6 +74,10 @@ struct StyleInspector: View {
             CaptionMotionSettings(model: model, style: style, colors: Self.textColors, still: still)
             Divider().padding(.vertical, 2)
             Button("Save as Default") {
+                // New projects start as 9:16, where this height is another.
+                let zones = model.content.inputs.zones
+                var style = style
+                style.centerY = zones.vertical.height(style.centerY, from: zones)
                 let value = CaptionDefault(preset: current, style: style)
                 if let data = try? JSONEncoder().encode(value) {
                     UserDefaults.standard.set(data, forKey: "customCaptionDefault")

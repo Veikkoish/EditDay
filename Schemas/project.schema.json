@@ -204,6 +204,7 @@
     },
     "format": {
       "type": "object",
+      "description": "Size and rate of the video. Offered: 1080x1920 (default), 1080x1350, 1080x1080 and 1920x1080, at 24, 25, 30 (default), 50 or 60 fps.",
       "additionalProperties": true,
       "required": ["width", "height", "fps"],
       "properties": {
@@ -305,7 +306,7 @@
         "rect": { "type": "object", "required": ["x", "y", "width", "height"] },
         "points": { "type": "array", "description": "Corners of the outline as [x, y]; replaces rect.", "items": { "type": "array" } },
         "round": { "type": "boolean", "description": "An oval spotlight." },
-        "soft": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "Softness of a spotlight's edge, part of the canvas width." },
+        "soft": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "Softness of a spotlight's edge, part of the canvas's shorter side." },
         "dim": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much a spotlight darkens the rest. Absent = 0.55." },
         "grow": { "type": "number", "minimum": 0.2, "maximum": 5, "description": "Tighter or bigger around its own middle. Absent = 1." },
         "start": { "type": "number", "minimum": 0 },
@@ -604,7 +605,7 @@
         "videoGrade": { "type": "boolean", "description": "Whether the grade of the whole video is drawn on it. Absent = yes for a video, no for a photo. Never on motion graphics." },
         "includeAudio": { "type": "boolean", "description": "Opt-in source audio for V2+ video clips; absent is silent." },
         "lane": { "type": "integer", "minimum": -8, "maximum": 1 },
-        "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }
+        "params": { "description": "Kind-specific. Known for photo/video: in (number, seconds into the asset where playback starts, default 0). Known for motion: canvas ({w, h}, the size an html page was made for when that is not the video's; it is fitted into the picture), template (string, built-in template name) or html (string, project-relative page under assets/motion/src/), exactly one of the two; values (object, template params); cues (object, name -> { word: N }); backdrop (scrim | solid | none, default scrim); duration (number, seconds, derived); hash (string, 12 hex chars, derived). A motion cutaway's asset is derived: assets/motion/<hash>.mov." }
       }
     }
   }

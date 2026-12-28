@@ -151,11 +151,13 @@ public struct Eval: Sendable {
             notes.append("invalid project format; safe zones skipped")
             return nil
         }
-        let platforms: [Platform]
-        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
+        guard inputs.zones.hasPhones else {
+            notes.append("safe zones are those of phone apps, which show 9:16 video full screen; skipped for this shape")
+            return nil
+        }
         let rects = CaptionBounds.normalized(inputs: inputs)
         let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
-        return SafeZoneCheck.evaluate(captions: frames, graphics: GraphicFrames.frames(timeline: timeline), platforms: platforms)
+        return SafeZoneCheck.evaluate(captions: frames, graphics: GraphicFrames.frames(timeline: timeline), platforms: inputs.zones.platforms)
     }
 
     /// Final-render loudness vs the raw talent source. Uses `derived/render.json` only when it records a final

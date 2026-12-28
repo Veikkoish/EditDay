@@ -5,6 +5,11 @@ import Foundation
 import Metal
 import Synchronization
 
+extension CGSize {
+    /// What strokes, softness and sharpening are measured on, so that they look alike in every shape and size of the video.
+    var shorterSide: Double { min(width, height) }
+}
+
 /// The one compositor shared by preview and export. AVFoundation instantiates it (no init injection);
 /// captions and stills come from `OverlayRegistry` via the render id in each `EditDayInstruction`.
 /// Layer order: A (talent) → cutaway (cover-fit into its box) → caption. Layout C: black → background → A masked
@@ -128,15 +133,15 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
     }
 
     /// The clip's own grade, then the whole video's. `scale` is how much the image is still to be enlarged, so that
-    /// sharpening is as wide on the canvas however large the file is.
-    static func graded(_ image: CIImage, by grades: GradeSet, of clip: String, canvas: CGSize, scale: Double = 1) -> CIImage {
-        let unit = canvas.width / 1080 / scale
+    /// sharpening is as wide on the canvas however large the file is. `strokes` is the shorter side of the whole video, in the pixels drawn.
+    static func graded(_ image: CIImage, by grades: GradeSet, of clip: String, strokes: Double, scale: Double = 1) -> CIImage {
+        let unit = strokes / 1080 / scale
         let own = grades.clips[clip]?.draw(image, unit: unit) ?? image
         return grades.withoutVideo.contains(clip) ? own : grades.video?.draw(own, unit: unit) ?? own
     }
 
     static func graded(_ image: CIImage, _ cutaway: CutawayLayer, _ grades: GradeSet, canvas: CGSize, scale: Double = 1) -> CIImage {
-        graded(image, by: grades, of: cutaway.id, canvas: canvas, scale: scale)
+        graded(image, by: grades, of: cutaway.id, strokes: canvas.shorterSide, scale: scale)
     }
 
     /// Zoom about the center of the canvas, keeping picture and matte registered.

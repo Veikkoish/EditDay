@@ -111,12 +111,17 @@ extension EditDayCompositor {
         }
     }
 
-    private func dropPictures(renderID: UUID, keeping request: AVAsynchronousVideoCompositionRequest) {
+    /// Forgets the camera pictures of overlays not shown now; with `stills`, the plain ones too.
+    func dropPictures(renderID: UUID, keeping request: AVAsynchronousVideoCompositionRequest, stills: Bool = false) {
         let shown = Set((request.videoCompositionInstruction as? EditDayInstruction)?.cutaways.map(\.id) ?? [])
         state.withLock { s in
             s.layers = s.layers.filter { key, _ in
-                guard key.renderID == renderID, case .picture(let id) = key.layer else { return true }
-                return shown.contains(id)
+                guard key.renderID == renderID else { return true }
+                switch key.layer {
+                case .picture(let id): return shown.contains(id)
+                case .still(let id): return !stills || shown.contains(id)
+                default: return true
+                }
             }
         }
     }

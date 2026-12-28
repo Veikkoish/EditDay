@@ -16,7 +16,7 @@ extension EditDayCompositor {
         guard placement.isDrawable else { return CIImage(color: .black).cropped(to: frame.bounds) }
         // Averaged on the way down: skipped pixels would make fine detail flicker.
         var small = picture.clampedToExtent().transformed(by: placement.transform, highQualityDownsample: true).cropped(to: area)
-        if let id = clip.cutID { small = Self.graded(small, by: frame.grades, of: GradeSet.key(cut: id), canvas: size) }
+        if let id = clip.cutID { small = Self.graded(small, by: frame.grades, of: GradeSet.key(cut: id), strokes: size.width * frame.whole.shorterSide / frame.whole.width) }
         let light = ClipBackdrop.brightness
         // Its edge pixels go on outside, or the blur would mix in darkness along the edges.
         return small.clampedToExtent().applyingGaussianBlur(sigma: ClipBackdrop.radius(strength) * Self.blurSide)

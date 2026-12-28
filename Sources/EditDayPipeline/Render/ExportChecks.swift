@@ -50,11 +50,9 @@ public enum ExportChecks {
         let project = try wrapStore { () throws(StoreError) in try ProjectStore(directory: projectDir).load() }
         let content = try SessionContent.load(project: project, projectDir: projectDir)
         var report = run(content, projectDir: projectDir, platform: platform)
-        let platforms: [Platform]
-        do { platforms = try PlatformLoader.loadAll() } catch { throw .user("cannot load platform safe zones: \(error)") }
         let wanted: Platform.ID? = platform == "youtube" ? .shorts : platform == "instagram" ? .instagram : platform == "tiktok" ? .tiktok : nil
         let bounds = CaptionBounds.normalized(content: content)
-        for p in platforms where wanted == nil || p.id == wanted {
+        for p in content.inputs.zones.platforms where wanted == nil || p.id == wanted {
             let covered = CaptionSafeZoneNavigation.violations(captions: content.shownCaptions, bounds: bounds, platform: p)
             guard let first = covered.first else { continue }
             report.issues.append(ExportIssue(kind: .coveredCaption, message: "\(counted(covered.count, "caption")) may be covered by \(p.name)'s controls.",

@@ -67,11 +67,7 @@ struct CropEditor: View {
     }
 
     /// Width / height of what the crop fills.
-    private var frame: Double {
-        let canvas = model.content.inputs.project.format
-        guard let split = SplitLayout(cutaway, format: canvas) else { return 9.0 / 16 }
-        return split.overlay.width * Double(canvas.width) / (split.overlay.height * Double(canvas.height))
-    }
+    private var frame: Double { cutaway.frameAspect(in: model.content.inputs.project.format) }
 
     private var stored: NormalizedRect? {
         guard let c = cutaway.params?["crop"], let x = c["x"]?.doubleValue, let y = c["y"]?.doubleValue,

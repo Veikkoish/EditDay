@@ -24,6 +24,8 @@ import Testing
     @Test func partsMeetOnEvenPixels() {
         for (w, h) in [(1080, 1920), (1920, 1080), (1080, 1350), (2160, 3840), (720, 1280)] {
             let format = Format(width: w, height: h, fps: 30)
+            // An edge moves by half a step at most: in 4:5 a step is 10 pixels, or the small preview would have a seam.
+            let step = (w, h) == (1080, 1350) ? 10.0 : 4
             for side in SplitSide.allCases {
                 for share in [0.2, 0.333, 0.5, 0.61, 0.8] {
                     for gap in [0, 0.004, 0.05] {
@@ -35,9 +37,9 @@ import Testing
                         for edge in [end * length, start * length] {
                             #expect(abs((edge / 2).rounded() * 2 - edge) < 1e-6, "whole pixels in a preview at half the size")
                         }
-                        #expect(abs(start - end - gap) <= 2.1 / length && (gap > 0 || abs(start - end) < 1e-12))
+                        #expect(abs(start - end - gap) <= (step / 2 + 0.1) / length && (gap > 0 || abs(start - end) < 1e-12))
                         let part = side.isStacked ? split.overlay.height : split.overlay.width
-                        #expect(abs(part - share * (1 - gap)) <= 4 / length)
+                        #expect(abs(part - share * (1 - gap)) <= step / length)
                         let size = split.overlaySize(format)
                         #expect(size.0 % 2 == 0 && size.1 % 2 == 0 && size.0 <= w && size.1 <= h)
                     }

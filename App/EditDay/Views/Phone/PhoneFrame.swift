@@ -7,6 +7,14 @@ enum PhoneVideoSource {
     case player(AVPlayer)
     case still(CGImage)
     case empty
+
+    @MainActor @ViewBuilder var view: some View {
+        switch self {
+        case .player(let player): PlayerLayerView(player: player)
+        case .still(let image): Image(decorative: image, scale: 1).resizable()
+        case .empty: Color(white: 0.06)
+        }
+    }
 }
 
 /// A natively drawn phone showing the video the way one social app displays it.
@@ -114,14 +122,27 @@ struct PhoneFrame: View {
         }
     }
 
-    @ViewBuilder private var videoView: some View {
-        switch video {
-        case .player(let player): PlayerLayerView(player: player)
-        case .still(let image): Image(decorative: image, scale: 1).resizable()
-        case .empty: Color(white: 0.06)
+    private var videoView: some View { video.view }
+}
+
+/// The video alone, for shapes no phone app shows full screen.
+struct PlainFrame: View {
+    let aspect: Double
+    let video: PhoneVideoSource
+    var overlay: ((CGSize) -> AnyView)? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width, geo.size.height * aspect), size = CGSize(width: width, height: width / aspect)
+            ZStack {
+                video.view
+                if let overlay { overlay(size).clipped() }
+            }
+            .frame(width: size.width, height: size.height)
+            .overlay(Rectangle().strokeBorder(Surface.line, lineWidth: 1))
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
-
 }
 
 /// Shades what falls outside the platform's safe zone. Drawn below the platform UI.

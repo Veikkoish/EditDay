@@ -57,7 +57,7 @@ extension TimelineBuilder {
     /// `talentSourceId`. The range is clamped to kept material: the start moves to the next kept instant, the end
     /// to the previous one. When cutaways overlap, the later start truncates the earlier one.
     static func mapCutaways(_ cutaways: [Cutaway], words: WordTranscript?, map: TimelineMap,
-                            talentSourceId: String, format: Format = .vertical1080) -> (kept: [RenderTimeline.Cutaway], dropped: [DroppedCutaway]) {
+                            talentSourceId: String, format: Format) -> (kept: [RenderTimeline.Cutaway], dropped: [DroppedCutaway]) {
         var mapped: [RenderTimeline.Cutaway] = []
         var dropped: [DroppedCutaway] = []
         func drop(_ id: String, _ reason: DroppedCutaway.Reason, _ note: String) {
@@ -112,6 +112,9 @@ extension TimelineBuilder {
             if let split = SplitLayout(c, format: format) {
                 item.split = split
                 item.placement = LayerPlacement(box: split.overlay, fit: .cover)
+            }
+            if let own = c.ownSize {
+                item.placement.box = item.placement.box.fitting(aspect: Double(own.width) / Double(own.height), canvas: format.aspect)
             }
             item.adjust = c.kind == .motion ? nil : c.adjust
             item.videoGrade = c.videoGrade

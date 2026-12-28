@@ -59,7 +59,7 @@ import Testing
     }
 
     private func run(_ list: [Cutaway], words: WordTranscript?) -> (kept: [RenderTimeline.Cutaway], dropped: [DroppedCutaway]) {
-        TimelineBuilder.mapCutaways(list, words: words, map: map, talentSourceId: "a")
+        TimelineBuilder.mapCutaways(list, words: words, map: map, talentSourceId: "a", format: .vertical1080)
     }
 
     @Test func wordAndTimeAnchors() {

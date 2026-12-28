@@ -18,9 +18,11 @@ enum SnapshotKind: String, CaseIterable {
     case phoneRaw = "phone-raw"
     case publish
     case exportChecks = "export-checks"
-    /// The whole export sheet; draw it with `--native`.
+    /// The whole export sheet; draw it with `--native` (`--select 4k`).
     case exportSheet = "export"
     case shortcuts
+    /// Asking for the name and shape of a project (`--native`), and changing the shape (`--select 1:1` or `60`).
+    case newProject = "new-project", format
     case style
     case publishInstagram = "publish-instagram"
     case publishTikTok = "publish-tiktok"
@@ -175,6 +177,10 @@ enum SnapshotKind: String, CaseIterable {
         case .style:
             model.captionStyleOpen = true
             return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: 340, height: 1010))
+        case .newProject:
+            return AnyView(NewProjectSheet { _, _ in })
+        case .format:
+            return AnyView(FormatPopover(model: model, picked: select.flatMap(CanvasShape.init(text:)), pickedRate: select.flatMap(FrameRate.init(text:))))
         case .shortcuts:
             return AnyView(ShortcutSheet().frame(width: 640))
         case .publish:
@@ -186,7 +192,7 @@ enum SnapshotKind: String, CaseIterable {
                            ExportIssue(kind: .license, message: "A photo with quite a long file name.jpg: CC BY-SA 4.0 needs a credit to The Photographer.", time: 3)]
             return AnyView(ExportCheckList(issues: found + samples, show: { _ in }).padding(20).frame(width: 540))
         case .exportSheet:
-            return AnyView(ExportSheet(model: model))
+            return AnyView(ExportSheet(model: model, size: select.flatMap(ExportSize.init(rawValue:)) ?? .standard))
         case .publishInstagram:
             let publish = InstagramPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishInstagramView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
@@ -328,7 +334,7 @@ enum SnapshotKind: String, CaseIterable {
         let image = try await StillFrame.image(model.session, atOutput: t)
         let caption = model.caption(at: t)
         let rect = caption.flatMap { c in model.captionRects.indices.contains(c.id) ? model.captionRects[c.id] : nil }
-        return PhonePreviewContent(mode: .constant(mode), safeZones: .constant(mode != .raw), platforms: model.platforms,
+        return PhonePreviewContent(mode: .constant(mode), safeZones: .constant(mode != .raw), platforms: model.platforms, format: model.content.inputs.project.format,
                                    video: .still(image), captionRect: rect,
                                    graphicRects: model.content.timeline.cutaways.compactMap { $0.visibleFootprint(atOutput: t) },
                                    title: model.title)
@@ -349,7 +355,7 @@ enum SnapshotKind: String, CaseIterable {
         await LinkedWaveformView.preload(timeline: model.content.timeline, projectDir: model.directory)
         await ImportedAudioLane.preload(model: model)
         let t = stillTime(model, time)
-        let layout = EditorLayout.widths(window: size.width, libraryOpen: libraryOpen)
+        let layout = EditorLayout.widths(window: size.width, libraryOpen: libraryOpen, format: model.content.inputs.project.format)
         let limits = EditorLayout.timelineHeights(window: size.height, audioRows: model.timeline.audioRows.count)
         let timelineHeight = tall ? limits.max : limits.ideal
         let top = size.height - EditorLayout.headerHeight - 2 * EditorLayout.dividerWidth - timelineHeight
@@ -383,6 +389,7 @@ enum SnapshotKind: String, CaseIterable {
                             Divider()
                             VStack(spacing: 0) {
                                 phone.frame(maxHeight: .infinity)
+                                    .overlay(alignment: .bottomLeading) { FormatButton(format: model.content.inputs.project.format).padding(8) }
                                 TransportBar(playback: model.playback, still: (t, model.content.duration))
                             }
                             .frame(width: layout.preview).background(Surface.panel)

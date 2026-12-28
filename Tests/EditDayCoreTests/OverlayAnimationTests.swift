@@ -89,7 +89,7 @@ import Testing
         let kept = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as? NSDictionary)
         #expect(kept == (try JSONSerialization.jsonObject(with: Data(newer.utf8)) as? NSDictionary))
         // Drawn as none.
-        let shown = TimelineBuilder.mapCutaways([c], words: nil, map: TimelineMap(cuts: [Cut(id: "a", source: "s", in: 0, out: 5)]), talentSourceId: "s").kept
+        let shown = TimelineBuilder.mapCutaways([c], words: nil, map: TimelineMap(cuts: [Cut(id: "a", source: "s", in: 0, out: 5)]), talentSourceId: "s", format: .vertical1080).kept
         #expect(shown.first?.animateIn == nil && shown.first?.animateOut?.kind == .slide)
     }
 

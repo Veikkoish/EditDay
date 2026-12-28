@@ -12,6 +12,11 @@ public struct RenderPreset: Sendable, Equatable {
     }
     /// HEVC ~12 Mbps (hardware encoder).
     public static let final = RenderPreset(codec: .hevc, bitsPerSecond: 12_000_000)
+    /// `final` for a file of this size and rate. More pixels and frames need more, though not in proportion: 34 Mbit/s for 4K, 20 at 60 fps.
+    public static func final(size: CGSize, fps: Double) -> RenderPreset {
+        let more = max(1, size.width * size.height / (1080 * 1920)) * max(1, fps / 30)
+        return RenderPreset(codec: final.codec, bitsPerSecond: Int((Double(final.bitsPerSecond) * pow(more, 0.75)).rounded()))
+    }
     /// H.264 ~4 Mbps, meant for a 540×960 build.
     public static let preview = RenderPreset(codec: .h264, bitsPerSecond: 4_000_000)
 }

@@ -12,10 +12,10 @@ struct SplitSection: View {
 
     private var side: SplitSide? { cutaway.placement.side }
     private var settings: SplitSettings { draft?.settings ?? cutaway.split ?? SplitSettings() }
-    /// Side by side is for wide videos; a vertical one that has it keeps the choice.
+    /// Side by side is for wide and square videos; an upright one that has it keeps the choice.
     private var sides: [SplitSide] {
         let format = model.content.inputs.project.format
-        return SplitSide.allCases.filter { $0.isStacked || format.width > format.height || $0 == side }
+        return SplitSide.allCases.filter { $0.isStacked || format.width >= format.height || $0 == side }
     }
 
     var body: some View {

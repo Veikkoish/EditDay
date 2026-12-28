@@ -98,9 +98,12 @@ public struct Platform: Codable, Sendable, Equatable, Identifiable {
         self.overlays = overlays; self.safeZone = safeZone; self.source = source
     }
 
+    /// Of the videos these apps show full screen; other shapes have no platform zones (`SafeZones`).
+    public static let canvasAspect = 9.0 / 16
+
     /// SCREEN-space rect of the whole (uncropped) `canvasAspect` video frame. With `aspectFill` it extends
     /// past `video.rect` on one axis.
-    public func videoFrame(canvasAspect: Double = 9.0 / 16.0) -> NormalizedRect {
+    public func videoFrame(canvasAspect: Double = Platform.canvasAspect) -> NormalizedRect {
         let box = video.rect
         let boxAspect = box.width * screen.width / (box.height * screen.height)
         let wider = canvasAspect > boxAspect
@@ -115,13 +118,13 @@ public struct Platform: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// CANVAS → SCREEN. The result is not clipped to `video.rect`.
-    public func screenRect(fromCanvas r: NormalizedRect, canvasAspect: Double = 9.0 / 16.0) -> NormalizedRect {
+    public func screenRect(fromCanvas r: NormalizedRect, canvasAspect: Double = Platform.canvasAspect) -> NormalizedRect {
         let f = videoFrame(canvasAspect: canvasAspect)
         return NormalizedRect(x: f.x + r.x * f.width, y: f.y + r.y * f.height, width: r.width * f.width, height: r.height * f.height)
     }
 
     /// SCREEN → CANVAS. Screen areas outside the video frame map outside 0–1.
-    public func canvasRect(fromScreen r: NormalizedRect, canvasAspect: Double = 9.0 / 16.0) -> NormalizedRect {
+    public func canvasRect(fromScreen r: NormalizedRect, canvasAspect: Double = Platform.canvasAspect) -> NormalizedRect {
         let f = videoFrame(canvasAspect: canvasAspect)
         return NormalizedRect(x: (r.x - f.x) / f.width, y: (r.y - f.y) / f.height, width: r.width / f.width, height: r.height / f.height)
     }

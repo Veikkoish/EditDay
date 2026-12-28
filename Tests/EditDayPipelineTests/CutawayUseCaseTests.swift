@@ -1,6 +1,8 @@
+import CoreGraphics
 import EditDayCore
 import EditDayServices
 import Foundation
+import ImageIO
 import Synchronization
 import Testing
 @testable import EditDayPipeline
@@ -155,6 +157,24 @@ import Testing
     @Test func stillDecodeSideIsCapped() {
         #expect(RenderLayerProvider.decodeSide(frame: .init(width: 1080, height: 100_000)) == 4096)
         #expect(RenderLayerProvider.decodeSide(frame: .init(width: 1000, height: 500)) == 1040)
+        #expect(RenderLayerProvider.decodeLimit(canvas: .init(width: 1080, height: 1920)) == 4096)
+        #expect(RenderLayerProvider.decodeLimit(canvas: .init(width: 1920, height: 1080)) == 4096)
+    }
+
+    /// A horizontal photo that fills an upright 4K video is wider than the usual bound; at the bound it would be enlarged.
+    @Test func horizontalPhotoIsNotEnlargedIn4K() throws {
+        let f = try SessionFixture()
+        let context = try #require(CGContext(data: nil, width: 6000, height: 4000, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let file = f.dir.appendingPathComponent("wide.jpg")
+        let out = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(out, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(out))
+        let still = RenderLayerProvider.Still(url: file, placement: .fullFrame)
+        let usual = try #require(RenderLayerProvider.image(still, canvas: CGSize(width: 1080, height: 1920)))
+        #expect(usual.image.width <= 4096 && usual.image.height >= 1920)
+        let large = try #require(RenderLayerProvider.image(still, canvas: CGSize(width: 2160, height: 3840)))
+        #expect(large.image.height >= 3840, "\(large.image.height)")
     }
 
     @Test func listSurfacesDroppedCutaways() throws {

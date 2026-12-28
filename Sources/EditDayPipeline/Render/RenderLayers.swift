@@ -36,7 +36,7 @@ public enum RenderLayers {
                 seams[i] = inputs.look(of: caption)
             }
         }
-        let provider = RenderLayerProvider(style: inputs.style, captionPlacement: inputs.captionPlacement, seams: seams,
+        let provider = RenderLayerProvider(style: inputs.drawnStyle, captionPlacement: inputs.captionPlacement, seams: seams,
                                            stills: stills,
                                            background: background.flatMap { b in
                                                b.kind == .image
@@ -66,8 +66,13 @@ final class RenderLayerProvider: LayerProvider {
     /// The same bound for a still a camera moves over.
     static let maxCameraDecodeSide = 8192.0
 
-    static func decodeSide(frame: CGSize) -> Double {
-        min(maxDecodeSide, max(1, (max(frame.width, frame.height) * pushHeadroom).rounded(.up)))
+    /// A 4K canvas needs more: a horizontal photo that fills 2160×3840 is 6830 wide. Such an export keeps only the stills on screen.
+    static func decodeLimit(canvas: CGSize) -> Double {
+        ExportSize.isLarge(canvas) ? maxCameraDecodeSide : maxDecodeSide
+    }
+
+    static func decodeSide(frame: CGSize, limit: Double = maxDecodeSide) -> Double {
+        min(limit, max(1, (max(frame.width, frame.height) * pushHeadroom).rounded(.up)))
     }
 
     private let usual: CaptionPlace
@@ -125,7 +130,8 @@ final class RenderLayerProvider: LayerProvider {
             let wanted = Double(max(frame.width, frame.height)) * Self.pushHeadroom * max(1, zoom) / shown
             maxSide = max(1, min(Self.maxCameraDecodeSide, max(pw, ph), wanted.rounded(.up)))
         } else {
-            maxSide = min(Self.maxDecodeSide, Self.decodeSide(frame: frame.size) / shown)
+            let limit = Self.decodeLimit(canvas: canvas)
+            maxSide = min(limit, Self.decodeSide(frame: frame.size, limit: limit) / shown)
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

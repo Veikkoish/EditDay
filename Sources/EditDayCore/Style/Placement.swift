@@ -64,6 +64,16 @@ public enum SafeArea {
         return NormalizedRect(x: minX + margin, y: top, width: max(0, maxX - minX - 2 * margin), height: bottom - top)
     }
 
+    public static func captionPlacement(style: CaptionStyle, zones: SafeZones) -> LayerPlacement {
+        captionPlacement(style: style, platforms: zones.platforms, margin: zones.margin)
+    }
+
+    /// The box for motion graphics, in the whole picture or (fractions of) its part of a split screen.
+    public static func motionBox(in split: SplitLayout?, captionPlacement: LayerPlacement, style: CaptionStyle, zones: SafeZones) -> NormalizedRect {
+        guard let split else { return motionBox(captionPlacement: captionPlacement, style: style, platforms: zones.platforms, margin: zones.margin) }
+        return motionBox(in: split, captionPlacement: captionPlacement, style: style, platforms: zones.platforms, margin: zones.margin)
+    }
+
     /// Room a graphic in a part of a split screen needs, as a part of the canvas's height: two lines of text.
     static let leastPartHeight = 0.1
 

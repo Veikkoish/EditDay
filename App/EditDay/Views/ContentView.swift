@@ -8,12 +8,12 @@ struct ContentView: View {
     @State private var keys = KeyMonitor()
     @AppStorage("didReadQuickStart") private var guideRead = false
     @State private var showSetup = false
-    @State private var newName = ""
 
     var body: some View {
         GeometryReader { geo in
             let windowWidth = Double(geo.size.width), windowHeight = Double(geo.size.height)
-            let layout = EditorLayout.widths(window: windowWidth, libraryOpen: app.libraryOpen)
+            let layout = EditorLayout.widths(window: windowWidth, libraryOpen: app.libraryOpen,
+                                             format: app.project?.content.inputs.project.format ?? .vertical1080)
             VStack(spacing: 0) {
                 AppHeader(title: app.project?.title ?? "EditDay", project: app.project, work: app.work.items)
                 Divider()
@@ -55,14 +55,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await app.refreshLibrary() }
         }
-        .alert("New Project", isPresented: $app.showNewProject) {
-            TextField("Name", text: $newName)
-            Button("Create") {
-                app.newProject(name: newName)
-                newName = ""
-            }
-            Button("Cancel", role: .cancel) { newName = "" }
-        }
+        .sheet(isPresented: $app.showNewProject) { NewProjectSheet { app.newProject(name: $0, format: $1) } }
         .alert("“\(app.restoreTarget?.title ?? "")” is damaged",
                isPresented: Binding(get: { app.restoreTarget != nil }, set: { if !$0 { app.restoreTarget = nil } }), presenting: app.restoreTarget) { target in
             Button("Restore") { app.restore(target) }
@@ -95,6 +88,7 @@ struct ContentView: View {
     /// Left panel | preview | inspector above the timeline. The minimums are `EditorLayout`'s, so the window
     /// minimum is provably wide and tall enough for them.
     private func workArea(_ project: ProjectModel, layout: EditorLayout.Widths, windowHeight: Double) -> some View {
+        let format = project.content.inputs.project.format
         let heights = EditorLayout.timelineHeights(window: windowHeight, audioRows: project.timeline.audioRows.count)
         return VSplitView {
             HSplitView {
@@ -106,7 +100,7 @@ struct ContentView: View {
                     .uiTestID("left-panel")
                 PreviewColumn(model: project)
                     .frame(minWidth: CGFloat(EditorLayout.previewMin), idealWidth: CGFloat(layout.preview),
-                           maxWidth: CGFloat(EditorLayout.previewMax), maxHeight: .infinity)
+                           maxWidth: CGFloat(EditorLayout.previewMax(format)), maxHeight: .infinity)
                     .background(Surface.panel)
                     .uiTestID("preview-column")
                 InspectorView(model: project)
@@ -115,6 +109,8 @@ struct ContentView: View {
                     .background(Surface.panel)
                     .uiTestID("inspector")
             }
+            // A split view keeps the widths it has; another shape wants others.
+            .id(format.aspect)
             .frame(minHeight: CGFloat(EditorLayout.topMinHeight))
             TimelinePanel(model: project, heights: heights).uiTestID("timeline")
         }

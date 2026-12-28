@@ -39,7 +39,7 @@ public struct GradeStage: Sendable {
         sharpen = total(a, \.sharpen); denoise = total(a, \.denoise); vignette = total(a, \.vignette)
     }
 
-    /// `unit` is the canvas width over 1080, so a small preview and the export look the same.
+    /// `unit` is the canvas's shorter side over 1080, so a small preview and the export look the same.
     func draw(_ image: CIImage, unit: Double) -> CIImage {
         let extent = image.extent
         guard !extent.isInfinite, !extent.isEmpty else { return image }
@@ -169,7 +169,7 @@ public enum FrameTap {
 public enum GradeRenderer {
     public static func image(_ image: CGImage, grades: [ColorAdjust?]) -> CGImage? {
         var out = CIImage(cgImage: image)
-        let unit = Double(image.width) / 1080
+        let unit = Double(min(image.width, image.height)) / 1080
         for stage in grades.compactMap({ GradeStage.make($0) }) { out = stage.draw(out, unit: unit) }
         return EditDayCompositor.ciContext.createCGImage(out, from: out.extent)
     }

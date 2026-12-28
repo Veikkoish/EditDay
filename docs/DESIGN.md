@@ -20,6 +20,7 @@ The skill pushes distinctive, risk-taking design; its own rule says the brief wi
 - **Motion:** `.easeInOut(duration: 0.15)` for hover/selection; `.snappy` for layout. Nothing bouncy, nothing over 0.25s. Honor reduce-motion.
 
 ## Layout
+- The preview is as wide as the video's shape wants (`EditorLayout.previewIdeal`): a phone for 9:16, the plain video otherwise. The left panel gives the room.
 - Align everything to the spacing scale; panel inner padding 12, between sections 16, between related controls 8.
 - Left-align text and labels in panels; numbers right-aligned in a fixed column.
 - One primary action per view (`.borderedProminent`); the rest `.bordered` or plain. Never two accent-filled buttons side by side.

@@ -56,6 +56,7 @@ enum ExportFolder {
 struct ExportOptions: Equatable {
     var captions = true
     var subtitles = false
+    var size = ExportSize.standard
 }
 
 struct ExportSheet: View {
@@ -68,7 +69,9 @@ struct ExportSheet: View {
     /// Not remembered: a forgotten switch would leave the captions out of the next video.
     @State private var burnsCaptions = true
     @AppStorage("exportSubtitles") private var savesSubtitles = false
-    private var options: ExportOptions { ExportOptions(captions: burnsCaptions, subtitles: savesSubtitles) }
+    /// Not remembered either: 4K takes longer and is seldom wanted.
+    @State var size = ExportSize.standard
+    private var options: ExportOptions { ExportOptions(captions: burnsCaptions, subtitles: savesSubtitles, size: size) }
     private var publishModel: PublishModel { model.youtubePublish }
     private var instagramModel: InstagramPublishModel { model.instagramPublish }
     private var tiktokModel: TikTokPublishModel { model.tiktokPublish }
@@ -141,6 +144,7 @@ struct ExportSheet: View {
                 }
             }
             .disabled(busy)
+            sizeChoice.disabled(busy)
             if !model.content.shownCaptions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show captions in the video", isOn: $burnsCaptions)
@@ -152,7 +156,7 @@ struct ExportSheet: View {
                 }
                 .disabled(busy)
             }
-            if burnsCaptions { captionCheck }
+            if burnsCaptions, !model.platforms.isEmpty { captionCheck }
             ExportCheckList(issues: issues, disabled: busy, show: showInPreview)
             let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []
             Text("\(platform.rawValue) audio mix · " + (tracks.isEmpty ? "Video audio settings only" : tracks.map(\.name).joined(separator: ", ")))
@@ -174,6 +178,33 @@ struct ExportSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var sizeChoice: some View {
+        let format = model.content.inputs.project.format, sizes = ExportSize.allCases.filter { $0.pixels(format) != nil }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Size").font(.subheadline.weight(.semibold))
+            HStack(spacing: 12) {
+                if sizes.count > 1 {
+                    Picker("Size", selection: $size) { ForEach(sizes, id: \.self) { Text(Self.title($0, format)).tag($0) } }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                } else { Text(Self.title(.standard, format)) }
+                Text("\(format.fps.formatted()) fps").font(.callout).foregroundStyle(.secondary)
+            }
+            if size == .uhd {
+                Text(model.content.timeline.footageDetail(model.content.inputs.project.sources).sentence
+                    + " It takes several times as long. Publish uploads the usual size, so export that too.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if let footage = AgentEdits.offer(model.content.inputs.project) {
+                Text("The footage is \(footage.title) fps. The button on the preview changes the video's rate.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private static func title(_ size: ExportSize, _ format: EditDayCore.Format) -> String {
+        let pixels = size.pixels(format).map { "\($0.width) × \($0.height)" } ?? ""
+        return size == .uhd ? "4K · " + pixels : pixels
     }
 
     private func showInPreview(_ time: Double) {

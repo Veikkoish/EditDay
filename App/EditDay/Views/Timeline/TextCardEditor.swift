@@ -40,6 +40,7 @@ struct TextCardEditor: View {
         params["values"] = .object(values)
         return .object(params)
     }
+    private var aspect: Double { edit.cutaway.frameAspect(in: model.content.inputs.project.format) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -52,7 +53,7 @@ struct TextCardEditor: View {
                     RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.12))
                     if let preview { Image(decorative: preview, scale: 1).resizable().scaledToFit() }
                 }
-                .frame(width: 135, height: 240)
+                .frame(width: 240 * min(1, aspect), height: 240 / max(1, aspect))
                 VStack(alignment: .leading, spacing: 10) {
                     if still {
                         Text(text).font(.body).frame(maxWidth: .infinity, alignment: .leading)

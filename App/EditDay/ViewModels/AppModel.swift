@@ -198,7 +198,7 @@ final class AppModel {
         }
     }
 
-    func newProject(name: String) {
+    func newProject(name: String, format: FormatEdit = FormatEdit()) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !creating, !opening, !importing, project?.workflowProgress == nil else { return }
         creating = true
@@ -212,7 +212,7 @@ final class AppModel {
             _ = await activation?.value
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
                 Result { () throws(PipelineError) in
-                    try NewProject(paths: paths).run(name: name, style: style, captionDefault: captionDefault,
+                    try NewProject(paths: paths).run(name: name, format: format, style: style, captionDefault: captionDefault,
                                                      cameraGainDB: cameraGain)
                 }
             }.value

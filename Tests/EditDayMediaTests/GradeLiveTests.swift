@@ -64,7 +64,7 @@ import Testing
         #expect(set.withoutVideo == ["V1:c1", "m"])
         let grey = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: rect)
         func level(_ id: String) throws -> Int {
-            Int(try #require(GradeRenderer.pixels(of: EditDayCompositor.graded(grey, by: set, of: id, canvas: rect.size), extent: rect, width: 32)).rgba[0])
+            Int(try #require(GradeRenderer.pixels(of: EditDayCompositor.graded(grey, by: set, of: id, strokes: 32), extent: rect, width: 32)).rgba[0])
         }
         #expect(try abs(level("V1:c1") - 128) <= 2 && level("c1") < 110)
     }

@@ -48,13 +48,14 @@ struct OverlayTransformEditor: View {
     /// Top, middle or bottom, for graphics small enough to have a place.
     @ViewBuilder private func place(_ value: OverlayTransform, _ context: OverlayKeyContext) -> some View {
         if cutaway.placement.side == nil, let box = model.content.editing.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
-            let now = Place(rawValue: GraphicFootprint.place(box, value)?.rawValue ?? "") ?? .other
+            let edges = GraphicFootprint.edges(model.content.inputs.project.format)
+            let now = Place(rawValue: GraphicFootprint.place(box, value, edges: edges)?.rawValue ?? "") ?? .other
             HStack(spacing: 8) {
                 Text("Place").font(.caption).frame(width: 64, alignment: .leading)
                 SegmentedBar(options: [Place.top, .middle, .bottom], selection: Binding { now } set: { picked in
                     guard picked != now, let place = GraphicPlace(rawValue: picked.rawValue) else { return }
                     model.playback.pause()
-                    model.editOverlayTransform(GraphicFootprint.placed(box, value, at: place), id: cutaway.id, context: context, base: model.base)
+                    model.editOverlayTransform(GraphicFootprint.placed(box, value, at: place, edges: edges), id: cutaway.id, context: context, base: model.base)
                 }, label: { $0.rawValue.capitalized }, horizontalPadding: 8)
             }
         }

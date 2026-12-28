@@ -31,7 +31,7 @@ final class EditorLayoutTests: XCTestCase {
                 XCTAssertEqual(w.total, window, accuracy: 0.001, "\(window) open=\(open)")
                 XCTAssertGreaterThanOrEqual(w.left, L.leftMin)
                 XCTAssertGreaterThanOrEqual(w.preview, L.previewMin)
-                XCTAssertLessThanOrEqual(w.preview, L.previewMax)
+                XCTAssertLessThanOrEqual(w.preview, L.previewMax(.vertical1080))
                 XCTAssertGreaterThanOrEqual(w.inspector, L.inspectorMin)
                 XCTAssertLessThanOrEqual(w.inspector, L.inspectorMax)
             }

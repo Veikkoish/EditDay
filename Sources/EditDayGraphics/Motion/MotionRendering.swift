@@ -32,6 +32,11 @@ public struct MotionSpec: Codable, Sendable, Hashable {
     /// than with the page's fade. The page is told a duration that much longer. Nil = none; part of the cache hash only when set.
     public var skipStart: Double?
     public var skipEnd: Double?
+    /// File pixels per page pixel, for exports larger than the project: the page is laid out as ever and drawn sharper. Nil = 1; part of
+    /// the cache hash only when set.
+    public var scale: Int?
+    var pixelWidth: Int { width * (scale ?? 1) }
+    var pixelHeight: Int { height * (scale ?? 1) }
 
     public init(template: String? = nil, htmlPath: String? = nil, values: JSONValue = .object([:]),
                 cues: [String: Double] = [:], safeBox: NormalizedRect, backdrop: Backdrop = .scrim,

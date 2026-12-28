@@ -8,8 +8,8 @@ import WebKit
 /// - Window: borderless, never ordered front; activation policy `.prohibited` (no Dock icon, no focus change)
 ///   unless the host is a regular app (EditDay.app keeps `.regular`).
 /// - Run loop: none of our own. `eday`'s async main runs the main CFRunLoop, and so does the test host.
-/// - Size: the view is `width / scale` points with `pageZoom = 1 / scale`, so the CSS viewport is `width × height`
-///   CSS px at 1 device px per CSS px, and the snapshot is exactly `width × height` pixels.
+/// - Size: the view is `width × density / scale` points with `pageZoom = density / scale`, so the CSS viewport is `width × height`
+///   CSS px at `density` device px per CSS px, and the snapshot is exactly `width × density` by `height × density` pixels.
 /// - Transparency: KVC `drawsBackground = false` (non-public, guarded; the public API alone renders opaque white).
 /// - Isolation: file URL with read access to the page's folder only; every http(s)/ws(s)/ftp load is blocked by a
 ///   content rule list, and navigations away from file/about URLs are cancelled.
@@ -44,12 +44,12 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
     private(set) var terminated = false
     private var pid: Int32?
 
-    init(host: PageHost, method: TransparencyMethod, frameTimeout: Duration = .seconds(10),
+    init(host: PageHost, method: TransparencyMethod, density: Int = 1, frameTimeout: Duration = .seconds(10),
          loadTimeout: Duration = .seconds(20)) throws(MotionError) {
         _ = NSApplication.shared
         if Self.shouldProhibit(current: NSApp.activationPolicy()) { NSApp.setActivationPolicy(.prohibited) }
-        self.width = host.width
-        self.height = host.height
+        self.width = host.width * density
+        self.height = host.height * density
         self.method = method
         self.frameTimeout = frameTimeout
         self.loadTimeout = loadTimeout
@@ -62,7 +62,7 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
         window.ignoresMouseEvents = true
         let scale = max(window.backingScaleFactor, 1)
         self.scale = scale
-        let points = NSSize(width: CGFloat(host.width) / scale, height: CGFloat(host.height) / scale)
+        let points = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
         window.setContentSize(points)
 
         let config = WKWebViewConfiguration()
@@ -73,7 +73,7 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
         controller.addUserScript(WKUserScript(source: VirtualClockScript.source, injectionTime: .atDocumentStart,
                                               forMainFrameOnly: true))
         let webView = WKWebView(frame: NSRect(origin: .zero, size: points), configuration: config)
-        webView.pageZoom = 1 / scale
+        webView.pageZoom = CGFloat(density) / scale
         webView.underPageBackgroundColor = .clear
         if method != .publicAPI {
             guard Self.supportsDrawsBackground(webView) else {

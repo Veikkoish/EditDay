@@ -11,7 +11,7 @@ struct FrameContext {
     let steady: SteadySet
     /// Set while the speaker's part of a split screen is drawn: `canvas` is then that part, and there are no graphics.
     var split: SplitLayout?
-    /// The width strokes and sharpening are measured on: always the whole video's.
+    /// Strokes and sharpening are measured on the whole video, always.
     var whole: CGSize
 
     init(request: AVAsynchronousVideoCompositionRequest, instruction: EditDayInstruction, canvas: CGSize, grades: GradeSet, steady: SteadySet) {
@@ -100,7 +100,7 @@ extension EditDayCompositor {
         let moved = frame.steady.map(cut: clip.cutID, at: clip.sourceTime(at: frame.time))
         let view = clip.framing(at: frame.time, canvas: canvas)
         var person = Self.fill(source, transform: clip.preferredTransform, naturalSize: clip.naturalSize, canvas: canvas, steady: moved, view: view, fits: clip.fits)
-        if let id = clip.cutID { person = Self.graded(person, by: frame.grades, of: GradeSet.key(cut: id), canvas: frame.whole) }
+        if let id = clip.cutID { person = Self.graded(person, by: frame.grades, of: GradeSet.key(cut: id), strokes: frame.whole.shorterSide) }
         let zoom = clip.zoom(at: frame.time)
         let marks = { self.clipMarks(clip, on: $0, time: frame.time, zoom: zoom, canvas: canvas, whole: frame.whole, renderID: frame.instruction.renderID, steady: moved, view: view) }
         // A clip that fills the canvas, not fading now, is drawn exactly as before there were places and fades.

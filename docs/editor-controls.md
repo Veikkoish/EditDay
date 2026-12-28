@@ -50,6 +50,16 @@ A horizontal recording shows its middle in a vertical video. Select the clip and
 
 **Punch in** shows a clip a little closer, about the face, so that a jump cut looks meant. **All Clips → Punch In on Jump Cuts** does it for every other jump cut of a recording, **Remove Punch-Ins** takes them all away; each is one undo step. After more cutting, choose it again to put the pattern right. **Closer** sets how much. It never goes so close that the picture gets soft, and it leaves clips with a zoom of their own alone; the section says so. Command: `eday punch`.
 
+## Shape and frame rate of the video
+
+A new project asks for its shape: **9:16** (default), **4:5**, **1:1** or **16:9**. The button on the lower left of the preview (**9:16 · 30**) changes it later. It first says what will change: graphics are drawn again, crops get the new shape around the same middle, a split screen goes side by side in a wide video, and captions keep their size and move into the free part of the picture. Nothing moves in time, and it is one undo step. The phone previews and safe zones are for 9:16; other shapes show the video alone.
+
+**Frames per second** is 24, 25, 30 (default), 50 or 60. When most of your footage has another rate, the same popover says so and offers it; nothing switches by itself. Changing it moves nothing: only later edits land on the new frames, and graphics are drawn again. Commands: `eday format 1:1`, `eday format --fps 60`.
+
+## Export size
+
+The export sheet offers the video's own size and **4K**, twice the pixels (2160 × 3840 for 9:16), and says how much of the footage has the detail for it. Captions and graphics are drawn for 4K. It takes several times as long, changes nothing in the project, and Publish uploads the usual size, which has to be exported too. The frame rate is the video's; the button on the preview changes it. Command: `eday render --size 4k`.
+
 ## Split screen
 
 Select a photo, video or graphic and choose **Shows on → Top half** or **Bottom half** under **Layout** in the inspector. For as long as it shows, the speaker keeps the other half, with the face in the frame when EditDay finds one (it looks once per recording). **Its part** sets how much of the picture it gets, **Gap** leaves a line between the two in the color of the layout there, black by default. Captions sit between the parts and go back to their place afterwards. Moving, trimming or deleting the item takes the split along. It starts and ends with a cut; the item's own fades and animations run inside its part. A graphic is drawn again for its part. **Left half** and **Right half** are offered for wide videos. Command: `eday split <id> top`.
