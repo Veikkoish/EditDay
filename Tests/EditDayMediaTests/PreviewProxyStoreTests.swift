@@ -3,7 +3,7 @@ import EditDayMedia
 import Foundation
 import Testing
 
-@Suite struct PreviewProxyStoreTests {
+@Suite(.heavyMedia) struct PreviewProxyStoreTests {
     @Test func generatedProxyIsReusableAndInvalidatedBySourceChanges() async throws {
         let fixture = try #require(Bundle.module.url(forResource: "rotated", withExtension: "mp4", subdirectory: "Fixtures"))
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

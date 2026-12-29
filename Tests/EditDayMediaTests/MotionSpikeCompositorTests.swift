@@ -13,7 +13,7 @@ import VideoToolbox
 /// else a CG-drawn clip with the same layout: white ramp (y 300–400, alpha 0→1), white text with a dark outline
 /// (y 560–720), 55 % black scrim (y 1000–1500). Expected = premultiplied source-over of the *decoded* overlay onto
 /// the *decoded* base, so the 709 round trip does not eat the tolerance.
-@Suite(.serialized) struct MotionSpikeCompositorTests {
+@Suite(.heavyMedia, .serialized) struct MotionSpikeCompositorTests {
     static let size = (w: 1080, h: 1920)
 
     struct Img: Sendable {

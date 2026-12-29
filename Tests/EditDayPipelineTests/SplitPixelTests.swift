@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// A split only divides a clip: no frame of the video may look different, whatever is set on the clip.
-@Suite struct SplitPixelTests {
+@Suite(.heavyMedia) struct SplitPixelTests {
     static let camera = [CameraKeyframe(time: 0, view: CameraView(zoom: 1), interpolation: .smooth),
                          CameraKeyframe(time: 2, view: CameraView(zoom: 2.5), interpolation: .hold)]
 

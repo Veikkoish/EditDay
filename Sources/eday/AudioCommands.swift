@@ -11,9 +11,10 @@ struct AudioCommand: AsyncParsableCommand {
             eday audio duck <id> --off                    no longer
             eday audio volume <id> 0=-20 3=-20 4.5=0      volume points: timeline seconds = dB; 3=off removes one, --clear all
             eday audio voice <id> on                      this track is speech, so ducked music goes down under it
+            eday audio enhance --amount 50                clearer, more even speech; --off for the voice as recorded
             Levels, fades and mute are in eday audio mix.
             """,
-        subcommands: [Add.self, Mix.self, Duck.self, Volume.self, Voice.self, Sounds.self, Extract.self])
+        subcommands: [Add.self, Mix.self, Duck.self, Volume.self, Voice.self, Enhance.self, Sounds.self, Extract.self])
 
     struct Duck: AsyncParsableCommand {
         static let configuration = CommandConfiguration(

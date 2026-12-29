@@ -107,7 +107,7 @@ struct RedCaptionProvider: LayerProvider {
     func still(cutawayID: String, canvas: CGSize) -> OverlayImage? { stills[cutawayID] }
 }
 
-@Suite struct RenderExportTests {
+@Suite(.heavyMedia) struct RenderExportTests {
     @Test(.enabled(if: renderHasFFmpeg))
     func exportsRotatedSyntheticClip() async throws {
         let dir = try RenderTestSupport.tempDir()

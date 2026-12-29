@@ -5,7 +5,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct HistoryServiceTests {
+@Suite(.heavyMedia) struct HistoryServiceTests {
     func entry(_ v: Int, _ c: String) -> HistoryEntry { HistoryEntry(version: v, command: c, summary: "", time: nil, file: "") }
 
     @Test func replay() {
@@ -50,7 +50,7 @@ import Testing
     }
 }
 
-@Suite struct ProjectSessionTests {
+@Suite(.heavyMedia) struct ProjectSessionTests {
     @Test func rebasesManualEditOnUnseenExternalWrite() async throws {
         let fx = try SessionFixture()
         let session = try await ProjectSession.open(fx.dir, watch: false)
@@ -201,7 +201,7 @@ import Testing
     }
 }
 
-@Suite struct ImportAndLibraryTests {
+@Suite(.heavyMedia) struct ImportAndLibraryTests {
     @Test func kinds() {
         #expect(ImportFiles.kind(of: URL(fileURLWithPath: "/a/clip.MOV")) == .movie)
         #expect(ImportFiles.kind(of: URL(fileURLWithPath: "/a/clip.mp4")) == .movie)
@@ -272,7 +272,7 @@ import Testing
     }
 }
 
-@Suite struct PreviewTests {
+@Suite(.heavyMedia) struct PreviewTests {
     @Test func volumeNeverBoosts() {
         #expect(PreviewBuilder.volume(forGainDB: 6) == 1)
         #expect(abs(PreviewBuilder.volume(forGainDB: -6) - 0.501) < 0.01)

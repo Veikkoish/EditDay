@@ -65,9 +65,20 @@ public actor LinkedWaveform {
 
     static func decode(_ url: URL) async -> [UInt8] {
         let asset = AVURLAsset(url: url)
-        guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
-              let reader = try? AVAssetReader(asset: asset) else { return [] }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        guard let track = try? await asset.loadTracks(withMediaType: .audio).first else { return [] }
+        let input = Input(asset: asset, track: track)
+        // Reading waits for the system, so not on a thread of Swift's own.
+        return await BlockingIO.run { flag in read(input, flag) }
+    }
+
+    /// `@unchecked Sendable`: only touched by the one body on `BlockingIO`'s queue that `decode` waits for.
+    private struct Input: @unchecked Sendable {
+        let asset: AVURLAsset, track: AVAssetTrack
+    }
+
+    private static func read(_ input: Input, _ flag: CancelFlag) -> [UInt8] {
+        guard let reader = try? AVAssetReader(asset: input.asset) else { return [] }
+        let output = AVAssetReaderTrackOutput(track: input.track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
         ])
@@ -76,7 +87,7 @@ public actor LinkedWaveform {
         guard reader.startReading() else { return [] }
         var peaks: [UInt8] = []
         while let buffer = output.copyNextSampleBuffer() {
-            if Task.isCancelled { reader.cancelReading(); return [] }
+            if flag.isCancelled { reader.cancelReading(); return [] }
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
             let length = CMBlockBufferGetDataLength(block)
             let pts = buffer.presentationTimeStamp.seconds

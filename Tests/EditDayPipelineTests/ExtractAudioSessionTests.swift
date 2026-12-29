@@ -6,7 +6,7 @@ import Testing
 
 /// The fixture's video is 6 s long with a 440 Hz tone that gets a step louder every quarter second, so a wrong part of
 /// the sound has a wrong level.
-@Suite struct ExtractAudioSessionTests {
+@Suite(.heavyMedia) struct ExtractAudioSessionTests {
     private let mic = UUID()
 
     private func fixture(_ edit: (inout Project) -> Void = { _ in }) async throws -> (SessionFixture, ProjectSession) {

@@ -25,6 +25,7 @@ import Testing
         "eday captions show original", "eday subtitles --language fi --vtt",
         "eday grade lut assets/film.cube video --amount 0.5",
         "eday cover set 3.2", "eday cover export --out renders/cover.png",
+        "eday audio enhance --amount 60",
     ])
     func plainEditDayCommandsRun(_ command: String) { #expect(run(command) == .allow) }
 

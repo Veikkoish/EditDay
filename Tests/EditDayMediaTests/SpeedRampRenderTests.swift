@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayMedia
 
 /// Speed ramps in the composition itself: which frame shows when, and what is heard.
-@Suite(.enabled(if: renderHasFFmpeg)) struct SpeedRampRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct SpeedRampRenderTests {
     private static func segment(_ source: String, _ from: Double, _ to: Double, at: Double = 0, speed: Double = 1, _ ramp: SpeedRamp?) -> RenderTimeline.Segment {
         var segment = RenderTimeline.Segment(sourceId: source, sourceIn: from, sourceOut: to, outputStart: at, includeAudio: nil, speed: speed)
         segment.ramp = ramp

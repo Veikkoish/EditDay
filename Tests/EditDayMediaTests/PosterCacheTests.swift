@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import EditDayMedia
 
-@Suite struct PosterCacheTests {
+@Suite(.heavyMedia) struct PosterCacheTests {
     private func png() throws -> Data {
         try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="))
     }

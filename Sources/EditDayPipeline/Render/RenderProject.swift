@@ -183,6 +183,8 @@ public struct RenderProject: Sendable {
         // A voice-over that is left out for this platform is no reason to turn the music down.
         if let mix, mix != project.audioMix { timeline.speech = inputs.speech(in: mix) }
         motionNotes += LUTFiles.problems(project, projectDir: projectDir)
+        try await VoiceCache.ensure(inputs, mix: mix, progress: preparing.map { p in { @Sendable done in p("Enhancing the voice", done) } })
+        let voice = VoiceCache.existing(inputs, mix: mix)
         if let note = inputs.duckNote { motionNotes.append(note) }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         guard let pixels = exportSize.pixels(project.format) else { throw .user("The video is \(Format.size(project.format.width, project.format.height)) already.") }
@@ -221,7 +223,7 @@ public struct RenderProject: Sendable {
             let built = try await CompositionBuilder.build(
                 timeline: timeline, sources: sources, cutawayAssets: graphics,
                 renderSize: size, renderID: renderID, cutout: cutout, steady: steady, faces: faces,
-                audio: mix, projectDir: projectDir)
+                audio: mix, projectDir: projectDir, voice: voice)
             notes = built.cutawayNotes
             drawn = built.drawnCutaways
             report = try await Exporter.export(

@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayMedia
 
 /// A horizontal recording shown whole and the blurred copy of it around, through the real compositor.
-@Suite(.enabled(if: renderHasFFmpeg)) struct BackdropRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct BackdropRenderTests {
     typealias Look = ClipLookRenderTests
     typealias Rig = TransitionRenderTests
 

@@ -17,7 +17,10 @@ enum RampSound {
     /// The sound from source second `from` to `to`. The file itself starts at source second `offset`.
     static func file(of asset: AVURLAsset, pace: Pace, from: Double, to: Double, offset: Double = 0) async throws(RenderError) -> AVURLAsset {
         let values = try? asset.url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let key = "2|\(asset.url.path)|\(values?.fileSize ?? 0)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(from)|\(to)|\(offset)|\(pace.speed)|"
+        // An enhanced voice is named after what is in it, and its date is that of its last use.
+        let named = asset.url.deletingLastPathComponent().lastPathComponent == VoiceSound.folder.lastPathComponent
+        let changed = named ? 0 : values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let key = "2|\(asset.url.path)|\(values?.fileSize ?? 0)|\(changed)|\(from)|\(to)|\(offset)|\(pace.speed)|"
             + (pace.ramp?.points ?? []).map { "\($0.time):\($0.speed)" }.joined(separator: ",")
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = folder.appendingPathComponent(name + ".caf")

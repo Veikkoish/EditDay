@@ -8,7 +8,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// A style on new footage, on an edited video and on one of another shape and language.
-@Suite struct ApplyStyleTests {
+@Suite(.heavyMedia) struct ApplyStyleTests {
     struct Talk: SpeechEngine {
         let id = "fake"
         var words: [Word]
@@ -42,7 +42,7 @@ import Testing
     }
 
     /// Recordings beside an empty timeline, as uploads from the phone arrive. The film is 540 pixels high, so the video is small.
-    private func imported(_ ids: [String] = ["a"], _ change: (inout Project) -> Void = { _ in }) async throws -> SessionFixture {
+    func imported(_ ids: [String] = ["a"], _ change: (inout Project) -> Void = { _ in }) async throws -> SessionFixture {
         let f = try SessionFixture()
         for file in [TranscriptFiles.wordsFile, "derived/audio/a.wav"] { try FileManager.default.removeItem(at: f.dir.appendingPathComponent(file)) }
         for id in ids { try await WideFilm.write(to: f.dir.appendingPathComponent("media/\(id).mov"), seconds: 6) }
@@ -58,7 +58,7 @@ import Testing
         return f
     }
 
-    private func apply(_ f: SessionFixture, _ style: CreatorStyle = Self.style, parts: Set<StylePart>? = nil, words: [Word] = Self.words,
+    func apply(_ f: SessionFixture, _ style: CreatorStyle = Self.style, parts: Set<StylePart>? = nil, words: [Word] = Self.words,
                        language: String? = nil, asked: @escaping @Sendable (String) -> Void = { _ in },
                        fails: Bool = false) async throws -> StyleReport {
         let hear: AudioExtraction = { _, wav throws(MediaError) in

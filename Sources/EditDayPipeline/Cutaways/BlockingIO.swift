@@ -8,11 +8,17 @@ final class CancelFlag: Sendable {
     func cancel() { flag.store(true, ordering: .releasing) }
 }
 
-/// Runs synchronous file work on a private dispatch queue, outside Swift's cooperative pool (the Pipeline
-/// counterpart of `EditDayMedia`'s `BlockingIO`). Task cancellation sets the flag passed to `body`.
+/// Runs synchronous file work and sound reading on a private queue, outside Swift's cooperative pool (the Pipeline
+/// counterpart of `EditDayMedia`'s `BlockingIO`, which says why only a few at a time). A body must not wait for another
+/// one. Task cancellation sets the flag passed to `body`.
 enum BlockingIO {
-    private static let queue = DispatchQueue(label: "editday.pipeline.blocking-io", qos: .userInitiated,
-                                             attributes: .concurrent)
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "editday.pipeline.blocking-io"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 8
+        return queue
+    }()
 
     static func run<T: Sendable, E: Error>(_ body: @escaping @Sendable (CancelFlag) throws(E) -> T)
         async throws(E) -> T
@@ -20,7 +26,7 @@ enum BlockingIO {
         let flag = CancelFlag()
         let result: Result<T, E> = await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Result<T, E>, Never>) in
-                queue.async {
+                queue.addOperation {
                     c.resume(returning: Result { () throws(E) -> T in try body(flag) })
                 }
             }

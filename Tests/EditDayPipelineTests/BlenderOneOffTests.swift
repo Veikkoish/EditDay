@@ -4,7 +4,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// One at a time: every render encodes a clip, and many encoders at once starve the timing tests of other suites.
-@Suite(.serialized) struct BlenderOneOffTests {
+@Suite(.heavyMedia, .serialized) struct BlenderOneOffTests {
     private func script(_ b: BlenderFixture, _ text: String) throws -> String {
         let file = b.f.sb.root.appendingPathComponent("build.py")
         try Data(text.utf8).write(to: file)

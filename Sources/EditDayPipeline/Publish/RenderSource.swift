@@ -32,7 +32,9 @@ struct RenderSource: Sendable {
               record.preset == "final", !record.preview, record.matches(project, projectDir: projectDir),
               (record.trackSignature ?? "") == EditorTrackState.load(directory: projectDir).renderSignature,
               FileManager.default.fileExists(atPath: record.report.file.path) else {
-            throw .invalid("No final render of v\(project.version). Render first.")
+            throw .invalid(only4K(of: project, projectDir: projectDir)
+                ? "Only a 4K file of v\(project.version) is exported. Publishing uploads the usual size: export that too."
+                : "No final render of v\(project.version). Render first.")
         }
         if let identity = record.fileIdentity {
             guard ContentHashCache.fileIdentity(record.report.file) == identity else {
@@ -51,6 +53,14 @@ struct RenderSource: Sendable {
         }
         return RenderSource(file: record.report.file.standardizedFileURL, projectId: project.id, version: project.version,
                             duration: record.report.duration, credits: audio?.forPlatform(platform).credits ?? [])
+    }
+
+    /// Whether this version was exported, but larger than what is uploaded.
+    private static func only4K(of project: Project, projectDir: URL) -> Bool {
+        let usual = RenderProject.outputURL(project: project, preview: false, projectDir: projectDir)
+        let large = usual.deletingPathExtension().lastPathComponent + "-\(ExportSize.uhd.rawValue)"
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: usual.deletingLastPathComponent().path)) ?? []
+        return files.contains { $0 == large + ".mp4" || $0.hasPrefix(large + "-") && $0.hasSuffix(".mp4") }
     }
 
     static func open(_ file: URL) throws(PublishError) -> FileHandle {

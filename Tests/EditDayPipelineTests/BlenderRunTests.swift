@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// One at a time: every render encodes a clip, and many encoders at once starve the timing tests of other suites.
-@Suite(.serialized) struct BlenderRunTests {
+@Suite(.heavyMedia, .serialized) struct BlenderRunTests {
     private func run(_ b: BlenderFixture, _ quality: String, _ change: (inout BlenderShots.RunRequest) -> Void = { _ in }) async throws -> BlenderRunSummary {
         var request = BlenderShots.RunRequest(quality: quality)
         change(&request)

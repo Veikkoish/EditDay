@@ -50,7 +50,7 @@ extension CompositionBuilder {
     }
 
     static func addAudio(_ audio: ProjectAudio?, directory: URL?, composition: AVMutableComposition,
-                         timeline: RenderTimeline, duration: CMTime) async throws(RenderError) -> AdditionalAudio {
+                         timeline: RenderTimeline, duration: CMTime, voice: [UUID: URL] = [:]) async throws(RenderError) -> AdditionalAudio {
         var result = AdditionalAudio()
         for clip in audio?.tracks ?? [] {
             guard let root = directory?.resolvingSymlinksInPath(), clip.offset.isFinite else {
@@ -71,6 +71,9 @@ extension CompositionBuilder {
                       let dst = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
                 else { throw RenderError.invalidTimeline("Missing audio for " + clip.name) }
                 let range = try await source.load(.timeRange)
+                // Enhanced, second for second; how long it is, its trim and its fades stay those of the recording.
+                let heard = voice[clip.id].map { AVURLAsset(url: $0) } ?? asset
+                let sound = heard === asset ? source : try await heard.loadTracks(withMediaType: .audio).first ?? source
                 if let format = try await source.load(.formatDescriptions).first,
                    let info = CMAudioFormatDescriptionGetStreamBasicDescription(format) {
                     result.channels = max(result.channels, Int(info.pointee.mChannelsPerFrame))
@@ -88,7 +91,7 @@ extension CompositionBuilder {
                     let last = time(min(usableEnd, end - clip.offset))
                     guard first < last else { return }
                     let at = time(output + (first.seconds + clip.offset - start) / speed)
-                    try dst.insertTimeRange(CMTimeRange(start: first, end: last), of: source, at: at)
+                    try dst.insertTimeRange(CMTimeRange(start: first, end: last), of: sound, at: at)
                     if speed != 1 {
                         // Both ends are rounded from the timeline, so back-to-back clips still meet exactly.
                         let until = time(output + (last.seconds + clip.offset - start) / speed)
@@ -104,8 +107,8 @@ extension CompositionBuilder {
                             guard last - first > 0.001 else { continue }
                             let at = time(segment.outputStart + pace.length(from: segment.sourceIn, to: first))
                             let until = time(segment.outputStart + pace.length(from: segment.sourceIn, to: last))
-                            let sound = try await RampSound.file(of: asset, pace: pace, from: first, to: last, offset: clip.offset)
-                            guard until > at, let track = try await sound.loadTracks(withMediaType: .audio).first else { continue }
+                            let changing = try await RampSound.file(of: heard, pace: pace, from: first, to: last, offset: clip.offset)
+                            guard until > at, let track = try await changing.loadTracks(withMediaType: .audio).first else { continue }
                             try dst.insertTimeRange(CMTimeRange(start: .zero, duration: until - at), of: track, at: at)
                             ramps += Self.ramps(shape, pace: pace, from: first, to: last, offset: clip.offset, outputStart: at)
                             continue

@@ -10,7 +10,7 @@ private let simRaw = repoRoot.appendingPathComponent("refs/sim/raw.mp4")
 private let hasSim = FileManager.default.fileExists(atPath: simRaw.path)
 private let slow = ProcessInfo.processInfo.environment["EDITDAY_SLOW_TESTS"] == "1"
 
-@Suite struct RenderSimTests {
+@Suite(.heavyMedia) struct RenderSimTests {
     /// The SIM raw is 1920×1080 HEVC with rotation −90: it must compose upright into 1080×1920.
     @Test(.enabled(if: hasSim))
     func simRawComposesUpright() async throws {

@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct CutawayUseCaseTests {
+@Suite(.heavyMedia) struct CutawayUseCaseTests {
     static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("EditDayMediaTests/Fixtures")
     static let png = (try? Data(contentsOf: fixtures.appendingPathComponent("still64.png"))) ?? Data()
@@ -196,7 +196,7 @@ import Testing
     }
 }
 
-@Suite struct CutawaySuggestTests {
+@Suite(.heavyMedia) struct CutawaySuggestTests {
     struct FakeFootage: FootageSearching {
         func search(_ query: String, limit: Int) async throws(PipelineError) -> [BrollHit] {
             query == "the terminal" ? [BrollHit(path: "/footage/term.mov", start: 12.5, end: 16, score: 1)] : []
@@ -228,7 +228,7 @@ import Testing
     }
 }
 
-@Suite struct CutawaySuggestRetakeTests {
+@Suite(.heavyMedia) struct CutawaySuggestRetakeTests {
     @Test func matchesAndExtendsOverKeptWordsOnly() async throws {
         let f = try SessionFixture()
         let words = [
@@ -255,7 +255,7 @@ import Testing
     }
 }
 
-@Suite struct AssetSearchUseCaseTests {
+@Suite(.heavyMedia) struct AssetSearchUseCaseTests {
     final class Fake: HTTPTransport {
         let requests = Mutex<Int>(0)
         let result: Result<HTTPResponse, SearchError>

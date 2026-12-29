@@ -90,7 +90,7 @@ enum CameraRig {
     }
 }
 
-@Suite struct CameraRenderTests {
+@Suite(.heavyMedia) struct CameraRenderTests {
     typealias Rig = CameraRig
 
     @Test func cameraCentersEachQuadrant() async throws {

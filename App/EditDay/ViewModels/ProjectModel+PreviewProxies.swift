@@ -37,5 +37,7 @@ extension ProjectModel {
         guard playback.solo != solo else { return }
         playback.solo = solo
         playback.rebuild(session: session, debounce: false)
+        // A muted voice has no enhanced sound yet.
+        voiceEnhancer.makeMissing()
     }
 }

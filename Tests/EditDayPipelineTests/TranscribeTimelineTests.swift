@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct TranscribeTimelineTests {
+@Suite(.heavyMedia) struct TranscribeTimelineTests {
     private func fixture() throws -> SessionFixture {
         let f = try SessionFixture()
         try f.store.mutate(command: "test") { p in

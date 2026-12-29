@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 /// D7: `params.crop` selects part of the upright asset before cover-fit (photo via the layer provider, video in
 /// the compositor), with slow push applied after the crop.
-@Suite(.enabled(if: hasFFmpeg)) struct CropRenderTests {
+@Suite(.heavyMedia, .enabled(if: hasFFmpeg)) struct CropRenderTests {
     /// Quadrant colors (top-left, top-right, bottom-left, bottom-right), RGB.
     static let colors: [[UInt8]] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]
     static let ffColors = ["red", "lime", "blue", "yellow"]

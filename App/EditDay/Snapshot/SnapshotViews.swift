@@ -80,6 +80,14 @@ enum SnapshotKind: String, CaseIterable {
         switch self {
         case .mixer:
             await MixerMeter.preload(model)
+            // `--select voice` shows the voice being enhanced.
+            if select == "voice" {
+                var mix = model.content.inputs.project.audioMix ?? ProjectAudio()
+                mix.voiceEnhance = VoiceEnhance.standard
+                let changed = mix, base = model.base
+                _ = await model.commit { s throws(PipelineError) in try await s.setAudioMix(changed, expected: base) }
+                model.voiceEnhancer.showStill(.making(0.42))
+            }
             return AnyView(Mixer(model: model, still: true, now: time ?? 2).frame(width: select.flatMap(Double.init) ?? 300).background(Surface.panel))
         case .graphic:
             guard let cutaway = model.content.inputs.project.cutaways.first(where: { $0.kind == .motion && (select == nil || $0.id == select) }) else {

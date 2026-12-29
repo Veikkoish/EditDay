@@ -7,7 +7,7 @@ import Testing
 
 /// Phase 6 A2 regression: an HEVC-with-alpha piece (`Fixtures/alpha64.mov`) as a `kind: "motion"` cutaway over the
 /// `rotated.mp4` talent, at full size (64×64) and at half size (32×32, the preview resample).
-@Suite(.serialized) struct MotionAlphaCompositingTests {
+@Suite(.heavyMedia, .serialized) struct MotionAlphaCompositingTests {
     typealias Img = MotionSpikeCompositorTests.Img
 
     static func fixture(_ name: String, _ ext: String) throws -> URL {

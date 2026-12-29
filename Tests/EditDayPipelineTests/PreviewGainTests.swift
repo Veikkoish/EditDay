@@ -4,7 +4,7 @@ import Testing
 @testable import EditDayMedia
 @testable import EditDayPipeline
 
-@Suite struct PreviewGainTests {
+@Suite(.heavyMedia) struct PreviewGainTests {
     /// The last export measured the sound at −12 LUFS; the gain follows the loudness chosen now, not the one of that export.
     @Test func theGainFollowsTheChosenLoudness() throws {
         let f = try SessionFixture()

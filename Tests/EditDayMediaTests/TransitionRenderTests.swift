@@ -9,7 +9,7 @@ import VideoToolbox
 
 /// Transitions through the real compositor. The recording is red (0–2 s), then a removed take in green (2–4 s), then
 /// blue (4–6 s), so any frame of the removed take shows as green.
-@Suite(.enabled(if: renderHasFFmpeg)) struct TransitionRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct TransitionRenderTests {
     static let kinds = TransitionKind.known
 
     final class Footage: Sendable {
@@ -270,15 +270,20 @@ import VideoToolbox
         output.videoComposition = built.videoComposition
         reader.add(output)
         #expect(reader.startReading())
-        var n = 0
-        while let sample = output.copyNextSampleBuffer() {
-            defer { n += 1 }
-            guard (34...56).contains(n), let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-            var read: CGImage?
-            VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &read)
-            let off = RenderTestSupport.meanAbsDiff(try #require(read), try await Self.frame(generator, n))
+        let input = BlockingTransfer(value: output)
+        let (n, read) = await BlockingIO.run { _ in
+            var n = 0, read: [Int: CGImage] = [:]
+            while let sample = input.value.copyNextSampleBuffer() {
+                defer { n += 1 }
+                guard (34...56).contains(n), let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &read[n])
+            }
+            return (n, read)
+        }
+        #expect(n == 90 && read.count == 23 && reader.status == .completed)
+        for (n, image) in read {
+            let off = RenderTestSupport.meanAbsDiff(image, try await Self.frame(generator, n))
             #expect(off < 1, "\(kind) frame \(n): \(off)")
         }
-        #expect(n == 90 && reader.status == .completed)
     }
 }

@@ -7,7 +7,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// What a LUT does to the picture, in the frame, the preview and the export.
-@Suite struct RenderLUTTests {
+@Suite(.heavyMedia) struct RenderLUTTests {
     private static func pixels(_ image: CGImage) throws -> [UInt8] {
         try #require(GradeRenderer.pixels(of: image, width: image.width)).rgba
     }

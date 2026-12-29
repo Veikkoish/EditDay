@@ -8,7 +8,7 @@ import Testing
 
 /// A/B roll: still cutaway with slow push, muted video cutaway (clamped to the asset), missing asset, caption on top,
 /// and export vs. image-generator frames through the same layers.
-@Suite struct CutawayRenderTests {
+@Suite(.heavyMedia) struct CutawayRenderTests {
     static let canvas = CGSize(width: 180, height: 320)
 
     static func fixture(_ name: String, _ ext: String) throws -> URL {

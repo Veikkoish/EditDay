@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Fades, place, turn and mirror of V1 clips through the session, `eday` and the whole render.
-@Suite struct ClipPictureTests {
+@Suite(.heavyMedia) struct ClipPictureTests {
     @Test func oneUndoStepForAllAndOnlyWhatIsNamed() async throws {
         let f = try TransitionTests.fixture()
         defer { withExtendedLifetime(f) {} }

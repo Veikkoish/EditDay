@@ -52,6 +52,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Sound that moves with its footage on cuts, inserts and speed changes | Core `Timeline/AudioRipple`, `Timeline/ExtractedSound` (`ProjectAudioTrack.origin`) | called from `PrecisionPicture.ripple`, `ClipSpeedEditing` |
 | Extracting, cleaning or finding sounds | Media `Audio/` (extractor, cleaner, sound finder) | Pipeline `Session/ProjectSession+ExtractAudio` (new files in `assets/audio/`, own track); app `Views/Timeline/ExtractAudioSheet` |
 | Preview while trimming | Pipeline `PreviewBuilder.makeTrimItem`, App `PlaybackController` (Trimming), `TimelineModel+Clips` | |
+| A paused player shows where it jumped to | Pipeline `PreviewItem.settle`, Media `Render/DrawnFrames` (which frame was asked for last, and from what footage) | App `PlaybackController.performSeek` |
 | Dragging a multi-selection | Core `Timeline/PrecisionGroupMove` (`PrecisionEdit.moveMany`) | App `TimelineModel+GroupDrag`, `ImportedAudioLane` |
 | Timeline tracks: audio rows, deleting tracks | Core `Timeline/AudioLanes`, `Timeline/OverlayTracks`, `EditorTrackState` | App `TimelineModel+Tracks` |
 | Blender shots (`eday blender`) | Pipeline `Blender/` (`BlendFinder`; `BlenderShots`: add, render, frame (one full-size frame), run, one-offs; `BlenderWorkspace` cache; `BlenderJobBoard` progress and cancel across processes; `BlenderGC`), `Session/ProjectSession+Blender` | Core `Model/BlenderRecipe`, `Timeline/BlenderUse`; Graphics `Blender/` and `Resources/blender/*.py` (camera, look, moves); App `ViewModels/BlenderJobsModel` |
@@ -61,7 +62,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | LUTs (`eday grade lut`, Colors panel → LUT) | Core `Color/CubeFile` (reads `.cube`, untrusted), `Color/ColorLUT` (the table; `AppliedLUT` in a grade), `GradeMath` (its place in the order) | Pipeline `Color/LUTFiles` (copies, tables of a project, what is missing), `LookLibrary` (looks that carry one); App `ColorModel+Library`, `Views/Color/LUTControls`; ADR 0056 |
 | Cover (`eday cover`, Timeline → Use This Frame as Cover, export sheet) | Core `Model/Cover` (`VideoCover`: the moment, and where it is now) | Pipeline `Render/CoverPicture` (the picture, `CoverExport`), `ProjectSession+Cover`, `RenderProject` (beside the video); App `Views/CoverControls`; ADR 0057 |
 | Top bar panels (Text, Sources, Colors, a new one) | Core `Timeline/Editing/PanelArrangement` | App `ViewModels/PanelsModel`, `Views/WorkPanels`, `LeftPanelSplit` |
-| Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
+| Export, audio, loudness | Media `Render/`, `Audio/` (`SoundResampler`: compressed sound to 48 kHz, ADR 0061) | Pipeline `Render/` |
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |
 | UI behavior | `App/EditDay/Views`, `ViewModels` | Pipeline `Session/` if state or persistence is involved |
 | What `eday here` sees (selection, playhead) | Core `Persistence/EditorUIState`, App `ViewModels/UIStatePublisher` | Pipeline `Agent/HereReport` |
@@ -72,6 +73,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Graphics panel | App `Views/GraphicsPanel`, `ClipCard`, `Timeline/MotionInspector` | Pipeline `Motion/MotionField`, `Session/GraphicStarter`; snapshot `graphic` |
 | Blender panel | App `Views/BlenderPanel`, `ViewModels/BlenderPanelModel`, `BlenderJobsModel` | Pipeline `Blender/BlenderShotDraft` (what is tried out), `BlenderShots`; snapshot `blender` |
 | Music under the voice, volume points (`eday audio duck`/`volume`/`voice`, Mixer Duck, inspector) | Core `Model/AudioAutomation` (`AudioDuck`, `VolumeCurve`), `Timeline/HeardSpeech` (who is heard speaking when), `Timeline/TrackEnvelope` (`DuckCurve`; fades × points × ducking) | Media `CompositionBuilder+Audio.ramps`; Pipeline `Agent/AgentEdits+AudioLevels`, `SoundMeter`; App `VolumeLine`, `AudioLevelSections`; ADR 0048 |
+| Enhance voice (`eday audio enhance`, Mixer) | Core `Model/VoiceEnhance` (`ProjectAudio.voiceEnhance`, which voices) | Media `Audio/VoiceEnhancer` (equaliser, compressor), `VoiceSound` (the file, temporary folder), `CompositionBuilder.build(voice:)`; Pipeline `Render/VoiceCache` (what is needed, made or missing), `AgentEdits+Voice`; App `VoiceModel`, `VoiceEnhanceControl`; ADR 0059 |
 | Mixer | App `Views/Mixer`, `MixerParts` | Core `Model/ProjectAudio`, `AudioSolo` (listening only); Pipeline `Session/SoundMeter`; snapshot `mixer` |
 | Settings of motion graphics | Pipeline `Motion/MotionSettings` (schema, checks), `Motion/MotionField` (what an editor shows) | Graphics `Resources/motion/templates/` (README = names shared by all); App `Timeline/MotionInspector`, `MotionFieldControls`; snapshot `graphic` |
 | Todo list for EditDay itself (`eday todo`) | Core `Persistence/TodoList` | `~/.editday/todo.md` |

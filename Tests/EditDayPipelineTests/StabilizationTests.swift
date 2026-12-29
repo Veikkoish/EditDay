@@ -74,6 +74,10 @@ enum ShakyFilm {
     /// Middle and number of the pixels in `ink`, per frame of a finished video. White by brightness, which unlike colour is
     /// stored for every pixel: a tenth of a pixel counts here.
     static func find(_ ink: Ink, in url: URL) async throws -> [(x: Double, y: Double, count: Int)] {
+        try await withTaskExecutorPreference(ReaderThreads.shared) { try await read(ink, in: url) }
+    }
+
+    private static func read(_ ink: Ink, in url: URL) async throws -> [(x: Double, y: Double, count: Int)] {
         let asset = AVURLAsset(url: url), track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
@@ -117,7 +121,7 @@ enum ShakyFilm {
     }
 }
 
-@Suite struct StabilizationTests {
+@Suite(.heavyMedia) struct StabilizationTests {
     private func project(frame: CMTime = CMTime(value: 1, timescale: 30), _ change: (inout Project) -> Void) async throws -> SessionFixture {
         let f = try SessionFixture()
         try await ShakyFilm.write(to: f.dir.appendingPathComponent("media/a.mov"), seconds: 4, frame: frame)

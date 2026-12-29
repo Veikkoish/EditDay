@@ -28,7 +28,7 @@ final class ClipMotionRenderer: MotionRendering {
     }
 }
 
-@Suite(.serialized) struct MotionRenderFailureTests {
+@Suite(.heavyMedia, .serialized) struct MotionRenderFailureTests {
     let f: SessionFixture
     let templates: URL
     let renderer: ClipMotionRenderer
@@ -115,7 +115,7 @@ final class ClipMotionRenderer: MotionRendering {
     }
 }
 
-@Suite struct StageLineTests {
+@Suite(.heavyMedia) struct StageLineTests {
     @Test func percentLinesAreThrottledToTenPercentSteps() {
         let seen = Mutex<[String]>([])
         let sink = StageLines.throttled { line in seen.withLock { $0.append(line) } }

@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// What is switched off is left out of the export, and out of everything that is said about it.
-@Suite struct HiddenOutputTests {
+@Suite(.heavyMedia) struct HiddenOutputTests {
     /// 4 s of V1 as two clips.
     private func fixture(video: Bool = true, _ change: (inout Project) -> Void = { _ in }) throws -> SessionFixture {
         let f = try SessionFixture(video: video)

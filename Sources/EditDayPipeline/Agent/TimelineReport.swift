@@ -69,9 +69,12 @@ public struct TimelineReport: Codable, Sendable, Equatable {
     public var version: Int
     public var duration: Double
     public var items: [TimelineItem]
+    /// How much every voice is enhanced, in words; `eday audio enhance` changes it.
+    public var voice: String?
 
     public var humanLines: [String] {
         var lines = ["\(title) v\(version), \(Format.number(duration, 2)) s"]
+        if let voice { lines.append("voice enhanced \(voice)") }
         for item in items {
             lines.append(item.line)
             if let settings = item.settingsLine { lines.append("  " + settings) }
@@ -108,7 +111,8 @@ public struct TimelineReport: Codable, Sendable, Equatable {
                          start: track.outputEnd.map { _ in max(0, track.offset + (track.trimIn ?? 0)) }, end: track.outputEnd,
                          settings: sound(track, content), marks: [])
         }
-        return TimelineReport(title: project.title, version: version, duration: content.duration, items: items)
+        return TimelineReport(title: project.title, version: version, duration: content.duration, items: items,
+                              voice: project.audioMix?.enhancement.map(VoiceEnhance.text))
     }
 
     private static func marks(_ id: String, _ content: SessionContent) -> [TimelineItem.Mark] {

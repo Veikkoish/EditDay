@@ -8,7 +8,7 @@ import Synchronization
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct FaceFramingTests {
+@Suite(.heavyMedia) struct FaceFramingTests {
     static func project(turned: Bool = false, _ change: (inout Project) -> Void = { _ in }) async throws -> SessionFixture {
         let f = try SessionFixture()
         try await WideFilm.write(to: f.dir.appendingPathComponent("media/a.mov"), seconds: 6, turned: turned)

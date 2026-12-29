@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Ducking and volume points from `eday` to the player and the export. Words of the fixture: 0.5–2.0 s and 3.5–5.5 s of 6 s.
-@Suite struct DuckingSessionTests {
+@Suite(.heavyMedia) struct DuckingSessionTests {
     private let music = UUID(), voice = UUID()
 
     /// 9 s of music under a 6 s clip, and a voice-over that is not there yet.
@@ -147,20 +147,7 @@ import Testing
 
     /// Reads what a player item plays, through the mix the player gets. Off the main actor, where web pages render against a deadline.
     private func heard(_ asset: AVAsset, _ mix: AVAudioMix?, seconds: Double) async throws -> [Float] {
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderAudioMixOutput(audioTracks: try await asset.loadTracks(withMediaType: .audio), audioSettings: AudioPass.pcmSettings(channels: 1))
-        output.audioMix = mix
-        reader.add(output)
-        #expect(reader.startReading())
-        var out: [Float] = []
-        while let buffer = output.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            var part = [Float](repeating: 0, count: CMBlockBufferGetDataLength(block) / 4)
-            let bytes = part.count * 4
-            #expect(part.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes, destination: $0.baseAddress!) } == noErr)
-            out += part
-        }
-        return Array(out.prefix(Int(seconds * 48_000)))
+        try await PlayedSound.read(asset, mix, seconds: seconds)
     }
 
     /// The camera is silent here (its words count through a microphone), so all that is heard is the steady music.

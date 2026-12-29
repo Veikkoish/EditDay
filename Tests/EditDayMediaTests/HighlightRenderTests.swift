@@ -6,7 +6,7 @@ import Testing
 
 /// Marks on a white 400×300 picture (`CameraRig`). The test ellipse is 80×60 picture px around the middle:
 /// radii 48×36 px on the canvas at zoom 2.
-@Suite struct HighlightRenderTests {
+@Suite(.heavyMedia) struct HighlightRenderTests {
     typealias Rig = CameraRig
     static let rect = NormalizedRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
 

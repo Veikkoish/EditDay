@@ -114,6 +114,8 @@ public enum CompositionBuilder {
     struct Source {
         /// Retained for the duration of the build: AVAssetTrack does not keep its asset alive.
         let asset: AVURLAsset
+        /// Where `audio` is from: the file itself, or its enhanced voice.
+        let sound: AVURLAsset
         let video: AVAssetTrack
         let audio: AVAssetTrack?
         let compVideo: AVMutableCompositionTrack
@@ -128,11 +130,12 @@ public enum CompositionBuilder {
     /// `cutawayAssets` maps `RenderTimeline.Cutaway.id` to the asset file; a missing file skips that cutaway.
     /// `renderID` keys the `OverlayRegistry` entry the compositor uses for captions and stills.
     /// `faces`: per cut, for those that keep the speaker's face in the frame; a cut that is missing shows the middle.
+    /// `voice`: enhanced sound to play instead of the files' own, second for second.
     /// `cutout` (layout C) adds a matte track per source and a background; nil (every other layout) adds nothing.
     public static func build(timeline: RenderTimeline, sources: [String: URL], cutawayAssets: [String: URL] = [:],
                              renderSize: CGSize? = nil, renderID: UUID, cutout: CutoutInput? = nil,
                              steady: SteadySet = SteadySet(), faces: [String: FacePath] = [:], audio: ProjectAudio? = nil,
-                             projectDir: URL? = nil) async throws(RenderError)
+                             projectDir: URL? = nil, voice: VoiceFiles = VoiceFiles()) async throws(RenderError)
         -> BuiltComposition
     {
         guard timeline.width > 0, timeline.height > 0, timeline.fps > 0 else {
@@ -149,7 +152,7 @@ public enum CompositionBuilder {
         var loaded: [String: Source] = [:]
         for seg in timeline.segments where loaded[seg.sourceId] == nil {
             guard let url = sources[seg.sourceId] else { throw .missingSource(id: seg.sourceId) }
-            loaded[seg.sourceId] = try await loadSource(url: url, into: composition)
+            loaded[seg.sourceId] = try await loadSource(url: url, voice: voice.sources[seg.sourceId], into: composition)
         }
 
         let placed = placements(timeline.segments)
@@ -213,7 +216,7 @@ public enum CompositionBuilder {
         let ordered = uniqueSourceIDs(timeline)
         let channels = ordered.compactMap { loaded[$0] }.filter { $0.audio != nil }.map(\.channels).max() ?? 1
         let extra = try await addAudio(audio, directory: projectDir, composition: composition,
-                                       timeline: timeline, duration: total)
+                                       timeline: timeline, duration: total, voice: voice.tracks)
         let cameraTracks = ordered.compactMap { loaded[$0]?.compAudio }.filter { usedAudio.contains($0.trackID) }
         var levels = extra.levels
         for track in cameraTracks { levels[track.trackID] = audio?.camera.volume ?? 1 }
@@ -241,7 +244,7 @@ public enum CompositionBuilder {
         } catch { throw .invalidTimeline("speed ramp at \(output.start.seconds) s: \(error.localizedDescription)") }
         ends[src.compVideo.trackID] = output.end
         guard seg.includeAudio != false, src.audio != nil, let compAudio = src.compAudio else { return }
-        let sound = try await RampSound.file(of: src.asset, pace: seg.pace, from: seg.sourceIn, to: seg.sourceOut)
+        let sound = try await RampSound.file(of: src.sound, pace: seg.pace, from: seg.sourceIn, to: seg.sourceOut)
         guard let track = try? await sound.loadTracks(withMediaType: .audio).first else { throw .reader("no sound for the speed ramp") }
         try insert(CMTimeRange(start: .zero, duration: output.duration), of: track, into: compAudio, at: output.start, ends: &ends, outputDuration: output.duration)
         usedAudio.insert(compAudio.trackID)
@@ -252,7 +255,7 @@ public enum CompositionBuilder {
         return timeline.segments.map(\.sourceId).filter { seen.insert($0).inserted }
     }
 
-    private static func loadSource(url: URL, into composition: AVMutableComposition) async throws(RenderError)
+    private static func loadSource(url: URL, voice: URL?, into composition: AVMutableComposition) async throws(RenderError)
         -> Source
     {
         let asset = AVURLAsset(url: url)
@@ -260,7 +263,8 @@ public enum CompositionBuilder {
             guard let video = try await asset.loadTracks(withMediaType: .video).first else {
                 throw RenderError.unreadableSource(path: url.path, message: "no video track")
             }
-            let audio = try await asset.loadTracks(withMediaType: .audio).first
+            let sound = voice.map { AVURLAsset(url: $0) } ?? asset
+            let audio = try await sound.loadTracks(withMediaType: .audio).first
             let (transform, natural, footage) = try await video.load(.preferredTransform, .naturalSize, .timeRange)
             var channels = 1
             if let audio, let desc = try await audio.load(.formatDescriptions).first,
@@ -272,7 +276,7 @@ public enum CompositionBuilder {
             else { throw RenderError.invalidTimeline("cannot add video track") }
             let compAudio = audio == nil ? nil : composition.addMutableTrack(
                 withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-            return Source(asset: asset, video: video, audio: audio, compVideo: compVideo, compAudio: compAudio,
+            return Source(asset: asset, sound: sound, video: video, audio: audio, compVideo: compVideo, compAudio: compAudio,
                           transform: transform, naturalSize: natural, footage: footage, channels: channels)
         } catch let error as RenderError {
             throw error

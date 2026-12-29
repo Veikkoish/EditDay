@@ -96,6 +96,7 @@ struct ContentView: View {
                     .frame(minWidth: CGFloat(EditorLayout.leftMin), idealWidth: CGFloat(layout.left),
                            maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
+                    .background(SplitWidths(shape: format.aspect, left: layout.left, preview: layout.preview))
                     .background(Surface.panel)
                     .uiTestID("left-panel")
                 PreviewColumn(model: project)
@@ -109,8 +110,6 @@ struct ContentView: View {
                     .background(Surface.panel)
                     .uiTestID("inspector")
             }
-            // A split view keeps the widths it has; another shape wants others.
-            .id(format.aspect)
             .frame(minHeight: CGFloat(EditorLayout.topMinHeight))
             TimelinePanel(model: project, heights: heights).uiTestID("timeline")
         }

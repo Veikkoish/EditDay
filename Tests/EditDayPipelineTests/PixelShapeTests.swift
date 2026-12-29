@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Some cameras store wide pixels (1440×1080 shown as 1920×1080). A round thing must stay round everywhere.
-@Suite struct PixelShapeTests {
+@Suite(.heavyMedia) struct PixelShapeTests {
     @Test(.enabled(if: hasFFmpeg), arguments: [(1440, "4/3"), (1920, "1/1"), (2160, "8/9")])
     func circlesStayRound(width: Int, pixel: String) async throws {
         let f = try SessionFixture()

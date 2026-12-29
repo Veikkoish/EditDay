@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct TimelineSessionTests {
+@Suite(.heavyMedia) struct TimelineSessionTests {
     private func open() async throws -> (TimelineE2EProject, ProjectSession) {
         let env = try TimelineE2EProject.make(ignoreEnvironment: true)
         return (env, try await ProjectSession.open(env.dir, watch: false))

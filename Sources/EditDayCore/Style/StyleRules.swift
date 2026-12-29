@@ -192,6 +192,11 @@ public struct StyleAudio: Codable, Sendable, Equatable {
         var mix = mix
         mix.tracks = []
         mix.camera.muted = false
+        // The file can be written by hand or by somebody else; the mixer refuses every change of a mix that is out of range.
+        mix.camera.gainDB = mix.camera.gainDB.isFinite ? min(0, max(-60, mix.camera.gainDB)) : 0
+        let loudness = ProjectAudio.loudnessRange
+        mix.loudness = mix.loudness.flatMap { $0.isFinite ? min(loudness.upperBound, max(loudness.lowerBound, $0)) : nil }
+        mix.voiceEnhance = VoiceEnhance.stored(mix.voiceEnhance)
         return mix
     }
 

@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Speed ramps through the session, `eday` and the whole render.
-@Suite struct SpeedRampTests {
+@Suite(.heavyMedia) struct SpeedRampTests {
     @Test func oneUndoStepEach() async throws {
         let f = try TransitionTests.fixture()
         defer { withExtendedLifetime(f) {} }

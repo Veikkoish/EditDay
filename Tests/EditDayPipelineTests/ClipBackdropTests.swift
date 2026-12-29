@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Wide recordings shown whole, through the session, `eday` and the whole render.
-@Suite struct ClipPictureBackdropTests {
+@Suite(.heavyMedia) struct ClipPictureBackdropTests {
     /// Clips c1 to c3 of a horizontal recording and c4 of one with the shape of the video.
     static func fixture() async throws -> SessionFixture {
         let f = try TransitionTests.fixture()

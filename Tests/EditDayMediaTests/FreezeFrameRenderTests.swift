@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayMedia
 
 /// Freeze frames in the composition itself. The counted recording is a little brighter in each frame.
-@Suite(.enabled(if: renderHasFFmpeg)) struct FreezeFrameRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct FreezeFrameRenderTests {
     private static func timeline(_ parts: [(from: Double, to: Double, freeze: Double?)], source: String = "n") -> RenderTimeline {
         var at = 0.0, segments: [RenderTimeline.Segment] = []
         for (i, part) in parts.enumerated() {

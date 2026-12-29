@@ -17,10 +17,10 @@ enum AudioPass {
         let gainDB: Double
     }
 
-    static func pcmSettings(channels: Int) -> [String: Any] {
+    static func pcmSettings(channels: Int, rate: Double = sampleRate) -> [String: Any] {
         [
             AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: sampleRate,
+            AVSampleRateKey: rate,
             AVNumberOfChannelsKey: channels,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true,
@@ -35,10 +35,22 @@ enum AudioPass {
         let channels = built.audioChannels
         let bytes = frames * channels * MemoryLayout<Float>.size
         guard bytes <= maxInMemoryBytes else { throw .audioTooLong(seconds: Double(frames) / sampleRate) }
-        let source = BlockingTransfer(value: (composition: built.composition, tracks: built.audioTracks.filter { wanted?($0.trackID) ?? true }, mix: built.audioMix()))
+        // Tracks of one reading rate share a read (see `SoundResampler`).
+        var byRate: [Double: [AVAssetTrack]] = [:]
+        for track in built.audioTracks where wanted?(track.trackID) ?? true {
+            let formats: [CMFormatDescription]
+            do { formats = try await track.load(.formatDescriptions) } catch { throw .reader("audio track: \(error.localizedDescription)") }
+            byRate[SoundResampler.readingRate(formats), default: []].append(track)
+        }
+        let source = BlockingTransfer(value: (composition: built.composition, groups: byRate.sorted { $0.key < $1.key }, mix: built.audioMix()))
         return try await BlockingIO.run { (flag) throws(RenderError) -> [Float] in
-            try decode(source.value.composition, tracks: source.value.tracks, mix: source.value.mix, channels: channels, frames: frames,
-                       flag: flag)
+            var samples = [Float](repeating: 0, count: frames * channels)
+            for group in source.value.groups {
+                let part = try decode(source.value.composition, tracks: group.value, rate: group.key, mix: source.value.mix, channels: channels,
+                                      frames: frames, flag: flag)
+                if source.value.groups.count == 1 { samples = part } else { vDSP.add(samples, part, result: &samples) }
+            }
+            return samples
         }
     }
 
@@ -66,34 +78,46 @@ enum AudioPass {
         return samples
     }
 
-    /// Blocking decode loop; runs on the `BlockingIO` queue.
-    private static func decode(_ composition: AVComposition, tracks: [AVAssetTrack], mix: AVAudioMix?, channels: Int, frames: Int,
+    /// Blocking decode loop; runs on the `BlockingIO` queue. Reads at `rate`, returns 48 kHz.
+    private static func decode(_ composition: AVComposition, tracks: [AVAssetTrack], rate: Double, mix: AVAudioMix?, channels: Int, frames: Int,
                                flag: CancelFlag) throws(RenderError) -> [Float] {
+        let reader: AVAssetReader
+        do { reader = try AVAssetReader(asset: composition) } catch {
+            throw .reader("audio reader: \(error.localizedDescription)")
+        }
+        let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: pcmSettings(channels: channels, rate: rate))
+        output.audioMix = mix
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw .reader("cannot add audio mix output") }
+        reader.add(output)
+        guard reader.startReading() else {
+            throw .reader("audio read failed to start: \(reader.error?.localizedDescription ?? "?")")
+        }
+        let wanted = frames * channels
         var samples: [Float] = []
-        samples.reserveCapacity(frames * channels)
-        if !tracks.isEmpty {
-            let reader: AVAssetReader
-            do { reader = try AVAssetReader(asset: composition) } catch {
-                throw .reader("audio reader: \(error.localizedDescription)")
-            }
-            let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: pcmSettings(channels: channels))
-            output.audioMix = mix
-            output.alwaysCopiesSampleData = false
-            guard reader.canAdd(output) else { throw .reader("cannot add audio mix output") }
-            reader.add(output)
-            guard reader.startReading() else {
-                throw .reader("audio read failed to start: \(reader.error?.localizedDescription ?? "?")")
-            }
+        samples.reserveCapacity(wanted)
+        if rate == sampleRate {
             while let buffer = output.copyNextSampleBuffer() {
                 if flag.isCancelled { reader.cancelReading(); throw .cancelled }
                 try append(buffer, to: &samples)
             }
-            if flag.isCancelled { throw .cancelled }
-            if reader.status == .failed {
-                throw .reader("audio decode failed: \(reader.error?.localizedDescription ?? "?")")
+        } else {
+            guard let resampler = SoundResampler(from: rate, channels: channels) else { throw .reader("cannot convert sound of \(rate) Hz") }
+            var failure: RenderError?
+            func part() -> [Float]? {
+                guard failure == nil, let buffer = output.copyNextSampleBuffer() else { return nil }
+                if flag.isCancelled { reader.cancelReading(); return nil }
+                var part: [Float] = []
+                do { try append(buffer, to: &part) } catch { failure = error }
+                return part
             }
+            do { while let part = try resampler.next(part) { samples += part } } catch { throw .reader("audio: \(error.localizedDescription)") }
+            if let failure { throw failure }
         }
-        let wanted = frames * channels
+        if flag.isCancelled { throw .cancelled }
+        if reader.status == .failed {
+            throw .reader("audio decode failed: \(reader.error?.localizedDescription ?? "?")")
+        }
         if samples.count > wanted { samples.removeLast(samples.count - wanted) }
         if samples.count < wanted { samples.append(contentsOf: repeatElement(0, count: wanted - samples.count)) }
         return samples

@@ -106,6 +106,7 @@ extension ProjectSession {
         guard mix.loudness.map(range.contains) ?? true else {
             throw .user("The loudness must be from \(Int(range.lowerBound)) to \(Int(range.upperBound)) LUFS.")
         }
+        guard mix.voiceEnhance.map(VoiceEnhance.range.contains) ?? true else { throw .user("voiceEnhance must be from 0 to 1.") }
         return mix
     }
 }

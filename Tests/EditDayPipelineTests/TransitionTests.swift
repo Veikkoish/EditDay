@@ -7,7 +7,7 @@ import VideoToolbox
 @testable import EditDayPipeline
 
 /// Transitions through the session, `eday` and the whole render.
-@Suite struct TransitionTests {
+@Suite(.heavyMedia) struct TransitionTests {
     /// Two takes of `media/a.mp4` with a removed second between them.
     static func fixture(video: Bool = false) throws -> SessionFixture {
         let f = try SessionFixture(video: video)
@@ -141,10 +141,15 @@ import VideoToolbox
             let deadline = ContinuousClock.now + .seconds(60)
             while preview.playerItem.status != .readyToPlay, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
             await player.seek(to: wanted, toleranceBefore: .zero, toleranceAfter: .zero)
-            var shown = CMTime.invalid, buffer: CVPixelBuffer?
-            while buffer == nil || shown != wanted, ContinuousClock.now < deadline {
+            await preview.settle(player, at: wanted)  // as the app does
+            // The picture that stays: one that was put right may still be on its way.
+            var shown = CMTime.invalid, buffer: CVPixelBuffer?, since = ContinuousClock.now
+            while buffer == nil || shown != wanted || since.duration(to: .now) < .milliseconds(200), ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
-                if output.hasNewPixelBuffer(forItemTime: wanted) { buffer = output.copyPixelBuffer(forItemTime: wanted, itemTimeForDisplay: &shown) }
+                if output.hasNewPixelBuffer(forItemTime: wanted) {
+                    buffer = output.copyPixelBuffer(forItemTime: wanted, itemTimeForDisplay: &shown)
+                    since = .now
+                }
             }
             var image: CGImage?
             VTCreateCGImageFromCVPixelBuffer(try #require(buffer), options: nil, imageOut: &image)

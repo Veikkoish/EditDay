@@ -98,7 +98,7 @@ private final class PublishSandbox {
     }
 }
 
-@Suite struct YouTubePublisherTests {
+@Suite(.heavyMedia) struct YouTubePublisherTests {
     @Test func uploadRecordsSidecarAndLedger() async throws {
         let sb = try PublishSandbox()
         let dir = sb.dir, paths = sb.paths
@@ -133,6 +133,16 @@ private final class PublishSandbox {
         let sb = try PublishSandbox()
         try sb.record(file: sb.render, preset: "preview")
         await #expect(throws: PipelineError.publish(.invalid("No final render of v0. Render first."))) {
+            try await sb.upload(ScriptTransport([]))
+        }
+    }
+
+    /// It used to say that there was no render, right after one.
+    @Test func aLargerExportAloneSaysWhatIsMissing() async throws {
+        let sb = try PublishSandbox(), project = try sb.store.load()
+        try FileManager.default.removeItem(at: sb.dir.appendingPathComponent(RenderProject.recordFile))
+        try Data().write(to: sb.dir.appendingPathComponent("renders/\(project.id)-v0-4k-youtube.mp4"))
+        await #expect(throws: PipelineError.publish(.invalid("Only a 4K file of v0 is exported. Publishing uploads the usual size: export that too."))) {
             try await sb.upload(ScriptTransport([]))
         }
     }

@@ -6,7 +6,7 @@ import ImageIO
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct RenderCoverTests {
+@Suite(.heavyMedia) struct RenderCoverTests {
     private static func read(_ file: URL) throws -> CGImage {
         let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))

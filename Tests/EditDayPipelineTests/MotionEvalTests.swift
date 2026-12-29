@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct MotionEvalTests {
+@Suite(.heavyMedia) struct MotionEvalTests {
     func makeReference(_ f: SessionFixture) throws -> URL {
         let dir = f.sb.root.appendingPathComponent("ref", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

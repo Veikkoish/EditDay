@@ -70,7 +70,7 @@ struct SyntheticSound {
     }
 }
 
-@Suite struct SoundExtractorTests {
+@Suite(.heavyMedia) struct SoundExtractorTests {
     private func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sound-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

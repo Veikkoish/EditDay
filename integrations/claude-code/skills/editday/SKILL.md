@@ -82,6 +82,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday audio duck [ids] [--by 12\|--off]` | Music goes down under speech and follows later edits. Only when music and speech overlap and the user wants the music under the voice. For another shape: `eday audio volume <id> 0=-20 4.5=0` (timeline seconds=dB). `eday audio voice <id> on` marks an imported voice-over. |
+| `eday audio enhance [--amount 50] [--off]` | Clearer, more even speech for every voice, as loud as before. Only when asked ("the voice sounds dull/uneven"). |
 | `eday blender find\|inspect\|still\|add\|render\|frame\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
 | `eday frame <seconds>` | PNG of the edited frame at a time. |
 | `eday undo` | Undo the last edit. |

@@ -11,7 +11,7 @@ final class ProgressLog<Value: Sendable>: Sendable {
     func add(_ value: Value) { seen.withLock { $0.append(value) } }
 }
 
-@Suite struct WorkProgressTests {
+@Suite(.heavyMedia) struct WorkProgressTests {
     @Test(.enabled(if: hasFFmpeg)) func reversingCountsUpAcrossClips() async throws {
         let f = try SessionFixture(video: true)
         try f.store.mutate(command: "test") { p in

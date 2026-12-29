@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// D6: `prepare` fills the cache without a history version; the preview resolves motion assets by hash.
-@Suite struct MotionPrepareTests {
+@Suite(.heavyMedia) struct MotionPrepareTests {
     let f: SessionFixture
     let renderer = FakeMotionRenderer()
     let pipeline: MotionPipeline
@@ -99,7 +99,7 @@ import Testing
 
 /// Data safety on a real project copy (`EDITDAY_T2_REAL_PROJECT`, never the original): opening a session writes
 /// nothing, and motion pieces whose recorded hash is current preview their recorded asset.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["EDITDAY_T2_REAL_PROJECT"] != nil))
+@Suite(.heavyMedia, .serialized, .enabled(if: ProcessInfo.processInfo.environment["EDITDAY_T2_REAL_PROJECT"] != nil))
 struct RealProjectSafetyTests {
     func hashes(_ dir: URL) throws -> [String: Data] {
         var out: [String: Data] = [:]
@@ -150,7 +150,7 @@ struct RealProjectSafetyTests {
     }
 }
 
-@Suite struct MotionColorTests {
+@Suite(.heavyMedia) struct MotionColorTests {
     /// The browser draws every CSS name, so none of them is a mistake.
     @Test(arguments: ["hotpink", "RebeccaPurple", "dodgerblue", "currentColor", "white", "#FFD60A", "rgb(1 2 3)"])
     func cssColorsAreColors(name: String) { #expect(MotionSettings.isColor(name)) }

@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct MotionFieldTests {
+@Suite(.heavyMedia) struct MotionFieldTests {
     private func templates() throws -> [MotionTemplateInfo] {
         let all = MotionTemplates.list(in: try #require(MotionRenderers.templatesDirectory))
         #expect(all.count == 7)

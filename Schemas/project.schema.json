@@ -66,6 +66,7 @@
       "properties": {
         "camera": { "$ref": "#/$defs/trackLevel" },
         "loudness": { "type": "number", "minimum": -24, "maximum": -9, "description": "Loudness of the export in LUFS. Absent = the style's, which never makes the sound quieter." },
+        "voiceEnhance": { "type": "number", "minimum": 0, "maximum": 1, "description": "Makes every voice clearer and more even: camera sound, linked microphones, voice-overs. Absent = as recorded." },
         "tracks": { "type": "array", "items": {
           "type": "object", "required": ["id", "name", "asset", "offset", "level"],
           "properties": {

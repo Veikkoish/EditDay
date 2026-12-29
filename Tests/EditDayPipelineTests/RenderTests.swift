@@ -38,7 +38,7 @@ private struct RenderFixture {
     }
 }
 
-@Suite struct RenderTests {
+@Suite(.heavyMedia) struct RenderTests {
     @Test(.enabled(if: hasFFmpeg)) func roughcutMutatesCuts() async throws {
         let fx = try RenderFixture()
         let dry = try await PlanRoughcut(paths: fx.sb.paths).run(dryRun: true, projectDir: fx.dir)
@@ -211,7 +211,7 @@ private struct RenderFixture {
     }
 }
 
-@Suite struct EvalCutsLoudnessTests {
+@Suite(.heavyMedia) struct EvalCutsLoudnessTests {
     @Test func cutsBlockUsesWholeSourceWithoutCuts() async throws {
         let fx = try SpeechFixture()
         _ = try await fx.transcribe.run(engine: "fake", projectDir: fx.dir)

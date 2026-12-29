@@ -5,7 +5,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct ReverseClipsTests {
+@Suite(.heavyMedia) struct ReverseClipsTests {
     /// Mean absolute grey difference (0–255) of two frames.
     static func difference(_ a: CGImage, _ b: CGImage) -> Double {
         func grey(_ i: CGImage) -> [UInt8] {

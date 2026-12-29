@@ -86,6 +86,7 @@ final class EditDayCompositor: NSObject, AVVideoCompositing, Sendable {
 
     func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
         let generation = state.withLock { $0.generation }
+        if let id = (request.videoCompositionInstruction as? EditDayInstruction)?.renderID { DrawnFrames.note(id, request) }
         queue.async { [self] in
             guard state.withLock({ $0.generation }) == generation else {
                 request.finishCancelledRequest()

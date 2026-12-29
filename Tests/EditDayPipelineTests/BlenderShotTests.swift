@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// One at a time: every render encodes a clip, and many encoders at once starve the timing tests of other suites.
-@Suite(.serialized) struct BlenderShotTests {
+@Suite(.heavyMedia, .serialized) struct BlenderShotTests {
     @Test func aShotLandsInTheLibraryAndOnV2AsOneStep() async throws {
         let b = try BlenderFixture()
         let before = try b.project()

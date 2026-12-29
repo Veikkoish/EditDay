@@ -32,12 +32,14 @@ public final class PreviewItem {
          map: TimelineMap, renderGainDB: Double, volume: Float) {
         self.playerItem = playerItem; self.layers = layers; self.projectVersion = projectVersion
         self.duration = duration; self.map = map; self.renderGainDB = renderGainDB; self.volume = volume
+        DrawnFrames.watch(layers.renderID)
     }
 
     deinit {
         LiveGrades.remove(layers.renderID)
         LiveSteady.remove(layers.renderID)
         FrameTap.remove(layers.renderID)
+        DrawnFrames.remove(layers.renderID)
     }
 
     /// Draws with `grades` from the next frame on. Nothing is rebuilt; a paused player also needs `redraw`.
@@ -51,6 +53,37 @@ public final class PreviewItem {
     /// A paused player only draws again for a video composition it has not seen.
     @MainActor public func redraw() {
         playerItem.videoComposition = playerItem.videoComposition.map(CompositionBuilder.renewed)
+    }
+
+    /// Call after a paused `player` has jumped to `time`. Now and then it keeps the picture of where it was and never asks for the new one,
+    /// or draws the new one over the footage of where it was. Neither jumping there again nor `redraw` helps then, but a jump two frames
+    /// away and back does (from one frame away, that frame's footage may stay). Goes on until the picture is right, or comes out the same
+    /// again: then the footage belongs there. True when it jumped.
+    @MainActor @discardableResult
+    public func settle(_ player: AVPlayer, at time: CMTime, patience: Duration = .milliseconds(500)) async -> Bool {
+        guard let frame = playerItem.videoComposition?.frameDuration, frame.seconds > 0 else { return false }
+        func number(_ seconds: Double) -> Int { Int((seconds / frame.seconds + 0.01).rounded(.down)) }
+        let last = max(0, Int((duration / frame.seconds - 0.01).rounded(.up)) - 1), wanted = min(number(time.seconds), last)
+        func isWaiting() -> Bool { !Task.isCancelled && player.rate == 0 && player.currentItem === playerItem }
+        let away = CMTimeMultiply(frame, multiplier: Int32(wanted > 1 ? wanted - 2 : min(last, wanted + 2)))
+        var count = 0, before: DrawnFrames.Frame?
+        for tries in 0..<4 {
+            let deadline = ContinuousClock.now + patience
+            var drawn: DrawnFrames.Frame?
+            while drawn == nil, isWaiting() {
+                guard let now = DrawnFrames.frame(renderID) else { return tries > 0 }
+                if now.count > count, min(number(now.time), last) == wanted { drawn = now } else if ContinuousClock.now >= deadline { break }
+                else { try? await Task.sleep(for: .milliseconds(20)) }
+            }
+            if let drawn, !drawn.isOld || drawn.footage == before?.footage { return tries > 0 }
+            guard last > 0, isWaiting() else { return tries > 0 }
+            before = drawn ?? before
+            count = DrawnFrames.frame(renderID)?.count ?? 0
+            await player.seek(to: away, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard isWaiting() else { return true }
+            await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        return true
     }
 
     /// Sends small copies of the frames drawn, or stops.
@@ -104,12 +137,13 @@ public enum PreviewBuilder {
             } else {
                 sources = content.inputs.sources
             }
+            let inputs = content.inputs, voice = await Task.detached { VoiceCache.existing(inputs) }.value
             built = try await CompositionBuilder.build(timeline: timeline, sources: sources,
                                                        cutawayAssets: content.inputs.cutawayAssets,
                                                        renderSize: renderSize(timeline), renderID: layers.renderID,
                                                        cutout: cutout.input, steady: steady, faces: faces,
                                                        audio: content.inputs.project.audioMix,
-                                                       projectDir: content.inputs.projectDir)
+                                                       projectDir: content.inputs.projectDir, voice: voice)
         } catch {
             layers.unregister()
             throw .render(error)

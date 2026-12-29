@@ -53,6 +53,7 @@ struct Mixer: View {
                 Text("Music, voice-overs and separate microphones appear here.").font(.caption).foregroundStyle(.secondary)
             }
             Divider()
+            voice
             MixerLoudness(chosen: mix.loudness, automatic: model.content.inputs.audio.integratedLUFS, still: still, base: { model.base }) { value, base in
                 update(base) { $0.loudness = value }
             }
@@ -67,6 +68,13 @@ struct Mixer: View {
         }
         .onChange(of: solo) { model.hearOnly(solo) }
         .onDisappear { model.hearOnly(nil) }
+    }
+
+    private var voice: some View {
+        VoiceEnhanceControl(amount: mix.enhancement, maker: model.voiceEnhancer, still: still, base: { model.base }, save: { amount, base in
+            update(base) { $0.voiceEnhance = amount }
+        })
+        .disabled(model.timeline.committing)
     }
 
     private func toggle(_ row: AudioSolo) { solo = solo == row ? nil : row }

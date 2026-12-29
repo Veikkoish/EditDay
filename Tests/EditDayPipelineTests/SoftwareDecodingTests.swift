@@ -8,7 +8,7 @@ import VideoToolbox
 
 /// When the hardware decoder is taken, macOS decodes in software and labels frames with the colours named in the stream. For HDR footage it
 /// then converted them by itself, and the compositor did so again: a whole export in the wrong colours (seen in full test runs).
-@Suite struct SoftwareDecodingTests {
+@Suite(.heavyMedia) struct SoftwareDecodingTests {
     @Test(.enabled(if: hasFFmpeg), arguments: ["libx265", "libx264"])
     func framesDecodedInSoftwareAreLabelledLikeThoseFromHardware(encoder: String) async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("softdec-\(UUID().uuidString)")
@@ -39,8 +39,11 @@ import VideoToolbox
         let reader = try AVAssetReader(asset: asset), output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         reader.add(output)
         reader.startReading()
-        var first = output.copyNextSampleBuffer()
-        while let marker = first, CMSampleBufferGetDataBuffer(marker) == nil { first = output.copyNextSampleBuffer() }
+        nonisolated(unsafe) let first = await withTaskExecutorPreference(ReaderThreads.shared) {
+            var first = output.copyNextSampleBuffer()
+            while let marker = first, CMSampleBufferGetDataBuffer(marker) == nil { first = output.copyNextSampleBuffer() }
+            return first
+        }
         let sample = try #require(first), data = try #require(CMSampleBufferGetDataBuffer(sample))
         var copy: CMSampleBuffer?, size = CMSampleBufferGetSampleSize(sample, at: 0), timing = CMSampleTimingInfo()
         CMSampleBufferGetSampleTimingInfo(sample, at: 0, timingInfoOut: &timing)

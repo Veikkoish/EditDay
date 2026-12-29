@@ -40,4 +40,16 @@ extension SessionContent {
         for i in copy.inputs.detailed.timeline.cutaways.indices { copy.inputs.detailed.timeline.cutaways[i].includeAudio = false }
         return copy
     }
+
+    /// The content with the soloed row heard besides what is heard anyway: whose voices are to be enhanced while listening.
+    public func enhancing(also solo: AudioSolo?) -> SessionContent {
+        guard let solo, var mix = inputs.project.audioMix else { return self }
+        switch solo {
+        case .camera: mix.camera.muted = false
+        case .tracks(let ids): for i in mix.tracks.indices where ids.contains(mix.tracks[i].id) { mix.tracks[i].level.muted = false }
+        }
+        var copy = self
+        copy.inputs.project.audioMix = mix
+        return copy
+    }
 }

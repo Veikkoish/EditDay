@@ -7,7 +7,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// In and out animations of overlays through the session, `eday` and the whole render.
-@Suite struct OverlayAnimationTests {
+@Suite(.heavyMedia) struct OverlayAnimationTests {
     /// One clip of 5 s with a red photo from 1 to 3 s.
     static func fixture(video: Bool = false, _ change: (inout Cutaway) -> Void = { _ in }) throws -> SessionFixture {
         let f = try SessionFixture(video: video)
@@ -183,12 +183,8 @@ import Testing
             let off = HDRFootageTests.difference(still, try await generator.image(at: CMTime(value: CMTimeValue(n), timescale: 30)).image)
             #expect(off < 3, "\(kind) frame \(n): \(off)")
         }
-        // Without the footage: on a busy Mac a player that has just jumped can still have the footage of where it was, under the
-        // right overlay (`TransitionTests` compares footage).
-        try await session.setOff([.picture("c1")], off: true, name: "c1", expected: EditBase(await session.snapshot))
-        let alone = await session.content
         for (time, image) in try await TransitionTests.played(session, at: [1.1, 2, 2.8]) {
-            let off = HDRFootageTests.difference(try await StillFrame.image(content: alone, atOutput: time), image)
+            let off = HDRFootageTests.difference(try await StillFrame.image(content: content, atOutput: time), image)
             #expect(off < 1, "\(kind) player at \(time): \(off)")
         }
     }

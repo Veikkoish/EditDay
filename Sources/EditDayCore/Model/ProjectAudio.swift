@@ -81,6 +81,8 @@ public struct ProjectAudio: Codable, Equatable, Sendable {
     public var tracks: [ProjectAudioTrack] = []
     /// Loudness of the export in LUFS. Nil = the style's, which only ever makes the sound louder.
     public var loudness: Double?
+    /// Makes every voice clearer and more even, 0 to 1. Nil = as recorded. See `VoiceEnhance`.
+    public var voiceEnhance: Double?
     public static let loudnessRange = -24.0 ... -9.0
     public init() {}
 

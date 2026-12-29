@@ -3,7 +3,7 @@ import EditDayCore
 import Testing
 @testable import EditDayMedia
 
-@Suite struct PrecisionMediaTests {
+@Suite(.heavyMedia) struct PrecisionMediaTests {
     @Test func continuousToneAndRealJoin() async throws {
         let source = try CutawayRenderTests.fixture("rotated", "mp4")
         var timeline = RenderTimeline(width: 64, height: 64, fps: 30, segments: (0..<30).map { i in

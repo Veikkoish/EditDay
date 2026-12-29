@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Split screens through the session, `eday` and the whole render.
-@Suite struct SplitScreenTests {
+@Suite(.heavyMedia) struct SplitScreenTests {
     /// Clips c1 to c3 of one second; a photo over 0.4–2.4 s and, with `card`, a text card over 2.5–2.9 s.
     static func fixture(card: Bool = false) throws -> SessionFixture {
         let f = try TransitionTests.fixture()

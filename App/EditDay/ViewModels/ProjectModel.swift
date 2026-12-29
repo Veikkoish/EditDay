@@ -116,6 +116,7 @@ final class ProjectModel {
     var panels = PanelsModel.shared
     let color = ColorModel()
     let stabilizer = StabilizeModel()
+    let voiceEnhancer = VoiceModel()
     let framing = FramingModel()
     let blender = BlenderPanelModel()
     let agents: AgentTabs
@@ -151,6 +152,7 @@ final class ProjectModel {
         model.styles.project = model
         model.color.attach(to: model)
         model.stabilizer.project = model
+        model.voiceEnhancer.project = model
         model.framing.project = model
         model.agents.project = model
         model.playback.installed = { [weak model] in
@@ -162,6 +164,7 @@ final class ProjectModel {
         model.sectionPreparationEnabled = live
         model.prepareSectionMattesIfNeeded()
         model.stabilizer.measureMissing()
+        model.voiceEnhancer.makeMissing()
         model.framing.measureMissing()
         if let events {
             model.listen(to: events)
@@ -194,6 +197,7 @@ final class ProjectModel {
         timeline.close()
         color.close()
         stabilizer.close()
+        voiceEnhancer.close()
         framing.close()
         agents.close()
         images.close()
@@ -251,6 +255,7 @@ final class ProjectModel {
         defer {
             prepareSectionMattesIfNeeded()
             stabilizer.measureMissing()
+            voiceEnhancer.makeMissing()
             framing.measureMissing()
         }
         guard new != old else { return }

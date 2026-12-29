@@ -25,7 +25,7 @@ final class FakeMotionRenderer: MotionRendering {
     }
 }
 
-@Suite struct MotionPipelineTests {
+@Suite(.heavyMedia) struct MotionPipelineTests {
     let f: SessionFixture
     let templates: URL
     let renderer = FakeMotionRenderer()

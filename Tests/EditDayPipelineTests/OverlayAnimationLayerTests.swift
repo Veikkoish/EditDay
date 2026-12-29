@@ -8,7 +8,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Overlays while they are on their way in: with their other settings, as an own page, and behind a cut-out person.
-@Suite(.enabled(if: hasFFmpeg)) struct OverlayAnimationLayerTests {
+@Suite(.heavyMedia, .enabled(if: hasFFmpeg)) struct OverlayAnimationLayerTests {
     /// `image` over black, moved the way `look` moves an overlay whose middle is at `center` (canvas fractions, y down).
     private static func moved(_ image: CGImage, _ look: OverlayLook, about center: CGPoint) throws -> CGImage {
         let w = CGFloat(image.width), h = CGFloat(image.height)

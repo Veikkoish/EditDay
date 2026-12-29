@@ -12,8 +12,9 @@ final class CancelFlag: Sendable {
 /// Runs synchronous, blocking AVFoundation/Vision work (`copyNextSampleBuffer` loops, `VNImageRequestHandler.perform`)
 /// on a private queue, a few at a time, outside Swift's cooperative pool. Blocking a cooperative thread while
 /// AVFoundation's own threads wait for work can park every pool thread and deadlock the process (seen with many
-/// parallel tests), and so can blocking all 64 threads the system hands out: hence the limit. A body must not wait for another
-/// one. Task cancellation sets the `CancelFlag` passed to `body`, which the loop must poll.
+/// parallel tests), and so can blocking most of the 64 threads the system hands out to all queues together: 40 reads at once
+/// finished, 50 never did. Hence the limit here and in the helpers like this one in Vision (8) and Pipeline (8). A body must
+/// not wait for another one. Task cancellation sets the `CancelFlag` passed to `body`, which the loop must poll.
 enum BlockingIO {
     private static let queue: OperationQueue = {
         let queue = OperationQueue()

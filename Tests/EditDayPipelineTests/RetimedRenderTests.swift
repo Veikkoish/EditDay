@@ -5,7 +5,7 @@ import Testing
 
 /// Exports an edit of sped-up, reversed and split clips, and reads back which source frame each output frame shows and when each
 /// beep sounds. The footage carries its own frame number as nine black or white stripes, and a beep each second.
-@Suite struct RetimedRenderTests {
+@Suite(.heavyMedia) struct RetimedRenderTests {
     /// Linked sound: the camera's own, or a separate recording that started 0.25 s after the camera.
     @Test(.enabled(if: hasFFmpeg), arguments: [false, true])
     func everyFrameAndBeepIsWhereTheEditPutsIt(recording: Bool) async throws {

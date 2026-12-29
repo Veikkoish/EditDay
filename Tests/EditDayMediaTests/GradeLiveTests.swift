@@ -5,7 +5,7 @@ import Foundation
 import Testing
 @testable import EditDayMedia
 
-@MainActor @Suite struct GradeLiveTests {
+@MainActor @Suite(.heavyMedia) struct GradeLiveTests {
     /// A paused player shows a new grade without a rebuilt composition: this is what makes dragging a slider live.
     @Test func pausedPlayerRedrawsWithANewGrade() async throws {
         let video = try CutawayRenderTests.fixture("rotated", "mp4")

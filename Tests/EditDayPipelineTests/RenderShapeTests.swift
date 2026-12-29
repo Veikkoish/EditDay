@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// The shape of the video through the session, `eday` and the whole render.
-@Suite struct RenderShapeTests {
+@Suite(.heavyMedia) struct RenderShapeTests {
     @Test func throughEday() async throws {
         let f = try SplitScreenTests.fixture(card: true)
         defer { withExtendedLifetime(f) {} }
@@ -159,8 +159,11 @@ import Testing
         #expect(abs(Double(try await track.load(.nominalFrameRate)) - fps) < 0.1)
         let reader = try AVAssetReader(asset: asset), output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         reader.add(output); reader.startReading()
-        var count = 0
-        while let sample = output.copyNextSampleBuffer() { count += sample.numSamples }
+        let count = await withTaskExecutorPreference(ReaderThreads.shared) {
+            var count = 0
+            while let sample = output.copyNextSampleBuffer() { count += sample.numSamples }
+            return count
+        }
         #expect(count == Int((content.timeline.duration * fps).rounded()))
         let generator = AVAssetImageGenerator(asset: asset)
         (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (.zero, .zero)

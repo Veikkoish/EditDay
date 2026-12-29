@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import EditDayMedia
 
-@Suite struct ClipFadeAudioTests {
+@Suite(.heavyMedia) struct ClipFadeAudioTests {
     @Test func linkedTrimUsesOriginalAssetEnvelope() {
         let asset = CMTimeRange(start: .zero, duration: CompositionBuilder.time(4))
         let ramps = CompositionBuilder.fadeRamps(ClipFades(fadeIn: 1, fadeOut: 1), asset: asset,

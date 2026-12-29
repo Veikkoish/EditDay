@@ -6,7 +6,7 @@ import Testing
 @testable import EditDayMedia
 
 /// Split screens through the real compositor: `bright` is one gray, the recordings have a color in every corner.
-@Suite(.enabled(if: renderHasFFmpeg)) struct SplitRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct SplitRenderTests {
     typealias Look = ClipLookRenderTests
     typealias Rig = TransitionRenderTests
 

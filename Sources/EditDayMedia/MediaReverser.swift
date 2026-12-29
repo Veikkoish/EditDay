@@ -12,13 +12,18 @@ public enum MediaReverser {
         let loaded: Loaded
         do {
             guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw MediaError.noTracks(path: source.path) }
-            let audio = try await asset.loadTracks(withMediaType: .audio).first
+            let audio: SoundReader?
+            do { audio = try await SoundReader.open(source) } catch {
+                // No sound track, or an empty one.
+                guard case .noTracks = error else { throw error }
+                audio = nil
+            }
             let (size, transform, rate, formats) = try await video.load(.naturalSize, .preferredTransform, .estimatedDataRate, .formatDescriptions)
             let depth = formats.first.flatMap {
                 CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent) as? Int
             } ?? 8
             loaded = Loaded(asset: asset, video: video, audio: audio, size: size, transform: transform, rate: Double(rate),
-                            tenBit: depth > 8, channels: try await channels(audio))
+                            tenBit: depth > 8)
         } catch let error as MediaError { throw error } catch {
             throw .unreadable(path: source.path, message: error.localizedDescription)
         }
@@ -32,18 +37,9 @@ public enum MediaReverser {
     /// recording, is silent.
     public static func audio(_ source: URL, range: ClosedRange<Double>, usable: ClosedRange<Double>,
                              to destination: URL) async throws(MediaError) {
-        let asset = AVURLAsset(url: source)
-        let found: (track: AVAssetTrack, channels: Int)
-        do {
-            guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw MediaError.noTracks(path: source.path) }
-            found = (track, try await channels(track))
-        } catch let error as MediaError { throw error } catch {
-            throw .unreadable(path: source.path, message: error.localizedDescription)
-        }
-        let input = BlockingTransfer(value: (asset: asset, track: found.track))
-        let channels = found.channels
+        let sound = try await SoundReader.open(source), channels = sound.channels
         try await staged(destination) { (temp, flag) throws(MediaError) in
-            var samples = try reversedSamples(input.value.asset, track: input.value.track, channels: channels, range: range, path: source.path, flag: flag)
+            var samples = try reversedSamples(sound, range: range, flag: flag)
             let frames = samples.count / channels
             for i in 0..<frames where !usable.contains(range.upperBound - (Double(i) + 0.5) / rate) {
                 for c in 0..<channels { samples[i * channels + c] = 0 }
@@ -64,20 +60,14 @@ public enum MediaReverser {
 
     // MARK: - Internals
 
-    private static let rate = 48_000.0
+    private static let rate = SoundReader.rate
     /// Decoded frames held at once: half a second.
     private static let chunk = 0.5
 
     private struct Loaded {
-        let asset: AVURLAsset, video: AVAssetTrack, audio: AVAssetTrack?
+        let asset: AVURLAsset, video: AVAssetTrack, audio: SoundReader?
         let size: CGSize, transform: CGAffineTransform
-        let rate: Double, tenBit: Bool, channels: Int
-    }
-
-    private static func channels(_ track: AVAssetTrack?) async throws -> Int {
-        guard let format = try await track?.load(.formatDescriptions).first,
-              let info = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return 1 }
-        return min(2, max(1, Int(info.mChannelsPerFrame)))
+        let rate: Double, tenBit: Bool
     }
 
     /// Writes to a hidden neighbour first, so an interrupted run never leaves a half-made file in place.
@@ -115,30 +105,15 @@ public enum MediaReverser {
         }
     }
 
-    private static func reversedSamples(_ asset: AVAsset, track: AVAssetTrack, channels: Int, range: ClosedRange<Double>,
-                                        path: String, flag: CancelFlag) throws(MediaError) -> [Float] {
-        let frames = Int(((range.upperBound - range.lowerBound) * rate).rounded())
+    private static func reversedSamples(_ sound: SoundReader, range: ClosedRange<Double>, flag: CancelFlag) throws(MediaError) -> [Float] {
+        let frames = Int(((range.upperBound - range.lowerBound) * rate).rounded()), channels = sound.channels
+        // A little more on both sides: converting the rate is not exact at the very ends of what is read.
+        let margin = 480
+        let forwards = try sound.read(first: Int((range.lowerBound * rate).rounded()) - margin, frames: frames + 2 * margin, flag: flag)
         var samples = [Float](repeating: 0, count: frames * channels)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: AudioPass.pcmSettings(channels: channels))
-        let reader = try reader(asset, output: output, from: max(0, range.lowerBound), to: max(0.001, range.upperBound), path: path)
-        while let buffer = output.copyNextSampleBuffer() {
-            if flag.isCancelled { reader.cancelReading(); throw .io(path: path, message: "cancelled") }
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let count = CMBlockBufferGetDataLength(block) / MemoryLayout<Float>.size
-            var part = [Float](repeating: 0, count: count)
-            let status = part.withUnsafeMutableBytes { raw -> OSStatus in
-                guard let base = raw.baseAddress else { return -1 }
-                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size, destination: base)
-            }
-            guard status == noErr else { throw .unreadable(path: path, message: "CMBlockBuffer copy failed (\(status))") }
-            let first = Int(((CMSampleBufferGetPresentationTimeStamp(buffer).seconds - range.lowerBound) * rate).rounded())
-            for i in 0..<(count / channels) {
-                let at = frames - 1 - (first + i)
-                guard at >= 0, at < frames else { continue }
-                for c in 0..<channels { samples[at * channels + c] = part[i * channels + c] }
-            }
+        for i in 0..<frames {
+            for c in 0..<channels { samples[(frames - 1 - i) * channels + c] = forwards[(margin + i) * channels + c] }
         }
-        if reader.status == .failed { throw .unreadable(path: path, message: reader.error?.localizedDescription ?? "audio decode failed") }
         return samples
     }
 
@@ -157,9 +132,10 @@ public enum MediaReverser {
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: nil)
         writer.add(video)
         var sound: (input: AVAssetWriterInput, samples: [Float])?
-        if let track = source.audio {
-            let samples = try reversedSamples(source.asset, track: track, channels: source.channels, range: range, path: path, flag: flag)
-            var settings = AudioPass.pcmSettings(channels: source.channels)
+        let channels = source.audio?.channels ?? 1
+        if let audio = source.audio {
+            let samples = try reversedSamples(audio, range: range, flag: flag)
+            var settings = AudioPass.pcmSettings(channels: channels)
             settings[AVLinearPCMBitDepthKey] = 16
             settings[AVLinearPCMIsFloatKey] = false
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
@@ -172,11 +148,11 @@ public enum MediaReverser {
 
         // The writer interleaves, so each input is fed whenever it is ready rather than one after the other.
         var fed = 0
-        let slice = 4_800 * source.channels
+        let slice = 4_800 * channels
         func feedSound() throws(MediaError) {
             while let (input, samples) = sound, fed < samples.count, input.isReadyForMoreMediaData {
                 let part = Array(samples[fed..<min(samples.count, fed + slice)])
-                guard let buffer = pcmBuffer(part, channels: source.channels, at: fed / source.channels), input.append(buffer) else { throw failure() }
+                guard let buffer = pcmBuffer(part, channels: channels, at: fed / channels), input.append(buffer) else { throw failure() }
                 fed += part.count
             }
             if let sound, fed >= sound.samples.count, fed != .max { sound.input.markAsFinished(); fed = .max }

@@ -24,7 +24,7 @@ private func runFFmpeg(_ args: [String]) throws {
     #expect(p.terminationStatus == 0)
 }
 
-@Suite struct AudioExtractorTests {
+@Suite(.heavyMedia) struct AudioExtractorTests {
     @Test func wavHeaderIsCanonical() {
         let h = AudioExtractor.wavHeader(dataBytes: 32000)
         #expect(h.count == 44)

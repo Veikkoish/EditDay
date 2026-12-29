@@ -7,7 +7,7 @@ import Testing
 
 /// Place, fades, turn and mirror of V1 clips through the real compositor. Every corner of the recordings has its own colour, so
 /// a turn or a mirror the wrong way shows.
-@Suite(.enabled(if: renderHasFFmpeg)) struct ClipLookRenderTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct ClipLookRenderTests {
     typealias Rig = TransitionRenderTests
 
     final class Footage: Sendable {

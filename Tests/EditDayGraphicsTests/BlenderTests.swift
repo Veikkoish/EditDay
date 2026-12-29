@@ -62,14 +62,16 @@ struct BlenderTests {
         let format = try #require(try await track.load(.formatDescriptions).first)
         let alpha = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_ContainsAlphaChannel) as? Bool ?? false
         #expect(alpha == transparent)
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)])
-        reader.add(output)
-        #expect(reader.startReading())
-        var reds: [Int] = []
-        while let sample = output.copyNextSampleBuffer() {
-            guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
-            reds.append(PixelFrames.withView(buffer) { $0.rgba(160, 120).r } ?? -1)
+        let source = try await AlphaClipReader.Source.load(clip)
+        // Reading waits for the system: on a thread of its own, never on one of Swift's.
+        let reds: [Int] = try await withCheckedThrowingContinuation { done in
+            Thread.detachNewThread {
+                done.resume(with: Result {
+                    var reds: [Int] = []
+                    try AlphaClipReader.decode(source) { _, buffer in reds.append(PixelFrames.withView(buffer) { $0.rgba(160, 120).r } ?? -1) }
+                    return reds
+                })
+            }
         }
         // Premultiplied: half-transparent red is stored at half its brightness.
         let share = transparent ? 0.5 : 1

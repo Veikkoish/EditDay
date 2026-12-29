@@ -24,6 +24,8 @@ final class PlaybackController {
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var seekQueue = PlaybackSeekQueue()
+    /// After a jump, until its picture is sure to come.
+    @ObservationIgnored private var settling: Task<Void, Never>?
     /// While an edge is trimmed the player shows the frame at that edge; `time` (the playhead) stays put.
     private(set) var isTrimming = false
     @ObservationIgnored private var trimItem: PreviewItem?
@@ -61,7 +63,7 @@ final class PlaybackController {
             forInterval: CMTime(value: 1, timescale: 30), queue: .main
         ) { [weak self] t in
             MainActor.assumeIsolated {
-                guard let self, self.hasItem, !self.isTrimming, !self.seekQueue.isSeeking else { return }
+                guard let self, self.hasItem, !self.isTrimming, !self.seekQueue.isSeeking, self.settling == nil || self.player.rate != 0 else { return }
                 self.time = t.seconds.isFinite ? t.seconds : 0
                 self.isAtEnd = self.duration > 0 && self.time >= self.duration && self.player.rate == 0
                 self.isPlaying = self.player.rate != 0
@@ -212,13 +214,30 @@ final class PlaybackController {
     }
 
     private func performSeek(_ request: PlaybackSeekQueue.Request) {
+        stopSettling()
         let tolerance = request.precise ? CMTime.zero : cm(0.1)
         player.seek(to: cm(request.time), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                if let next = self.seekQueue.complete(id: request.id) { self.performSeek(next) }
+                if let next = self.seekQueue.complete(id: request.id) { self.performSeek(next) } else if !self.seekQueue.isSeeking { self.settle(at: self.cm(request.time)) }
             }
         }
+    }
+
+    /// Makes sure that the picture of where a paused player jumped to comes.
+    private func settle(at time: CMTime) {
+        settling?.cancel()
+        guard player.rate == 0, let shown = trimItem ?? item else { return }
+        settling = Task { [weak self] in
+            guard let self else { return }
+            await shown.settle(self.player, at: time)
+            if !Task.isCancelled { self.settling = nil }
+        }
+    }
+
+    private func stopSettling() {
+        settling?.cancel()
+        settling = nil
     }
 
     // MARK: - Trimming
@@ -273,6 +292,7 @@ final class PlaybackController {
     }
 
     private func resetSeeks() {
+        stopSettling()
         seekQueue.reset()
         player.currentItem?.cancelPendingSeeks()
     }

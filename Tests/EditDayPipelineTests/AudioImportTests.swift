@@ -4,7 +4,7 @@ import EditDayCore
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct AudioImportTests {
+@Suite(.heavyMedia) struct AudioImportTests {
     @Test func importedAndLegacyAudioExtendTheSequence() async throws {
         let fixture = try SessionFixture()
         defer { withExtendedLifetime(fixture) {} }

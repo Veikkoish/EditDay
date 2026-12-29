@@ -6,7 +6,7 @@ import Foundation
 import Testing
 @testable import EditDayPipeline
 
-@Suite struct ExportChecksTests {
+@Suite(.heavyMedia) struct ExportChecksTests {
     private func kinds(_ f: SessionFixture) throws -> [ExportIssue.Kind] { try ExportChecks.run(projectDir: f.dir).issues.map(\.kind) }
 
     /// The export draws graphics again, so what the preview shows can differ.

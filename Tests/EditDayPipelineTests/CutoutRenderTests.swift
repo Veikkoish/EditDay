@@ -48,7 +48,7 @@ private struct SolidBackground: LayerProvider {
     }
 }
 
-@Suite(.serialized) struct CutoutRenderTests {
+@Suite(.heavyMedia, .serialized) struct CutoutRenderTests {
     /// 2 s 128×72 testsrc2 with a -90 display rotation (like SIM), upright 72×128.
     static func rotatedSource(in dir: URL) throws -> URL {
         let flat = dir.appendingPathComponent("flat.mp4"), rotated = dir.appendingPathComponent("rotated.mp4")

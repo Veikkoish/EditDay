@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import EditDayCore
+@testable import EditDayMedia
 import Foundation
 import Testing
 import VideoToolbox
@@ -8,7 +9,7 @@ import VideoToolbox
 
 /// Phones record HDR by default. It must look the same in stills, exports and the files made from it. The proxy comes from Apple's own
 /// converter, and being Rec.709 beside an HDR overlay it also covers mixed footage.
-@Suite struct HDRFootageTests {
+@Suite(.heavyMedia) struct HDRFootageTests {
     @Test(.enabled(if: hasFFmpeg), arguments: [false, true])
     func stillsExportsProxiesAndReversedClipsAgreeOnHDRFootage(dolbyVision: Bool) async throws {
         let f = try SessionFixture()
@@ -94,9 +95,57 @@ import VideoToolbox
         player.play()
         try await collect(5)
         player.pause()
-        await player.seek(to: CMTime(seconds: 1.5, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let place = CMTime(seconds: 1.5, preferredTimescale: 600)
+        await player.seek(to: place, toleranceBefore: .zero, toleranceAfter: .zero)
+        // As the app does it: without this the player lost that frame about once in 50 times under load, for good.
+        await preview.settle(player, at: place)
         try await collect(1)
         return frames
+    }
+
+    /// A paused player that never asked for the picture of where it jumped to is made to; one that did is left alone.
+    @Test @MainActor func aJumpAlwaysBringsItsPicture() async throws {
+        let f = try SessionFixture()
+        defer { withExtendedLifetime(f) {} }
+        try await WideFilm.write(to: f.dir.appendingPathComponent("media/a.mov"), seconds: 3)
+        try f.store.mutate(command: "test") { p in
+            p.sources = [Source(id: "a", mediaId: "sha256:x", path: "media/a.mov", role: .talent, duration: 3)]
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 3)]
+            return "setup"
+        }
+        let preview = try await PreviewBuilder.makePlayerItem(try await ProjectSession.open(f.dir, watch: false))
+        // Nothing is drawn for nobody.
+        preview.playerItem.add(AVPlayerItemVideoOutput(pixelBufferAttributes: nil))
+        let player = AVPlayer(playerItem: preview.playerItem), place = CMTime(seconds: 1.5, preferredTimescale: 600)
+        let deadline = ContinuousClock.now + .seconds(60)
+        while preview.playerItem.status != .readyToPlay, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        await player.seek(to: place, toleranceBefore: .zero, toleranceAfter: .zero)
+        _ = await preview.settle(player, at: place, patience: .seconds(30))
+        #expect(await preview.settle(player, at: place) == false)
+        // What a lost picture looks like: the last one drawn is of another place.
+        DrawnFrames.note(preview.renderID, at: 0.2)
+        #expect(await preview.settle(player, at: place, patience: .milliseconds(40)))
+        while DrawnFrames.frame(preview.renderID)?.time != 1.5, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(DrawnFrames.frame(preview.renderID)?.time == 1.5 && player.currentTime().seconds == 1.5)
+        // The other way: the new place is drawn, over the footage of the old one.
+        DrawnFrames.note(preview.renderID, at: 1.5, footage: [1: 0.2])
+        #expect(DrawnFrames.frame(preview.renderID)?.isOld == true)
+        #expect(await preview.settle(player, at: place))
+        while DrawnFrames.frame(preview.renderID)?.isOld != false, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(DrawnFrames.frame(preview.renderID)?.time == 1.5 && DrawnFrames.frame(preview.renderID)?.isOld == false)
+    }
+
+    /// Footage of 24 frames a second in a video of 30 is up to a frame behind; the same picture after a step of one frame is not right.
+    @Test func whatOldFootageIs() {
+        let id = UUID()
+        DrawnFrames.watch(id)
+        defer { DrawnFrames.remove(id) }
+        func isOld(_ time: Double, _ footage: Double) -> Bool? {
+            DrawnFrames.note(id, at: time, footage: [1: footage])
+            return DrawnFrames.frame(id)?.isOld
+        }
+        #expect(isOld(1, 1) == false && isOld(1.0 + 1.0 / 30, 1) == true && isOld(1.0 + 1.0 / 30, 1.0 + 1.0 / 30) == false)
+        #expect(isOld(2, 2 - 1.0 / 40) == false && isOld(3, 2) == true && isOld(1, 3) == true)
     }
 
     /// Encodes `url` again as an iPhone would: HLG with Dolby Vision 8.4 metadata.
@@ -118,9 +167,11 @@ import VideoToolbox
         reader.startReading()
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
-        while let sample = output.copyNextSampleBuffer() {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
-            input.append(sample)
+        try await withTaskExecutorPreference(ReaderThreads.shared) {
+            while let sample = output.copyNextSampleBuffer() {
+                while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+                input.append(sample)
+            }
         }
         input.markAsFinished()
         await writer.finishWriting()

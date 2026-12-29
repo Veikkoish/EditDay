@@ -7,7 +7,7 @@ import Testing
 import UniformTypeIdentifiers
 @testable import EditDayPipeline
 
-@Suite struct BackgroundTests {
+@Suite(.heavyMedia) struct BackgroundTests {
     let f: SessionFixture
     let templates: URL
     let renderer = FakeMotionRenderer()

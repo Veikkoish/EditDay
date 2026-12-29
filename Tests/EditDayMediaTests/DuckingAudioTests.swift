@@ -5,7 +5,7 @@ import Testing
 @testable import EditDayMedia
 
 /// Ducking and volume points as they are heard. The sound is one steady level, so every sample shows the gain it got.
-@Suite struct DuckingAudioTests {
+@Suite(.heavyMedia) struct DuckingAudioTests {
     private static let level: Float = 0.5
     private static let seconds = 12.0
 

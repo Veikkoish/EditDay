@@ -8,7 +8,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// The highlighted word and keywords through the session, `eday` and the whole render.
-@Suite struct CaptionAnimationTests {
+@Suite(.heavyMedia) struct CaptionAnimationTests {
     /// Captions "hello there" (0.5–1.4 s), "friend", "second part here", "now" over the footage, drawn in red and green to find them.
     private static func fixture(video: Bool = false, _ change: @escaping (inout Project) -> Void = { _ in }) throws -> SessionFixture {
         let f = try SessionFixture(video: video)

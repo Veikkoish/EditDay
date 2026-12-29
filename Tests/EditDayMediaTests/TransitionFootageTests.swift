@@ -7,7 +7,7 @@ import Testing
 
 /// A transition draws each clip as a plain cut draws it, whatever the clip is. While two clips dissolve, the picture must
 /// be the plain cut's own frames mixed: the moving side at its time, the other side on its frame at the join.
-@Suite(.enabled(if: renderHasFFmpeg)) struct TransitionFootageTests {
+@Suite(.heavyMedia, .enabled(if: renderHasFFmpeg)) struct TransitionFootageTests {
     final class Footage: Sendable {
         let dir: URL, moving: URL, hdr: URL, turned: URL
         init() throws {

@@ -7,7 +7,7 @@ import Testing
 @testable import EditDayPipeline
 
 /// Freeze frames through the session, `eday` and the whole render.
-@Suite struct FreezeFrameTests {
+@Suite(.heavyMedia) struct FreezeFrameTests {
     @Test func oneUndoStepEach() async throws {
         let f = try TransitionTests.fixture()
         defer { withExtendedLifetime(f) {} }
