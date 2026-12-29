@@ -50,6 +50,14 @@ A horizontal recording shows its middle in a vertical video. Select the clip and
 
 **Punch in** shows a clip a little closer, about the face, so that a jump cut looks meant. **All Clips → Punch In on Jump Cuts** does it for every other jump cut of a recording, **Remove Punch-Ins** takes them all away; each is one undo step. After more cutting, choose it again to put the pattern right. **Closer** sets how much. It never goes so close that the picture gets soft, and it leaves clips with a zoom of their own alone; the section says so. Command: `eday punch`.
 
+## Creator styles
+
+A style is how you edit: pacing, shape, framing, transitions, captions, overlay animations, color and sound. **Project → Save as Style…** (or `eday style save "My style"`) takes it from a finished video. Only rules are kept, never clips, words or media, and what the video does not show clearly is left out.
+
+**Project → Edit in Style…** (or `eday style apply`, or telling the agent "edit this in my style") shows what a style contains, with a switch for each part. It is also offered on the timeline when there is footage but nothing on it yet. Such footage is put on the timeline in the order it was added, transcribed on this Mac and cut in the style's pacing, then gets the looks. A video that is already edited keeps its cuts and shape; switch on **Pacing** (`--recut`) to cut it again. **Undo** takes the edit back in one step; the transcript stays. Afterwards you see what was applied, what was not, and why.
+
+The first style is "my style" by itself. With several, choose **Default** in the sheet, or `eday style default <name>`. Styles are small files in `~/.editday/styles/`.
+
 ## Shape and frame rate of the video
 
 A new project asks for its shape: **9:16** (default), **4:5**, **1:1** or **16:9**. The button on the lower left of the preview (**9:16 · 30**) changes it later. It first says what will change: graphics are drawn again, crops get the new shape around the same middle, a split screen goes side by side in a wide video, and captions keep their size and move into the free part of the picture. Nothing moves in time, and it is one undo step. The phone previews and safe zones are for 9:16; other shapes show the video alone.

@@ -78,10 +78,40 @@ public struct PlanRoughcut: Sendable {
                 throw .user("Project already edited or transcript changed. Reload before making a rough cut.")
             }
         }
-        // Its gaps can be speech that was cut away, which planning from the recording would bring back.
-        if transcript.followsTimeline {
-            return try await runTimeline(transcript, snapshot: snapshot, dryRun: dryRun, projectDir: projectDir)
+        let plan = try await self.plan(project, transcript: transcript, projectDir: projectDir)
+        var summary = plan.summary
+        summary.dryRun = dryRun
+        if !dryRun, transcript.followsTimeline ? plan.summary.removedSeconds > 0 : true {
+            let updated = plan.project, line = "\(counted(updated.cuts.count, "cut")), kept \(Format.number(plan.playing, 1)) s"
+            summary.version = try wrapStore { () throws(StoreError) in
+                try store.mutate(command: "roughcut") { p in
+                    guard p == project, expected == nil || (try? store.loadSnapshot()).map(EditBase.init) == expected, initialProject == nil ||
+                        (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
+                        throw PipelineError.user("Project changed while cutting. Reload and retry.")
+                    }
+                    p = updated
+                    return line
+                }
+            }.version
         }
+        return summary
+    }
+}
+
+extension PlanRoughcut {
+    /// A project after a rough cut, not saved yet.
+    struct Plan: Sendable {
+        var project: Project
+        var summary: RoughcutSummary
+        /// Seconds left on the timeline.
+        var playing: Double
+    }
+
+    /// Works out the cuts of `project`, which need not be the saved one. `pacing` nil = the calm default.
+    func plan(_ project: Project, transcript: WordTranscript, pacing: StylePacing? = nil, projectDir: URL) async throws(PipelineError) -> Plan {
+        let usual = RoughcutOptions(language: transcript.spoken), options = pacing?.applied(to: usual) ?? usual
+        // Its gaps can be speech that was cut away, which planning from the recording would bring back.
+        if transcript.followsTimeline { return await planTimeline(project, transcript, options: options, projectDir: projectDir) }
         let src: Source
         if let id = transcript.source, let found = project.sources.first(where: { $0.id == id }) {
             src = found
@@ -106,41 +136,28 @@ public struct PlanRoughcut: Sendable {
                 + "Run eday transcribe --timeline first, then rough cut the timeline as it is.")
         }
         let silences = try await silences(of: src, projectDir: projectDir)
-
         let result = EditDayCore.Roughcut.plan(
-            words: transcript.words, silences: silences, sourceId: src.id, sourceDuration: src.duration,
-            options: RoughcutOptions(language: transcript.spoken))
+            words: transcript.words, silences: silences, sourceId: src.id, sourceDuration: src.duration, options: options)
         var byReason: [String: Double] = [:]
         for r in result.removed { byReason[r.reason.rawValue, default: 0] += r.duration }
-        let texts = result.retakes.prefix(3).map { info -> String in
-            let text = TextPieces.join(info.droppedWords.compactMap { transcript.words.indices.contains($0) ? transcript.words[$0].text : nil })
+        var planned = project
+        PrecisionPicture.replaceCuts(&planned, with: result.cuts, duration: src.duration)
+        return Plan(project: planned, summary: RoughcutSummary(
+            source: src.id, keptSeconds: result.keptDuration, removedSeconds: result.removedDuration,
+            removedByReason: byReason, cuts: result.cuts.count, retakes: result.retakes.count,
+            retakeTexts: Self.texts(result.retakes, transcript.words), dryRun: true, version: nil,
+            silenceDetectorUnreliable: result.silenceDetectorUnreliable,
+            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: planned)), playing: result.keptDuration)
+    }
+
+    /// Up to three dropped attempts.
+    private static func texts(_ retakes: [RetakeInfo], _ words: [Word]) -> [String] {
+        retakes.prefix(3).map { info in
+            let text = TextPieces.join(info.droppedWords.compactMap { words.indices.contains($0) ? words[$0].text : nil })
             return text.count > 70 ? String(text.prefix(67)) + "..." : text
         }
-        var version: Int?, planned = project
-        PrecisionPicture.replaceCuts(&planned, with: result.cuts, duration: src.duration)
-        if !dryRun {
-            let cuts = result.cuts
-            let updated = try wrapStore { () throws(StoreError) in
-                try store.mutate(command: "roughcut") { p in
-                    guard p == project, (expected == nil || (try? store.loadSnapshot()).map(EditBase.init) == expected), initialProject == nil ||
-                        (try? Data(contentsOf: wordsURL)).map(ProjectSnapshot.digest(of:)) == wordsDigest else {
-                        throw PipelineError.user("Project changed while cutting. Reload and retry.")
-                    }
-                    PrecisionPicture.replaceCuts(&p, with: cuts, duration: src.duration)
-                    return "\(counted(cuts.count, "cut")), kept \(Format.number(result.keptDuration, 1)) s"
-                }
-            }
-            version = updated.version
-        }
-        return RoughcutSummary(
-            source: src.id, keptSeconds: result.keptDuration, removedSeconds: result.removedDuration,
-            removedByReason: byReason, cuts: result.cuts.count, retakes: result.retakes.count, retakeTexts: texts,
-            dryRun: dryRun, version: version, silenceDetectorUnreliable: result.silenceDetectorUnreliable,
-            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: planned))
     }
-}
 
-extension PlanRoughcut {
     func silences(of source: Source, projectDir: URL) async throws(PipelineError) -> [ClosedRange<Double>] {
         let wav = projectDir.appendingPathComponent("derived/audio/\(source.id).wav")
         if !FileManager.default.fileExists(atPath: wav.path) {
@@ -150,40 +167,24 @@ extension PlanRoughcut {
     }
 
     /// Cuts what the timeline plays now, every recording on it included.
-    private func runTimeline(_ transcript: WordTranscript, snapshot: ProjectSnapshot, dryRun: Bool,
-                             projectDir: URL) async throws(PipelineError) -> RoughcutSummary {
-        let project = snapshot.project, cuts = TimelineBuilder.effectiveCuts(project)
+    private func planTimeline(_ project: Project, _ transcript: WordTranscript, options: RoughcutOptions, projectDir: URL) async -> Plan {
+        let cuts = TimelineBuilder.effectiveCuts(project)
         var silences: [String: [ClosedRange<Double>]] = [:]
         let speaking = Set(transcript.words.compactMap { $0.source ?? transcript.source })
         for source in project.sources where speaking.contains(source.id) {
             // A camera without sound says nothing about pauses, so none are cut there.
             silences[source.id] = (try? await self.silences(of: source, projectDir: projectDir)) ?? []
         }
-        let plan = TimelineRoughcut.plan(words: transcript, project: project, silences: silences, options: RoughcutOptions(language: transcript.spoken))
+        let plan = TimelineRoughcut.plan(words: transcript, project: project, silences: silences, options: options)
         let removedSeconds = plan.removed.reduce(0) { $0 + $1.duration }
         var updated = project
         TimelineRoughcut.apply(plan.removed, to: &updated)
-        var version: Int?
-        if !dryRun, !plan.removed.isEmpty {
-            let kept = TimelineMap(cuts: updated.cuts).duration, count = updated.cuts.count
-            version = try wrapStore { () throws(StoreError) in
-                try ProjectStore(directory: projectDir).mutate(command: "roughcut") { p in
-                    guard p == project else { throw PipelineError.user("Project changed while cutting. Reload and retry.") }
-                    p = updated
-                    return "\(counted(count, "cut")), kept \(Format.number(kept, 1)) s"
-                }
-            }.version
-        }
-        let texts = plan.retakes.prefix(3).map { info in
-            let text = TextPieces.join(plan.words[info.droppedWords].map(\.text))
-            return text.count > 70 ? String(text.prefix(67)) + "..." : text
-        }
-        return RoughcutSummary(
+        return Plan(project: updated, summary: RoughcutSummary(
             source: "timeline", keptSeconds: TimelineMap(cuts: cuts).duration - removedSeconds, removedSeconds: removedSeconds,
             removedByReason: Dictionary(plan.removed.map { ($0.reason.rawValue, $0.duration) }, uniquingKeysWith: +),
-            cuts: updated.cuts.count, retakes: plan.retakes.count, retakeTexts: texts, dryRun: dryRun, version: version,
+            cuts: updated.cuts.count, retakes: plan.retakes.count, retakeTexts: Self.texts(plan.retakes, plan.words), dryRun: true, version: nil,
             silenceDetectorUnreliable: plan.silenceDetectorUnreliable,
-            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: updated))
+            removedOverlays: RoughcutSummary.overlays(of: project, missingIn: updated)), playing: TimelineMap(cuts: updated.cuts).duration)
     }
 }
 

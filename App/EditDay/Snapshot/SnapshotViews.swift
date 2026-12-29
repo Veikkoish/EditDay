@@ -23,6 +23,8 @@ enum SnapshotKind: String, CaseIterable {
     case shortcuts
     /// Asking for the name and shape of a project (`--native`), and changing the shape (`--select 1:1` or `60`).
     case newProject = "new-project", format
+    /// Editing in a creator style (`--native`, `--select save`, `report` or `empty`).
+    case creatorStyle = "creator-style"
     case style
     case publishInstagram = "publish-instagram"
     case publishTikTok = "publish-tiktok"
@@ -243,6 +245,7 @@ enum SnapshotKind: String, CaseIterable {
         case .agent, .windowAgent:
             return try await agent(model, paths: paths, time: time, select: select)
         case .inbox: return Self.inbox(select)
+        case .creatorStyle: return Self.styles(model, select)
         case .windowFull:
             return try await window(model, paths: paths, size: (1512, 945), libraryOpen: true, tall: false, time: time)
         case .timelineTall:

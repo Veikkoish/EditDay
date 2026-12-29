@@ -17,10 +17,13 @@ extension Transcribe {
 
     /// Each word is anchored to the V1 clip playing under it, so captions follow later cuts. Replaces the
     /// transcript and the captions generated from the old one; word fixes and captions the user added stay.
-    public func runTimeline(engine: String? = nil, language: SpeechLanguage? = nil, projectDir: URL,
+    /// `clips`: listens to these on V1 instead, before they are put there.
+    public func runTimeline(engine: String? = nil, language: SpeechLanguage? = nil, clips: [Cut]? = nil, projectDir: URL,
                             progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> TranscribeSummary {
         let store = ProjectStore(directory: projectDir)
-        let project = try wrapStore { () throws(StoreError) in try store.load() }
+        var played = try wrapStore { () throws(StoreError) in try store.load() }
+        if let clips { (played.cuts, played.timelineCleared) = (clips, nil) }
+        let project = played
         let config = try wrapStore { () throws(StoreError) in try Config.load(paths: paths) }
         let inputs = try RenderInputs.load(project: project, projectDir: projectDir)
         guard !inputs.detailed.map.entries.isEmpty else {

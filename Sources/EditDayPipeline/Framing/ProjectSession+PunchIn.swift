@@ -48,13 +48,8 @@ extension ProjectSession {
         for id in ids ?? [] where !content.timeline.segments.contains(where: { $0.cutID == id }) { throw .user("No clip \(id) on V1.") }
         var result = PunchInResult(snapshot: snapshot)
         let clips = content.timeline.segments.filter { ids?.contains($0.cutID ?? "") ?? true }
-        var next: [String: PunchIn?] = [:]
-        if change == .off {
-            for clip in clips { next[clip.cutID ?? ""] = .some(nil) }
-        } else {
-            let limits = try await closest(change, clips: clips, ids: ids, progress: progress)
-            (next, result) = try planned(change, clips: clips, ids: ids, limits: limits, result)
-        }
+        let next: [String: PunchIn?]
+        (next, result) = try await Self.punchIns(ids, change, on: content, result, progress: progress)
         let wanted = next, sources = Dictionary(clips.map { ($0.cutID ?? "", $0.sourceId) }, uniquingKeysWith: { a, _ in a })
         let count = result.closer.count
         // Nothing to change because the recording allows no more: say that, not that all is as asked.
@@ -75,8 +70,17 @@ extension ProjectSession {
         return result
     }
 
+    /// Works out punch-ins on a timeline that need not be the saved one, after looking for faces.
+    static func punchIns(_ ids: [String]?, _ change: PunchInChange, on content: SessionContent, _ start: PunchInResult,
+                         progress: (@Sendable (Double) -> Void)?) async throws(PipelineError) -> ([String: PunchIn?], PunchInResult) {
+        let clips = content.timeline.segments.filter { ids?.contains($0.cutID ?? "") ?? true }
+        if change == .off { return (Dictionary(clips.map { ($0.cutID ?? "", nil) }, uniquingKeysWith: { a, _ in a }), start) }
+        let limits = try await closest(change, on: content, clips: clips, ids: ids, progress: progress)
+        return try planned(change, on: content, clips: clips, ids: ids, limits: limits, start)
+    }
+
     /// How close each recording may be shown, after looking for faces in those that need it.
-    private func closest(_ change: PunchInChange, clips: [RenderTimeline.Segment], ids: [String]?,
+    private static func closest(_ change: PunchInChange, on content: SessionContent, clips: [RenderTimeline.Segment], ids: [String]?,
                          progress: (@Sendable (Double) -> Void)?) async throws(PipelineError) -> [String: Double] {
         let inputs = content.inputs
         guard let dir = inputs.projectDir else { throw .user("no project folder") }
@@ -104,7 +108,7 @@ extension ProjectSession {
         return out
     }
 
-    private func planned(_ change: PunchInChange, clips: [RenderTimeline.Segment], ids: [String]?, limits: [String: Double],
+    private static func planned(_ change: PunchInChange, on content: SessionContent, clips: [RenderTimeline.Segment], ids: [String]?, limits: [String: Double],
                          _ start: PunchInResult) throws(PipelineError) -> ([String: PunchIn?], PunchInResult) {
         var result = start, next: [String: PunchIn?] = [:]
         let inputs = content.inputs, soft = Set(limits.filter { $0.value < PunchIn.range.lowerBound }.keys)

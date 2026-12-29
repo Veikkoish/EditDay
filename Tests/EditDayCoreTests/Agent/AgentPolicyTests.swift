@@ -21,6 +21,7 @@ import Testing
         "eday transition set --all --kind dissolve", "eday reframe --all", "eday fit --all --blur", "eday split c3 top --share 0.4", "eday punch alternate --all",
         "eday todo add \"It can't export to ../x; add a 'folder' setting\"", "eday todo add '~/Movies as the default folder'", "eday todo list",
         "eday captions translate fi '0=Hei siellä!' '1='", "eday captions translate fr \"0=l'avion\"",
+        "eday style apply", "eday style apply 'My style' --without color", "eday style save Mine", "eday style list",
         "eday captions show original", "eday subtitles --language fi --vtt",
         "eday grade lut assets/film.cube video --amount 0.5",
         "eday cover set 3.2", "eday cover export --out renders/cover.png",
@@ -43,6 +44,7 @@ import Testing
         "eday blender add m.blend --shot custom --script assets/a.py", "eday grade save-look Warm --replace", "eday grade --replace save-look Warm",
         "eday cover export --out /tmp/a.jpg", "eday cover export --out renders/a.mp4", "eday render --out renders/a.png",
         "eday grade lut /outside/film.cube", "eday grade lut ~/film.cube video",
+        "eday style delete Mine", "eday style default Mine", "eday style save Mine --replace", "eday style",
         "eday assets search --source brave -- --help", "eday ingest -- /outside/a.mov -h",
         "eday set c1 image=/etc/passwd", "eday motion add --values-file ../x.json", "eday audio mix --set @/tmp/a.json", "eday ingest /Volumes/Card/a.mov",
     ])

@@ -57,19 +57,7 @@ extension ProjectSession {
         let asked = cuts.filter { ids?.contains($0.id) ?? true }
         var result = FaceFramingResult(snapshot: snapshot), wanted: [Cut] = []
         if on {
-            guard let dir = inputs.projectDir else { throw .user("no project folder") }
-            let open = asked.filter { FaceFraming.fills($0.source, $0.orientation, inputs, measured: false) != true }
-            var sources: [String] = []
-            for cut in open where !sources.contains(cut.source) { sources.append(cut.source) }
-            for (n, source) in sources.enumerated() {
-                guard let file = FaceCache.file(source, inputs) else { continue }
-                let count = Double(sources.count)
-                let track = try await FaceCache.measure(file, projectDir: dir) { progress?((Double(n) + $0) / count) }
-                let clips = open.filter { $0.source == source && FaceFraming.fills(source, $0.orientation, inputs, measured: true) != true }
-                if track.speaker.isEmpty { result.nobody += clips.map(\.id) } else { wanted += clips }
-            }
-            let used = Set(result.nobody + wanted.map(\.id))
-            result.fills = asked.map(\.id).filter { !used.contains($0) }
+            wanted = try await Self.followable(asked, inputs, &result, progress: progress)
             guard !wanted.isEmpty else {
                 throw .user(result.nobody.isEmpty ? "The picture has the shape of the video already, so there is nothing to reframe."
                     : "No face was found, so the middle of the picture stays in the frame.")
@@ -91,6 +79,27 @@ extension ProjectSession {
             return on ? "Face kept in the frame: \(counted(targets.count, "clip"))" : "Middle of the picture again: \(counted(targets.count, "clip"))"
         }
         return result
+    }
+}
+
+extension ProjectSession {
+    /// Those of `cuts` that can go with a face, after looking for one in their files. Notes the others in `result`.
+    static func followable(_ cuts: [Cut], _ inputs: RenderInputs, _ result: inout FaceFramingResult,
+                           progress: (@Sendable (Double) -> Void)?) async throws(PipelineError) -> [Cut] {
+        guard let dir = inputs.projectDir else { throw .user("no project folder") }
+        let open = cuts.filter { FaceFraming.fills($0.source, $0.orientation, inputs, measured: false) != true }
+        var sources: [String] = [], wanted: [Cut] = []
+        for cut in open where !sources.contains(cut.source) { sources.append(cut.source) }
+        for (n, source) in sources.enumerated() {
+            guard let file = FaceCache.file(source, inputs) else { continue }
+            let count = Double(sources.count)
+            let track = try await FaceCache.measure(file, projectDir: dir) { progress?((Double(n) + $0) / count) }
+            let clips = open.filter { $0.source == source && FaceFraming.fills(source, $0.orientation, inputs, measured: true) != true }
+            if track.speaker.isEmpty { result.nobody += clips.map(\.id) } else { wanted += clips }
+        }
+        let used = Set(result.nobody + wanted.map(\.id))
+        result.fills = cuts.map(\.id).filter { !used.contains($0) }
+        return wanted
     }
 }
 

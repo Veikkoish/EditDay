@@ -26,6 +26,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Subtitle files in (`eday subtitles import`, Captions > Subtitle File) | Core `Text/SubtitleParser` (untrusted file), `Timeline/SubtitleImport` (manual cards, or a translation by time) | Pipeline `Session/ProjectSession+SubtitleImport`; App `SubtitleImportMenu`; ADR 0058 |
 | Caption wording, grouping, corrections | Core `Text/` | Pipeline `Speech/` |
 | Caption look | Graphics, Core `Style/` | Media `Render/` |
+| Creator styles (`eday style`, Save as Style…, Edit in Style…) | Core `Style/CreatorStyle` + `StyleRules` (the file), `Style/StyleReader` (rules from a finished video) | Pipeline `Styles/` (`StyleLibrary` = files and default, `ApplyStyle` + `+Parts`, `StyleSummary` = in words), `PlanRoughcut.plan(pacing:)`, `Transcribe.runTimeline(clips:)`; App `StylesModel`, `Views/StyleSheets`; ADR 0060 |
 | Clip speed | Core `Timeline/ClipSpeedEditing` (later clips, overlays and captions follow the footage) | Pipeline `Session/ProjectSession+Picture` |
 | Cuts, roughcut, timeline math | Core `Timeline/` | Pipeline `Render/PlanRoughcut` (one recording, or the timeline via Core `TimelineRoughcut`), `Render/ApplyCutList` (explicit cut list + linked recording) |
 | Transcribing the edited timeline | Core `Timeline/TimelineTranscript` (each `Word.source` names its clip) | Pipeline `Speech/TranscribeTimeline`, Media `Render/TimelineAudio` |

@@ -71,6 +71,7 @@ public struct AgentPolicy: Sendable {
         if name == "grade", arguments.contains("save-look"), arguments.contains("--replace") {
             return .ask("It wants to replace a saved look, which every project can use. This cannot be undone.")
         }
+        if name == "style", arguments.contains("--replace") { return .ask("It wants to replace a saved style. This cannot be undone.") }
         for out in Self.values(of: "--out", in: arguments) {
             // Exports replace what is there, so they stay where exports go.
             let url = resolve(out), renders = project.appendingPathComponent("renders")
@@ -95,11 +96,13 @@ public struct AgentPolicy: Sendable {
         "assets": .only(["search", "fetch"]),
         "broll": .any,
         "todo": .only(["add", "list"]),
+        "style": .only(["list", "show", "save", "apply"]),
     ]
 
     private static let reasons = [
         "inbox": "It wants to use your server.", "publish": "Publishing always asks.", "open": "It wants to open another project.", "new": "It wants to make a new project.",
         "motion gc": "Deleting files always asks.", "blender gc": "Deleting files always asks.",
+        "style delete": "It wants to delete a saved style. This cannot be undone.", "style default": "It wants to change which style is yours.",
         "blender make": "It wants to run its own script in Blender.", "blender edit": "It wants to run its own script in Blender.",
     ]
 

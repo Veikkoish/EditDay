@@ -42,6 +42,7 @@ final class ProjectModel {
     /// Voice-over recording; lives here so a take survives switching tabs.
     let voice = VoiceRecording()
     let timeline = TimelineModel()
+    let styles = StylesModel()
     var previewProxyBusy = false
     @ObservationIgnored var previewProxyTask: Task<Void, Never>?
 
@@ -147,6 +148,7 @@ final class ProjectModel {
         model.suggestions = EditorSuggestions.list(state.content)
         model.previewMode = PreviewMode(rawValue: UserDefaults.standard.string(forKey: "defaultPreviewMode") ?? "reels") ?? .reels
         model.timeline.project = model
+        model.styles.project = model
         model.color.attach(to: model)
         model.stabilizer.project = model
         model.framing.project = model

@@ -116,6 +116,7 @@ struct ContentView: View {
         }
         .id(project.directory.path)
         .sheet(isPresented: Bindable(project).showExport) { ExportSheet(model: project) }
+        .modifier(StyleSheets(model: project.styles, project: project.content.inputs.project))
     }
 
     /// Below `EditorLayout.columnBreakpoint` an open library floats over the left panel.

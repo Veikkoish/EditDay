@@ -16,6 +16,8 @@ public struct Config: Codable, Sendable, Equatable {
     public var speechEngine: String
     /// Language spoken in new projects (`SpeechLanguage.stored`). Nil = English.
     public var speechLanguage: String?
+    /// The creator style meant by "my style" (`CreatorStyle.id`). Nil = the only one there is.
+    public var defaultStyle: String?
     /// Minimum `ScriptMatcher` score to link a script.
     public var scriptMatchThreshold: Double
     public var extras: [String: JSONValue]
@@ -32,7 +34,7 @@ public struct Config: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, speechLanguage, scriptMatchThreshold
+        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, speechLanguage, scriptMatchThreshold, defaultStyle
     }
 
     public init(from decoder: any Decoder) throws {
@@ -43,6 +45,7 @@ public struct Config: Codable, Sendable, Equatable {
         budgets = try c.decodeIfPresent([String: Double].self, forKey: .budgets) ?? [:]
         speechEngine = try c.decodeIfPresent(String.self, forKey: .speechEngine) ?? Config.defaultSpeechEngine
         speechLanguage = try c.decodeIfPresent(String.self, forKey: .speechLanguage)
+        defaultStyle = try c.decodeIfPresent(String.self, forKey: .defaultStyle)
         scriptMatchThreshold =
             try c.decodeIfPresent(Double.self, forKey: .scriptMatchThreshold) ?? Config.defaultScriptMatchThreshold
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
@@ -56,6 +59,7 @@ public struct Config: Codable, Sendable, Equatable {
         try c.encode(budgets, forKey: .budgets)
         try c.encode(speechEngine, forKey: .speechEngine)
         try c.encodeIfPresent(speechLanguage, forKey: .speechLanguage)
+        try c.encodeIfPresent(defaultStyle, forKey: .defaultStyle)
         try c.encode(scriptMatchThreshold, forKey: .scriptMatchThreshold)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }

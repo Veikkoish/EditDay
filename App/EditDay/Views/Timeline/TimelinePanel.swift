@@ -138,6 +138,7 @@ struct TimelinePanel: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
             }
+            .overlay { StyleOffer(model: model.styles) }
         }
         .frame(minHeight: limits.min, idealHeight: limits.ideal, maxHeight: limits.max)
         .background(Surface.canvas)

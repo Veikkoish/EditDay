@@ -1,6 +1,6 @@
 ---
 name: editday
-description: Edit Fridaybuilds talking-head videos with the EditDay `eday` CLI. Use when the user says "edit my video", "edit my new video", "new EditDay project", "cut the retakes", "add captions", "add cutaways", "fix the transcript", "render it", "undo that edit", "render my model", "get me an exploded view", "show the coils in 3D", or otherwise asks to work on an EditDay project.
+description: Edit Fridaybuilds talking-head videos with the EditDay `eday` CLI. Use when the user says "edit my video", "edit my new video", "edit this in my style", "new EditDay project", "cut the retakes", "add captions", "add cutaways", "fix the transcript", "render it", "undo that edit", "render my model", "get me an exploded view", "show the coils in 3D", or otherwise asks to work on an EditDay project.
 ---
 # EditDay
 
@@ -39,6 +39,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday script set <file>` | Copy a script into the project and link it. |
 | `eday transcript [--from N] [--to M]` | Sentences with word indices; use a range on long videos. |
 | `eday roughcut [--dry-run]` | Cut silences, head/tail and retakes. Several recordings on the timeline: `eday transcribe --timeline` first; then it cuts them together, keeps clip settings and leaves clips without speech alone. |
+| `eday style apply [<name>] [--only P,P\|--without P,P] [--recut]` | Edit in a saved creator style: "edit this in my style". See "Creator styles". `list`, `show`, `save <name>`. |
 | `eday words cut\|restore <first> <last>` | Remove or bring back transcript words (inclusive). |
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
 | `eday captions style [key=value …]` | Show or change how all captions look: `preset=word-box highlight=color pop=word "highlightColor=#FFE600"`. Presets with a highlighted word: `spoken-word`, `word-box`, `word-by-word`; `highlight=none` turns it off. Only when asked. |
@@ -96,6 +97,15 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 Summary commands take `--json`; project commands also take `--project <dir>`. `eday <command> --help` is the source of truth.
 
 Not available yet: publishing (later). If asked for it, say so; don't improvise with ffmpeg or hand-edited JSON.
+
+## Creator styles
+- "Edit this in my style": `eday style apply` instead of steps 3–5 of the default flow. New footage is put on the timeline, transcribed on
+  this Mac and rough cut in the style's pacing; then come framing, transitions, captions, color and sound. Can take minutes.
+- Without a name it takes the default style. It asks which one: show the user `eday style list` and let them choose.
+- An edited video keeps its cuts and shape. `--recut` only when the user wants it cut again.
+- Read the report: pass on what was not applied and why. Then check the result: `eday transcript` for lost words, two or three `eday frame`s,
+  `eday check`. `eday undo` takes the edit back and keeps the transcript.
+- "Save this as my style" on a finished video: `eday style save "<name>"`, and tell the user what it lists.
 
 ## Cutaways
 - Prefer the user's own material, in this order: `assets/inbox/`, indexed footage (`eday broll`), then `eday assets search`.

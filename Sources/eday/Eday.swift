@@ -14,7 +14,7 @@ struct Eday: AsyncParsableCommand {
         abstract: "EditDay command-line tool.",
         subcommands: [NewCommand.self, IngestCommand.self, StatusCommand.self, OpenCommand.self, DoctorCommand.self,
             TranscribeCommand.self, LanguagesCommand.self, ScriptCommand.self, CaptionsCommand.self, TranscriptCommand.self, EvalCommand.self,
-            UsageCommand.self, RoughcutCommand.self, CutListCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
+            UsageCommand.self, RoughcutCommand.self, StyleCommand.self, CutListCommand.self, RenderCommand.self, SheetCommand.self, HistoryCommand.self,
             GradeCommand.self,
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
             LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self, CheckCommand.self, SubtitlesCommand.self,

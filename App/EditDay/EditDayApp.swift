@@ -143,6 +143,11 @@ struct AppCommands: Commands {
             Button("Export…") { app.project?.showExport = true }
                 .keyboardShortcut("r")
                 .disabled(app.project == nil)
+            Divider()
+            Button("Edit in Style…") { app.project?.styles.open(.apply) }
+                .disabled(app.project == nil || app.project?.workflowProgress != nil || app.importing)
+            Button("Save as Style…") { app.project?.styles.open(.save) }
+                .disabled(app.project?.content.timeline.segments.isEmpty != false)
         }
     }
 
