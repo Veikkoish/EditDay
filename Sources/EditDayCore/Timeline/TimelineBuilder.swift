@@ -55,7 +55,10 @@ public enum TimelineBuilder {
             ["photo", "video", "motion"].contains($0.kind.rawValue) && $0.placement.isRendered
                 && $0.asset?.isEmpty == false
         }.compactMap { $0.manualRange?.upperBound }.filter(\.isFinite).max() ?? 0
-        let captionEnd = project.captions.manual.map(\.end).filter(\.isFinite).max() ?? 0
+        // While a subtitle file is in, its captions are the only ones.
+        let imported = SubtitleImport.hasImported(project)
+        let manual = imported ? project.captions.manual.filter(SubtitleImport.isImported) : project.captions.manual
+        let captionEnd = manual.map(\.end).filter(\.isFinite).max() ?? 0
         let map = TimelineMap(cuts: cuts, minimumDuration: max(0, audioEnd, graphicEnd, captionEnd))
         let segments = zip(cuts.filter { $0.out > $0.in }, map.entries).map { cut, e in
             var segment = RenderTimeline.Segment(sourceId: e.sourceId, sourceIn: e.sourceIn, sourceOut: e.sourceOut,
@@ -111,8 +114,10 @@ public enum TimelineBuilder {
         }
         let hidden = Set(project.captions.suppressed)
         out.removeAll { hidden.contains($0.caption.origin ?? "") }
-        for var caption in project.captions.manual where caption.start < map.duration && caption.hidden != true {
+        if imported { out.removeAll() }
+        for var caption in manual where caption.start < map.duration && caption.hidden != true {
             caption.end = min(caption.end, map.duration)
+            if imported { caption.text = SubtitleImport.wrapped(SubtitleImport.unwrapped(caption.text), width: SubtitleImport.lineWidth(project.format)) }
             out.append(Mapped(caption: caption, card: keys.firstIndex { $0 == caption.origin } ?? -1))
         }
         out.sort { $0.caption.start < $1.caption.start }

@@ -7,32 +7,39 @@ import Synchronization
 /// One grade ready to draw: its colour cube and what needs neighbouring pixels. Baking is the slow part (milliseconds),
 /// so it happens when a grade changes, never per frame, and equal grades share one stage.
 public struct GradeStage: Sendable {
-    let cube: Data?
+    let cube: (data: Data, size: Int)?
     let sharpen: Double, denoise: Double, vignette: Double
 
-    private static let recent = Mutex<[(ColorAdjust, GradeStage)]>([])
+    /// A grade, with the content of the LUTs that were there for it.
+    private struct Key: Equatable { let adjust: ColorAdjust, luts: LUTSet }
+    private static let recent = Mutex<[(Key, GradeStage)]>([])
+    /// A cube with a LUT has 4 MB, one without half a megabyte.
+    static let recentBytes = 96 << 20
 
-    /// Nil for a grade that changes nothing.
-    public static func make(_ adjust: ColorAdjust?) -> GradeStage? {
+    /// Nil for a grade that changes nothing. A LUT without a table in `luts` is left out.
+    public static func make(_ adjust: ColorAdjust?, luts: LUTSet = [:]) -> GradeStage? {
         guard let adjust, !adjust.isIdentity else { return nil }
+        let files = adjust.lutFiles, luts = files.isEmpty ? [:] : luts.filter { files.contains($0.key) }, key = Key(adjust: adjust, luts: luts)
         // Least recently used goes first: a long drag must not push out the other clips' grades.
         let known: GradeStage? = recent.withLock { all in
-            guard let i = all.lastIndex(where: { $0.0 == adjust }) else { return nil }
+            guard let i = all.lastIndex(where: { $0.0 == key }) else { return nil }
             let hit = all.remove(at: i)
             all.append(hit)
             return hit.1
         }
         if let known { return known }
-        let stage = GradeStage(adjust.clamped)
-        recent.withLock {
-            $0.append((adjust, stage))
-            if $0.count > 96 { $0.removeFirst($0.count - 96) }
+        let stage = GradeStage(adjust.clamped, luts)
+        recent.withLock { all in
+            all.append((key, stage))
+            var bytes = 0
+            let kept = all.reversed().prefix { bytes += $0.1.cube?.data.count ?? 0; return bytes <= recentBytes }.count
+            all.removeFirst(all.count - min(96, max(1, kept)))
         }
         return stage
     }
 
-    private init(_ a: ColorAdjust) {
-        cube = GradeMath.cube(a)
+    private init(_ a: ColorAdjust, _ luts: LUTSet) {
+        cube = GradeMath.cube(a, luts: luts)
         func total(_ a: ColorAdjust, _ key: KeyPath<ColorAdjust, Double>) -> Double {
             min(1, a[keyPath: key] + (a.look.map { $0.amount * total($0.grade, key) } ?? 0))
         }
@@ -50,7 +57,7 @@ public struct GradeStage: Sendable {
             ]).cropped(to: extent)
         }
         if let cube {
-            out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": GradeMath.cubeSize, "inputCubeData": cube])
+            out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": cube.size, "inputCubeData": cube.data])
         }
         if sharpen > 0 {
             out = out.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: [
@@ -81,14 +88,14 @@ public struct GradeSet: Sendable {
     public init(_ timeline: RenderTimeline) {
         for s in timeline.segments {
             guard let id = s.cutID else { continue }
-            if let stage = GradeStage.make(s.adjust) { clips[Self.key(cut: id)] = stage }
+            if let stage = GradeStage.make(s.adjust, luts: timeline.luts) { clips[Self.key(cut: id)] = stage }
             if !s.takesVideoGrade { withoutVideo.insert(Self.key(cut: id)) }
         }
         for c in timeline.cutaways {
-            if let stage = GradeStage.make(c.adjust) { clips[c.id] = stage }
+            if let stage = GradeStage.make(c.adjust, luts: timeline.luts) { clips[c.id] = stage }
             if !c.takesVideoGrade { withoutVideo.insert(c.id) }
         }
-        video = GradeStage.make(timeline.grade)
+        video = GradeStage.make(timeline.grade, luts: timeline.luts)
     }
 
     /// Cut and cutaway ids are separate namespaces.
@@ -167,10 +174,10 @@ public enum FrameTap {
 
 /// Grades drawn on single images: looks shown on a still, contact sheets, photos.
 public enum GradeRenderer {
-    public static func image(_ image: CGImage, grades: [ColorAdjust?]) -> CGImage? {
+    public static func image(_ image: CGImage, grades: [ColorAdjust?], luts: LUTSet = [:]) -> CGImage? {
         var out = CIImage(cgImage: image)
         let unit = Double(min(image.width, image.height)) / 1080
-        for stage in grades.compactMap({ GradeStage.make($0) }) { out = stage.draw(out, unit: unit) }
+        for stage in grades.compactMap({ GradeStage.make($0, luts: luts) }) { out = stage.draw(out, unit: unit) }
         return EditDayCompositor.ciContext.createCGImage(out, from: out.extent)
     }
 

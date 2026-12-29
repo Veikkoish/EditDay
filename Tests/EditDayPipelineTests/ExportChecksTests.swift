@@ -62,7 +62,8 @@ import Testing
             return "t"
         }
         let issues = try ExportChecks.run(projectDir: f.dir).issues
-        #expect(issues.map(\.kind).filter { $0 != .fastCaption && $0 != .coveredCaption } == [.missingFile, .noSound, .blackGap])
+        let kinds: [ExportIssue.Kind] = issues.map(\.kind).filter { $0 != .fastCaption && $0 != .coveredCaption }
+        #expect(kinds == [.missingFile, .noSound, .blackGap])
         #expect(issues.first { $0.kind == .blackGap }?.time == 1)
         // A full-screen picture fills the gap; a small one does not.
         var timeline = try SessionContent.load(project: f.store.load(), projectDir: f.dir).timeline

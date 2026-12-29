@@ -154,8 +154,10 @@ extension Captions {
     /// Captions the user added themselves stay. True when texts or changes of the user's went with them.
     @discardableResult
     public mutating func removeGenerated() -> Bool {
-        let changed = !suppressed.isEmpty || !overrides.isEmpty || !boundaries.isEmpty || manual.contains { $0.origin != nil }
-        manual.removeAll { $0.origin != nil }
+        // Those from a subtitle file stay.
+        func generated(_ caption: RenderTimeline.Caption) -> Bool { caption.origin != nil && !SubtitleImport.isImported(caption) }
+        let changed = !suppressed.isEmpty || !overrides.isEmpty || !boundaries.isEmpty || manual.contains(where: generated)
+        manual.removeAll(where: generated)
         suppressed = []; overrides = []; boundaries = []
         return changed
     }

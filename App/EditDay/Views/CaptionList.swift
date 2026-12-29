@@ -19,7 +19,11 @@ struct CaptionsTab: View {
                          label: { $0.rawValue })
                 .padding(.horizontal, 12).padding(.top, 8)
             if model.captionStyleOpen { StyleInspector(model: model, still: !scrollable) } else {
-                if !model.content.captions.isEmpty { CaptionLanguageMenu(model: model).padding(.horizontal, 12).padding(.top, 8) }
+                VStack(alignment: .leading, spacing: 4) {
+                    if !model.content.captions.isEmpty { CaptionLanguageMenu(model: model) }
+                    SubtitleImportMenu(model: model)
+                }
+                .padding(.horizontal, 12).padding(.top, 8)
                 CaptionListView(model: model, scrollable: scrollable)
             }
         }

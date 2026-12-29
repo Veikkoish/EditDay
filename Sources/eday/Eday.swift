@@ -19,7 +19,7 @@ struct Eday: AsyncParsableCommand {
             CutawayCommand.self, CutawaysCommand.self, AssetsCommand.self, BrollCommand.self, MotionCommand.self,
             LayoutCommand.self, BackgroundCommand.self, PublishCommand.self, SuggestCommand.self, CheckCommand.self, SubtitlesCommand.self,
             HereCommand.self, TimelineCommand.self, SetCommand.self, TextCommand.self, WordsCommand.self, UndoCommand.self,
-            FrameCommand.self, CameraCommand.self, MarksCommand.self, LookCommand.self, MaskCommand.self, StabilizeCommand.self, TransitionCommand.self, FormatCommand.self, ReframeCommand.self, FitCommand.self, SplitCommand.self, PunchCommand.self, FreezeCommand.self, RampCommand.self, KeyframesCommand.self, AudioCommand.self, BlenderCommand.self,
+            FrameCommand.self, CameraCommand.self, MarksCommand.self, LookCommand.self, MaskCommand.self, StabilizeCommand.self, TransitionCommand.self, FormatCommand.self, ReframeCommand.self, FitCommand.self, SplitCommand.self, PunchCommand.self, FreezeCommand.self, CoverCommand.self, RampCommand.self, KeyframesCommand.self, AudioCommand.self, BlenderCommand.self,
             InboxCommand.self, TodoCommand.self,
         ]
     )

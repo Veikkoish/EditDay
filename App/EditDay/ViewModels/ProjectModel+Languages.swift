@@ -29,7 +29,9 @@ extension ProjectModel {
 
     /// The text a field for this caption changes: the translation while one is shown, else the caption's own.
     func editedText(_ item: CaptionItem) -> String {
-        content.shownTranslation == nil ? item.text : content.translationUnit(of: item.id)?.text ?? ""
+        let text = content.shownTranslation == nil ? item.text : content.translationUnit(of: item.id)?.text ?? ""
+        // The line breaks of an imported line are made again when it is saved; the field has one line.
+        return SubtitleImport.unwrapped(text)
     }
 
     /// Return on an empty field says that the text before it stays, where nothing was written yet.

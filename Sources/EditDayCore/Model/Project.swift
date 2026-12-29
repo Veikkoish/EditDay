@@ -35,6 +35,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var music: JSONValue?
     /// Suggestions the user does not want to see again (`EditorSuggestion.key`).
     public var dismissedSuggestions: [String]?
+    /// The frame that stands for the video before it plays.
+    public var cover: VideoCover?
     public var publish: [String: JSONValue]
     public var extras: [String: JSONValue]
 
@@ -60,7 +62,7 @@ public struct Project: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts, timelineEnd, timelineCleared
-        case captions, cutaways, compositionSections, background, music, audioMix, publish, grade, dismissedSuggestions, language
+        case captions, cutaways, compositionSections, background, music, audioMix, publish, grade, dismissedSuggestions, language, cover
     }
 
     /// All JSON keys the model knows (used by the schema sync test).
@@ -90,6 +92,7 @@ public struct Project: Codable, Sendable, Equatable {
         grade = try c.decodeIfPresent(ColorAdjust.self, forKey: .grade)
         music = try c.decodeJSONIfPresent(forKey: .music)
         dismissedSuggestions = try c.decodeIfPresent([String].self, forKey: .dismissedSuggestions)
+        cover = try c.decodeIfPresent(VideoCover.self, forKey: .cover)
         publish = try c.decodeIfPresent([String: JSONValue].self, forKey: .publish) ?? [:]
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
@@ -118,6 +121,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encodeIfPresent(music, forKey: .music)
         try c.encodeIfPresent(grade, forKey: .grade)
         try c.encodeIfPresent(dismissedSuggestions, forKey: .dismissedSuggestions)
+        try c.encodeIfPresent(cover, forKey: .cover)
         try c.encode(publish, forKey: .publish)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }

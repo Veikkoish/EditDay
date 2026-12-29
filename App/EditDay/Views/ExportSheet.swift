@@ -29,9 +29,9 @@ enum ExportFolder {
         return URL(fileURLWithPath: expanded, isDirectory: true)
     }
 
-    /// Copies a render, and its subtitles under the same name, into the folder. An existing file is never replaced; the copy
+    /// Copies a render, and its subtitles and cover under the same name, into the folder. An existing file is never replaced; the copy
     /// gets " 2", " 3", …
-    static func add(_ rendered: URL, subtitles: URL? = nil, to path: String) throws -> URL {
+    static func add(_ rendered: URL, subtitles: URL? = nil, cover: URL? = nil, to path: String) throws -> URL {
         let url = try url(path)
         let files = FileManager.default
         try files.createDirectory(at: url, withIntermediateDirectories: true)
@@ -44,8 +44,11 @@ enum ExportFolder {
             let name = subtitles.lastPathComponent, ending = name.hasPrefix(base + ".") ? String(name.dropFirst(base.count)) : ".srt"
             return url.appending(path: file.deletingPathExtension().lastPathComponent + ending)
         }
+        func picture(_ file: URL) -> URL? {
+            cover.map { url.appending(path: file.deletingPathExtension().lastPathComponent + "-cover." + $0.pathExtension) }
+        }
         func taken(_ file: URL) -> Bool {
-            files.fileExists(atPath: file.path) || beside(file).map { files.fileExists(atPath: $0.path) } == true
+            files.fileExists(atPath: file.path) || [beside(file), picture(file)].contains { $0.map { files.fileExists(atPath: $0.path) } == true }
         }
         while taken(target) {
             target = url.appending(path: "\(base) \(n).\(rendered.pathExtension)")
@@ -53,6 +56,7 @@ enum ExportFolder {
         }
         try files.copyItem(at: rendered, to: target)
         if let subtitles, let copy = beside(target) { try files.copyItem(at: subtitles, to: copy) }
+        if let cover, let copy = picture(target) { try files.copyItem(at: cover, to: copy) }
         return target
     }
 }
@@ -76,6 +80,8 @@ struct ExportSheet: View {
     @AppStorage("exportSubtitles") private var savesSubtitles = false
     /// Not remembered either: 4K takes longer and is seldom wanted.
     @State var size = ExportSize.standard
+    /// Drawn already, for snapshots.
+    var cover: CGImage?
     private var options: ExportOptions { ExportOptions(captions: burnsCaptions, subtitles: savesSubtitles, size: size) }
     private var publishModel: PublishModel { model.youtubePublish }
     private var instagramModel: InstagramPublishModel { model.instagramPublish }
@@ -164,6 +170,7 @@ struct ExportSheet: View {
                 }
                 .disabled(busy)
             }
+            CoverControls(model: model, picture: cover).disabled(busy)
             if burnsCaptions, !model.platforms.isEmpty { captionCheck }
             ExportCheckList(issues: issues, disabled: busy, show: showInPreview)
             let tracks = model.content.inputs.project.audioMix?.forPlatform(platformID).tracks.filter { !$0.level.muted } ?? []

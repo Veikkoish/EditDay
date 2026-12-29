@@ -24,6 +24,9 @@ Correct first, then the look. A look on uncorrected clips makes their difference
 5. Refine with nudges, check once more, stop. Two rounds are normally enough.
 6. Tell the user in a sentence or two what changed and one thing they could ask for next.
 
+A LUT is drawn after the corrections and before the look, on normal (Rec.709) colors. One made for log footage (names with
+Log, C-Log, S-Log, V-Log) needs log footage: say so instead of correcting around it. Never fetch LUTs yourself.
+
 Existing grades may be the user's own work: nudge (`+=`, `-=`) rather than set or reset, unless they ask to start over.
 
 ## What they say → what to do
@@ -40,6 +43,7 @@ Existing grades may be the user's own work: nudge (`+=`, `-=`) rather than set o
 | "These don't match" | `match <good clip> <others>`; same take: `copy <good clip> <others>` or `set … --same-footage` |
 | "Use my usual look" | `looks` lists saved ones first; ask only if several could fit |
 | "Save this look" | `save-look "<name>" --note "<what it is for>"`; if the name is taken, ask before `--replace` |
+| "Use this LUT" (`.cube`) | `lut <file> video --amount 0.7`, `lut none` removes it; later `set video lut.amount-=0.2` |
 | "Not on this clip" / "only on the talking head" | `exclude <ids>` |
 | "Go back" | `eday undo`; `reset video` drops only the look, `reset clips` the corrections |
 

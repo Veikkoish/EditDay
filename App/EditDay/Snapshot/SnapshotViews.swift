@@ -192,7 +192,8 @@ enum SnapshotKind: String, CaseIterable {
                            ExportIssue(kind: .license, message: "A photo with quite a long file name.jpg: CC BY-SA 4.0 needs a credit to The Photographer.", time: 3)]
             return AnyView(ExportCheckList(issues: found + samples, show: { _ in }).padding(20).frame(width: 540))
         case .exportSheet:
-            return AnyView(ExportSheet(model: model, size: select.flatMap(ExportSize.init(rawValue:)) ?? .standard))
+            let cover = try await CoverPicture.image(content: model.content)
+            return AnyView(ExportSheet(model: model, size: select.flatMap(ExportSize.init(rawValue:)) ?? .standard, cover: cover))
         case .publishInstagram:
             let publish = InstagramPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishInstagramView(model: publish, still: true).padding(20).frame(width: 460, height: 420))

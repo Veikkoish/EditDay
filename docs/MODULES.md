@@ -23,6 +23,7 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 |---|---|---|
 | Spoken language | Core `Speech/SpeechLanguage` (codes, names, what a language needs), `Speech/UnspacedWords`, `Speech/SpeechRules` (fillers, retakes and capitals per language), `Text/TextPieces` (words of any script: split, join, width, direction) | Speech engines; Pipeline `Speech/SpeechLanguages` (`eday languages`, default, project setting) |
 | Translated captions | Core `Model/CaptionTranslation`, `Timeline/CaptionTranslations` (found again like an override; `RenderTimeline.translated` is what is drawn, `captions` stays the original) | Pipeline `ProjectSession+Translations`, `AgentEdits+Translations` (`eday captions translate`, `show`), `SubtitleExport` (`--language`), `ExportChecks` |
+| Subtitle files in (`eday subtitles import`, Captions > Subtitle File) | Core `Text/SubtitleParser` (untrusted file), `Timeline/SubtitleImport` (manual cards, or a translation by time) | Pipeline `Session/ProjectSession+SubtitleImport`; App `SubtitleImportMenu`; ADR 0058 |
 | Caption wording, grouping, corrections | Core `Text/` | Pipeline `Speech/` |
 | Caption look | Graphics, Core `Style/` | Media `Render/` |
 | Clip speed | Core `Timeline/ClipSpeedEditing` (later clips, overlays and captions follow the footage) | Pipeline `Session/ProjectSession+Picture` |
@@ -56,6 +57,8 @@ Each module has a matching `Tests/<Module>Tests`. Test one module: `swift test -
 | Finding pictures (Images tab, `eday assets`) | Pipeline `Cutaways/ImageSearch` (app; asks every source at once and keeps what each found), `Cutaways/AssetSearch` (shared) | Services `Search/` (clients, downloader, `HTTPTransport`); App `ViewModels/ProjectModel+Images`, `Views/ImagePanel` |
 | Cutaways | Pipeline `Cutaways/` | Core `Model/Cutaway`, Media `CompositionBuilder+Cutaways` |
 | Colour grading (`eday grade`, Colors panel) | Core `Color/` (`GradeMath`, looks, scopes, auto) | Media `Render/GradeStage`, `FrameStats`; Pipeline `Color/`, `Agent/AgentEdits+Grade`; App `ColorModel`, `Views/Color/`; skill `editday-color` |
+| LUTs (`eday grade lut`, Colors panel → LUT) | Core `Color/CubeFile` (reads `.cube`, untrusted), `Color/ColorLUT` (the table; `AppliedLUT` in a grade), `GradeMath` (its place in the order) | Pipeline `Color/LUTFiles` (copies, tables of a project, what is missing), `LookLibrary` (looks that carry one); App `ColorModel+Library`, `Views/Color/LUTControls`; ADR 0056 |
+| Cover (`eday cover`, Timeline → Use This Frame as Cover, export sheet) | Core `Model/Cover` (`VideoCover`: the moment, and where it is now) | Pipeline `Render/CoverPicture` (the picture, `CoverExport`), `ProjectSession+Cover`, `RenderProject` (beside the video); App `Views/CoverControls`; ADR 0057 |
 | Top bar panels (Text, Sources, Colors, a new one) | Core `Timeline/Editing/PanelArrangement` | App `ViewModels/PanelsModel`, `Views/WorkPanels`, `LeftPanelSplit` |
 | Export, audio, loudness | Media `Render/`, `Audio/` | Pipeline `Render/` |
 | Publishing | Services `Publish/` | Pipeline `Publish/`, `eday` publish commands, app publish models |

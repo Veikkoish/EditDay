@@ -22,6 +22,8 @@ import Testing
         "eday todo add \"It can't export to ../x; add a 'folder' setting\"", "eday todo add '~/Movies as the default folder'", "eday todo list",
         "eday captions translate fi '0=Hei siellä!' '1='", "eday captions translate fr \"0=l'avion\"",
         "eday captions show original", "eday subtitles --language fi --vtt",
+        "eday grade lut assets/film.cube video --amount 0.5",
+        "eday cover set 3.2", "eday cover export --out renders/cover.png",
     ])
     func plainEditDayCommandsRun(_ command: String) { #expect(run(command) == .allow) }
 
@@ -39,6 +41,8 @@ import Testing
         "eday status --project /Users/me/Movies/Other", "eday status --project=../Other", "eday render --out /tmp/x.mp4", "eday render --out=~/x.mp4".replacingOccurrences(of: "~", with: "'~'"),
         "eday render --out renders", "eday render --out=media/x.mov", "eday subtitles --out project.json", "eday subtitles --out renders/../script.md",
         "eday blender add m.blend --shot custom --script assets/a.py", "eday grade save-look Warm --replace", "eday grade --replace save-look Warm",
+        "eday cover export --out /tmp/a.jpg", "eday cover export --out renders/a.mp4", "eday render --out renders/a.png",
+        "eday grade lut /outside/film.cube", "eday grade lut ~/film.cube video",
         "eday assets search --source brave -- --help", "eday ingest -- /outside/a.mov -h",
         "eday set c1 image=/etc/passwd", "eday motion add --values-file ../x.json", "eday audio mix --set @/tmp/a.json", "eday ingest /Volumes/Card/a.mov",
     ])

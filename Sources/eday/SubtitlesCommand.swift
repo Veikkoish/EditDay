@@ -4,7 +4,12 @@ import EditDayPipeline
 import Foundation
 
 struct SubtitlesCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "subtitles", abstract: "Save the captions as an .srt or .vtt file for YouTube.")
+    static let configuration = CommandConfiguration(commandName: "subtitles", abstract: "Save the captions as an .srt or .vtt file, or import one.",
+        subcommands: [SubtitlesExportCommand.self, SubtitlesImportCommand.self], defaultSubcommand: SubtitlesExportCommand.self)
+}
+
+struct SubtitlesExportCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "export", abstract: "Save the captions as an .srt or .vtt file for YouTube.")
     @OptionGroup var global: GlobalOptions
     @Option(help: "Output file (default: renders/<id>-v<version>.srt; .<language>.srt when not English).") var out: String?
     @Flag(help: "WebVTT (.vtt), which also names the language inside.") var vtt = false

@@ -22,6 +22,8 @@ public struct GradeReport: Codable, Sendable, Equatable {
     public var groups: [Group]
     /// Clips whose file could not be read.
     public var unread: [String]
+    /// LUTs that do not show, and why.
+    public var luts: [String]?
 
     static let maxIDs = 6
 
@@ -37,7 +39,7 @@ public struct GradeReport: Codable, Sendable, Equatable {
             if !g.grade.isEmpty { lines.append("  " + g.grade) }
         }
         if !unread.isEmpty { lines.append("could not read: " + unread.joined(separator: " ")) }
-        return lines
+        return lines + (luts ?? [])
     }
 
     private static func levels(_ m: FrameMeasure) -> String {
@@ -56,6 +58,7 @@ public struct GradeReport: Codable, Sendable, Equatable {
             if let at { groups[at].append(item) } else { groups.append([item]) }
         }
         let read = Set(items.map(\.clip.id))
+        let missing = content.inputs.projectDir.map { LUTFiles.problems(content.inputs.project, projectDir: $0) } ?? []
         return GradeReport(
             title: content.inputs.project.title, version: version, video: video.map(GradeField.summary) ?? "",
             groups: groups.compactMap { group in
@@ -63,11 +66,11 @@ public struct GradeReport: Codable, Sendable, Equatable {
                 let first = group[0], takes = first.clip.takesVideoGrade
                 let grades = [first.clip.grade, takes ? video : nil]
                 let graded = grades.allSatisfy { $0?.isIdentity ?? true } ? nil
-                    : FrameMeasure.average(group.prefix(4).compactMap { GradeMeasuring.graded($0, grades) })
+                    : FrameMeasure.average(group.prefix(4).compactMap { GradeMeasuring.graded($0, grades, luts: content.timeline.luts) })
                 return Group(ids: group.map(\.clip.id), name: first.clip.name, start: first.clip.start, source: source, graded: graded,
                              grade: GradeField.summary(first.clip.grade), notes: (graded ?? source).warnings + (takes || first.clip.media == nil ? [] : ["without the video grade"])
                                  + (takes && first.clip.media == nil ? ["with the video grade"] : []))
             },
-            unread: clips.map(\.id).filter { !read.contains($0) })
+            unread: clips.map(\.id).filter { !read.contains($0) }, luts: missing.isEmpty ? nil : missing)
     }
 }

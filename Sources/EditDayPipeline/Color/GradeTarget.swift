@@ -143,6 +143,7 @@ extension RenderTimeline {
     public var ungraded: RenderTimeline {
         var out = self
         out.grade = nil
+        out.luts = [:]
         for i in out.segments.indices { out.segments[i].adjust = nil; out.segments[i].videoGrade = nil }
         for i in out.cutaways.indices { out.cutaways[i].adjust = nil; out.cutaways[i].videoGrade = nil }
         return out
@@ -155,8 +156,8 @@ public enum GradeEdit {
         var cuts = TimelineBuilder.effectiveCuts(project), touchedCuts = false
         for (target, raw) in grades {
             let clamped = raw.clamped
-            // A look at 0% draws nothing but stays, so its amount can be turned up again.
-            let value = clamped.isIdentity && clamped.look == nil ? nil : clamped
+            // A look or LUT at 0% draws nothing but stays, so its amount can be turned up again.
+            let value = clamped.isIdentity && clamped.look == nil && clamped.lut == nil ? nil : clamped
             switch target {
             case .video: project.grade = value
             case .cut(let id):

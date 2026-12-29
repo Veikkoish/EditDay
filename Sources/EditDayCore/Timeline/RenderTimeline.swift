@@ -200,6 +200,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var sequenceEnd: Double?
     /// Grade of the whole video: the clips where `takesVideoGrade` holds.
     public var grade: ColorAdjust?
+    /// Tables of the LUTs in the grades. Not written: they are in the project's files.
+    public var luts: LUTSet = [:]
     /// The whole caption row is off: its cards keep their places, and nothing is drawn or written as subtitles.
     public var captionsHidden: Bool?
     /// Nil when captions stand still.

@@ -128,6 +128,15 @@ extension ProjectSession {
         return PictureTurn(before: cut, source: next, end: window.upperBound, sound: sound)
     }
 
+    /// The second of the source in the middle of the cover's frame, if clip `id` is where the cover is now.
+    private static func coverMoment(in id: String, project: Project, map: TimelineMap, timeline: RenderTimeline) -> Double? {
+        let fps = max(timeline.fps, 1)
+        guard let place = project.cover?.place(in: map, duration: timeline.duration, fps: fps), !place.isMoved,
+              let entry = map.entries.first(where: { $0.cutID == id }) else { return nil }
+        let middle = place.time + 0.5 / fps
+        return entry.outputStart <= middle && middle < entry.outputEnd ? entry.source(atOutput: middle) : nil
+    }
+
     private static func apply(_ turn: PictureTurn, to project: inout Project, timeline: RenderTimeline) throws(PipelineError) {
         var cuts = TimelineBuilder.effectiveCuts(project)
         guard let i = cuts.firstIndex(where: { $0.id == turn.before.id }), cuts[i].source == turn.before.source,
@@ -142,6 +151,7 @@ extension ProjectSession {
                 }
             }
         }
+        let coverMoment = coverMoment(in: turn.before.id, project: project, map: map, timeline: timeline)
         var source = turn.source
         let known = project.sources.first { $0.path == source.path }
         if let known { source = known } else {
@@ -153,6 +163,11 @@ extension ProjectSession {
         let old = cuts[i].source
         cuts[i] = ReverseClip.mirror(cuts[i], source: source.id, end: turn.end)
         project.cuts = cuts
+        if let coverMoment {
+            project.cover?.cut = turn.before.id
+            project.cover?.source = source.id
+            project.cover?.at = max(0, turn.end - coverMoment)
+        }
         guard var mix = project.audioMix else { return dropUnused(old, from: &project) }
         let rows = AudioLanes.rows(mix.tracks, map: map)
         let after = TimelineMap(cuts: cuts)

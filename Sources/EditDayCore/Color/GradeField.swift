@@ -60,6 +60,12 @@ public enum GradeField {
             grade.look = look
             return
         }
+        if key == "lut.amount" {
+            guard var lut = grade.lut else { throw Problem(message: "there is no LUT to set the strength of; use eday grade lut") }
+            lut.amount = try number(value, from: lut.amount, sign: sign, in: 0...1, key: key)
+            grade.lut = lut
+            return
+        }
         let parts = key.split(separator: ".").map(String.init)
         if parts.count == 2, let wheel = wheels.first(where: { $0.key == parts[0] }), let part = wheelParts.first(where: { $0.key == parts[1] }) {
             var changed = grade[keyPath: wheel.path]
@@ -80,7 +86,7 @@ public enum GradeField {
 
     public static var help: String {
         "exposure (EV, -2…2); \((light.dropFirst() + color).map(\.key).joined(separator: ", ")) (-1…1); "
-            + "\(detail.map(\.key).joined(separator: ", ")), look.amount (0…1); lift, gamma, gain with .hue (degrees), .amount (0…1), "
+            + "\(detail.map(\.key).joined(separator: ", ")), lut.amount, look.amount (0…1); lift, gamma, gain with .hue (degrees), .amount (0…1), "
             + ".level (-1…1); curve, curve.red, curve.green, curve.blue as \"0,0 0.25,0.2 1,1\""
     }
 
@@ -119,6 +125,7 @@ public enum GradeField {
         for curve in curves where !grade[keyPath: curve.path].isEmpty {
             out.append("\"\(curve.key)=\(grade[keyPath: curve.path].map { "\(short($0.x)),\(short($0.y))" }.joined(separator: " "))\"")
         }
+        if let lut = grade.lut { out.append("lut \"\(lut.name)\" \(Int((lut.amount * 100).rounded()))%") }
         if let look = grade.look { out.append("look \"\(look.name)\" \(Int((look.amount * 100).rounded()))%") }
         return out.joined(separator: " ")
     }
@@ -131,6 +138,7 @@ public enum GradeField {
         }
         out += wheels.filter { !grade[keyPath: $0.path].isIdentity }.map(\.title)
         if !grade.curves.isIdentity { out.append("Curves") }
+        if let lut = grade.lut { out.append("LUT \(lut.name) \(Int((lut.amount * 100).rounded()))%") }
         if let look = grade.look { out.append("\(look.name) \(Int((look.amount * 100).rounded()))%") }
         return out.joined(separator: ", ")
     }

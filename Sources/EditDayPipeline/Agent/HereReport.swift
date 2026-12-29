@@ -62,7 +62,7 @@ public struct HereReport: Codable, Sendable, Equatable {
     public static func make(state: EditorUIState, content: SessionContent, version: Int, projectDir: URL) -> HereReport {
         let all = TimelineReport.make(content: content, version: version, projectDir: projectDir)
         let captions = content.timeline.captions.map { c in
-            TimelineItem(kind: "caption", id: c.id, name: c.text, lane: "captions", start: c.start, end: c.end, settings: [:], marks: [])
+            TimelineItem(kind: "caption", id: c.id, name: SubtitleImport.unwrapped(c.text), lane: "captions", start: c.start, end: c.end, settings: [:], marks: [])
         }
         let selected = state.selected.compactMap { wanted in
             let id = wanted.kind == .picture ? "V1:" + wanted.id : wanted.id

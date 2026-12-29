@@ -102,6 +102,8 @@ struct AppCommands: Commands {
             item(.delete)
             item(.join)
             item(.duplicate)
+            Button("Use This Frame as Cover") { app.project?.useFrameAsCover() }
+                .disabled(app.project?.canUseFrameAsCover != true)
             item(.selectAll)
             item(.extendSelection)
             item(.trimStart)

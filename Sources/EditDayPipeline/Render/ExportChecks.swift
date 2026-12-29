@@ -7,7 +7,7 @@ import Foundation
 public struct ExportIssue: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable {
         case missingFile, unreadableFile, notShown, markStops, redrawn, endsEarly, blackGap
-        case fastCaption, coveredCaption, untranslated, noSound, doubledVoice, license
+        case fastCaption, coveredCaption, untranslated, noSound, doubledVoice, license, movedCover
     }
     public var kind: Kind
     public var message: String
@@ -15,7 +15,7 @@ public struct ExportIssue: Codable, Sendable, Equatable {
     public var time: Double?
 
     /// Good to know, but nothing is wrong.
-    public var isNote: Bool { kind == .license || kind == .redrawn }
+    public var isNote: Bool { kind == .license || kind == .redrawn || kind == .movedCover }
 
     public init(kind: Kind, message: String, time: Double?) {
         self.kind = kind; self.message = message; self.time = time
@@ -40,11 +40,12 @@ public enum ExportChecks {
     /// Blocking file checks: call off the cooperative pool.
     public static func run(_ content: SessionContent, projectDir: URL, platform: String? = nil) -> ExportCheckReport {
         let (pictureEnds, noPicture) = footage(content), (shown, tooShort) = shortVideos(content)
-        let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
+        var issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
             + graphics(content, projectDir: projectDir) + marks(content)
             + sound(content, platform: platform) + doubledVoice(content, platform: platform)
             + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.shownCaptions) + untranslated(content)
             + licenses(content, projectDir: projectDir)
+        if let cover = content.cover, cover.isMoved { issues.append(ExportIssue(kind: .movedCover, message: VideoCover.movedNote, time: cover.time)) }
         return ExportCheckReport(issues: issues)
     }
 
@@ -91,6 +92,7 @@ public enum ExportChecks {
             }
         }
         let project = content.inputs.project
+        out += LUTFiles.problems(project, projectDir: projectDir).map { ExportIssue(kind: .missingFile, message: $0, time: nil) }
         if project.layout == .cutout, let background = project.typedBackground, background.knownKind != .motion {
             if let found = BackgroundResolver.existing(project, projectDir: projectDir).background {
                 if !(found.kind == .image ? MediaCheck.opensAsPhoto(found.url) : MediaCheck.opensAsVideo(found.url)) {

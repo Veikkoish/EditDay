@@ -29,9 +29,9 @@ public struct LookLibrary: Sendable {
     /// The user's own look that saving under `name` would replace.
     public func saved(named name: String) -> ColorLook? { ColorLook.named(name, in: saved) }
 
-    /// Saves `grade` as a look of its own. One the user already has is replaced only when asked to.
+    /// Saves `grade` as a look of its own, with the LUTs it has in the project at `dir`. One the user already has is replaced only when asked to.
     @discardableResult
-    public func save(name: String, note: String = "", grade: ColorAdjust, replacing: Bool = false) throws(PipelineError) -> ColorLook {
+    public func save(name: String, note: String = "", grade: ColorAdjust, from dir: URL? = nil, replacing: Bool = false) throws(PipelineError) -> ColorLook {
         guard !ColorLook.slug(name).isEmpty else { throw .user("Give the look a name.") }
         guard ColorLook.slug(name) != "none" else { throw .user("\"None\" removes a look, so it cannot be the name of one.") }
         // Saved as seen: a look with changes on it, or at part strength, stays under the new one.
@@ -43,6 +43,7 @@ public struct LookLibrary: Sendable {
         guard !values.isIdentity else { throw .user("There is no grade to save.") }
         if !replacing, let old = saved(named: name) { throw .user("You already have a look named \"\(old.name)\".") }
         let look = ColorLook(name: name.trimmingCharacters(in: .whitespacesAndNewlines), note: note, grade: values)
+        if let dir { try LUTFiles.carry(values, from: dir, to: folder) }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
@@ -55,6 +56,11 @@ public struct LookLibrary: Sendable {
     public func remove(_ look: ColorLook) throws(PipelineError) {
         guard FileManager.default.fileExists(atPath: file(look).path) else { throw .user("\"\(look.name)\" is built in.") }
         do { try FileManager.default.removeItem(at: file(look)) } catch { throw .user("Could not remove the look: \(error.localizedDescription)") }
+        // Projects have their own copy.
+        let used = Set(saved.flatMap(\.grade.lutFiles))
+        for path in look.grade.lutFiles where !used.contains(path) && path.hasPrefix(LUTFiles.folder + "/") && !RenderInputs.isOutside(asset: path, projectDir: folder) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(path))
+        }
     }
 
     private func file(_ look: ColorLook) -> URL { folder.appendingPathComponent(look.id + ".json") }

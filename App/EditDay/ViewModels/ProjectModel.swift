@@ -261,6 +261,7 @@ final class ProjectModel {
         }
         timeline.contentChanged(new)
         color.contentChanged()
+        if new.differsOnlyInCover(from: old) { return playback.releasePlayhead() }
         // New colours are drawn into the running preview; nothing else about the edit moved.
         if new.differsOnlyInGrades(from: old) {
             color.gradesChanged()
@@ -379,8 +380,9 @@ final class ProjectModel {
             case .success(let summary):
                 let rendered = URL(fileURLWithPath: summary.file, relativeTo: dir).absoluteURL
                 let subtitles = summary.subtitles.map { URL(fileURLWithPath: $0, relativeTo: dir).absoluteURL }
+                let cover = summary.cover.map { URL(fileURLWithPath: $0, relativeTo: dir).absoluteURL }
                 do {
-                    let file = try await Task.detached { try ExportFolder.add(rendered, subtitles: subtitles, to: folder) }.value
+                    let file = try await Task.detached { try ExportFolder.add(rendered, subtitles: subtitles, cover: cover, to: folder) }.value
                     exportedFile = file
                     exportedPlatform = platform
                     exportedVersion = renderingVersion

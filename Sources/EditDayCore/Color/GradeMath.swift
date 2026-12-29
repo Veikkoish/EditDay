@@ -2,9 +2,16 @@ import Foundation
 
 /// What a `ColorAdjust` does to a pixel, on display-referred Rec.709 values (0...1), baked into a colour cube so every
 /// grade costs the same to draw. Order: white balance and exposure, wheels, contrast, tone, curves (all per channel),
-/// then saturation, then the look. Pure, so preview, export, stills and tests agree.
+/// then saturation, then the LUT, then the look. Pure, so preview, export, stills and tests agree.
 public enum GradeMath {
     public static let cubeSize = 33
+
+    /// Points a side of the cube for a grade. A LUT's own points must be among them, or its colours would be mixed twice:
+    /// 65 has those of 17, 33 and 65; other sizes get the largest cube that has theirs.
+    static func cubeSize(for grade: ColorAdjust, luts: LUTSet) -> Int {
+        guard let lut = grade.allLUTs.lazy.compactMap({ luts[$0.file] }).first else { return cubeSize }
+        return lut.isCurves ? 65 : max(1, 64 / (lut.size - 1)) * (lut.size - 1) + 1
+    }
     static let luma: (Float, Float, Float) = (0.2126, 0.7152, 0.0722)
     static let pivot = 0.42
 
@@ -60,15 +67,18 @@ public enum GradeMath {
     }
 
     /// The grade's cube: RGBA floats, red fastest, as `CIColorCube` wants them. Nil when it changes no colour.
-    public static func cube(_ raw: ColorAdjust, size n: Int = cubeSize) -> Data? {
-        let a = raw.clamped
-        guard a.changesColor, n > 1 else { return nil }
+    /// LUTs without a table in `luts` are left out.
+    public static func cube(_ raw: ColorAdjust, luts: LUTSet = [:]) -> (data: Data, size: Int)? {
+        let a = raw.clamped.drawable(luts)
+        guard a.changesColor else { return nil }
+        let n = cubeSize(for: a, luts: luts)
         let base = (0..<3).map { c in
             let f = tone(a, channel: c)
             return (0..<n).map { Float(f(Double($0) / Double(n - 1))) }
         }
         let saturation = Float(1 + a.saturation), vibrance = Float(a.vibrance)
-        let look = a.look.flatMap { $0.isIdentity ? nil : LookTables($0) }
+        let lut = a.lut.flatMap { luts[$0.file] }, lutAmount = Float(a.lut?.amount ?? 0)
+        let look = a.look.flatMap { $0.isIdentity ? nil : LookTables($0, luts) }
         var data = Data(count: n * n * n * 16)
         data.withUnsafeMutableBytes { raw in
             guard let start = raw.bindMemory(to: Float.self).baseAddress else { return }
@@ -81,6 +91,7 @@ public enum GradeMath {
                     for red in 0..<n {
                         var p = SIMD3<Float>(base[0][red], g, b)
                         saturate(&p, saturation, vibrance)
+                        lut?.apply(&p, amount: lutAmount)
                         look?.apply(&p)
                         out[i] = min(max(p.x, 0), 1); out[i + 1] = min(max(p.y, 0), 1); out[i + 2] = min(max(p.z, 0), 1)
                         out[i + 3] = 1
@@ -89,7 +100,7 @@ public enum GradeMath {
                 }
             }
         }
-        return data
+        return (data, n)
     }
 
     @inline(__always)
@@ -105,12 +116,13 @@ public enum GradeMath {
     }
 
     /// The grade of a single pixel, for tests and analysis.
-    public static func apply(_ raw: ColorAdjust, to rgb: SIMD3<Double>) -> SIMD3<Double> {
-        let a = raw.clamped
+    public static func apply(_ raw: ColorAdjust, to rgb: SIMD3<Double>, luts: LUTSet = [:]) -> SIMD3<Double> {
+        let a = raw.clamped.drawable(luts)
         func f(_ c: Int) -> Float { Float(tone(a, channel: c)(min(max(rgb[c], 0), 1))) }
         var p = SIMD3<Float>(f(0), f(1), f(2))
         saturate(&p, Float(1 + a.saturation), Float(a.vibrance))
-        if let look = a.look, !look.isIdentity { LookTables(look).apply(&p) }
+        if let used = a.lut, let lut = luts[used.file] { lut.apply(&p, amount: Float(used.amount)) }
+        if let look = a.look, !look.isIdentity { LookTables(look, luts).apply(&p) }
         return SIMD3(Double(min(max(p.x, 0), 1)), Double(min(max(p.y, 0), 1)), Double(min(max(p.z, 0), 1)))
     }
 
@@ -118,11 +130,12 @@ public enum GradeMath {
     struct LookTables: Sendable {
         let r: [Float], g: [Float], b: [Float]
         let saturation: Float, vibrance: Float, amount: Float
+        let lut: ColorLUT?, lutAmount: Float
         /// The look this one was made from, if any (an array only because a struct cannot hold itself).
         let under: [LookTables]
         static let count = 256
 
-        init(_ look: AppliedLook) {
+        init(_ look: AppliedLook, _ luts: LUTSet) {
             let a = look.grade.clamped
             func table(_ c: Int) -> [Float] {
                 let f = tone(a, channel: c)
@@ -130,7 +143,8 @@ public enum GradeMath {
             }
             r = table(0); g = table(1); b = table(2)
             saturation = Float(1 + a.saturation); vibrance = Float(a.vibrance); amount = Float(look.amount)
-            under = a.look.flatMap { $0.isIdentity ? nil : [LookTables($0)] } ?? []
+            lut = a.lut.flatMap { luts[$0.file] }; lutAmount = Float(a.lut?.amount ?? 0)
+            under = a.look.flatMap { $0.isIdentity ? nil : [LookTables($0, luts)] } ?? []
         }
 
         @inline(__always)
@@ -143,6 +157,7 @@ public enum GradeMath {
         func apply(_ p: inout SIMD3<Float>) {
             var q = SIMD3(value(r, p.x), value(g, p.y), value(b, p.z))
             saturate(&q, saturation, vibrance)
+            lut?.apply(&q, amount: lutAmount)
             if !under.isEmpty { under[0].apply(&q) }
             p = SIMD3(p.x + (q.x - p.x) * amount, p.y + (q.y - p.y) * amount, p.z + (q.z - p.z) * amount)
         }

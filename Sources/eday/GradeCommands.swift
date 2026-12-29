@@ -10,7 +10,7 @@ struct GradeCommand: AsyncParsableCommand {
             Targets: video (one grade over the whole video, but for clips you exclude), clips (every clip's own grade), or clip ids (V1:c3, a photo or video overlay).
             Correct clips first, then put a look on the video. Every command is one undo step and shows live in the app.
             """,
-        subcommands: [Show.self, Auto.self, Set.self, Match.self, Look.self, Looks.self, SaveLook.self, Copy.self, Reset.self, Include.self, Exclude.self, Sheet.self],
+        subcommands: [Show.self, Auto.self, Set.self, Match.self, Look.self, LUT.self, Looks.self, SaveLook.self, Copy.self, Reset.self, Include.self, Exclude.self, Sheet.self],
         defaultSubcommand: Show.self)
 
     struct Show: AsyncParsableCommand {
@@ -72,6 +72,25 @@ struct GradeCommand: AsyncParsableCommand {
         func validate() throws { if let amount, !(0...1).contains(amount) { throw ValidationError("--amount must be 0 to 1") } }
         func run() async throws {
             try await AgentCommand.run(options) { edits throws(PipelineError) in try await edits.applyLook(name, targets, amount: amount) }
+        }
+    }
+
+    struct LUT: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "lut", abstract: "Put a .cube LUT on the video or on clips; none removes it.",
+            discussion: """
+                The file is copied into the project. It is drawn after the corrections and before a look, on Rec.709 colors:
+                a LUT made for log footage expects log footage. Strength later: eday grade set video lut.amount=0.5.
+                """)
+        @OptionGroup var options: EditOptions
+        @Argument(help: "A .cube file (1D, or 3D up to 65 points a side), or none.") var file: String
+        @Argument(help: "video, clips or ids.") var targets = ["video"]
+        @Option(help: "Strength, 0 to 1 (default 1).") var amount: Double?
+
+        func validate() throws { if let amount, !(0...1).contains(amount) { throw ValidationError("--amount must be 0 to 1") } }
+        func run() async throws {
+            let url = file.lowercased() == "none" ? nil : fileURL(file)
+            try await AgentCommand.run(options) { edits throws(PipelineError) in try await edits.applyLUT(url, targets, amount: amount) }
         }
     }
 

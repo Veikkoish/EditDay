@@ -23,7 +23,7 @@ public struct CaptionTranslationReport: Codable, Sendable, Equatable {
         self.language = language.code
         shown = content.shownTranslation == language
         rows = content.translation(language).map { unit in
-            Row(caption: unit.index, time: content.captions[unit.index].outputStart, original: unit.original, text: unit.text,
+            Row(caption: unit.index, time: content.captions[unit.index].outputStart, original: unit.original, text: unit.text.map(SubtitleImport.unwrapped),
                 changed: unit.isStale ? true : nil, beginsPhrase: unit.beginsPhrase)
         }
     }

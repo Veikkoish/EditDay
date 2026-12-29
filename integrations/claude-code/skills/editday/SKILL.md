@@ -47,6 +47,8 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
 | `eday render [--preview] [--size 4k] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is small and fast. `--size 4k` makes a second, larger file: only when asked, and pass on its note about the footage. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
 | `eday subtitles [--out F] [--vtt] [--language <lang>]` | Save the captions as an `.srt` file for YouTube, without rendering; one file per translation with `--language`. |
+| `eday subtitles import <file> [--language <lang>]` | Captions from an `.srt`/`.vtt` file the user named; another language than the spoken one goes in as a translation. `--automatic` goes back. |
+| `eday cover [set <s> \| export [--out F.png] [--size 4k] \| remove]` | The frame that stands for the video. It keeps its moment through edits; `eday render` saves it as a `.jpg` beside the video. Choose a sharp, calm frame with open eyes: look at a few with `eday frame` first. Publishing does not upload it. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
 | `eday cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |

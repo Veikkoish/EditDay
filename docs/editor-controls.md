@@ -68,6 +68,10 @@ Pauses are cut in every language. Repeated sentences are found in languages that
 
 The globe button in Text → Captions chooses the language on screen: **As Spoken** or a translation. **Add Translation** starts an empty one; double-click a caption to write its text (empty keeps the caption before it on screen), or ask Claude in the chat to translate them all. The original stays under each line. Subtitles and the export use the language that is shown. Words of a translation do not light up one by one.
 
+**Subtitle File → Import Subtitles…** in the same place takes an `.srt` or `.vtt` file: its lines become the captions, timed as in the file, and you can edit, move and trim them. What lies past the end of the video is left out or cut short, and a message says so. **Import as Translation** puts a file in another language beside the captions instead, matched by time. While a file is in, only its captions show; **Use Automatic Captions** takes them away and everything is as before. One undo step each.
+
+**Cover:** Timeline → **Use This Frame as Cover** chooses the frame at the playhead, with its captions and graphics, as the picture that stands for the video. The export sheet shows it, and Export saves it as a `.jpg` beside the video, in the same size. It stays on its moment when you edit; if that moment is cut, the nearest frame left is used and the export sheet says so. It is not uploaded by Publish: choose it by hand on the platform.
+
 ## Split screen
 
 Select a photo, video or graphic and choose **Shows on → Top half** or **Bottom half** under **Layout** in the inspector. For as long as it shows, the speaker keeps the other half, with the face in the frame when EditDay finds one (it looks once per recording). **Its part** sets how much of the picture it gets, **Gap** leaves a line between the two in the color of the layout there, black by default. Captions sit between the parts and go back to their place afterwards. Moving, trimming or deleting the item takes the split along. It starts and ends with a cut; the item's own fades and animations run inside its part. A graphic is drawn again for its part. **Left half** and **Right half** are offered for wide videos. Command: `eday split <id> top`.
@@ -97,6 +101,7 @@ An overlay is simply there from its first frame to its last. Under **Fades** in 
 - Sliders: double-click resets, click the number to type, hold Option for fine steps. Wheels: drag for the tint, the bar below for the level. Curves: click to add a point, drag to bend.
 - The wand corrects exposure and white balance. In **Video** it corrects every clip on its own; the values are in **Clip**. The eye, or **⇧⌘D**, compares with the ungraded picture; exports always include the grade.
 - **Apply to Timeline**, under a chosen look, moves it from the clip to the whole video; each clip keeps its corrections.
+- **LUT → Import LUT…** puts a `.cube` file on what you are grading: the clip, all clips of the file, or the video. It is copied into the project. **Strength** goes from 0 to 100. It is drawn after Light, Color, Wheels and Curves and before the look, and never on captions or graphics. It works on normal (Rec.709) colors: a LUT made for log footage looks wrong on footage that is not log. A look you save takes its LUT along. If the file goes missing the video is drawn without it, and the panel and the export sheet say so. Command: `eday grade lut <file> [video|clips|ids] --amount 0.6`.
 - **⋯** copies, pastes, resets or saves the grade, or puts it on every clip. Looks you save appear in every project; right-click one to delete it. In Claude Code, ask for the look in words ("make it cinematic"); it uses `eday grade`.
 
 ## Text tab

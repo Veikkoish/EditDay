@@ -20,6 +20,7 @@ import Testing
         let root = try schema()
         #expect(root["$schema"] == .string("https://json-schema.org/draft/2020-12/schema"))
         check(root, known: Project.knownKeys, name: "project")
+        check(root["properties"]?["cover"], known: VideoCover.CodingKeys.allCases.map(\.rawValue), name: "cover")
     }
 
     @Test func defsMatchModels() throws {
@@ -56,6 +57,8 @@ import Testing
         check(
             defs?["backgroundMotion"], known: ProjectBackground.Motion.CodingKeys.allCases.map(\.rawValue),
             name: "backgroundMotion")
+        check(defs?["colorAdjust"], known: ColorAdjust.CodingKeys.allCases.map(\.rawValue), name: "colorAdjust")
+        #expect(Set(defs?["colorAdjust"]?["properties"]?["lut"]?["properties"]?.objectValue?.keys.map { $0 } ?? []) == Set(AppliedLUT.CodingKeys.allCases.map(\.rawValue)))
         #expect(defs?["anchor"]?["oneOf"]?.arrayValue?.count == 2)
     }
 }

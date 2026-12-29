@@ -194,6 +194,7 @@ public struct Captions: Codable, Sendable, Equatable {
 extension Captions {
     public mutating func setManualText(_ text: String, id: String) -> Bool {
         guard let i = manual.firstIndex(where: { $0.id == id }) else { return false }
+        let text = SubtitleImport.isImported(manual[i]) ? SubtitleImport.unwrapped(text) : text
         manual[i].tokens = CaptionWords.aligned(text, to: manual[i])
         manual[i].text = text
         return true

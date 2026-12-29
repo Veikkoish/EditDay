@@ -34,17 +34,21 @@ public enum Subtitles {
 
     static func lines(_ captions: [RenderTimeline.Caption]) -> [Line] {
         var out: [Line] = []
+        // A caption from a subtitle file is a line already: it goes out as it came in.
+        var closed = false
         let ordered = captions.filter { $0.end > $0.start }.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
         for caption in ordered {
             // A blank line would end the entry early.
-            let text = caption.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let text = TextPieces.join(caption.text.split(whereSeparator: \.isNewline).map(String.init)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !text.isEmpty else { continue }
             // A translation that stays over several cards is one text.
             if caption.continues == true, let last = out.last, last.text.hasSuffix(text), caption.start - last.end < pause {
                 out[out.count - 1].end = max(last.end, caption.end)
                 continue
             }
-            if let last = out.last, last.text.last.map({ !TextPieces.sentenceEnders.contains($0) }) ?? false, caption.start - last.end < pause,
+            let imported = caption.origin == SubtitleImport.origin && caption.continues != true
+            defer { closed = imported }
+            if let last = out.last, !imported, !closed, last.text.last.map({ !TextPieces.sentenceEnders.contains($0) }) ?? false, caption.start - last.end < pause,
                caption.end - last.start <= longest, wrapped(TextPieces.join([last.text, text])).split(separator: "\n").allSatisfy({ TextPieces.width($0) <= limit(text) }) {
                 out[out.count - 1].text = TextPieces.join([last.text, text])
                 out[out.count - 1].end = max(last.end, caption.end)

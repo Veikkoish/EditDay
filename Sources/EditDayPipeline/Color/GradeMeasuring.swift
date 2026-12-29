@@ -27,8 +27,8 @@ public enum GradeMeasuring {
     }
 
     /// How a clip measures under grades drawn in order.
-    static func graded(_ item: Measured, _ grades: [ColorAdjust?]) -> FrameMeasure? {
-        FrameMeasure.average(item.frames.compactMap { GradeRenderer.image($0, grades: grades).flatMap(FrameStats.measure) })
+    static func graded(_ item: Measured, _ grades: [ColorAdjust?], luts: LUTSet) -> FrameMeasure? {
+        FrameMeasure.average(item.frames.compactMap { GradeRenderer.image($0, grades: grades, luts: luts).flatMap(FrameStats.measure) })
     }
 
     /// Corrections towards `goal`. Clips of one file share a correction, so a jump cut does not change colour, unless

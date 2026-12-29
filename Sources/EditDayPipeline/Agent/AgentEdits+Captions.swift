@@ -30,7 +30,7 @@ public struct CaptionKeywordReport: Codable, Sendable, Equatable {
 
     init(_ content: SessionContent) {
         keywords = content.timeline.captions.flatMap { caption in
-            CaptionWords.timed(caption).filter(\.isKeyword).map { Mark(text: $0.text, caption: caption.text, time: $0.start) }
+            CaptionWords.timed(caption).filter(\.isKeyword).map { Mark(text: $0.text, caption: SubtitleImport.unwrapped(caption.text), time: $0.start) }
         }
         if let words = content.inputs.words {
             // A caption that was moved keeps its own marks beside the ones on the transcript.
@@ -134,11 +134,11 @@ extension AgentEdits {
         if let text {
             let wanted = TextNormalizer.normalize(text)
             let found = CaptionWords.timed(caption).enumerated().filter { TextNormalizer.normalize($0.element.text) == wanted }.map(\.offset)
-            guard !found.isEmpty else { throw .user("the caption at \(Format.number(time)) s is \"\(caption.text)\"; it has no \"\(text)\"") }
+            guard !found.isEmpty else { throw .user("the caption at \(Format.number(time)) s is \"\(SubtitleImport.unwrapped(caption.text))\"; it has no \"\(text)\"") }
             places = Set(found)
         }
         let saved = try await opened.session.setKeywords(on, caption: caption.id, places: places, expected: opened.base)
-        let what = "\"\(text ?? caption.text)\""
+        let what = "\"\(text ?? SubtitleImport.unwrapped(caption.text))\""
         return AgentEditResult(version: saved.version, id: caption.id, lines: [
             saved.version == opened.base.version ? "\(what) already so; nothing changed" : "\(on ? "keyword" : "no longer a keyword") \(what) (v\(saved.version))",
         ])

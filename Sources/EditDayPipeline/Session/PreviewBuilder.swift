@@ -208,6 +208,12 @@ public enum StillFrame {
                                                        audio: content.inputs.project.audioMix,
                                                        projectDir: content.inputs.projectDir)
         } catch { throw .render(error) }
+        return try await images(of: built, atOutput: times, timeline: timeline, size: size)
+    }
+
+    /// Frames of a composition that is built already.
+    static func images(of built: BuiltComposition, atOutput times: [Double], timeline: RenderTimeline,
+                       size: CGSize) async throws(PipelineError) -> [CGImage] {
         let generator = AVAssetImageGenerator(asset: built.composition)
         generator.videoComposition = built.videoComposition
         generator.requestedTimeToleranceBefore = .zero

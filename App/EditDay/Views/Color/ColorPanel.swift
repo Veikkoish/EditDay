@@ -77,7 +77,7 @@ struct ColorPanel: View {
                 Divider()
                 Button("Save as Look…") { naming = true }.disabled(color.draft.isIdentity)
                 Divider()
-                Button("Reset Grade", role: .destructive) { color.reset() }.disabled(!color.any { !$0.isIdentity || $0.look != nil })
+                Button("Reset Grade", role: .destructive) { color.reset() }.disabled(!color.any { !$0.isIdentity || $0.look != nil || $0.lut != nil })
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).frame(width: 28, height: 24)
             .disabled(!color.canGrade)
@@ -111,6 +111,9 @@ struct ColorPanel: View {
             ColorSection("Looks", key: "looks", changed: color.any { $0.look != nil }, reset: { color.change { $0.look = nil } }) {
                 LookPicker(color: color, still: !scrollable)
             }
+            // Remove is there for the LUT shown; Reset only for one on another of the clips graded together.
+            ColorSection("LUT", key: "lut", changed: color.draft.lut == nil && color.any { $0.lut != nil },
+                         reset: { color.change { $0.lut = nil } }) { LUTControls(color: color) }
             numbers("Light", "light", GradeField.light)
             numbers("Color", "color", GradeField.color)
             ColorSection("Wheels", key: "wheels", changed: color.any { ![$0.lift, $0.gamma, $0.gain].allSatisfy(\.isIdentity) },
@@ -313,7 +316,7 @@ struct LookPicker: View {
                 .accessibilityLabel(look.name)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 .contextMenu {
-                    Button("Apply to Timeline") { color.applyToTimeline(look.applied()) }
+                    Button("Apply to Timeline") { if let applied = color.bring(look) { color.applyToTimeline(applied) } }
                     if color.isSaved(look) { Button("Delete Look…", role: .destructive) { deleting = look } }
                 }
             }

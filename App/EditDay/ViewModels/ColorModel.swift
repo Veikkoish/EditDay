@@ -58,7 +58,9 @@ final class ColorModel {
     @ObservationIgnored private var previewWanted = false
     @ObservationIgnored private var lookTask: Task<Void, Never>?
     @ObservationIgnored private var lookScene: LookScene?
-    @ObservationIgnored private let library = LookLibrary()
+    @ObservationIgnored let library = LookLibrary()
+    /// Tables of LUTs brought in here, for drawing them before the edit that uses them is saved.
+    @ObservationIgnored var broughtLUTs: LUTSet = [:]
 
     func attach(to project: ProjectModel) {
         self.project = project
@@ -230,6 +232,7 @@ final class ColorModel {
 
     private func liveTimeline() -> RenderTimeline? {
         guard var timeline = project?.content.timeline else { return nil }
+        timeline.luts.merge(broughtLUTs) { saved, _ in saved }
         if bypass { return timeline.ungraded }
         for item in pending { item.change.apply(to: &timeline) }
         dragged?.apply(to: &timeline)
@@ -287,8 +290,10 @@ final class ColorModel {
 
     func toggleLook(_ look: ColorLook) {
         let chosen = draft.look?.name == look.name, amount = draft.look?.amount ?? 1
+        guard !chosen else { change { $0.look = nil }; return }
         // At 0% the new look would seem not to work.
-        change { $0.look = chosen ? nil : look.applied(amount: amount < 0.01 ? 1 : amount) }
+        guard let applied = bring(look, amount: amount < 0.01 ? 1 : amount) else { return }
+        change { $0.look = applied }
     }
 
     func reset() { change { $0 = ColorAdjust() } }
@@ -326,23 +331,6 @@ final class ColorModel {
         }
     }
 
-    /// The look of the user's that saving under this name would replace.
-    func savedLook(named name: String) -> ColorLook? { library.saved(named: name) }
-
-    func saveLook(named name: String) {
-        do throws(PipelineError) {
-            let look = try library.save(name: name, grade: draft, replacing: true)
-            drawLooks(again: true)
-            notice = "Saved \(look.name) to Looks"
-        } catch { project?.errorMessage = error.message }
-    }
-
-    func removeLook(_ look: ColorLook) {
-        do throws(PipelineError) { try library.remove(look); drawLooks(again: true) } catch { project?.errorMessage = error.message }
-    }
-
-    func isSaved(_ look: ColorLook) -> Bool { !ColorLook.builtIn.contains(look) }
-
     /// What the thumbnails show; they are drawn again only when it changes.
     private struct LookScene: Equatable {
         let url: URL?
@@ -365,17 +353,19 @@ final class ColorModel {
         lookScene = scene
         lookTask?.cancel()
         let library = library
+        let own = project?.content.timeline.luts ?? [:]
         lookTask = Task { [weak self] in
             if !now { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
             let (looks, images) = await Task.detached(priority: .utility) { () -> ([ColorLook], [String: CGImage]) in
                 let looks = library.all
                 guard let frame = await GradeMeasuring.measure([clip], at: [0.5]).first?.frames.first else { return (looks, [:]) }
+                let luts = own.merging(library.luts(of: looks)) { mine, _ in mine }
                 var images: [String: CGImage] = [:]
                 for look in looks {
                     var own = scene.own
                     own.look = look.applied()
-                    images[look.id] = GradeRenderer.image(frame, grades: [scene.under, own, scene.over])
+                    images[look.id] = GradeRenderer.image(frame, grades: [scene.under, own, scene.over], luts: luts)
                 }
                 return (looks, images)
             }.value

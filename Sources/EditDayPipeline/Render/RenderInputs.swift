@@ -129,6 +129,7 @@ public struct RenderInputs: Sendable, Equatable {
         var detailed = TimelineBuilder.buildDetailed(project: renderable, words: words, captions: cards, style: style.caption, hidden: off)
         if trackState.captionsHidden { detailed.timeline.captionsHidden = true }
         if trackState.pictureHidden { for i in detailed.timeline.segments.indices { detailed.timeline.segments[i].hidden = true } }
+        detailed.timeline.luts = LUTFiles.load(renderable.allLUTs, in: projectDir)
         var sectionEnd = 0
         for section in detailed.timeline.compositionSections {
             guard section.startMs >= sectionEnd,

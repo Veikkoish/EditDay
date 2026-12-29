@@ -74,7 +74,7 @@ public struct AgentPolicy: Sendable {
         for out in Self.values(of: "--out", in: arguments) {
             // Exports replace what is there, so they stay where exports go.
             let url = resolve(out), renders = project.appendingPathComponent("renders")
-            if !Self.contains(renders, url) || !["mp4", "srt", "vtt"].contains(url.pathExtension.lowercased()) {
+            if !Self.contains(renders, url) || !(name == "cover" ? ["jpg", "jpeg", "png"] : ["mp4", "srt", "vtt"]).contains(url.pathExtension.lowercased()) {
                 return outside(arguments) ?? .ask("It wants to write a file outside the renders folder.")
             }
         }
@@ -89,7 +89,7 @@ public struct AgentPolicy: Sendable {
         "look": .any, "mask": .any, "marks": .any, "camera": .any, "keyframes": .any, "stabilize": .any, "transition": .any, "format": .any, "reframe": .any, "fit": .any, "split": .any, "punch": .any, "freeze": .any, "ramp": .any,
         "grade": .any,
         "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "languages": .any, "script": .any, "layout": .any, "background": .any,
-        "render": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
+        "render": .any, "cover": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
         "motion": .only(["templates", "add", "render"]),
         "blender": .only(["find", "inspect", "still", "add", "render", "frame", "run"]),
         "assets": .only(["search", "fetch"]),

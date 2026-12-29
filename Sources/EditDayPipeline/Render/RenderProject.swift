@@ -30,6 +30,7 @@ public struct RenderRecord: Codable, Sendable, Equatable {
         var project = project
         project.version = 0
         project.dismissedSuggestions = nil
+        project.cover = nil  // a picture beside the video
         guard var data = try? ProjectCoding.encode(project) else { return nil }
         for file in [TranscriptFiles.wordsFile, TranscriptFiles.captionsFile] {
             data.append(Data(file.utf8))
@@ -64,6 +65,8 @@ public struct RenderSummary: Codable, Sendable, Equatable {
     public var trackSignature: String? = nil
     /// The `.srt` file written beside the video.
     public var subtitles: String? = nil
+    /// The cover written beside the video, if one was chosen.
+    public var cover: String? = nil
 
     public var humanLines: [String] {
         func f(_ v: Double?) -> String { v.map { Format.number($0, 1) } ?? "-" }
@@ -76,6 +79,7 @@ public struct RenderSummary: Codable, Sendable, Equatable {
         if let cutaways, cutaways > 0 { lines.append("\(cutaways) cutaway\(cutaways == 1 ? "" : "s")") }
         if let note = levelNote { lines.append("note: \(note)") }
         if let subtitles { lines.append("subtitles \(subtitles)") }
+        if let cover { lines.append("cover \(cover)") }
         let all = notes ?? []
         lines += all.prefix(5).map { "note: \($0)" }
         if all.count > 5 { lines.append("note: … \(all.count - 5) more (--json lists all \(all.count))") }
@@ -178,6 +182,7 @@ public struct RenderProject: Sendable {
         let mix = project.audioMix?.forPlatform(platform)
         // A voice-over that is left out for this platform is no reason to turn the music down.
         if let mix, mix != project.audioMix { timeline.speech = inputs.speech(in: mix) }
+        motionNotes += LUTFiles.problems(project, projectDir: projectDir)
         if let note = inputs.duckNote { motionNotes.append(note) }
         guard !timeline.segments.isEmpty else { throw .user("nothing to render: the project has no sources") }
         guard let pixels = exportSize.pixels(project.format) else { throw .user("The video is \(Format.size(project.format.width, project.format.height)) already.") }
@@ -249,6 +254,17 @@ public struct RenderProject: Sendable {
                 }
             } catch { motionNotes.append("no subtitles: \(error.message)") }
         }
+        var coverFile: URL?
+        if !preview, let place = inputs.cover {
+            var shown = inputs
+            if !captions { (shown.detailed.timeline.captions, shown.detailed.timeline.translated) = ([], nil) }
+            do throws(PipelineError) {
+                let parts = CoverPicture.Parts(graphics: graphics, background: background, cutout: cutout, steady: steady, faces: faces)
+                let image = try await CoverPicture.image(shown, at: place.time, parts: parts, size: size)
+                coverFile = try CoverPicture.write(image, to: CoverPicture.file(beside: target), keeping: out != nil)
+                if place.isMoved { motionNotes.append(VideoCover.movedNote) }
+            } catch { motionNotes.append("no cover: \(error.message)") }
+        }
         let bytes = ((try? FileManager.default.attributesOfItem(atPath: target.path))?[.size] as? Int) ?? 0
         return RenderSummary(
             file: Self.display(target, projectDir: projectDir), seconds: report.duration, bytes: bytes,
@@ -257,7 +273,7 @@ public struct RenderProject: Sendable {
             lufsOut: report.loudnessOut?.integratedLUFS, truePeakOut: report.loudnessOut?.truePeakDBTP,
             gainDB: report.gainDB, targetLUFS: style.audio.integratedLUFS, elapsed: report.elapsed, speed: report.elapsed > 0 ? report.duration / report.elapsed : 0,
             cutaways: drawn, notes: Self.summaryNotes(inputs: inputs, render: motionNotes + notes), trackSignature: inputs.trackSignature,
-            subtitles: subtitleFile.map { Self.display($0, projectDir: projectDir) })
+            subtitles: subtitleFile.map { Self.display($0, projectDir: projectDir) }, cover: coverFile.map { Self.display($0, projectDir: projectDir) })
     }
 
     /// Cutaways dropped before rendering, then those the composition skipped.

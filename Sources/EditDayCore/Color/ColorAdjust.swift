@@ -24,7 +24,9 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
     public var gamma = ColorWheel()
     public var gain = ColorWheel()
     public var curves = ColorCurves()
-    /// A creative look on top of the values above.
+    /// An imported LUT on top of the values above.
+    public var lut: AppliedLUT?
+    /// A creative look on top of everything above.
     public var look: AppliedLook?
     public var extras: [String: JSONValue] = [:]
 
@@ -44,7 +46,7 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
     /// Whether any per-pixel value is set (what goes into the colour cube).
     public var changesColor: Bool {
         [exposure, contrast, saturation, temperature, tint, highlights, shadows, whites, blacks, vibrance].contains { abs($0) >= 1e-6 }
-            || ![lift, gamma, gain].allSatisfy(\.isIdentity) || !curves.isIdentity || look?.isIdentity == false
+            || ![lift, gamma, gain].allSatisfy(\.isIdentity) || !curves.isIdentity || lut?.isIdentity == false || look?.isIdentity == false
     }
 
     /// Whether any value needs neighbouring pixels or the position in the frame.
@@ -60,6 +62,7 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
         for key in [\ColorAdjust.sharpen, \.denoise, \.vignette] { out[keyPath: key] = Self.clamp(self[keyPath: key], 0...1) }
         out.lift = lift.clamped; out.gamma = gamma.clamped; out.gain = gain.clamped
         out.curves = curves.clamped
+        out.lut = lut?.clamped
         out.look = look?.clamped
         return out
     }
@@ -70,7 +73,7 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case exposure, contrast, saturation, temperature, tint, highlights, shadows
-        case whites, blacks, vibrance, sharpen, denoise, vignette, lift, gamma, gain, curves, look
+        case whites, blacks, vibrance, sharpen, denoise, vignette, lift, gamma, gain, curves, lut, look
     }
 
     /// Values added after the first seven; left out of the file while untouched.
@@ -92,6 +95,7 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
         highlights = try c.decodeIfPresent(Double.self, forKey: .highlights) ?? 0
         shadows = try c.decodeIfPresent(Double.self, forKey: .shadows) ?? 0
         curves = try c.decodeIfPresent(ColorCurves.self, forKey: .curves) ?? ColorCurves()
+        lut = try c.decodeIfPresent(AppliedLUT.self, forKey: .lut)
         look = try c.decodeIfPresent(AppliedLook.self, forKey: .look)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
         for (name, key) in Self.optional { self[keyPath: key] = try c.decodeIfPresent(Double.self, forKey: name) ?? 0 }
@@ -110,6 +114,7 @@ public struct ColorAdjust: Codable, Sendable, Equatable {
         for (name, key) in Self.optional where self[keyPath: key] != 0 { try c.encode(self[keyPath: key], forKey: name) }
         for (name, key) in Self.wheels where self[keyPath: key] != ColorWheel() { try c.encode(self[keyPath: key], forKey: name) }
         if curves != ColorCurves() { try c.encode(curves, forKey: .curves) }
+        try c.encodeIfPresent(lut, forKey: .lut)
         try c.encodeIfPresent(look, forKey: .look)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }

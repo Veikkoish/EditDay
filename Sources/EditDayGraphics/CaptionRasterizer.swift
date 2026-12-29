@@ -133,35 +133,47 @@ public final class CaptionRasterizer: Sendable {
             ctx.fillPath()
         }
 
-        ctx.textPosition = layout.origin
         ctx.setLineJoin(.round); ctx.setLineCap(.round)
         ctx.setLineWidth(style.outlineWidth * fontSize)
         ctx.setStrokeColor(parseColor(style.outlineColor, fallback: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)))
         ctx.setTextDrawingMode(.stroke)
-        CTLineDraw(layout.line, ctx)
+        for row in layout.rows {
+            ctx.textPosition = row.origin
+            CTLineDraw(row.line, ctx)
+        }
         ctx.setFillColor(parseColor(style.color, fallback: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)))
         ctx.setTextDrawingMode(.fill)
-        ctx.textPosition = layout.origin
-        CTLineDraw(layout.line, ctx)
+        for row in layout.rows {
+            ctx.textPosition = row.origin
+            CTLineDraw(row.line, ctx)
+        }
 
         return CaptionImage(image: ctx.makeImage() ?? fallbackImage(), frame: frame)
     }
 
     private struct Layout {
-        let line: CTLine
-        let origin: CGPoint
+        /// One line, or the lines of a text with line breaks (from a subtitle file), centered on each other.
+        let rows: [(line: CTLine, origin: CGPoint)]
         let imageWidth: CGFloat
         let imageHeight: CGFloat
 
         init(text: String, style: CaptionStyle, fontSize: CGFloat) {
-            line = CaptionRasterizer.line(text, style: style, font: CaptionRasterizer.makeFont(style: style, size: fontSize))
-            let b = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            let font = CaptionRasterizer.makeFont(style: style, size: fontSize)
+            let strings = text.contains(where: \.isNewline) ? text.split(whereSeparator: \.isNewline).map(String.init) : [text]
+            var placed: [(line: CTLine, origin: CGPoint)] = [], all = CGRect.null
+            for (n, string) in strings.enumerated() {
+                let line = CaptionRasterizer.line(string, style: style, font: font)
+                let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+                let origin = CGPoint(x: strings.count == 1 ? 0 : -ink.midX, y: -CGFloat(n) * fontSize * 1.2)
+                all = all.union(CGRect(x: origin.x + ink.minX, y: origin.y + ink.minY, width: max(1, ink.width), height: max(1, ink.height)))
+                placed.append((line, origin))
+            }
             let stroke = style.outlineWidth * fontSize
             let boxPad = style.box ? fontSize * 0.3 : 0
             let pad = stroke / 2 + 2 + boxPad
-            imageWidth = max(1, b.width) + 2 * pad
-            imageHeight = max(1, b.height) + 2 * pad
-            origin = CGPoint(x: pad - b.minX, y: pad - b.minY)
+            imageWidth = all.width + 2 * pad
+            imageHeight = all.height + 2 * pad
+            rows = placed.map { ($0.line, CGPoint(x: $0.origin.x + pad - all.minX, y: $0.origin.y + pad - all.minY)) }
         }
     }
 

@@ -49,7 +49,7 @@ extension AgentEdits {
     }
 
     /// Runs `change` on the current grade of each target and saves the result as one version.
-    private func regrade(_ opened: Opened, _ targets: [GradeTarget], note: String, unread: [String] = [],
+    func regrade(_ opened: Opened, _ targets: [GradeTarget], note: String, unread: [String] = [],
                          _ change: (GradeTarget, ColorAdjust) throws(PipelineError) -> ColorAdjust) async throws(PipelineError) -> AgentEditResult {
         guard !targets.isEmpty else { throw .user("No clip to grade.") }
         var grades: [GradeTarget: ColorAdjust] = [:]
@@ -103,7 +103,7 @@ extension AgentEdits {
         guard source != .video, !targets.contains(.video) else { throw .user("match works on clips; use clips or ids.") }
         guard !targets.isEmpty else { throw .user("No clip to grade.") }
         let (items, unread) = try await Self.measure(targets + [source], in: content)
-        guard let model = items.first(where: { $0.clip.target == source }), let goal = GradeMeasuring.graded(model, [model.clip.grade]) else {
+        guard let model = items.first(where: { $0.clip.target == source }), let goal = GradeMeasuring.graded(model, [model.clip.grade], luts: content.timeline.luts) else {
             throw .user("Cannot read \(reference).")
         }
         let found = GradeMeasuring.corrections(items.filter { $0.clip.target != source }, goal: .match(goal))
@@ -113,10 +113,11 @@ extension AgentEdits {
     /// Puts a look on targets, or takes it off with `none`. The rest of their grade stays.
     public func applyLook(_ name: String, _ names: [String], amount: Double?, library: LookLibrary = LookLibrary()) async throws(PipelineError) -> AgentEditResult {
         let look = name.lowercased() == "none" ? nil : try library.look(named: name)
-        let opened = try await open()
-        return try await regrade(opened, Self.targets(names, in: opened.content), note: look.map { "Look \($0.name)" } ?? "Look removed") { _, old in
+        let opened = try await open(), targets = try Self.targets(names, in: opened.content)
+        let applied = try look.map { look throws(PipelineError) in try library.applied(look, amount: amount ?? 1, to: projectDir) }
+        return try await regrade(opened, targets, note: look.map { "Look \($0.name)" } ?? "Look removed") { _, old in
             var grade = old
-            grade.look = look.map { $0.applied(amount: amount ?? 1) }
+            grade.look = applied
             return grade
         }
     }
@@ -137,12 +138,12 @@ extension AgentEdits {
         let opened = try await open()
         guard let grade = opened.content.grade(of: try Self.single(from, in: opened.content)) else { throw .user("No grade to save.") }
         if !replacing, let old = library.saved(named: name) { throw .user("You already have a look named \"\(old.name)\". Use --replace, or another name.") }
-        return try library.save(name: name, note: note, grade: grade, replacing: replacing)
+        return try library.save(name: name, note: note, grade: grade, from: projectDir, replacing: replacing)
     }
 
     /// A picture to judge grades by, `derived/agent-grade.png`: each clip before and after, or one clip under every look.
     public func gradeSheet(_ names: [String], looks: Bool, library: LookLibrary = LookLibrary()) async throws(PipelineError) -> (url: URL, lines: [String]) {
-        let opened = try await open(), content = opened.content, video = content.inputs.project.grade
+        let opened = try await open(), content = opened.content, video = content.inputs.project.grade, luts = content.timeline.luts
         let wanted = Set(try Self.targets(names, in: content))
         var clips = content.gradeClips.filter { wanted.contains($0.target) }
         guard !clips.isEmpty else { throw .user("No clip to show.") }
@@ -151,9 +152,10 @@ extension AgentEdits {
             guard let item = await GradeMeasuring.measure([clips[0]], at: [0.5]).first, let frame = item.frames.first else { throw .user("Cannot read \(clips[0].id).") }
             var own = item.clip.grade
             own.look = nil
-            tiles.append(.init(label: "no look", images: [GradeRenderer.image(frame, grades: [own])].compactMap { $0 }))
-            tiles += library.all.map { look in
-                .init(label: look.name, images: [GradeRenderer.image(frame, grades: [own, look.grade])].compactMap { $0 })
+            tiles.append(.init(label: "no look", images: [GradeRenderer.image(frame, grades: [own], luts: luts)].compactMap { $0 }))
+            let all = library.all, tables = luts.merging(library.luts(of: all)) { mine, _ in mine }
+            tiles += all.map { look in
+                .init(label: look.name, images: [GradeRenderer.image(frame, grades: [own, look.grade], luts: tables)].compactMap { $0 })
             }
             lines = ["\(item.clip.id) under each look"]
         } else {
@@ -170,7 +172,7 @@ extension AgentEdits {
             clips = Array(clips.prefix(GradeSheet.maxPairs))
             for item in await GradeMeasuring.measure(clips, at: [0.5]) {
                 guard let frame = item.frames.first else { continue }
-                let after = GradeRenderer.image(frame, grades: [item.clip.grade, item.clip.takesVideoGrade ? video : nil])
+                let after = GradeRenderer.image(frame, grades: [item.clip.grade, item.clip.takesVideoGrade ? video : nil], luts: luts)
                 tiles.append(.init(label: item.clip.id, images: [frame, after ?? frame]))
             }
             lines = ["before | after: \(tiles.map(\.label).joined(separator: ", "))"]

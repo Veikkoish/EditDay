@@ -108,19 +108,20 @@ public struct SessionContent: Sendable, Equatable {
         let generated = overrides.isEmpty ? [:] : generatedTexts(inputs: inputs)
         var captions = zip(inputs.timeline.captions, inputs.detailed.captionCards).enumerated().map { i, pair in
             let (caption, card) = pair
-            return CaptionItem(id: i, card: card, text: caption.text,
+            return CaptionItem(id: i, card: card, text: SubtitleImport.unwrapped(caption.text),
                                originalText: overrides[card] != nil
                                    ? generated[card]?.text ?? (cards.indices.contains(card) ? cards[card].text : caption.text)
-                                   : caption.text,
+                                   : SubtitleImport.unwrapped(caption.text),
                                overridden: overrides[card] != nil, outputStart: caption.start, outputEnd: caption.end)
         }
         for (i, shown) in (inputs.timeline.translated ?? []).enumerated() where shown.continues != nil && captions.indices.contains(i) {
-            captions[i].translation = shown.text
+            captions[i].translation = SubtitleImport.unwrapped(shown.text)
             captions[i].continues = shown.continues == true
         }
-        let hidden = overrides.compactMap { card, text in
+        let imported = SubtitleImport.hasImported(project)
+        let hidden = (imported ? [:] : overrides).compactMap { card, text in
             text.isEmpty ? generated[card].map { HiddenCaption(card: card, text: $0.text, outputStart: $0.start, outputEnd: $0.end) } : nil
-        } + project.captions.manual.filter { $0.hidden == true }.map {
+        } + project.captions.manual.filter { $0.hidden == true && (!imported || SubtitleImport.isImported($0)) }.map {
             HiddenCaption(card: -1, manualID: $0.id, text: $0.text, outputStart: $0.start, outputEnd: $0.end)
         }
         let hiddenInOrder = hidden.sorted { $0.outputStart < $1.outputStart }

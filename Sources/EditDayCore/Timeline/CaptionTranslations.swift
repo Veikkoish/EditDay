@@ -37,12 +37,12 @@ public enum CaptionTranslations {
         var units: [Unit] = []
         for (i, owner) in owners.enumerated() {
             if owner != i {
-                if let at = units.lastIndex(where: { $0.index == owner }) { units[at].original = TextPieces.join([units[at].original, captions[i].text]) }
+                if let at = units.lastIndex(where: { $0.index == owner }) { units[at].original = TextPieces.join([units[at].original, SubtitleImport.unwrapped(captions[i].text)]) }
                 continue
             }
             let before = i > 0 ? captions[i - 1] : nil
             let ended = before.map { captions[i].start - $0.end >= Subtitles.pause || endsSentence($0, words) } ?? true
-            var unit = Unit(index: i, original: captions[i].text, lead: i, isStale: false, beginsPhrase: ended)
+            var unit = Unit(index: i, original: SubtitleImport.unwrapped(captions[i].text), lead: i, isStale: false, beginsPhrase: ended)
             if let entry = entry(for: i, in: entries, detailed: detailed, words: words) {
                 if !entry.text.isEmpty { (unit.text, unit.drawn) = (entry.text, entry.text) } else if let last = units.last, last.drawn != nil,
                     follows(entry, last.lead, detailed: detailed, words: words) {
@@ -65,7 +65,11 @@ public enum CaptionTranslations {
         var out: [RenderTimeline.Caption] = []
         for (i, caption) in detailed.timeline.captions.enumerated() {
             var caption = caption
-            if let unit = units[owners[i]], let text = unit.drawn {
+            if let unit = units[owners[i]], var text = unit.drawn {
+                // As long as a subtitle line: on several lines, like the line it stands for.
+                if SubtitleImport.isImported(caption) || text.contains("\n") {
+                    text = SubtitleImport.wrapped(SubtitleImport.unwrapped(text), width: SubtitleImport.lineWidth(project.format))
+                }
                 caption.text = text
                 // Also both halves of a caption the user split find the text of the whole: it stays, rather than being said twice.
                 let goesOn = owners[i] != i || unit.text?.isEmpty == true || i > 0 && cards[i] >= 0 && cards[i] == cards[i - 1]

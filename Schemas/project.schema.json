@@ -21,6 +21,19 @@
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "timelineEnd": { "type": "number", "minimum": 0 },
     "dismissedSuggestions": { "type": "array", "items": { "type": "string" }, "description": "Keys of editor suggestions the user dismissed; they are not shown again." },
+    "cover": {
+      "type": "object",
+      "description": "The frame that stands for the video before it plays; saved as a picture beside each export. Absent: none.",
+      "required": ["time"],
+      "additionalProperties": true,
+      "properties": {
+        "time": { "type": "number", "minimum": 0, "description": "Timeline seconds when it was chosen." },
+        "cut": { "type": "string", "description": "V1 clip it was chosen on." },
+        "source": { "type": "string" },
+        "at": { "type": "number", "minimum": 0, "description": "Second of the source it shows; it stays on this moment when the edit changes." },
+        "hold": { "type": "number", "minimum": 0, "description": "Seconds into a freeze frame." }
+      }
+    },
     "timelineCleared": { "type": "boolean", "description": "Every picture was deleted on purpose; empty cuts stay empty." },
     "captions": { "$ref": "#/$defs/captions" },
     "compositionSections": {
@@ -101,9 +114,18 @@
             "green": { "$ref": "#/$defs/curvePoints" }, "blue": { "$ref": "#/$defs/curvePoints" }
           }
         },
+        "lut": {
+          "type": "object",
+          "description": "An imported .cube LUT over the values above and under the look. Rec.709 in and out; a log LUT expects log footage.",
+          "required": ["name", "file"],
+          "properties": {
+            "name": { "type": "string" }, "file": { "type": "string", "description": "In the project: assets/luts/<hash>.cube." },
+            "amount": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+          }
+        },
         "look": {
           "type": "object",
-          "description": "A look copied in from the library, over the values above.",
+          "description": "A look copied in from the library, over everything above.",
           "required": ["name", "amount", "grade"],
           "properties": {
             "name": { "type": "string" }, "amount": { "type": "number", "minimum": 0, "maximum": 1 },
