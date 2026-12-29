@@ -38,16 +38,21 @@ enum ExportFolder {
         let base = rendered.deletingPathExtension().lastPathComponent
         var target = url.appending(path: rendered.lastPathComponent)
         var n = 2
+        /// "video.fi.srt" beside "video.mp4" keeps its language.
+        func beside(_ file: URL) -> URL? {
+            guard let subtitles else { return nil }
+            let name = subtitles.lastPathComponent, ending = name.hasPrefix(base + ".") ? String(name.dropFirst(base.count)) : ".srt"
+            return url.appending(path: file.deletingPathExtension().lastPathComponent + ending)
+        }
         func taken(_ file: URL) -> Bool {
-            files.fileExists(atPath: file.path)
-                || subtitles != nil && files.fileExists(atPath: file.deletingPathExtension().appendingPathExtension("srt").path)
+            files.fileExists(atPath: file.path) || beside(file).map { files.fileExists(atPath: $0.path) } == true
         }
         while taken(target) {
             target = url.appending(path: "\(base) \(n).\(rendered.pathExtension)")
             n += 1
         }
         try files.copyItem(at: rendered, to: target)
-        if let subtitles { try files.copyItem(at: subtitles, to: target.deletingPathExtension().appendingPathExtension("srt")) }
+        if let subtitles, let copy = beside(target) { try files.copyItem(at: subtitles, to: copy) }
         return target
     }
 }
@@ -149,6 +154,9 @@ struct ExportSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show captions in the video", isOn: $burnsCaptions)
                     Toggle("Save subtitles for YouTube (.srt)", isOn: $savesSubtitles)
+                    if let language = model.content.shownTranslation {
+                        Text("Both in \(language.name), as chosen in Text > Captions.").font(.caption).foregroundStyle(.secondary)
+                    }
                     if !burnsCaptions {
                         Text("Only for the exported file. Publish always uploads the video with captions.")
                             .font(.caption).foregroundStyle(.secondary)

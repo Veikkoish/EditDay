@@ -7,24 +7,25 @@ import Speech
 /// On-device transcription with macOS 26 `SpeechAnalyzer` + `SpeechTranscriber`.
 public struct AppleSpeechEngine: SpeechEngine {
     public let id = "apple"
-    public let locale: Locale
+    public let language: SpeechLanguage
 
-    public init(locale: Locale = Locale(identifier: "en-US")) {
-        self.locale = locale
-    }
+    public init(language: SpeechLanguage = .english) { self.language = language }
 
     public func transcribe(audio: URL, hints: Vocabulary) async throws(SpeechError) -> WordTranscript {
         guard SpeechTranscriber.isAvailable else {
             throw .engineUnavailable(engine: id, reason: "SpeechTranscriber is not available on this device")
         }
-        guard let resolved = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
-            throw .engineUnavailable(engine: id, reason: "locale \(locale.identifier) not supported by SpeechTranscriber")
+        guard !language.isAuto else {
+            throw .engineUnavailable(engine: id, reason: "it cannot detect the language; choose one, or use whisper")
         }
-        let transcriber = SpeechTranscriber(
-            locale: resolved, transcriptionOptions: [], reportingOptions: [],
-            attributeOptions: [.audioTimeRange, .transcriptionConfidence])
-
-        try await ensureAssets(for: transcriber, locale: resolved)
+        guard let resolved = await AppleSpeechLanguages.locale(for: language) else {
+            throw .engineUnavailable(engine: id, reason: "it does not know \(language.name); use whisper")
+        }
+        let transcriber = AppleSpeechLanguages.transcriber(resolved)
+        // Never downloads by itself: that is the user's to start (`AppleSpeechLanguages.download`).
+        guard try await AppleSpeechLanguages.request(for: transcriber, language: language) == nil else {
+            throw .engineUnavailable(engine: id, reason: AppleSpeechLanguages.missing(language))
+        }
 
         let file: AVAudioFile
         do {
@@ -67,18 +68,7 @@ public struct AppleSpeechEngine: SpeechEngine {
             throw Self.map(error, engine: id)
         }
         return WordTranscript(engine: id, model: "SpeechTranscriber/\(resolved.identifier)",
-                              language: resolved.identifier, words: AppleWordSplitter.words(from: runs))
-    }
-
-    private func ensureAssets(for transcriber: SpeechTranscriber, locale: Locale) async throws(SpeechError) {
-        do {
-            if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                try await request.downloadAndInstall()
-            }
-        } catch {
-            throw .engineUnavailable(
-                engine: id, reason: "speech assets for \(locale.identifier) unavailable: \(error.localizedDescription)")
-        }
+                              language: resolved.identifier, words: AppleWordSplitter.words(from: runs, language: language))
     }
 
     static func contextualStrings(_ hints: Vocabulary) -> [String] {

@@ -138,7 +138,7 @@ extension PreviewBuilder {
         let loaded = await Task.detached { () -> Result<SessionContent, PipelineError> in
             do throws(PipelineError) {
                 var shown = try SessionContent.load(project: project, projectDir: dir)
-                if solo { shown.inputs.detailed.timeline.captions = [] }
+                if solo { (shown.inputs.detailed.timeline.captions, shown.inputs.detailed.timeline.translated) = ([], nil) }
                 return .success(shown)
             } catch { return .failure(error) }
         }.value

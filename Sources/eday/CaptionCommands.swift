@@ -15,8 +15,10 @@ struct CaptionsCommand: AsyncParsableCommand {
             eday captions keyword --at 4.2 --word battery        in the caption at that time (without --word all of it)
             eday captions keyword 12 --off                       (or --all --off) not a keyword any more
             eday captions keyword                                the keywords there are
+            eday captions translate fi                           the captions, numbered, to translate
+            eday captions show fi                                (or original) the language that is drawn
             """,
-        subcommands: [Group.self, Style.self, Keyword.self], defaultSubcommand: Group.self)
+        subcommands: [Group.self, Style.self, Keyword.self, Translate.self, Show.self], defaultSubcommand: Group.self)
 
     struct Group: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Group the transcript into caption cards (the default).")

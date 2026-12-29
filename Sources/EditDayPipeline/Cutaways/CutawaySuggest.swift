@@ -138,7 +138,7 @@ public struct CutawaySuggest: Sendable {
         let from = words[first].outputStart ?? 0
         while last + 1 < words.count, (words[last].outputEnd ?? 0) - from < targetSeconds { last += 1 }
         return CutawaySuggestion(
-            startWord: start, endWord: words[last].index, text: words[first...last].map(\.text).joined(separator: " "),
+            startWord: start, endWord: words[last].index, text: TextPieces.join(words[first...last].map(\.text)),
             reason: reason, asset: asset, kind: kind, assetIn: assetIn)
     }
 }

@@ -103,7 +103,7 @@ extension ProjectSession {
                 guard let card = CaptionOverrides.cardIndex(of: override, in: cards),
                       let first = cards[card].firstWord, let last = cards[card].lastWord,
                       first <= index, index <= last else { continue }
-                let tokens = override.text.ranges(of: /[^\s]+/)
+                let tokens = TextPieces.ranges(override.text)
                 let matches = tokens.filter { String(override.text[$0]).caseInsensitiveCompare(old) == .orderedSame }
                 let offset = index - first
                 let repeatedInSource = t.words.indices.contains(first) && t.words.indices.contains(last)
@@ -131,7 +131,7 @@ extension ProjectSession {
     }
 
     static func excerpt(_ words: [Word], _ range: ClosedRange<Int>) -> String {
-        let text = words[range].map(\.text).joined(separator: " ")
+        let text = TextPieces.join(words[range].map(\.text))
         return text.count > 60 ? String(text.prefix(57)) + "..." : text
     }
 

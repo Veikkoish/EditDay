@@ -49,11 +49,14 @@ public struct TranscriptView: Sendable {
         let hi = min(to ?? (count - 1), count - 1)
         var sentences: [TranscriptSentence] = []
         var first = 0
+        let punctuated = !["th", "lo", "km", "my", "bo"].contains(t.spoken.base)
         for (i, w) in t.words.enumerated() {
             let last = i == count - 1
-            if Self.endsSentence(w.text) || last {
+            // Thai writes no full stops; a line for every pause instead of one for everything.
+            let pauses = !last && !punctuated && t.words[i + 1].start - w.end > Self.pause
+            if Self.endsSentence(w.text) || last || pauses {
                 if i >= lo, first <= hi {
-                    let text = t.words[first...i].map(\.text).joined(separator: " ")
+                    let text = TextPieces.join(t.words[first...i].map(\.text))
                     sentences.append(.init(firstIndex: first, lastIndex: i, start: t.words[first].start, end: w.end, text: text))
                 }
                 first = i + 1
@@ -67,9 +70,11 @@ public struct TranscriptView: Sendable {
             totalWords: count, from: lo, to: hi, sentences: sentences, more: more, nextFrom: nextFrom, words: inRange)
     }
 
+    static let pause = 0.35
+
     static func endsSentence(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "\"')]”’ "))
+        let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "\"')]”’ 」』）»"))
         guard let c = trimmed.last else { return false }
-        return c == "." || c == "?" || c == "!" || c == "…"
+        return TextPieces.sentenceEnders.contains(c)
     }
 }

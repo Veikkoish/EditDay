@@ -70,7 +70,7 @@ public enum CaptionBoundaries {
     static func split(_ card: CaptionCard, beforeWord: Int, words: [Word]) -> (CaptionCard, CaptionCard)? {
         let idx = TimelineBuilder.wordIndices(of: card, in: words)
         guard let first = idx.first, let last = idx.last, beforeWord > first, beforeWord <= last else { return nil }
-        func text(_ r: ClosedRange<Int>) -> String { words[r].map(\.text).joined(separator: " ") }
+        func text(_ r: ClosedRange<Int>) -> String { TextPieces.join(words[r].map(\.text)) }
         return (CaptionCard(text: text(first...(beforeWord - 1)), start: card.start, end: words[beforeWord - 1].end,
                             firstWord: first, lastWord: beforeWord - 1),
                 CaptionCard(text: text(beforeWord...last), start: words[beforeWord].start, end: card.end,
@@ -79,7 +79,7 @@ public enum CaptionBoundaries {
 
     static func merged(_ a: CaptionCard, _ b: CaptionCard, words: [Word]) -> CaptionCard {
         let idx = TimelineBuilder.wordIndices(of: a, in: words) + TimelineBuilder.wordIndices(of: b, in: words)
-        return CaptionCard(text: [a.text, b.text].filter { !$0.isEmpty }.joined(separator: " "),
+        return CaptionCard(text: TextPieces.join([a.text, b.text]),
                            start: a.start, end: max(a.end, b.end), firstWord: idx.min(), lastWord: idx.max())
     }
 }

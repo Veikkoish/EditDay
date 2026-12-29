@@ -140,15 +140,15 @@ private func token(_ text: String, _ from: Int, _ to: Int, p: Double? = 1, dtw: 
 
     @Test func promptBuilding() {
         // Full sentences: Whisper copies the style of its prompt, and a bare list lost nearly every full stop.
-        #expect(WhisperParser.prompt(for: Vocabulary()) == "Hello. This is my new video. Let's start.")
-        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["  ", ""])) == WhisperParser.prompt(for: Vocabulary()))
-        #expect(WhisperParser.prompt(for: Vocabulary(terms: ["Ki", " SIM ", "eSIM", "Ki"]))
+        #expect(WhisperPrompt.text(for: Vocabulary(), language: .english) == "Hello. This is my new video. Let's start.")
+        #expect(WhisperPrompt.text(for: Vocabulary(terms: ["  ", ""]), language: .english) == WhisperPrompt.text(for: Vocabulary(), language: .english))
+        #expect(WhisperPrompt.text(for: Vocabulary(terms: ["Ki", " SIM ", "eSIM", "Ki"]), language: .english)
             == "Hello. This video is about Ki, SIM, eSIM. Let's start.")
     }
 
-    @Test func aTranscriptThatOnlyRepeatsThePromptIsEmpty() {
+    @Test func aTranscriptThatOnlyRepeatsThePromptIsEmpty() throws {
         func words(_ text: String) -> [Word] { text.split(separator: " ").map { Word(text: String($0), start: 0, end: 1) } }
-        let prompt = WhisperParser.prompt(for: Vocabulary())
+        let prompt = try #require(WhisperPrompt.text(for: Vocabulary(), language: .english))
         for echo in ["This is my new video.", "Let's start. Let's start.", "."] {
             #expect(WhisperParser.withoutEcho(words(echo), of: prompt).isEmpty)
         }

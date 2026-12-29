@@ -2,7 +2,7 @@ import Foundation
 
 /// One word of a caption as shown, with the time it is said.
 public struct CaptionWord: Sendable, Hashable {
-    /// Which of the pieces between spaces it covers: usually one; a lone "–" belongs to the word before it.
+    /// Which pieces of the text (`TextPieces`) it covers: usually one; a lone "–", or a "は", belongs to the word before it.
     public var pieces: Range<Int>
     public var text: String
     /// Output seconds. The word is the spoken one from here until the next begins.
@@ -38,6 +38,7 @@ public enum CaptionWords {
     static func timed(_ text: String, start: Double, end: Double, tokens: [RenderTimeline.Caption.Token]) -> [CaptionWord] {
         var words = shown(text, start: start)
         guard !words.isEmpty else { return [] }
+        if TextPieces.hasUnspaced(text), let exact = placed(words, start: start, end: end, tokens: tokens) { return exact }
         let heard = heard(tokens, end: end)
         var anchors = [(index: 0, time: start)]
         for (i, h) in match(words.map(\.text), heard.map(\.text)).enumerated() {
@@ -63,20 +64,41 @@ public enum CaptionWords {
         return words
     }
 
+    /// The same letters as were heard, but cut into words at other places, as happens without spaces: every word begins where its first letter was said.
+    private static func placed(_ words: [CaptionWord], start: Double, end: Double, tokens: [RenderTimeline.Caption.Token]) -> [CaptionWord]? {
+        func letters(_ text: String) -> [Character] { Array(text.lowercased().filter { TextNormalizer.isWordChar($0) }) }
+        let said = tokens.map { letters($0.text) }
+        guard said.flatMap(\.self) == words.flatMap({ letters($0.text) }) else { return nil }
+        /// Token of each letter, and how far into it.
+        let places = said.enumerated().flatMap { t, letters in letters.indices.map { (token: t, part: Double($0) / Double(letters.count)) } }
+        var words = words, at = 0
+        for i in words.indices {
+            let count = letters(words[i].text).count
+            guard places.indices.contains(at) else { return nil }
+            let place = places[at], token = tokens[place.token], next = place.token + 1 < tokens.count ? tokens[place.token + 1].start : end
+            let time = token.start + max(0, next - token.start) * place.part
+            words[i].start = i == 0 ? start : min(max(time, words[i - 1].start), end)
+            words[i].heard = token.word
+            words[i].isKeyword = places[at..<min(places.count, at + max(1, count))].contains { tokens[$0.token].keyword == true }
+            at += count
+        }
+        return words
+    }
+
     static func shown(_ text: String, start: Double) -> [CaptionWord] {
-        let pieces = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let pieces = TextPieces.split(text)
         var words: [CaptionWord] = [], from = 0
         for (i, piece) in pieces.enumerated() {
-            if TimelineBuilder.isPunctuationOnly(piece) {
+            if TimelineBuilder.isPunctuationOnly(piece) || (!words.isEmpty && TextPieces.clings(piece)) {
                 // Joins the word before it; before the first word, the one after.
                 if let last = words.indices.last {
                     words[last].pieces = words[last].pieces.lowerBound..<(i + 1)
-                    words[last].text += " " + piece
+                    words[last].text = TextPieces.join([words[last].text, piece])
                     from = i + 1
                 }
                 continue
             }
-            words.append(CaptionWord(pieces: from..<(i + 1), text: pieces[from...i].joined(separator: " "), start: start))
+            words.append(CaptionWord(pieces: from..<(i + 1), text: TextPieces.join(pieces[from...i]), start: start))
             from = i + 1
         }
         return words.isEmpty && !pieces.isEmpty ? [CaptionWord(pieces: 0..<pieces.count, text: text, start: start)] : words
@@ -85,7 +107,7 @@ public enum CaptionWords {
     /// One token can hold several words after a correction ("New York"): they share its time.
     private static func heard(_ tokens: [RenderTimeline.Caption.Token], end: Double) -> [RenderTimeline.Caption.Token] {
         tokens.enumerated().flatMap { i, token -> [RenderTimeline.Caption.Token] in
-            let parts = token.text.split(whereSeparator: \.isWhitespace).map(String.init).filter { !TimelineBuilder.isPunctuationOnly($0) }
+            let parts = TextPieces.split(token.text).filter { !TimelineBuilder.isPunctuationOnly($0) }
             let next = i + 1 < tokens.count ? tokens[i + 1].start : end
             let all = Double(max(1, parts.reduce(0) { $0 + $1.count }))
             var before = 0.0

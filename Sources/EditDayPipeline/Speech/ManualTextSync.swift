@@ -82,7 +82,7 @@ public enum ManualTextSync {
         if isFresh(projectDir: projectDir) { return try TranscriptFiles.read([CaptionCard].self, capURL) }
         let style: CaptionStyle
         do { style = try StyleLoader.load(name: project.style).caption } catch { throw .graphics(error) }
-        return CaptionGrouper.group(words.words, options: CaptionOptions(style: style))
+        return CaptionGrouper.group(words.words, options: CaptionOptions(style: style, language: words.spoken))
     }
 
     /// Same rule as `RenderInputs`: `captions.json` exists and is strictly newer than `words.json`.

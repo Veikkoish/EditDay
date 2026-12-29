@@ -112,7 +112,7 @@ extension AgentEdits {
         let opened = try await open()
         let saved = try await opened.session.setKeywords(on, words: words, wordsDigest: opened.content.wordsDigest, expected: opened.base)
         let texts = Set(words).sorted().compactMap { opened.content.transcript.indices.contains($0) ? opened.content.transcript[$0].text : nil }
-        let what = "\"\(texts.joined(separator: " ").prefix(80))\""
+        let what = "\"\(TextPieces.join(texts).prefix(80))\""
         var lines = [saved.version == opened.base.version ? "\(what) already so; nothing changed" : "\(on ? "keyword" : "no longer a keyword") \(what) (v\(saved.version))"]
         if on {
             let content = await opened.session.content, seen = Set(CaptionKeywords.shownWords(content.timeline))

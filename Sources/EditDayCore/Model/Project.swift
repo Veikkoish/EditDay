@@ -14,6 +14,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var format: Format
     public var style: String
     public var sources: [Source]
+    /// Language to transcribe in (`SpeechLanguage.stored`): a code or `auto`. Nil = English. What was heard is in the transcript.
+    public var language: String?
     public var transcript: Transcript?
     /// The matched script, if any.
     public var script: ScriptLink?
@@ -58,7 +60,7 @@ public struct Project: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, ExtrasCodingKeys {
         case schemaVersion, id, title, version, layout, format, style, sources, transcript, script, cuts, timelineEnd, timelineCleared
-        case captions, cutaways, compositionSections, background, music, audioMix, publish, grade, dismissedSuggestions
+        case captions, cutaways, compositionSections, background, music, audioMix, publish, grade, dismissedSuggestions, language
     }
 
     /// All JSON keys the model knows (used by the schema sync test).
@@ -75,6 +77,7 @@ public struct Project: Codable, Sendable, Equatable {
         style = try c.decodeIfPresent(String.self, forKey: .style) ?? "default"
         sources = try c.decodeIfPresent([Source].self, forKey: .sources) ?? []
         transcript = try c.decodeIfPresent(Transcript.self, forKey: .transcript)
+        language = try c.decodeIfPresent(String.self, forKey: .language)
         script = try c.decodeIfPresent(ScriptLink.self, forKey: .script)
         cuts = try c.decodeIfPresent([Cut].self, forKey: .cuts) ?? []
         timelineEnd = try c.decodeIfPresent(Double.self, forKey: .timelineEnd)
@@ -102,6 +105,7 @@ public struct Project: Codable, Sendable, Equatable {
         try c.encode(style, forKey: .style)
         try c.encode(sources, forKey: .sources)
         try c.encodeIfPresent(transcript, forKey: .transcript)
+        try c.encodeIfPresent(language, forKey: .language)
         try c.encodeIfPresent(script, forKey: .script)
         try c.encode(cuts, forKey: .cuts)
         try c.encodeIfPresent(timelineEnd, forKey: .timelineEnd)

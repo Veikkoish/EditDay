@@ -42,6 +42,8 @@ import Testing
         check(defs?["crop"], known: Crop.CodingKeys.allCases.map(\.rawValue), name: "crop")
         check(defs?["captions"], known: Captions.CodingKeys.allCases.map(\.rawValue), name: "captions")
         check(defs?["captionKeyword"], known: Captions.Keyword.CodingKeys.allCases.map(\.rawValue), name: "captionKeyword")
+        check(defs?["captionTranslation"], known: Captions.Translation.CodingKeys.allCases.map(\.rawValue), name: "captionTranslation")
+        check(defs?["translatedCard"], known: Captions.Translation.Card.CodingKeys.allCases.map(\.rawValue), name: "translatedCard")
         check(
             defs?["captionOverride"], known: Captions.Override.CodingKeys.allCases.map(\.rawValue),
             name: "captionOverride")

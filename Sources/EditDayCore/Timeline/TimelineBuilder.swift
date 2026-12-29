@@ -81,7 +81,7 @@ public enum TimelineBuilder {
         let speechSource = words?.source ?? talentSource(project)?.id ?? cuts.first?.source ?? ""
         var cards = captions
         if cards == nil, let words {
-            let opts = CaptionOptions(style: style)
+            let opts = CaptionOptions(style: style, language: words.spoken)
             cards = CaptionGrouper.group(words.words, options: opts)
         }
         if let grouped = cards, let words, !project.captions.boundaries.isEmpty {
@@ -95,7 +95,7 @@ public enum TimelineBuilder {
         if let cards {
             if let words {
                 out = mapCards(cards, words: words.words, map: map, sourceId: speechSource, lowercase: style.lowercase,
-                               overrides: overrides, hidden: regrouped, keywords: marks)
+                               language: words.spoken, overrides: overrides, hidden: regrouped, keywords: marks)
             } else {
                 out = mapCardsByTime(cards, map: map, sourceId: speechSource, overrides: overrides, hidden: regrouped)
             }
@@ -138,10 +138,14 @@ public enum TimelineBuilder {
             clipped.endMs = endMs
             return clipped.endMs > clipped.startMs ? clipped : nil
         }
-        return Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
+        var detailed = Detailed(timeline: timeline, captionCards: out.map(\.card), cards: cards ?? [], map: map,
                         droppedCutaways: cutaways.dropped,
                         hiddenCutaways: hiddenCutaways(off, words: words, cuts: cuts, end: map.duration,
                                                        talentSourceId: talentSource(project)?.id ?? speechSource, format: project.format))
+        if let shown = project.captions.shown, project.captions.translations.contains(where: { $0.language == shown }) {
+            detailed.timeline.translated = CaptionTranslations.apply(SpeechLanguage(stored: shown), project: project, detailed: detailed, words: words?.words)
+        }
+        return detailed
     }
 
     /// A mapped caption and its grouped-card index.
@@ -188,7 +192,7 @@ public enum TimelineBuilder {
     struct MappedWord { var index: Int; var entry: Int; var start: Double; var end: Double }
 
     static func mapCards(_ cards: [CaptionCard], words: [Word], map: TimelineMap, sourceId: String,
-                         lowercase: Bool, overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = [],
+                         lowercase: Bool, language: SpeechLanguage = .english, overrides: [Int: String] = [:], hidden: [ClosedRange<Double>] = [],
                          keywords: [Int: [String]] = [:]) -> [Mapped] {
         var result: [Mapped] = []
         let gone = hiddenWords(hidden, words: words)
@@ -215,7 +219,7 @@ public enum TimelineBuilder {
             for run in splitRuns(mapped, map: map) {
                 guard let first = run.first, let last = run.last else { continue }
                 let start = first.start, end = max(last.end, start)
-                let text = override ?? cardText(run.map { words[$0.index].text }, lowercase: lowercase)
+                let text = override ?? cardText(run.map { words[$0.index].text }, lowercase: lowercase, language: language)
                 guard !text.isEmpty else { continue }
                 var caption = RenderTimeline.Caption(text: text, start: start, end: end)
                 caption.tokens = run.map { .init(text: words[$0.index].text, start: $0.start, word: $0.index) }
@@ -268,7 +272,7 @@ public enum TimelineBuilder {
             && abs(b.outputStart - a.outputEnd) < 1e-9
     }
 
-    static let trailingPunctuation: Set<Character> = [".", ",", "?", "!", "…", ";", ":"]
+    static let trailingPunctuation: Set<Character> = TextPieces.sentenceEnders.union([",", ";", ":", "、", "，", "；", "：", "،", "؛"])
 
     /// Nothing that is said: "-", "…". A lone "&", "+" or "%" is a word, and an emoji is meant to be seen.
     static func isPunctuationOnly(_ s: String) -> Bool {
@@ -279,12 +283,13 @@ public enum TimelineBuilder {
     private static let spokenSymbols: Set<Character> = ["&", "+", "=", "%", "@", "#", "°", "×", "÷", "±"]
 
     /// Joins word texts, drops punctuation-only words at the start, strips trailing sentence punctuation.
-    static func cardText(_ texts: [String], lowercase: Bool) -> String {
+    static func cardText(_ texts: [String], lowercase: Bool, language: SpeechLanguage = .english) -> String {
         var parts = texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         while let f = parts.first, isPunctuationOnly(f) { parts.removeFirst() }
-        var text = parts.joined(separator: " ")
+        var text = TextPieces.join(parts)
         while let c = text.last, trailingPunctuation.contains(c) || c == " " { text.removeLast() }
-        return lowercase ? text.lowercased() : text
+        text.removeAll { TextPieces.openingMarks.contains($0) }
+        return lowercase ? language.lowercased(text) : text
     }
 
     // MARK: - Captions without words

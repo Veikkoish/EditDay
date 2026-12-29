@@ -60,6 +60,14 @@ A new project asks for its shape: **9:16** (default), **4:5**, **1:1** or **16:9
 
 The export sheet offers the video's own size and **4K**, twice the pixels (2160 × 3840 for 9:16), and says how much of the footage has the detail for it. Captions and graphics are drawn for 4K. It takes several times as long, changes nothing in the project, and Publish uploads the usual size, which has to be exported too. The frame rate is the video's; the button on the preview changes it. Command: `eday render --size 4k`.
 
+## Languages
+
+**Spoken language** beside **Transcribe Timeline Again** (Text → Transcript) says what Whisper listens for: English by default, any language its model knows, or **Detect the Language**. Change it, then transcribe again. The language of new projects is in Settings → Speech and in the New Project sheet. Word fixes belong to the language they were made in and come back with it.
+
+Pauses are cut in every language. Repeated sentences are found in languages that write spaces between words; in Japanese, Chinese and Thai, cut them by hand.
+
+The globe button in Text → Captions chooses the language on screen: **As Spoken** or a translation. **Add Translation** starts an empty one; double-click a caption to write its text (empty keeps the caption before it on screen), or ask Claude in the chat to translate them all. The original stays under each line. Subtitles and the export use the language that is shown. Words of a translation do not light up one by one.
+
 ## Split screen
 
 Select a photo, video or graphic and choose **Shows on → Top half** or **Bottom half** under **Layout** in the inspector. For as long as it shows, the speaker keeps the other half, with the face in the frame when EditDay finds one (it looks once per recording). **Its part** sets how much of the picture it gets, **Gap** leaves a line between the two in the color of the layout there, black by default. Captions sit between the parts and go back to their place afterwards. Moving, trimming or deleting the item takes the split along. It starts and ends with a cut; the item's own fades and animations run inside its part. A graphic is drawn again for its part. **Left half** and **Right half** are offered for wide videos. Command: `eday split <id> top`.

@@ -40,7 +40,7 @@ public struct GenerateCaptions: Sendable {
         var style: CaptionStyle
         do { style = try StyleLoader.load(name: project.style).caption } catch { throw .graphics(error) }
         style.lowercase = style.lowercase || lowercase
-        let cards = CaptionGrouper.group(words.words, options: CaptionOptions(style: style))
+        let cards = CaptionGrouper.group(words.words, options: CaptionOptions(style: style, language: words.spoken))
         try TranscriptFiles.write(cards, to: projectDir.appendingPathComponent(TranscriptFiles.captionsFile))
         var hist = [0, 0, 0, 0]
         var total = 0
@@ -58,6 +58,6 @@ public struct GenerateCaptions: Sendable {
 
     static func wordCount(_ c: CaptionCard) -> Int {
         if let a = c.firstWord, let b = c.lastWord, b >= a { return b - a + 1 }
-        return c.text.split(whereSeparator: \.isWhitespace).count
+        return TextPieces.split(c.text).count
     }
 }

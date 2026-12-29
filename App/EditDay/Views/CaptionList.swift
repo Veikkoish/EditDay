@@ -1,3 +1,4 @@
+import EditDayCore
 import EditDayPipeline
 import SwiftUI
 
@@ -18,6 +19,7 @@ struct CaptionsTab: View {
                          label: { $0.rawValue })
                 .padding(.horizontal, 12).padding(.top, 8)
             if model.captionStyleOpen { StyleInspector(model: model, still: !scrollable) } else {
+                if !model.content.captions.isEmpty { CaptionLanguageMenu(model: model).padding(.horizontal, 12).padding(.top, 8) }
                 CaptionListView(model: model, scrollable: scrollable)
             }
         }
@@ -121,26 +123,26 @@ struct CaptionRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .trailing)
             if model.editingCaption == caption.id {
-                TextField("Caption text (empty hides the caption)", text: $draft)
+                TextField(model.captionPrompt, text: $draft)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
                     .accessibilityIdentifier("caption-field")
                     .onAppear {
-                        draft = caption.text
-                        target = model.captionTarget(caption)
+                        draft = model.editedText(caption)
+                        target = model.editTarget(caption)
                         originalCaption = caption
                         focused = true
                     }
                     .onChange(of: model.base) {
                         // An unrelated edit may advance the project base while this card is unchanged.
-                        if originalCaption == caption, let refreshed = model.captionTarget(caption),
+                        if originalCaption == caption, let refreshed = model.editTarget(caption), refreshed.translation == target?.translation,
                            refreshed.wordsDigest == target?.wordsDigest,
                            refreshed.start == target?.start, refreshed.end == target?.end {
                             target = refreshed
                         }
                     }
                     .onSubmit {
-                        if draft == caption.text {
+                        if model.isUnchanged(draft, caption, submitted: true) {
                             model.editingCaption = nil
                         } else if !submitting {
                             submitting = true
@@ -155,9 +157,13 @@ struct CaptionRow: View {
                     .onExitCommand { model.editingCaption = nil }
                 Button("Cancel") { model.editingCaption = nil }
             } else {
-                text.font(.system(size: 13)).lineLimit(2)
-                    .accessibilityIdentifier("caption-text")
-                if caption.overridden && model.captionTarget(caption)?.manualID == nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    text.font(.system(size: 13)).lineLimit(2)
+                        .foregroundStyle(translating && caption.translation == nil || caption.continues ? .secondary : .primary)
+                        .accessibilityIdentifier("caption-text")
+                    if translating, caption.translation != nil { Text(caption.text).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                if !translating, caption.overridden && model.captionTarget(caption)?.manualID == nil {
                     Text("edited")
                         .font(.system(size: 10))
                         .padding(.horizontal, 5).padding(.vertical, 1)
@@ -184,7 +190,7 @@ struct CaptionRow: View {
         })
         .contextMenu {
             Button("Edit Text") { model.editingCaption = caption.id }
-            CaptionKeywordMenu(model: model, caption: caption)
+            if !translating { CaptionKeywordMenu(model: model, caption: caption) }
             if caption.overridden && model.captionTarget(caption)?.manualID == nil {
                 Button("Reset to Generated Text") { model.setCaption(model.captionTarget(caption), text: nil) }
             }
@@ -193,12 +199,16 @@ struct CaptionRow: View {
 
     private var editing: Bool { model.editingCaption == caption.id }
 
+    private var translating: Bool { model.content.shownTranslation != nil }
+
     /// Keywords are bold.
     private var text: Text {
+        if let translation = caption.translation { return Text(translation) }
         let words = model.content.captionWords(caption.id)
         guard words.contains(where: \.isKeyword) else { return Text(caption.text) }
         return Text(words.reduce(into: AttributedString()) { out, word in
-            var piece = AttributedString((out.characters.isEmpty ? "" : " ") + word.text)
+            let before = String(out.characters)
+            var piece = AttributedString((TextPieces.needsSpace(before, word.text) ? " " : "") + word.text)
             if word.isKeyword { piece.inlinePresentationIntent = .stronglyEmphasized }
             out += piece
         })

@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var showSetup = false
     var paths = EditDayPaths()
     var snapshot = false
+    /// For snapshots, which run no tasks.
+    var speech: SpeechLanguagesReport?
 
     var body: some View {
         Group {
@@ -53,6 +55,7 @@ struct SettingsView: View {
                              onChange: { cameraGain = $0 })
                     .uiTestID("default-camera-sound")
             }
+            SpeechSettings(paths: paths, report: speech)
             Section("Media") {
                 HStack {
                     Text(browseFolder.isEmpty ? "No default browse folder" : browseFolder).lineLimit(1).truncationMode(.middle)

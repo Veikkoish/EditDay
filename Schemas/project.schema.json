@@ -16,6 +16,7 @@
     "style": { "type": "string" },
     "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
     "transcript": { "$ref": "#/$defs/transcript" },
+    "language": { "type": "string", "description": "Language to transcribe in: a code such as fi, pt-BR or zh-Hant, or auto to detect it. Absent = English." },
     "script": { "$ref": "#/$defs/scriptLink" },
     "cuts": { "type": "array", "items": { "$ref": "#/$defs/cut" } },
     "timelineEnd": { "type": "number", "minimum": 0 },
@@ -473,6 +474,8 @@
         "keywords": { "type": "array", "items": { "$ref": "#/$defs/captionKeyword" }, "description": "Words in the keyword color. Omitted when empty." },
         "overrides": { "type": "array", "items": { "$ref": "#/$defs/captionOverride" } },
         "suppressed": { "type": "array", "items": { "type": "string" }, "description": "Original source card keys replaced by manual edits." },
+        "translations": { "type": "array", "items": { "$ref": "#/$defs/captionTranslation" }, "description": "The captions in other languages. Omitted when empty." },
+        "shown": { "type": "string", "description": "Language of the translation that is drawn and written as subtitles. Absent = the captions as they are." },
         "manual": {
           "type": "array",
           "items": {
@@ -516,6 +519,31 @@
       "properties": {
         "op": { "enum": ["split", "merge"] },
         "at": { "type": "number", "description": "Source time of the word or card start the boundary is anchored to." }
+      }
+    },
+    "captionTranslation": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["language", "cards"],
+      "properties": {
+        "language": { "type": "string", "description": "A code such as fi." },
+        "cards": { "type": "array", "items": { "$ref": "#/$defs/translatedCard" } }
+      }
+    },
+    "translatedCard": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["text"],
+      "properties": {
+        "start": { "type": "number", "description": "Source-time start of the card it translates." },
+        "end": { "type": "number", "description": "Source-time end of the card." },
+        "source": { "type": "string", "description": "Source of its words, for a transcript of an edited timeline." },
+        "caption": { "type": "string", "description": "Instead of times: the identity of a manual caption." },
+        "original": { "type": "string", "description": "What the caption said when it was translated." },
+        "text": { "type": "string", "description": "Empty = the text before it stays." },
+        "afterStart": { "type": "number", "description": "Of an empty text: source-time start of the card its phrase began with." },
+        "afterSource": { "type": "string" },
+        "afterCaption": { "type": "string", "description": "Instead: the identity of a manual caption." }
       }
     },
     "captionOverride": {

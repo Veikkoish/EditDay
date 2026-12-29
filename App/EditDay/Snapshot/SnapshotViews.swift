@@ -112,7 +112,7 @@ enum SnapshotKind: String, CaseIterable {
         case .setup:
             return AnyView(SetupDefaultsView())
         case .settings:
-            return AnyView(SettingsView(paths: paths, snapshot: true))
+            return AnyView(SettingsView(paths: paths, snapshot: true, speech: await SpeechLanguages.report(paths: paths)))
         case .errorToast:
             return AnyView(ErrorToast(message: "Could not save your edit. The project is busy; try again.", dismiss: {})
                 .padding(24).frame(width: 430, height: 240))
@@ -155,7 +155,7 @@ enum SnapshotKind: String, CaseIterable {
             return AnyView(WorkPanel(panel: .text, model: model, scrollable: false)
                 .frame(width: select.flatMap(Double.init) ?? 280, height: 480).background(Surface.panel))
         case .captions:
-            return AnyView(CaptionListView(model: model, scrollable: false).frame(width: select.flatMap(Double.init) ?? 280, height: 240).background(Surface.panel))
+            return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: select.flatMap(Double.init) ?? 280, height: 360).background(Surface.panel))
         case .images, .imagesOffline:
             return AnyView(Self.imagePanel(model, offline: self == .imagesOffline, width: select.flatMap(Double.init) ?? 280))
         case .phoneText:
@@ -178,7 +178,7 @@ enum SnapshotKind: String, CaseIterable {
             model.captionStyleOpen = true
             return AnyView(CaptionsTab(model: model, scrollable: false).frame(width: 340, height: 1010))
         case .newProject:
-            return AnyView(NewProjectSheet { _, _ in })
+            return AnyView(NewProjectSheet(create: { _, _, _ in }, paths: paths))
         case .format:
             return AnyView(FormatPopover(model: model, picked: select.flatMap(CanvasShape.init(text:)), pickedRate: select.flatMap(FrameRate.init(text:))))
         case .shortcuts:

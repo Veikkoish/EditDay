@@ -71,7 +71,7 @@ public struct HereReport: Codable, Sendable, Equatable {
         var words: String?
         if let first = state.firstWord, let last = state.lastWord, first <= last, content.transcript.indices.contains(first),
            content.transcript.indices.contains(last) {
-            words = "\(first)–\(last) \"" + TimelineItem.short(content.transcript[first...last].map(\.text).joined(separator: " ")) + "\""
+            words = "\(first)–\(last) \"" + TimelineItem.short(TextPieces.join(content.transcript[first...last].map(\.text))) + "\""
         }
         // Nobody points at a graphic they cannot see. A hidden V1 clip stays: it is why the picture is black.
         let pointed = selected.isEmpty && words == nil

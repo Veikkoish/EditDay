@@ -5,7 +5,10 @@ import Foundation
 
 /// Something worth a look before the video goes out. Nothing here stops an export.
 public struct ExportIssue: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case missingFile, unreadableFile, notShown, markStops, redrawn, endsEarly, blackGap, fastCaption, coveredCaption, noSound, doubledVoice, license }
+    public enum Kind: String, Codable, Sendable {
+        case missingFile, unreadableFile, notShown, markStops, redrawn, endsEarly, blackGap
+        case fastCaption, coveredCaption, untranslated, noSound, doubledVoice, license
+    }
     public var kind: Kind
     public var message: String
     /// Where on the timeline (seconds); nil when it is about the whole video.
@@ -40,7 +43,7 @@ public enum ExportChecks {
         let issues = missingFiles(content, projectDir: projectDir, platform: platform) + noPicture + notShown(content) + tooShort
             + graphics(content, projectDir: projectDir) + marks(content)
             + sound(content, platform: platform) + doubledVoice(content, platform: platform)
-            + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.shownCaptions)
+            + gaps(shown, pictureEnds: pictureEnds) + fastCaptions(content.shownCaptions) + untranslated(content)
             + licenses(content, projectDir: projectDir)
         return ExportCheckReport(issues: issues)
     }
@@ -220,15 +223,32 @@ public enum ExportChecks {
         return out
     }
 
-    static func fastCaptions(_ captions: [CaptionItem]) -> [ExportIssue] {
+    /// Captions that show the original in a translated video, or a translation of something else.
+    static func untranslated(_ content: SessionContent) -> [ExportIssue] {
+        guard let language = content.shownTranslation, !content.shownCaptions.isEmpty else { return [] }
+        let units = content.translation(language)
+        func issue(_ units: [CaptionTranslations.Unit], _ what: String) -> ExportIssue? {
+            units.first.map { ExportIssue(kind: .untranslated, message: "\(counted(units.count, "caption")) \(what).", time: content.captions[$0.index].outputStart) }
+        }
+        let missing = units.filter { content.captions[$0.index].translation == nil }
+        return [issue(missing, "\(missing.count == 1 ? "has" : "have") no \(language.name) translation"),
+                issue(units.filter(\.isStale), "changed after \(units.count(where: \.isStale) == 1 ? "it was" : "they were") translated")].compactMap { $0 }
+    }
+
+    static func fastCaptions(_ items: [CaptionItem]) -> [ExportIssue] {
+        // A translation over several captions is read all that time.
+        var captions: [CaptionItem] = []
+        for item in items {
+            if item.continues, let last = captions.last, item.outputStart - last.outputEnd < 1e-6 { captions[captions.count - 1].outputEnd = item.outputEnd } else { captions.append(item) }
+        }
         let fast = captions.filter { c in
-            let length = c.text.filter { !$0.isWhitespace }.count
+            let length = TextPieces.width(c.shownText.filter { !$0.isWhitespace })
             return length > 0 && c.outputEnd - c.outputStart < max(shortestCaption, Double(length) / charactersPerSecond) - 1e-6
         }
         guard let first = fast.first else { return [] }
         let shown = Format.number(first.outputEnd - first.outputStart, 2)
-        let message = fast.count == 1 ? "“\(first.text)” shows for only \(shown) s."
-            : "\(fast.count) captions are too short to read, first “\(first.text)” (\(shown) s)."
+        let message = fast.count == 1 ? "“\(first.shownText)” shows for only \(shown) s."
+            : "\(fast.count) captions are too short to read, first “\(first.shownText)” (\(shown) s)."
         return [ExportIssue(kind: .fastCaption, message: message, time: first.outputStart)]
     }
 

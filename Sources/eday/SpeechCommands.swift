@@ -8,22 +8,45 @@ struct TranscribeCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
     @Option(help: "apple, whisper or openai (default: config speechEngine).") var engine: String?
     @Option(help: "Source id (default: first talent source).") var source: String?
+    @Option(help: "Language spoken: a code or a name (fi, Finnish), or auto to detect it (whisper, openai). Kept in the project. Default: the project's, else English.") var language: String?
     @Flag(help: "Transcribe what the edited timeline plays, added audio tracks included.") var timeline = false
 
     func validate() throws {
         if timeline, source != nil { throw ValidationError("Use either --timeline or --source.") }
+        try validateLanguage(language)
     }
 
     func run() async throws {
-        let paths = EditDayPaths()
+        let paths = EditDayPaths(), language = language.flatMap(SpeechLanguage.init)
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
             return try await AgentActivity.during("transcribe", directory: dir) { () async throws(PipelineError) in
-                if timeline { return try await Transcribe(paths: paths).runTimeline(engine: engine, projectDir: dir) }
-                return try await Transcribe(paths: paths).run(engine: engine, source: source, projectDir: dir)
+                if timeline { return try await Transcribe(paths: paths).runTimeline(engine: engine, language: language, projectDir: dir) }
+                return try await Transcribe(paths: paths).run(engine: engine, source: source, language: language, projectDir: dir)
             }
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
+    }
+}
+
+func validateLanguage(_ text: String?) throws {
+    if let text, SpeechLanguage(text) == nil { throw ValidationError("no engine knows the language \"\(text)\"; see eday languages") }
+}
+
+struct LanguagesCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "languages", abstract: "Show which languages can be transcribed on this Mac.")
+    @OptionGroup var global: GlobalOptions
+    @Option(help: "Download a language for the apple engine (free, from Apple). Whisper needs nothing.") var download: String?
+
+    func validate() throws { try validateLanguage(download) }
+
+    func run() async throws {
+        let paths = EditDayPaths()
+        let report = try await guarded { () async throws(PipelineError) in
+            if let language = download.flatMap(SpeechLanguage.init) { try await SpeechLanguages.downloadApple(language) }
+            return await SpeechLanguages.report(paths: paths)
+        }
+        try Output.emit(report, lines: report.humanLines, json: global.json)
     }
 }
 

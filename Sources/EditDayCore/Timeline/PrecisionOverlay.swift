@@ -92,7 +92,14 @@ public enum PrecisionOverlay {
                 let parts = [Array(left), Array(right)]
                 // Generated captions never end in punctuation; a typed one keeps what was typed.
                 let typed = item.text.last.map(TimelineBuilder.trailingPunctuation.contains) == true
-                let texts = parts.map { typed ? $0.map(\.text).joined(separator: " ") : TimelineBuilder.cardText($0.map(\.text), lowercase: lowercase) }
+                let texts = parts.map { part in
+                    guard !typed else { return TextPieces.join(part.map(\.text)) }
+                    let text = TimelineBuilder.cardText(part.map(\.text), lowercase: lowercase)
+                    guard lowercase, !item.text.contains(text) else { return text }
+                    // Turkish writes I and İ small in its own way; the caption shows which way it was.
+                    let turkish = TimelineBuilder.cardText(part.map(\.text), lowercase: true, language: SpeechLanguage(stored: "tr"))
+                    return item.text.contains(turkish) ? turkish : text
+                }
                 if texts.allSatisfy({ !$0.isEmpty }) {
                     for i in replacements.indices {
                         replacements[i].text = texts[i]

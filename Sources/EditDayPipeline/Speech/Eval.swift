@@ -156,7 +156,7 @@ public struct Eval: Sendable {
             return nil
         }
         let rects = CaptionBounds.normalized(inputs: inputs)
-        let frames = zip(timeline.captions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
+        let frames = zip(timeline.drawnCaptions, rects).map { CaptionFrame(text: $0.text, start: $0.start, rect: $1) }
         return SafeZoneCheck.evaluate(captions: frames, graphics: GraphicFrames.frames(timeline: timeline), platforms: inputs.zones.platforms)
     }
 

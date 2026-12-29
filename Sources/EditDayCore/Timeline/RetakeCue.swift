@@ -13,6 +13,7 @@ extension RetakeDetector {
 
     /// The take that a remark right before token `q` gives up: the last sentence before it that starts with the same ≥ 3 words.
     static func announced(_ p: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> (Int, Int)? {
+        guard toks[p].isEnglish else { return nil }
         let t0 = words[toks[p].word].start
         var q = p + 3
         while q < toks.count, words[toks[q].word].start - t0 <= options.retakeWindow {
@@ -39,7 +40,7 @@ extension RetakeDetector {
     private static func remark(before q: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Int? {
         guard isClauseStart(q, toks: toks, words: words, options: options) else { return nil }
         var end = q
-        while end > 0, fillers.contains(toks[end - 1].norm) || ["ok", "okay", "so"].contains(toks[end - 1].norm) { end -= 1 }
+        while end > 0, toks[end - 1].isFiller || ["ok", "okay", "so"].contains(toks[end - 1].norm) { end -= 1 }
         for cue in cues where end >= cue.count && toks[(end - cue.count)..<end].map(\.norm) == cue {
             var start = end - cue.count
             while start > 0, !isClauseStart(start, toks: toks, words: words, options: options), leads.contains(toks[start - 1].norm) { start -= 1 }

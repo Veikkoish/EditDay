@@ -28,10 +28,12 @@ import Foundation
 ///   ≥ 4 words (3 when they leave it hanging) said again exactly, right after a pause, and then going straight on.
 /// The earlier attempt is dropped from its first token (with an "um" right before it) to just before the later copy; scanning resumes
 /// at the later copy so chained retakes ("A, A, A …") keep only the last.
+///
+/// Repeated words and pauses count in every language with spaces between its words. The rules about what a word means (hanging words,
+/// stutters, announcements) are for English alone; elsewhere they are left out, so fewer retakes are found, not wrong ones.
 enum RetakeDetector {
-    static let fillers: Set<String> = ["um", "uh", "erm", "er", "ah", "hmm", "mm", "uhm"]
-    static let breakEnders: Set<Character> = [",", "-", "—", "–", "…", ";", ":"]
-    static let sentenceEnders: Set<Character> = [".", "?", "!"]
+    static let breakEnders = TextPieces.breaks.union(["…"])
+    static let sentenceEnders = TextPieces.sentenceEnders.subtracting(["…"])
     /// Words that leave a sentence hanging.
     static let dangling: Set<String> = ["the", "a", "an", "of", "and", "or", "but", "if", "because", "with", "from", "into", "my", "your",
                                         "our", "their", "its", "every", "than", "as", "when", "while", "which", "whose"]
@@ -39,17 +41,26 @@ enum RetakeDetector {
     /// Small words that people say twice while thinking.
     private static let stuttered: Set<String> = ["the", "a", "an", "to", "of", "in", "on", "and", "i", "it", "is", "we", "my"]
 
-    struct Tok { var word: Int; var norm: String }
+    struct Tok {
+        var word: Int
+        var norm: String
+        /// A sound made while thinking.
+        var isFiller = false
+        /// Rules about its meaning apply.
+        var isEnglish = true
+    }
 
     static func detect(_ words: [Word], options: RoughcutOptions) -> [RetakeInfo] {
+        guard options.language.findsRetakes else { return [] }
+        let english = options.language.isEnglish, fillers = options.language.hesitations
         var toks: [Tok] = []
         for i in words.indices {
             let n = TextNormalizer.normalize(words[i].text)
             if n.isEmpty { continue }
             // "The the field" is "the field" with a stutter. After a pause it is a restart.
-            if stuttered.contains(n), let last = toks.last, last.norm == n, last.word == i - 1, words[i].start - words[i - 1].end <= 0.1,
+            if english, stuttered.contains(n), let last = toks.last, last.norm == n, last.word == i - 1, words[i].start - words[i - 1].end <= 0.1,
                words[i - 1].text.last?.isPunctuation == false { continue }
-            toks.append(Tok(word: i, norm: n))
+            toks.append(Tok(word: i, norm: n, isFiller: fillers.contains(n), isEnglish: english))
         }
         var found: [RetakeInfo] = []
         var p = 0
@@ -60,7 +71,7 @@ enum RetakeDetector {
             if let (q, m) = copy {
                 var from = p
                 let handled = found.last?.droppedWords.upperBound ?? -1
-                while from > 0, toks[from - 1].word > handled, fillers.contains(toks[from - 1].norm) { from -= 1 }
+                while from > 0, toks[from - 1].word > handled, toks[from - 1].isFiller { from -= 1 }
                 let dropFirst = toks[from].word, dropLast = toks[q].word - 1
                 found.append(RetakeInfo(droppedWords: dropFirst...dropLast,
                                         keptWords: toks[q].word...toks[q + m - 1].word))
@@ -77,7 +88,7 @@ enum RetakeDetector {
         let prevWord = words[toks[p].word - 1]
         let prev = toks[p - 1]
         if let c = prevWord.text.last, breakEnders.contains(c) || sentenceEnders.contains(c) { return true }
-        if fillers.contains(prev.norm) { return true }
+        if prev.isFiller { return true }
         return words[toks[p].word].start - words[prev.word].end > options.retakePause
     }
 
@@ -172,6 +183,7 @@ enum RetakeDetector {
 
     /// The attempt [p, q) ends in a word that needs more after it. "The reason is" does, "here it is" does not.
     static func hangs(_ p: Int, _ q: Int, toks: [Tok]) -> Bool {
+        guard toks[q - 1].isEnglish else { return false }
         let last = toks[q - 1].norm
         // "They love being" needs more, "a human being" and "for the time being" do not.
         if last == "being" { return q - 2 >= p && !["human", "living", "well", "time"].contains(toks[q - 2].norm) }
@@ -181,7 +193,7 @@ enum RetakeDetector {
     }
 
     static func isParallel(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word]) -> Bool {
-        guard m == q - p - 1, q + m < toks.count, !fillers.contains(toks[q - 1].norm),
+        guard m == q - p - 1, q + m < toks.count, !toks[q - 1].isFiller,
               !breaks(words[toks[q - 1].word].text), !breaks(words[toks[q].word - 1].text) else { return false }
         // "We need to mak … we need to make": a word broken off.
         return !toks[q + m].norm.hasPrefix(toks[q - 1].norm) && !hangs(p, q, toks: toks)
@@ -191,13 +203,17 @@ enum RetakeDetector {
     static func isList(_ p: Int, _ q: Int, matched m: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
         let last = words[toks[q - 1].word]
         return last.text.hasSuffix(",") && words[toks[q].word].start - last.end <= options.retakePause && m >= 3
-            && !fillers.contains(toks[q - 1].norm) && !hangs(p, q, toks: toks)
+            && !toks[q - 1].isFiller && !hangs(p, q, toks: toks)
     }
 
     /// Ends in a comma, a dash or trailing dots ("..." is how Whisper writes them).
     static func breaks(_ text: String) -> Bool { text.last.map { breakEnders.contains($0) } ?? false || text.hasSuffix("..") }
 
-    static func endsSentence(_ text: String) -> Bool { text.last.map { sentenceEnders.contains($0) } ?? false && !text.hasSuffix("..") }
+    static func endsSentence(_ text: String) -> Bool {
+        // "「すごい！」": the quotation ends the sentence too.
+        let last = text.last.map { "」』）".contains($0) } == true ? text.last { !"」』）".contains($0) } : text.last
+        return last.map { sentenceEnders.contains($0) } ?? false && !text.hasSuffix("..")
+    }
 
     /// Fraction of the attempt's tokens [p, q) that reappear in the later copy (same length + 4 tokens).
     static func bagOverlap(_ p: Int, _ q: Int, toks: [Tok]) -> Double {
@@ -222,7 +238,7 @@ enum RetakeDetector {
         let last = toks[q - 1]
         // All of it again, word for word, then the missing word and the full stop that the attempt did not get.
         if m >= 5, p + m == q, words[toks[q].word].start - words[last.word].end > 0.15, words[last.word].text.last?.isPunctuation == false, endsSentence(words[toks[q + laterLen - 1].word].text) { return true }
-        if fillers.contains(last.norm) { return true }
+        if last.isFiller { return true }
         return breaks(words[last.word].text) || breaks(words[toks[q].word - 1].text)
     }
 
@@ -243,7 +259,7 @@ enum RetakeDetector {
     static func breaksOff(before q: Int, toks: [Tok], words: [Word], options: RoughcutOptions) -> Bool {
         let last = toks[q - 1]
         if breaks(words[toks[q].word - 1].text) || breaks(words[last.word].text) { return true }
-        if fillers.contains(last.norm) { return true }
+        if last.isFiller { return true }
         return words[toks[q].word].start - words[last.word].end > options.retakePause
     }
 

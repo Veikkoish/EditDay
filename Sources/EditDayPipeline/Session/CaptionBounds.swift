@@ -16,7 +16,7 @@ public enum CaptionBounds {
         guard timeline.width > 0, timeline.height > 0 else { return [] }
         let canvas = CGSize(width: timeline.width, height: timeline.height)
         let rasterizer = CaptionRasterizer()
-        return timeline.captions.map { caption in
+        return timeline.drawnCaptions.map { caption in
             let place = inputs.look(of: caption)
             // An animated caption keeps one frame, whichever word is said.
             let f = timeline.animatedWords(of: caption).map {

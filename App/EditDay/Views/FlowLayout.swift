@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Left-to-right wrapping layout for transcript words.
+/// Wrapping layout for transcript words; lines run from the right in Arabic, Hebrew and their like.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 2
     var lineSpacing: CGFloat = 4
+    var rightToLeft = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrange(width: proposal.width ?? .infinity, subviews: subviews).size
@@ -12,7 +13,8 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let origins = arrange(width: bounds.width, subviews: subviews).origins
         for (subview, origin) in zip(subviews, origins) {
-            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            let x = rightToLeft ? bounds.maxX - origin.x - subview.sizeThatFits(.unspecified).width : bounds.minX + origin.x
+            subview.place(at: CGPoint(x: x, y: bounds.minY + origin.y), proposal: .unspecified)
         }
     }
 

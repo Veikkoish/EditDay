@@ -25,7 +25,7 @@ public struct NewProject: Sendable {
     public func run(
         name: String, title: String? = nil, layout: String = "ab-roll", format: FormatEdit = FormatEdit(), scriptFile: URL? = nil,
         projectsDir: URL? = nil, style: String = "default",
-        captionDefault: CaptionDefault? = nil, cameraGainDB: Double? = nil
+        captionDefault: CaptionDefault? = nil, cameraGainDB: Double? = nil, language: SpeechLanguage? = nil
     ) throws(PipelineError) -> NewProjectSummary {
         guard Self.validLayouts.contains(layout) else {
             throw .user("unknown layout '\(layout)'; valid values: \(Self.validLayouts.joined(separator: ", "))")
@@ -35,12 +35,9 @@ public struct NewProject: Sendable {
         if let scriptFile, !FileManager.default.fileExists(atPath: scriptFile.path) {
             throw .user("script file not found: \(scriptFile.path)")
         }
-        let root: URL
-        if let projectsDir {
-            root = projectsDir
-        } else {
-            root = try wrapStore { () throws(StoreError) in try Config.load(paths: paths).projectsURL(paths: paths) }
-        }
+        // The settings are only needed for the folder; without them a project starts in English.
+        let config = projectsDir == nil ? try wrapStore { () throws(StoreError) in try Config.load(paths: paths) } : (try? Config.load(paths: paths)) ?? Config()
+        let root = projectsDir ?? config.projectsURL(paths: paths)
         let dir = URL(fileURLWithPath: root.path, isDirectory: true).appendingPathComponent(folder, isDirectory: true)
         if FileManager.default.fileExists(atPath: dir.path) {
             throw .store(.alreadyExists(path: dir.path))
@@ -57,6 +54,7 @@ public struct NewProject: Sendable {
         do { _ = try StyleLoader.load(name: style) } catch { throw .graphics(error) }
         var project = Project.new(id: slug, title: projectTitle, layout: LayoutKind(rawValue: layout))
         project.style = style
+        project.language = (language ?? SpeechLanguage(stored: config.speechLanguage)).stored
         if let captionDefault {
             do { _ = try StyleLoader.load(name: captionDefault.preset) } catch { throw .graphics(error) }
             captionDefault.apply(to: &project)

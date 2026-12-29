@@ -27,6 +27,24 @@ public enum ManualCorrections {
     /// Extras key naming the source the corrected word belongs to: with several clips, times alone are ambiguous.
     public static let sourceKey = "source"
 
+    /// Extras key naming the language a correction was made in, set when another one is heard. "teh → the" has no place in Finnish.
+    public static let languageKey = "language"
+
+    /// `corrections` made on `old`, marked as such when `new` is in another language, so that they wait instead of landing on its words.
+    public static func kept(_ corrections: [Transcript.Correction], from old: WordTranscript?, for new: WordTranscript) -> [Transcript.Correction] {
+        guard let old, old.spoken.base != new.spoken.base else { return corrections }
+        return corrections.map { c in
+            var c = c
+            if c.extras[languageKey] == nil { c.extras[languageKey] = .string(old.spoken.code) }
+            return c
+        }
+    }
+
+    static func fits(_ c: Transcript.Correction, _ t: WordTranscript) -> Bool {
+        guard let language = c.extras[languageKey]?.stringValue else { return true }
+        return SpeechLanguage(stored: language).base == t.spoken.base
+    }
+
     public static func apply(
         _ corrections: [Transcript.Correction], to transcript: WordTranscript, previousEngine: String?
     ) -> Result {
@@ -52,6 +70,7 @@ public enum ManualCorrections {
 
     /// The word index `c` applies to, or nil (orphan). May upgrade/pin `c`.
     static func locate(_ c: inout Transcript.Correction, in t: WordTranscript, previousEngine: String?) -> Int? {
+        guard fits(c, t) else { return nil }
         if let start = c.start { return anchor(start: start, original: c.original, source: c.extras[sourceKey]?.stringValue, in: t) }
         let engine = c.extras[engineKey]?.stringValue ?? previousEngine
         let originalMatches = c.original.map { o in
@@ -112,7 +131,7 @@ extension ManualCorrections {
         var out = c
         // The correction the word is showing: same text, anchored to this word (nearest start; legacy: index).
         let showing = out.indices.filter { i in
-            guard out[i].text == w.text else { return false }
+            guard out[i].text == w.text, fits(out[i], t) else { return false }
             guard let start = out[i].start else { return out[i].word == word }
             if let source = out[i].extras[sourceKey]?.stringValue, let mine = w.source ?? t.source, source != mine { return false }
             return abs(start - w.start) <= anchorTolerance + 1e-9
@@ -167,6 +186,7 @@ extension ManualCorrections {
     public static func assumedApplied(_ t: WordTranscript, corrections: [Transcript.Correction]) -> [AppliedCorrection] {
         corrections.compactMap { correction in
             var c = correction
+            guard fits(c, t) else { return nil }
             let index: Int?
             if let start = c.start {
                 index = anchor(start: start, original: c.text, source: c.extras[sourceKey]?.stringValue, in: t)

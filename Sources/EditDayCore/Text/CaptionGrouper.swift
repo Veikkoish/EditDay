@@ -11,10 +11,13 @@ public struct CaptionOptions: Sendable, Equatable {
     public var closeGap: Double
     /// Lowercase card text (CapCut "as spoken" look).
     public var lowercase: Bool
+    /// Decides what a small letter is.
+    public var language: SpeechLanguage
 
-    public init(maxWords: Int = 3, maxChars: Int = 14, splitGap: Double = 0.2, closeGap: Double = 0.15, lowercase: Bool = false) {
+    public init(maxWords: Int = 3, maxChars: Int = 14, splitGap: Double = 0.2, closeGap: Double = 0.15, lowercase: Bool = false,
+                language: SpeechLanguage = .english) {
         self.maxWords = maxWords; self.maxChars = maxChars; self.splitGap = splitGap
-        self.closeGap = closeGap; self.lowercase = lowercase
+        self.closeGap = closeGap; self.lowercase = lowercase; self.language = language
     }
 
     public static let `default` = CaptionOptions()
@@ -24,8 +27,11 @@ public struct CaptionOptions: Sendable, Equatable {
 ///
 /// Punctuation-only words ("-", "…", "?") never start or count toward a card: they extend the end of the
 /// open card (or the previous card) and, if they end a sentence, close it.
+///
+/// Japanese, Chinese and Thai words are short pieces of text without spaces: there the room on the line decides, not the number of
+/// words, and a card never begins with a piece that leans on the word before it.
 public enum CaptionGrouper {
-    static let sentenceEnders: Set<Character> = [".", "?", "!", "…"]
+    static let sentenceEnders = TextPieces.sentenceEnders
 
     public static func group(_ words: [Word], options: CaptionOptions = .default) -> [CaptionCard] {
         var cards: [CaptionCard] = []
@@ -35,10 +41,12 @@ public enum CaptionGrouper {
 
         func flush() {
             guard let first = current.first, let last = current.last else { return }
-            var text = current.map { words[$0].text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+            var text = TextPieces.join(current.map { words[$0].text.trimmingCharacters(in: .whitespaces) })
             while let c = text.last, sentenceEnders.contains(c) { text.removeLast() }
             text = text.trimmingCharacters(in: .whitespaces)
-            if options.lowercase { text = text.lowercased() }
+            // Cards leave out the closing mark, so the Spanish opening one goes too.
+            text.removeAll { TextPieces.openingMarks.contains($0) }
+            if options.lowercase { text = options.language.lowercased(text) }
             cards.append(
                 CaptionCard(text: text, start: words[first].start, end: max(words[last].end, currentEnd), firstWord: first, lastWord: last))
             current = []
@@ -62,13 +70,39 @@ public enum CaptionGrouper {
             }
             if let prev = current.last {
                 let gap = word.start - max(words[prev].end, currentEnd)
-                let length = current.reduce(0) { $0 + words[$1].text.trimmingCharacters(in: .whitespaces).count + 1 }
                 // Trailing sentence punctuation is removed from the card, so it doesn't count.
                 let visible = text.count - text.reversed().prefix(while: { sentenceEnders.contains($0) }).count
+                let spoken = words[prev].text.trimmingCharacters(in: .whitespaces)
+                let unspaced = !TextPieces.needsSpace(spoken, text)
+                let length = unspaced || TextPieces.hasUnspaced(text)
+                    ? TextPieces.width(TextPieces.join(current.map { words[$0].text.trimmingCharacters(in: .whitespaces) } + [String(text.prefix(visible))]))
+                    : current.reduce(0) { $0 + TextPieces.width(words[$1].text.trimmingCharacters(in: .whitespaces)) + 1 } + visible
+                let full = !(unspaced && options.maxWords > 1) && current.count >= options.maxWords
                 // Words from another clip, or from earlier in the same one, are never neighbours on screen.
                 let jumps = word.source != words[prev].source || word.start < words[prev].start
-                if jumps || gap > options.splitGap || current.count >= options.maxWords || length + visible > options.maxChars {
+                if jumps || gap > options.splitGap {
                     flush()
+                } else if full || length > options.maxChars {
+                    // "飛行機 | は" becomes "飛行 | 機は": the new card begins with a word.
+                    var from = current.count, next = text
+                    func leans(_ i: Int) -> Bool {
+                        // 飛行 | 機: the last character of a word that was cut in two.
+                        let before = words[current[i - 1]].text.trimmingCharacters(in: .whitespaces)
+                        return TextPieces.clings(next) || options.language.base == "ja" && next.filter(\.isLetter).count == 1 && before.last.map(TextPieces.isHan) == true
+                            && next.first.map(TextPieces.isHan) == true
+                    }
+                    while options.maxWords > 1, from > 1, leans(from) {
+                        from -= 1
+                        next = words[current[from]].text.trimmingCharacters(in: .whitespaces)
+                    }
+                    let carried = TextPieces.clings(next) ? [] : Array(current[from...])
+                    if let first = carried.first {
+                        current.removeLast(carried.count)
+                        currentEnd = min(currentEnd, words[first].start)
+                    }
+                    flush()
+                    current = carried
+                    if let last = carried.last { currentEnd = words[last].end }
                 }
             }
             if current.isEmpty { currentEnd = word.end }
@@ -89,7 +123,7 @@ public enum CaptionGrouper {
 
 extension CaptionOptions {
     /// The grouping a caption style asks for.
-    public init(style: CaptionStyle) {
-        self.init(maxWords: style.maxWords, maxChars: style.maxChars, lowercase: style.lowercase)
+    public init(style: CaptionStyle, language: SpeechLanguage = .english) {
+        self.init(maxWords: style.maxWords, maxChars: style.maxChars, lowercase: style.lowercase, language: language)
     }
 }

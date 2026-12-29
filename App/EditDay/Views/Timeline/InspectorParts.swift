@@ -235,36 +235,38 @@ struct CaptionWordsField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Caption text (empty hides the caption)", text: $draft, axis: .vertical)
+        TextField(model.captionPrompt, text: $draft, axis: .vertical)
             .textFieldStyle(.roundedBorder).lineLimit(1...4)
             .focused($focused)
             .disabled(submitting)
             .accessibilityLabel("Caption words")
-            .onAppear { draft = caption.text }
-            .onChange(of: caption.text) { if !focused { draft = caption.text } }
+            .onAppear { draft = shown }
+            .onChange(of: shown) { if !focused { draft = shown } }
             .onChange(of: focused) { _, now in
-                if now { target = model.captionTarget(caption) } else { leave() }
+                if now { target = model.editTarget(caption) } else { leave() }
             }
             .onChange(of: model.base) {
                 // An unrelated edit may advance the project while these words are unchanged.
-                if let refreshed = model.captionTarget(caption), let old = target, refreshed.wordsDigest == old.wordsDigest,
+                if let refreshed = model.editTarget(caption), let old = target, refreshed.wordsDigest == old.wordsDigest, refreshed.translation == old.translation,
                    refreshed.start == old.start, refreshed.end == old.end { target = refreshed }
             }
-            .onSubmit { save() }
-            .onExitCommand { draft = caption.text; focused = false }
+            .onSubmit { save(submitted: true) }
+            .onExitCommand { draft = shown; focused = false }
             .onDisappear { leave() }
     }
 
     /// Leaving never hides a caption by accident.
-    private func leave() { if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = caption.text } else { save() } }
+    private func leave() { if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = shown } else { save() } }
 
-    private func save() {
-        guard draft != caption.text, !submitting, let started = target else { return }
+    private var shown: String { model.editedText(caption) }
+
+    private func save(submitted: Bool = false) {
+        guard !model.isUnchanged(draft, caption, submitted: submitted), !submitting, let started = target else { return }
         submitting = true
         Task {
             _ = await model.submitCaption(started, text: draft)
             submitting = false
-            target = focused ? model.captionTarget(caption) : nil
+            target = focused ? model.editTarget(caption) : nil
         }
     }
 }

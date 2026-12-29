@@ -34,7 +34,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday new <name> [--title T] [--layout ab-roll\|cutout] [--script F] [--format 9:16\|4:5\|1:1\|16:9] [--fps 30] [--projects-dir D]` | Create a project and make it active. |
 | `eday open [<name or path>] [--no-launch]` | Make a project active and open the app. |
 | `eday ingest <files…> [--copy]` | Add media as sources (symlinked unless `--copy`). |
-| `eday transcribe [--engine apple\|whisper\|openai] [--source ID\|--timeline]` | Words with timestamps. `--timeline` transcribes the edited timeline as it sounds (added audio tracks, reordered clips); use it once cuts exist. `openai` costs money: ask first. |
+| `eday transcribe [--engine apple\|whisper\|openai] [--source ID\|--timeline]` | Words with timestamps. `--timeline` transcribes the edited timeline as it sounds (added audio tracks, reordered clips); use it once cuts exist. `openai` costs money: ask first. Speech that is not English: `--language fi` (or `auto`), which the project remembers. `eday languages` lists them; never use its `--download` unasked. |
 | `eday script match` | Find and link the script that matches the transcript. |
 | `eday script set <file>` | Copy a script into the project and link it. |
 | `eday transcript [--from N] [--to M]` | Sentences with word indices; use a range on long videos. |
@@ -43,9 +43,10 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday captions [--lowercase]` | Regroup the transcript into caption cards. |
 | `eday captions style [key=value …]` | Show or change how all captions look: `preset=word-box highlight=color pop=word "highlightColor=#FFE600"`. Presets with a highlighted word: `spoken-word`, `word-box`, `word-by-word`; `highlight=none` turns it off. Only when asked. |
 | `eday captions keyword [<word> \| <a>-<b> …]` | Give words the keyword color, by transcript index or `--at <s> --word <w>`; `--off` undoes it; without arguments it lists them. One per idea at most. |
+| `eday captions translate <lang> ['<n>=<text>' …]` | Without texts: the captions numbered, sentence by sentence. Translate each sentence as a whole, spread it over its numbers in reading order, keep each about as short as the original, and send all of it in one command, in single quotes (double ones around a text with an apostrophe). `'5='` keeps the text of 4 on screen. Then `eday captions show <lang>` (`original` goes back). |
 | `eday check [--platform youtube\|instagram\|tiktok]` | What to look at before export. Changes nothing and never blocks a render. |
 | `eday render [--preview] [--size 4k] [--out F] [--no-captions] [--subtitles]` | Export to `renders/`; `--preview` is small and fast. `--size 4k` makes a second, larger file: only when asked, and pass on its note about the footage. `--no-captions` leaves them out of the picture, `--subtitles` also saves an `.srt`. |
-| `eday subtitles [--out F]` | Save the captions as an `.srt` file for YouTube, without rendering. |
+| `eday subtitles [--out F] [--vtt] [--language <lang>]` | Save the captions as an `.srt` file for YouTube, without rendering; one file per translation with `--language`. |
 | `eday sheet <from> <to> [--render F]` | 4×4 contact sheet of a render between two times (seconds). |
 | `eday eval --ref <dir> [--cutaway-ref <json>]` | Score against a reference folder, incl. caption safe zones for TikTok/Reels/Shorts. `--cutaway-ref` scores cutaway timing against that runs file. |
 | `eday cutaway add --start-word N --end-word M --asset <file>` | Show a photo or muted clip over words N–M (inclusive). `--motion slow-push` (photo), `--in <s>` (video), `--kind photo\|video`. Outside files are copied into `assets/`. |

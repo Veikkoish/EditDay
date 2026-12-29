@@ -18,12 +18,15 @@ public struct RoughcutOptions: Sendable, Equatable {
     public var retakeWindow: Double
     /// A pause after the abandoned attempt longer than this is a break signal (s).
     public var retakePause: Double
+    /// Decides which words mean that someone starts again.
+    public var language: SpeechLanguage
 
     public init(padBefore: Double = 0.10, padAfter: Double = 0.15, maxGap: Double = 0.6, keepGap: Double = 0.25,
-                minCut: Double = 0.4, silenceCoverage: Double = 0.6, retakeWindow: Double = 20, retakePause: Double = 0.4) {
+                minCut: Double = 0.4, silenceCoverage: Double = 0.6, retakeWindow: Double = 20, retakePause: Double = 0.4,
+                language: SpeechLanguage = .english) {
         self.padBefore = padBefore; self.padAfter = padAfter; self.maxGap = maxGap; self.keepGap = keepGap
         self.minCut = minCut; self.silenceCoverage = silenceCoverage; self.retakeWindow = retakeWindow
-        self.retakePause = retakePause
+        self.retakePause = retakePause; self.language = language
     }
 
     public static let `default` = RoughcutOptions()

@@ -14,6 +14,8 @@ public struct Config: Codable, Sendable, Equatable {
     public var budgets: [String: Double]
     /// Default speech engine id: `whisper`, `apple` or `openai`.
     public var speechEngine: String
+    /// Language spoken in new projects (`SpeechLanguage.stored`). Nil = English.
+    public var speechLanguage: String?
     /// Minimum `ScriptMatcher` score to link a script.
     public var scriptMatchThreshold: Double
     public var extras: [String: JSONValue]
@@ -30,7 +32,7 @@ public struct Config: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, scriptMatchThreshold
+        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, speechLanguage, scriptMatchThreshold
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,6 +42,7 @@ public struct Config: Codable, Sendable, Equatable {
         footageDirs = try c.decodeIfPresent([String].self, forKey: .footageDirs) ?? []
         budgets = try c.decodeIfPresent([String: Double].self, forKey: .budgets) ?? [:]
         speechEngine = try c.decodeIfPresent(String.self, forKey: .speechEngine) ?? Config.defaultSpeechEngine
+        speechLanguage = try c.decodeIfPresent(String.self, forKey: .speechLanguage)
         scriptMatchThreshold =
             try c.decodeIfPresent(Double.self, forKey: .scriptMatchThreshold) ?? Config.defaultScriptMatchThreshold
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
@@ -52,6 +55,7 @@ public struct Config: Codable, Sendable, Equatable {
         try c.encode(footageDirs, forKey: .footageDirs)
         try c.encode(budgets, forKey: .budgets)
         try c.encode(speechEngine, forKey: .speechEngine)
+        try c.encodeIfPresent(speechLanguage, forKey: .speechLanguage)
         try c.encode(scriptMatchThreshold, forKey: .scriptMatchThreshold)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }

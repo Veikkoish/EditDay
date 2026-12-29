@@ -2,6 +2,7 @@ import CryptoKit
 import EditDayCore
 import EditDayGraphics
 import EditDayServices
+import EditDaySpeech
 import Foundation
 
 public struct DoctorSummary: Codable, Sendable, Equatable {
@@ -41,7 +42,7 @@ public struct Doctor: Sendable {
     private let environment: [String: String]
 
     /// SHA-256 of `integrations/claude-code/skills/editday/SKILL.md`. A test keeps it in sync with the file.
-    public static let skillHash = "7e1913139daf352b5f009dbaa3d8113b074b89f8383cadeb588d9007dde88d87"
+    public static let skillHash = "4f54f585f6d234d93a62869d83818c3a56542090f7160d37c8e3a81ac8cfc830"
 
     public init(
         paths: EditDayPaths, secrets: Secrets,
@@ -156,9 +157,9 @@ public struct Doctor: Sendable {
     private func modelCheck() -> DoctorSummary.Check {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: paths.modelsDir.path)) ?? []
         let models = items.filter { !$0.hasPrefix(".") }
-        return models.isEmpty
-            ? .init(name: "whisper model", level: .warn, detail: "none in \(paths.modelsDir.path) (needed from Phase 2)")
-            : .init(name: "whisper model", level: .ok, detail: models.sorted().joined(separator: ", "))
+        guard !models.isEmpty else { return .init(name: "whisper model", level: .warn, detail: "none in \(paths.modelsDir.path) (needed from Phase 2)") }
+        let only = WhisperModel.languages(at: paths.whisperModel) == [.english] ? " (English only)" : ""
+        return .init(name: "whisper model", level: .ok, detail: models.sorted().joined(separator: ", ") + only)
     }
 
     /// Optional: only Blender shots need it.

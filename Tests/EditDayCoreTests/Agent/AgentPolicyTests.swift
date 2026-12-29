@@ -13,12 +13,15 @@ import Testing
     @Test(arguments: [
         "eday status", "  eday timeline --json ", "eday text \"It's here; $5 is 'fine'\" --at 3".replacingOccurrences(of: "$", with: "€"),
         "eday set c3 name='Coil; circles & more' x=0.4", "eday marks c2 --add '{\"shape\":\"box\",\"color\":\"#FF0000\"}'", "eday undo",
-        "eday history --revert 12", "eday render --preview", "eday render --out renders/a.mp4", "eday transcribe", "eday transcribe --engine apple",
+        "eday history --revert 12", "eday render --preview", "eday render --out renders/a.mp4", "eday transcribe", "eday transcribe --engine apple", "eday transcribe --language fi", "eday languages",
         "eday assets search \"usb cable\"", "eday assets search x --source wikipedia", "eday motion add --template counter --start-word 3 --end-word 9",
         "eday blender still 'mouse v3.blend'", "/Applications/EditDay.app/Contents/MacOS/eday status", "eday",
         "eday cutaway add --asset '/Users/me/Movies/My Video/assets/inbox/a.png' --at 2", "eday status --project '/Users/me/Movies/My Video/'",
-        "eday publish --help", "eday subtitles --out renders/a.srt", "eday grade save-look Warm", "eday stabilize V1:c1 --hold", "eday transition set --all --kind dissolve", "eday reframe --all", "eday fit --all --blur", "eday split c3 top --share 0.4", "eday punch alternate --all",
+        "eday publish --help", "eday subtitles --out renders/a.srt", "eday subtitles --out renders/a.fi.vtt", "eday grade save-look Warm", "eday stabilize V1:c1 --hold",
+        "eday transition set --all --kind dissolve", "eday reframe --all", "eday fit --all --blur", "eday split c3 top --share 0.4", "eday punch alternate --all",
         "eday todo add \"It can't export to ../x; add a 'folder' setting\"", "eday todo add '~/Movies as the default folder'", "eday todo list",
+        "eday captions translate fi '0=Hei siellä!' '1='", "eday captions translate fr \"0=l'avion\"",
+        "eday captions show original", "eday subtitles --language fi --vtt",
     ])
     func plainEditDayCommandsRun(_ command: String) { #expect(run(command) == .allow) }
 
@@ -28,7 +31,8 @@ import Testing
         "eday set c1 name=*", "eday status # x", "(eday status)", "eday text 'unclosed", "eday text \"a\\$b\" --at 1", "eday text {a,b} --at 1", "eday status \\\n rm",
         "rm -rf derived", "ls", "/tmp/eday status", "./eday status", "eday2 status", "sudo eday status", "eday text =ls --at 1", "eday text ^a --at 1", "",
         // Paid, public, gone for good, elsewhere.
-        "eday transcribe --engine openai", "eday transcribe --engine=openai", "eday transcribe --engine", "eday assets search x --source brave",
+        "eday transcribe --engine openai", "eday languages --download de", "eday languages --download=de",
+        "eday transcribe --engine=openai", "eday transcribe --engine", "eday assets search x --source brave",
         "eday assets search x --source=brave", "eday publish youtube upload", "eday publish youtube connect", "eday motion gc", "eday blender gc",
         "eday motion --json gc", "eday blender make coil --script a.py", "eday open other", "eday new thing", "eday nonsense",
         "eday todo", "eday todo clear", "eday todo add $(id)", "eday --project x status",

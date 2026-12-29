@@ -149,9 +149,6 @@ private struct WordLayout {
     init(text rawText: String, words: [CaptionWord], style: CaptionStyle, fontSize: CGFloat) {
         self.fontSize = fontSize
         let font = CaptionRasterizer.makeFont(style: style, size: fontSize)
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-        ]
         pad = style.outlineWidth * fontSize / 2 + 2 + (style.box ? fontSize * 0.3 : 0)
         let hasBoxes = style.highlight == .box
         // As high for every word, with or without tall letters, and less wide than half a space on each side.
@@ -160,21 +157,26 @@ private struct WordLayout {
         var wordOf: [Int: Int] = [:]
         for (i, word) in words.enumerated() { for piece in word.pieces { wordOf[piece] = i } }
         var piece = 0, all = CGRect.null
-        for (row, string) in (style.lowercase ? rawText.lowercased() : rawText).split(whereSeparator: \.isNewline).enumerated() {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(string), attributes: attributes))
+        for (row, string) in CaptionRasterizer.shown(rawText, style: style).split(whereSeparator: \.isNewline).map(String.init).enumerated() {
+            let line = CaptionRasterizer.line(string, style: style, font: font)
             let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             var ranges: [Int: Range<Int>] = [:]
-            for part in string.split(whereSeparator: \.isWhitespace) {
-                let from = string.utf16.distance(from: string.startIndex, to: part.startIndex)
-                let range = from..<(from + part.utf16.count)
+            for part in TextPieces.ranges(string) {
+                let from = string.utf16.distance(from: string.startIndex, to: part.lowerBound)
+                let range = from..<string.utf16.distance(from: string.startIndex, to: part.upperBound)
                 if let word = wordOf[piece] { ranges[word] = ranges[word].map { $0.lowerBound..<range.upperBound } ?? range }
                 piece += 1
             }
             // Rows are centered on each other; the first one stays where a single line is.
             let origin = CGPoint(x: -ink.midX, y: -CGFloat(row) * spacing)
+            // Thai marks and Chinese characters stand higher than a Latin capital, and Arabic hangs lower. Without spaces there is no air beside a word.
+            let unspaced = TextPieces.hasUnspaced(string), mirrored = TextPieces.hasRightToLeft(string)
+            let top = unspaced || mirrored ? max(above, ink.maxY + fontSize * 0.08) : above, bottom = unspaced || mirrored ? max(below, fontSize * 0.08 - ink.minY) : below
+            let air = unspaced ? fontSize * 0.03 : side
             for (word, range) in ranges {
                 let a = CTLineGetOffsetForStringIndex(line, range.lowerBound, nil), b = CTLineGetOffsetForStringIndex(line, range.upperBound, nil)
-                boxes[word] = CGRect(x: origin.x + min(a, b) - side, y: origin.y - below, width: abs(b - a) + 2 * side, height: below + above)
+                let span = mirrored ? Self.span(of: range, in: line) ?? (min(a, b), max(a, b)) : (min(a, b), max(a, b))
+                boxes[word] = CGRect(x: origin.x + span.0 - air, y: origin.y - bottom, width: span.1 - span.0 + 2 * air, height: bottom + top)
             }
             // An empty line, or one of spaces, has no ink.
             all = all.union(CGRect(x: origin.x + ink.minX, y: origin.y + ink.minY, width: max(1, ink.width), height: max(1, ink.height)).insetBy(dx: -pad, dy: -pad))
@@ -185,6 +187,21 @@ private struct WordLayout {
         size = all.size
         for i in lines.indices { lines[i].origin.x -= all.minX; lines[i].origin.y -= all.minY }
         for word in boxes.keys { boxes[word] = boxes[word]?.offsetBy(dx: -all.minX, dy: -all.minY) }
+    }
+
+    /// From where to where the letters of a word go. Where both directions meet, the place before a letter is not beside the one after it.
+    private static func span(of range: Range<Int>, in line: CTLine) -> (CGFloat, CGFloat)? {
+        var from = CGFloat.infinity, to = -CGFloat.infinity
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run), all = CFRange(location: 0, length: 0)
+            var characters = [CFIndex](repeating: 0, count: count), places = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            CTRunGetStringIndices(run, all, &characters); CTRunGetPositions(run, all, &places); CTRunGetAdvances(run, all, &advances)
+            for i in 0..<count where range.contains(characters[i]) {
+                from = min(from, places[i].x); to = max(to, places[i].x + advances[i].width)
+            }
+        }
+        return from < to ? (from, to) : nil
     }
 
     func frame(style: CaptionStyle, placement: LayerPlacement, canvas: CGSize) -> CGRect {

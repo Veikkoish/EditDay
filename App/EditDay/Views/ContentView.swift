@@ -55,7 +55,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await app.refreshLibrary() }
         }
-        .sheet(isPresented: $app.showNewProject) { NewProjectSheet { app.newProject(name: $0, format: $1) } }
+        .sheet(isPresented: $app.showNewProject) { NewProjectSheet { app.newProject(name: $0, format: $1, language: $2) } }
         .alert("“\(app.restoreTarget?.title ?? "")” is damaged",
                isPresented: Binding(get: { app.restoreTarget != nil }, set: { if !$0 { app.restoreTarget = nil } }), presenting: app.restoreTarget) { target in
             Button("Restore") { app.restore(target) }

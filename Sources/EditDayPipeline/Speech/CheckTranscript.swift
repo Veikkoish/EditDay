@@ -17,6 +17,8 @@ extension Transcribe {
         guard !gaps.isEmpty else { return transcript }
         var context = context
         context.progress = nil
+        // A second or two is too little to tell a language by.
+        if context.language.isAuto { context.language = transcript.spoken }
         let speech = try engineFactory(engine, context)
         let slice = FileManager.default.temporaryDirectory.appendingPathComponent("editday-gap-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: slice) }

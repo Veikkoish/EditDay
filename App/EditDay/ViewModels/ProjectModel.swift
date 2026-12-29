@@ -10,6 +10,13 @@ enum BottomTab: String, CaseIterable, Identifiable, Sendable {
 
 /// A caption card as the UI saw it when an edit began.
 struct CaptionTarget: Sendable, Equatable {
+    struct Translation: Sendable, Equatable {
+        var language: SpeechLanguage
+        var unit: Int
+    }
+
+    /// Set when a translation of the caption is edited, not the caption.
+    var translation: Translation? = nil
     var card: Int
     var manualID: String? = nil
     var base: EditBase? = nil

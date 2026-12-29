@@ -57,7 +57,8 @@ public enum EditorSuggestions {
         let words = content.inputs.words?.words ?? []
         /// The middle of every word, per recording.
         let spoken = Dictionary(grouping: words) { $0.source ?? content.sourceId }.mapValues { $0.map { ($0.start + $0.end) / 2 } }
-        return candidates(words: content.transcript, source: { words.indices.contains($0) ? words[$0].source ?? content.sourceId : content.sourceId }).filter { suggestion in
+        let language = content.inputs.words?.spoken ?? .english
+        return candidates(words: content.transcript, language: language, source: { words.indices.contains($0) ? words[$0].source ?? content.sourceId : content.sourceId }).filter { suggestion in
             guard suggestion.kind == .pause else { return true }
             // Never call inserted footage or a join between source ranges a spoken pause.
             guard let entry = content.map.entries.first(where: { $0.outputStart <= suggestion.start && $0.outputEnd >= suggestion.end }),
@@ -69,7 +70,7 @@ public enum EditorSuggestions {
     }
 
     /// `source`: the recording a word (by index) was said in.
-    static func candidates(words: [TranscriptWord], source: (Int) -> String = { _ in "" }) -> [EditorSuggestion] {
+    static func candidates(words: [TranscriptWord], language: SpeechLanguage = .english, source: (Int) -> String = { _ in "" }) -> [EditorSuggestion] {
         let kept = words.filter {
             $0.kept && $0.outputStart != nil && $0.outputEnd != nil
         }.sorted {
@@ -84,8 +85,10 @@ public enum EditorSuggestions {
             result.append(EditorSuggestion(id: kind.rawValue + "-" + name,
                                            key: "\(kind.rawValue):\(source(word.index))@" + String(format: "%.3f", footage), kind: kind, title: title, detail: detail, start: start, end: end, wordIndices: indices))
         }
-        let fillers: Set<String> = ["um", "uh", "erm", "hmm"]
-        let emphasis: Set<String> = ["important", "critical", "essential", "never", "always"]
+        // Accepting one cuts it, so only sounds that are no word in this language. The other lists are English words.
+        let fillers = language.fillers
+        let emphasis: Set<String> = language.isEnglish ? ["important", "critical", "essential", "never", "always"] : []
+        let visual: Set<String> = language.isEnglish ? ["example", "building", "website", "screen", "showing"] : []
         for (i, word) in kept.enumerated() {
             guard let start = word.outputStart, let end = word.outputEnd else { continue }
             let token = word.text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
@@ -98,11 +101,11 @@ public enum EditorSuggestions {
             if i == 0 {
                 let opening = Array(kept.prefix(8))
                 if let last = opening.last, let openingEnd = last.outputEnd {
-                    add(.hook, "Review opening", opening.map(\.text).joined(separator: " "),
+                    add(.hook, "Review opening", TextPieces.join(opening.map(\.text)),
                         start, openingEnd, opening.map(\.index), at: word, word.sourceStart)
                 }
             }
-            if ["example", "building", "website", "screen", "showing"].contains(token) {
+            if visual.contains(token) {
                 add(.broll, "Consider B-roll", word.text, start, end, [word.index], at: word, word.sourceStart)
             }
             if i > 0, let previousEnd = kept[i - 1].outputEnd, start - previousEnd >= 0.8 {

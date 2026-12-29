@@ -40,7 +40,7 @@ struct CaptionStrip: View {
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Surface.accent : Lane.caption.opacity(width > 8 ? 0.55 : 0.18)))
             .overlay(alignment: .leading) {
                 if width + min(0, x) > 26 {
-                    Text(caption.text).font(.system(size: 9)).lineLimit(1)
+                    Text(caption.shownText).font(.system(size: 9)).lineLimit(1)
                         .padding(.horizontal, 4)
                         .frame(width: width + min(0, x), alignment: .leading)
                         .clipped().offset(x: max(0, -x))
@@ -61,7 +61,7 @@ struct CaptionStrip: View {
                 Button("Merge with Next") { model.timeline.mergeWithNext(card: caption.card) }
                     .disabled(model.content.timeline.captions[caption.id].isManual || caption.card < 0 || caption.card + 1 >= model.content.inputs.detailed.cards.count)
             }
-            .help(caption.text)
+            .help(caption.shownText)
             .offset(x: x)
     }
 }

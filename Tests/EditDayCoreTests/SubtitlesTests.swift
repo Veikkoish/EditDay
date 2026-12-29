@@ -51,3 +51,12 @@ import Testing
         }
     }
 }
+
+@Suite struct WebVTTTests {
+    @Test func itSaysItsLanguage() throws {
+        let captions = [RenderTimeline.Caption(text: "Hyvää & <päivää>", start: 0.5, end: 2)]
+        #expect(Subtitles.vtt(captions, language: SpeechLanguage(stored: "fi"))
+            == "WEBVTT\nKind: captions\nLanguage: fi\n\n00:00:00.500 --> 00:00:02.000\nHyvää &amp; &lt;päivää&gt;\n")
+        #expect(Subtitles.vtt([], language: .english) == nil)
+    }
+}

@@ -108,8 +108,10 @@ public struct RenderInputs: Sendable, Equatable {
             let s = style.caption
             cards = fresh
                 ? try TranscriptFiles.read([CaptionCard].self, capURL)
-                : CaptionGrouper.group(words.words, options: CaptionOptions(style: s))
+                : CaptionGrouper.group(words.words, options: CaptionOptions(style: s, language: words.spoken))
         }
+        let shown = project.captions.shown.flatMap { code in project.captions.translations.contains { $0.language == code } ? SpeechLanguage(code) : nil }
+        style.caption.language = (shown ?? words?.spoken)?.stored
         // Dropped before mapping, so an escaping cutaway cannot truncate a valid one.
         let outside = Set(project.cutaways.filter { isOutside(asset: $0.asset, projectDir: projectDir) }.map(\.id))
         var project = project

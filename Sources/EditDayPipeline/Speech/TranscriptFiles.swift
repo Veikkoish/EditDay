@@ -75,9 +75,9 @@ enum TranscriptFiles {
         t.words.flatMap { TextNormalizer.tokens($0.text) }
     }
 
-    static func parseScript(projectDir: URL, path: String) -> ParsedScript? {
+    static func parseScript(projectDir: URL, path: String, language: SpeechLanguage = .english) -> ParsedScript? {
         guard let text = try? String(contentsOf: projectDir.appendingPathComponent(path), encoding: .utf8) else { return nil }
-        return ScriptParser.parse(text)
+        return ScriptParser.parse(text, language: language)
     }
 
     static func vocabulary(projectDir: URL, paths: EditDayPaths, script: ParsedScript?) -> Vocabulary {
@@ -108,8 +108,8 @@ enum TranscriptFiles {
         var changes: [TranscriptCorrector.Change] = []
         var skipped: String?
         // `scriptFile`: read the script from there (a staged copy) instead of `<projectDir>/<scriptPath>`.
-        let parsedScript = scriptFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(ScriptParser.parse)
-            ?? scriptPath.flatMap { parseScript(projectDir: projectDir, path: $0) }
+        let parsedScript = scriptFile.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { ScriptParser.parse($0, language: raw.spoken) }
+            ?? scriptPath.flatMap { parseScript(projectDir: projectDir, path: $0, language: raw.spoken) }
         if scriptPath != nil, let parsed = parsedScript {
             let vocab = vocabulary(projectDir: projectDir, paths: paths, script: parsed)
             let result = TranscriptCorrector.correct(raw, script: parsed, vocabulary: vocab)

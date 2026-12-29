@@ -27,6 +27,12 @@ public struct CaptionItem: Sendable, Equatable, Identifiable {
     /// The generated card text before any override.
     public var originalText: String
     public var overridden: Bool
+    /// The text drawn when a translation is shown; nil when that is `text`.
+    public var translation: String?
+    /// This text began with an earlier caption.
+    public var continues = false
+    /// The text drawn.
+    public var shownText: String { translation ?? text }
     public var outputStart: Double
     public var outputEnd: Double
 }
@@ -100,13 +106,17 @@ public struct SessionContent: Sendable, Equatable {
         let cards = inputs.detailed.cards
         let overrides = CaptionOverrides.resolve(project.captions.overrides, cards: cards)
         let generated = overrides.isEmpty ? [:] : generatedTexts(inputs: inputs)
-        let captions = zip(inputs.timeline.captions, inputs.detailed.captionCards).enumerated().map { i, pair in
+        var captions = zip(inputs.timeline.captions, inputs.detailed.captionCards).enumerated().map { i, pair in
             let (caption, card) = pair
             return CaptionItem(id: i, card: card, text: caption.text,
                                originalText: overrides[card] != nil
                                    ? generated[card]?.text ?? (cards.indices.contains(card) ? cards[card].text : caption.text)
                                    : caption.text,
                                overridden: overrides[card] != nil, outputStart: caption.start, outputEnd: caption.end)
+        }
+        for (i, shown) in (inputs.timeline.translated ?? []).enumerated() where shown.continues != nil && captions.indices.contains(i) {
+            captions[i].translation = shown.text
+            captions[i].continues = shown.continues == true
         }
         let hidden = overrides.compactMap { card, text in
             text.isEmpty ? generated[card].map { HiddenCaption(card: card, text: $0.text, outputStart: $0.start, outputEnd: $0.end) } : nil

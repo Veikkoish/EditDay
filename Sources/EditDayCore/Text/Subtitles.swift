@@ -1,11 +1,13 @@
 import Foundation
 
-/// The captions as a subtitle file (SubRip, `.srt`) for YouTube and other players. Cards of one to three words are joined into lines
-/// people can read: up to two lines of 42 characters, ending at a full stop or a pause.
+/// The captions as a subtitle file (SubRip `.srt`, or WebVTT `.vtt`, which can say its language) for YouTube and other players.
+/// Cards of one to three words are joined into lines people can read: up to two lines of 42 characters, ending at a full stop or a pause.
 public enum Subtitles {
     struct Line: Equatable { var text: String, start: Double, end: Double }
 
     static let lineLength = 42
+    /// 16 Japanese or Chinese characters: they say more, and are read more slowly.
+    static let wideLineLength = 32
     static let longest = 6.0
     static let pause = 0.7
 
@@ -16,6 +18,20 @@ public enum Subtitles {
         return lines.enumerated().map { "\($0 + 1)\n\(time($1.start)) --> \(time($1.end))\n\(wrapped($1.text))\n" }.joined(separator: "\n")
     }
 
+    /// Nil without any captions. `language` is the code of the text.
+    public static func vtt(_ captions: [RenderTimeline.Caption], language: SpeechLanguage) -> String? {
+        let lines = lines(captions)
+        guard !lines.isEmpty else { return nil }
+        func safe(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        func clock(_ seconds: Double) -> String { time(seconds).replacingOccurrences(of: ",", with: ".") }
+        return "WEBVTT\nKind: captions\nLanguage: \(language.code)\n\n"
+            + lines.map { "\(clock($0.start)) --> \(clock($0.end))\n\(safe(wrapped($0.text)))\n" }.joined(separator: "\n")
+    }
+
+    static func limit(_ text: String) -> Int { text.contains(where: TextPieces.isIdeographic) ? wideLineLength : lineLength }
+
     static func lines(_ captions: [RenderTimeline.Caption]) -> [Line] {
         var out: [Line] = []
         let ordered = captions.filter { $0.end > $0.start }.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
@@ -23,9 +39,14 @@ public enum Subtitles {
             // A blank line would end the entry early.
             let text = caption.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !text.isEmpty else { continue }
-            if let last = out.last, last.text.last.map({ !".?!…".contains($0) }) ?? false, caption.start - last.end < pause,
-               caption.end - last.start <= longest, wrapped(last.text + " " + text).split(separator: "\n").allSatisfy({ $0.count <= lineLength }) {
-                out[out.count - 1].text += " " + text
+            // A translation that stays over several cards is one text.
+            if caption.continues == true, let last = out.last, last.text.hasSuffix(text), caption.start - last.end < pause {
+                out[out.count - 1].end = max(last.end, caption.end)
+                continue
+            }
+            if let last = out.last, last.text.last.map({ !TextPieces.sentenceEnders.contains($0) }) ?? false, caption.start - last.end < pause,
+               caption.end - last.start <= longest, wrapped(TextPieces.join([last.text, text])).split(separator: "\n").allSatisfy({ TextPieces.width($0) <= limit(text) }) {
+                out[out.count - 1].text = TextPieces.join([last.text, text])
                 out[out.count - 1].end = max(last.end, caption.end)
             } else {
                 // Players show overlapping entries on top of each other in any order.
@@ -38,10 +59,12 @@ public enum Subtitles {
 
     /// On two lines of about the same length when it does not fit on one.
     static func wrapped(_ text: String) -> String {
-        guard text.count > lineLength else { return text }
-        let words = text.split(separator: " ")
-        let cuts = (1..<max(1, words.count)).map { (words[..<$0].joined(separator: " "), words[$0...].joined(separator: " ")) }
-        guard let best = cuts.min(by: { max($0.0.count, $0.1.count) < max($1.0.count, $1.1.count) }) else { return text }
+        guard TextPieces.width(text) > limit(text) else { return text }
+        let words = TextPieces.split(text)
+        // No line begins with a piece that belongs to the word before it.
+        let cuts = (1..<max(1, words.count)).filter { !TextPieces.clings(words[$0]) }.map { (TextPieces.join(words[..<$0]), TextPieces.join(words[$0...])) }
+        func longer(_ lines: (String, String)) -> Int { max(TextPieces.width(lines.0), TextPieces.width(lines.1)) }
+        guard let best = cuts.min(by: { longer($0) < longer($1) }) else { return text }
         return best.0 + "\n" + best.1
     }
 

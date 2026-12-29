@@ -35,7 +35,7 @@ public struct ParsedScript: Sendable, Equatable {
 /// Dropped: the `# ` title (kept as `title`), other headings, metadata lines (`**Format:** …`),
 /// `[broll: …]` markers (extracted), and everything from a line `In the comments:` on (description text).
 public enum ScriptParser {
-    public static func parse(_ markdown: String) -> ParsedScript {
+    public static func parse(_ markdown: String, language: SpeechLanguage = .english) -> ParsedScript {
         var title: String?
         var paragraphs: [String] = []
         var paragraphLines: [[String]] = []
@@ -74,7 +74,7 @@ public enum ScriptParser {
                 markers[i].paragraphIndex = paragraphs.count - 1
             }
         }
-        let terms = extractTerms(paragraphLines.flatMap { $0 })
+        let terms = extractTerms(paragraphLines.flatMap { $0 }, language: language)
         return ParsedScript(
             title: title, spokenText: paragraphs.joined(separator: "\n\n"), paragraphs: paragraphs,
             terms: terms, brollMarkers: markers)
@@ -133,7 +133,7 @@ public enum ScriptParser {
     /// Terms: words with digits/symbols, all-caps (≥2 letters), mixed case (eSIM, SIMs),
     /// and capitalized words not at a sentence start (Ki). Each line starts a sentence. A word the script also writes in
     /// lowercase is an ordinary one, capitalized for emphasis ("do NOT") or after a stop this does not see.
-    static func extractTerms(_ lines: [String]) -> [String] {
+    static func extractTerms(_ lines: [String], language: SpeechLanguage = .english) -> [String] {
         var terms: [String] = []
         var seen: Set<String> = []
         let ordinary = Set(lines.flatMap { TextNormalizer.chunks($0) }.map { TextNormalizer.trimOuterPunctuation($0) }
@@ -142,12 +142,14 @@ public enum ScriptParser {
             var sentenceStart = true
             for chunk in TextNormalizer.chunks(line) {
                 var word = TextNormalizer.trimOuterPunctuation(chunk)
-                let endsSentence = chunk.last { !"\"'”’»)]".contains($0) }.map { ".?!:…".contains($0) } ?? false
+                let endsSentence = chunk.last { !"\"'”’»)]".contains($0) }.map { ":".contains($0) || TextPieces.sentenceEnders.contains($0) } ?? false
                 defer { sentenceStart = endsSentence }
-                for suffix in ["'s", "’s"] where word.hasSuffix(suffix) && word.count > 3 {
+                // "SIM:n", "USA:han": Finnish and Swedish bend an abbreviation after a colon.
+                if !language.isEnglish, let colon = word.firstIndex(of: ":"), word[..<colon].contains(where: \.isUppercase) { word = String(word[..<colon]) }
+                for suffix in ["'s", "’s"] where language.isEnglish && word.hasSuffix(suffix) && word.count > 3 {
                     word = String(word.dropLast(2))
                 }
-                guard !word.isEmpty, isTerm(word, sentenceStart: sentenceStart) else { continue }
+                guard !word.isEmpty, isTerm(word, sentenceStart: sentenceStart || !language.capitalsMarkNames) else { continue }
                 let key = word.lowercased()
                 if ordinary.contains(key), !isMixedCase(word) { continue }
                 if seen.insert(key).inserted { terms.append(word) }

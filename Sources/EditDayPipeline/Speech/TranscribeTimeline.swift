@@ -17,7 +17,7 @@ extension Transcribe {
 
     /// Each word is anchored to the V1 clip playing under it, so captions follow later cuts. Replaces the
     /// transcript and the captions generated from the old one; word fixes and captions the user added stay.
-    public func runTimeline(engine: String? = nil, projectDir: URL,
+    public func runTimeline(engine: String? = nil, language: SpeechLanguage? = nil, projectDir: URL,
                             progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> TranscribeSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
@@ -30,13 +30,16 @@ extension Transcribe {
         let audio = projectDir.appendingPathComponent("derived/audio/timeline.wav")
         let duration = try await timelineAudio(inputs, audio)
 
-        let script = TranscriptFiles.parseScript(projectDir: projectDir, path: project.script?.path ?? TranscriptFiles.scriptFile)
+        let spoken = language ?? SpeechLanguage(stored: project.language)
+        let script = TranscriptFiles.parseScript(projectDir: projectDir, path: project.script?.path ?? TranscriptFiles.scriptFile,
+                                                 language: spoken)
         let context = EngineContext(paths: paths, config: config, projectDir: projectDir, projectId: project.id, audioDuration: duration,
-                                    progress: progress)
+                                    language: spoken, progress: progress)
         let speech = try engineFactory(engine ?? config.speechEngine, context)
         let vocabulary = TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: script)
         var heard: WordTranscript
         do { heard = try await speech.transcribe(audio: audio, hints: vocabulary) } catch { throw .speech(error) }
+        heard.language = Self.spoken(heard, asked: context.language)
         heard = try await checked(heard, audio: audio, engine: engine ?? config.speechEngine, context: context, hints: vocabulary)
         let anchored = TimelineTranscript.anchor(heard, map: inputs.detailed.map)
         var raw = anchored.transcript
@@ -55,7 +58,7 @@ extension Transcribe {
                 corrections[i].extras[ManualCorrections.sourceKey] = .string(old)
             }
         }
-        let rebuilt = TranscriptFiles.rebuild(raw: raw, scriptPath: project.script?.path, corrections: corrections,
+        let rebuilt = TranscriptFiles.rebuild(raw: raw, scriptPath: project.script?.path, corrections: ManualCorrections.kept(corrections, from: inputs.words, for: raw),
                                               previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
         let backup = TranscriptBackup()
         defer { backup.discard() }
@@ -66,6 +69,7 @@ extension Transcribe {
                     throw PipelineError.user("The audio or transcript changed while transcribing. Transcribe again.")
                 }
                 let current = try RenderInputs.load(project: p, projectDir: projectDir)
+                if let language { p.language = language.stored }
                 Self.releaseOldWords(&p, inputs: current, words: rebuilt.transcript)
                 try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
@@ -79,7 +83,8 @@ extension Transcribe {
             }
         }
         return TranscribeSummary(
-            engine: raw.engine, model: raw.model, source: "timeline", words: raw.words.count, audioSeconds: duration,
+            engine: raw.engine, model: raw.model, language: raw.language, languageDetected: context.language.isAuto ? true : nil,
+            source: "timeline", words: raw.words.count, audioSeconds: duration,
             elapsedSeconds: Date().timeIntervalSince(started),
             script: project.script.map { ScriptRef(name: ($0.origin.map { URL(fileURLWithPath: $0).lastPathComponent }) ?? $0.path, score: $0.score) },
             corrections: rebuilt.scriptChanges.count, examples: TranscriptFiles.examples(rebuilt.scriptChanges),

@@ -42,7 +42,7 @@ public enum CaptionMoment {
 extension RenderTimeline {
     /// The words of a caption that is drawn word by word; nil when it stands still in one color, which is drawn as ever.
     public func animatedWords(of caption: Caption) -> [CaptionWord]? {
-        guard captionLook != nil || caption.tokens?.contains(where: { $0.keyword == true }) == true else { return nil }
+        guard caption.continues == nil, captionLook != nil || caption.tokens?.contains(where: { $0.keyword == true }) == true else { return nil }
         let words = CaptionWords.timed(caption)
         return words.isEmpty ? nil : words
     }

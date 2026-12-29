@@ -11,12 +11,14 @@ struct NewCommand: AsyncParsableCommand {
     @Option(help: "ab-roll or cutout.") var layout = "ab-roll"
     @Option(help: "Shape: 9:16, 4:5, 1:1 or 16:9.") var format = "9:16"
     @Option(help: "Frames per second: 24, 25, 30, 50 or 60.") var fps = "30"
+    @Option(help: "Language spoken: a code or a name (fi, Finnish), or auto (default: config speechLanguage, else English).") var language: String?
     @Option(help: "Script file to copy to script.md.") var script: String?
     @Option(name: .customLong("projects-dir"), help: "Parent folder (default: config projectsDir).") var projectsDir: String?
 
     func validate() throws {
         guard CanvasShape(text: format) != nil else { throw ValidationError("the format is 9:16, 4:5, 1:1 or 16:9") }
         guard FrameRate(text: fps) != nil else { throw ValidationError("the rate is 24, 25, 30, 50 or 60") }
+        try validateLanguage(language)
     }
 
     func run() async throws {
@@ -25,7 +27,7 @@ struct NewCommand: AsyncParsableCommand {
             () throws(PipelineError) in
             try NewProject(paths: paths).run(
                 name: name, title: title, layout: layout, format: FormatEdit(shape: CanvasShape(text: format), rate: FrameRate(text: fps)), scriptFile: script.map(fileURL),
-                projectsDir: projectsDir.map(fileURL))
+                projectsDir: projectsDir.map(fileURL), language: language.flatMap(SpeechLanguage.init))
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

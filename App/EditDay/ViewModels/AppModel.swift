@@ -198,7 +198,7 @@ final class AppModel {
         }
     }
 
-    func newProject(name: String, format: FormatEdit = FormatEdit()) {
+    func newProject(name: String, format: FormatEdit = FormatEdit(), language: SpeechLanguage? = nil) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !creating, !opening, !importing, project?.workflowProgress == nil else { return }
         creating = true
@@ -213,7 +213,7 @@ final class AppModel {
             let result: Result<NewProjectSummary, PipelineError> = await Task.detached {
                 Result { () throws(PipelineError) in
                     try NewProject(paths: paths).run(name: name, format: format, style: style, captionDefault: captionDefault,
-                                                     cameraGainDB: cameraGain)
+                                                     cameraGainDB: cameraGain, language: language)
                 }
             }.value
             creating = false

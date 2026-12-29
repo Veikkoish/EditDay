@@ -48,7 +48,7 @@ public enum TextNormalizer {
         "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
     ]
 
-    /// Splits on whitespace, dashes and ellipses.
+    /// Splits on whitespace, dashes and ellipses, and between words that have no space between them.
     static func chunks(_ text: String) -> [String] {
         var out: [String] = []
         var current = ""
@@ -60,7 +60,8 @@ public enum TextNormalizer {
             }
         }
         if !current.isEmpty { out.append(current) }
-        return out
+        // A Japanese line is one chunk of many words.
+        return out.flatMap { TextPieces.hasUnspaced($0) ? TextPieces.split($0) : [$0] }
     }
 
     /// Normalizes one whitespace-free chunk into zero or more tokens.

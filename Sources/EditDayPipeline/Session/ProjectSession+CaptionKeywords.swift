@@ -11,7 +11,7 @@ extension ProjectSession {
         let shown = CaptionWords.timed(caption), wanted = places ?? Set(shown.indices)
         guard wanted.allSatisfy(shown.indices.contains) else { throw Self.captionsChanged }
         guard wanted.contains(where: { shown[$0].isKeyword != on }) else { return snapshot }
-        let what = wanted.sorted().map { shown[$0].text }.joined(separator: " ").prefix(60)
+        let what = TextPieces.join(wanted.sorted().map { shown[$0].text }).prefix(60)
         return try await edit(command: "caption-keywords", expected: expected) { project, content throws(PipelineError) in
             guard CaptionKeywords.set(on, places: wanted, of: caption, words: content.inputs.words, in: &project) else {
                 throw .user("\"\(what)\" cannot be marked: no transcript word goes with it.")
@@ -33,7 +33,7 @@ extension ProjectSession {
         return try await edit(command: "caption-keywords", expected: expected) { project, content throws(PipelineError) in
             guard content.wordsDigest == wordsDigest, let transcript = content.inputs.words else { throw Self.transcriptChanged }
             CaptionKeywords.set(on, words: ids, in: transcript, project: &project)
-            let what = ids.map { transcript.words[$0].text }.joined(separator: " ").prefix(60)
+            let what = TextPieces.join(ids.map { transcript.words[$0].text }).prefix(60)
             return on ? "keyword \"\(what)\"" : "not a keyword: \"\(what)\""
         }
     }

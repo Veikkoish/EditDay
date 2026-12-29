@@ -62,13 +62,17 @@ struct RatePicker: View {
 
 /// Asks for the name, shape and rate of a new project.
 struct NewProjectSheet: View {
-    let create: (String, FormatEdit) -> Void
+    let create: (String, FormatEdit, SpeechLanguage) -> Void
+    var paths = EditDayPaths()
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var shape: CanvasShape? = .vertical
     @State private var rate = FrameRate.fps30
+    /// Nil until chosen: the default of new projects.
+    @State private var language: SpeechLanguage?
     @FocusState private var focused: Bool
 
+    private var spoken: SpeechLanguage { language ?? SpeechLanguage(stored: (try? Config.load(paths: paths))?.speechLanguage) }
     private var ready: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -83,13 +87,14 @@ struct NewProjectSheet: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 RatePicker(selection: $rate)
-                Text("You can change both later.").font(.caption).foregroundStyle(.secondary)
+                LanguagePicker(title: "Spoken language", selection: spoken, paths: paths) { language = $0 }
+                Text("You can change these later.").font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Create") {
-                    create(name, FormatEdit(shape: shape, rate: rate))
+                    create(name, FormatEdit(shape: shape, rate: rate), spoken)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)

@@ -65,6 +65,7 @@ public struct AgentPolicy: Sendable {
         }
         // The rest is a sentence, not a file, whatever it looks like.
         if name == "todo" { return .allow }
+        if name == "languages", !Self.values(of: "--download", in: arguments).isEmpty { return .ask("It wants to download a language from Apple.") }
         if let reason = paid(name, arguments) { return .ask(reason) }
         if name == "blender", !Self.values(of: "--script", in: arguments).isEmpty { return .ask("It wants to run its own script in Blender.") }
         if name == "grade", arguments.contains("save-look"), arguments.contains("--replace") {
@@ -73,7 +74,7 @@ public struct AgentPolicy: Sendable {
         for out in Self.values(of: "--out", in: arguments) {
             // Exports replace what is there, so they stay where exports go.
             let url = resolve(out), renders = project.appendingPathComponent("renders")
-            if !Self.contains(renders, url) || !["mp4", "srt"].contains(url.pathExtension.lowercased()) {
+            if !Self.contains(renders, url) || !["mp4", "srt", "vtt"].contains(url.pathExtension.lowercased()) {
                 return outside(arguments) ?? .ask("It wants to write a file outside the renders folder.")
             }
         }
@@ -87,7 +88,7 @@ public struct AgentPolicy: Sendable {
         "eval": .any, "suggest": .any, "set": .any, "text": .any, "words": .any, "undo": .any, "frame": .any, "sheet": .any,
         "look": .any, "mask": .any, "marks": .any, "camera": .any, "keyframes": .any, "stabilize": .any, "transition": .any, "format": .any, "reframe": .any, "fit": .any, "split": .any, "punch": .any, "freeze": .any, "ramp": .any,
         "grade": .any,
-        "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "script": .any, "layout": .any, "background": .any,
+        "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "languages": .any, "script": .any, "layout": .any, "background": .any,
         "render": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
         "motion": .only(["templates", "add", "render"]),
         "blender": .only(["find", "inspect", "still", "add", "render", "frame", "run"]),

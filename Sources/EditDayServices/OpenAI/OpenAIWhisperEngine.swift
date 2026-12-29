@@ -13,13 +13,15 @@ public struct OpenAIWhisperEngine: SpeechEngine {
     private let project: String?
     private let session: URLSession
     private let audioDuration: Double
+    private let language: SpeechLanguage
 
     /// - Parameter audioDuration: seconds; drives the budget estimate and the ledger entry.
     public init(
-        secrets: Secrets, ledger: UsageLedger, project: String?, session: URLSession = .shared, audioDuration: Double
+        secrets: Secrets, ledger: UsageLedger, project: String?, session: URLSession = .shared, audioDuration: Double,
+        language: SpeechLanguage = .english
     ) {
         self.secrets = secrets; self.ledger = ledger; self.project = project
-        self.session = session; self.audioDuration = audioDuration
+        self.session = session; self.audioDuration = audioDuration; self.language = language
     }
 
     public func transcribe(audio: URL, hints: Vocabulary) async throws(SpeechError) -> WordTranscript {
@@ -45,7 +47,8 @@ public struct OpenAIWhisperEngine: SpeechEngine {
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.multipartBody(
-            boundary: boundary, prompt: Self.prompt(from: hints), filename: audio.lastPathComponent, file: fileData)
+            boundary: boundary, prompt: Self.prompt(from: hints), filename: audio.lastPathComponent, file: fileData,
+            language: language)
 
         let data: Data
         let response: URLResponse
@@ -65,12 +68,12 @@ public struct OpenAIWhisperEngine: SpeechEngine {
         } catch {
             throw .failed(engine: id, message: "transcribed but could not record usage: \(error)")
         }
-        let words: [Word]
-        do { words = try Self.parseWords(data) } catch {
+        let words: [Word], spoken: SpeechLanguage
+        do { (words, spoken) = try Self.parse(data, language: language) } catch {
             throw .failed(engine: id, message: "unparseable response: \(error.localizedDescription)")
         }
         guard !words.isEmpty else { throw .failed(engine: id, message: "no word timestamps in response") }
-        return WordTranscript(engine: id, model: "whisper-1", language: "en", words: words)
+        return WordTranscript(engine: id, model: "whisper-1", language: spoken.code, words: words)
     }
 
     // MARK: - Request / response helpers
@@ -85,7 +88,7 @@ public struct OpenAIWhisperEngine: SpeechEngine {
         return out
     }
 
-    static func multipartBody(boundary: String, prompt: String, filename: String, file: Data) -> Data {
+    static func multipartBody(boundary: String, prompt: String, filename: String, file: Data, language: SpeechLanguage = .english) -> Data {
         var body = Data()
         func field(_ name: String, _ value: String) {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
@@ -93,7 +96,7 @@ public struct OpenAIWhisperEngine: SpeechEngine {
         field("model", "whisper-1")
         field("response_format", "verbose_json")
         field("timestamp_granularities[]", "word")
-        field("language", "en")
+        if !language.isAuto { field("language", language.base) }
         if !prompt.isEmpty { field("prompt", prompt) }
         let safeName = filename.replacingOccurrences(of: "\"", with: "_")
         body.append(Data((
@@ -107,11 +110,18 @@ public struct OpenAIWhisperEngine: SpeechEngine {
     private struct VerboseResponse: Decodable {
         struct W: Decodable { var word: String; var start: Double; var end: Double }
         var words: [W]?
+        /// By name: "finnish".
+        var language: String?
     }
 
-    static func parseWords(_ data: Data) throws -> [Word] {
-        let decoded = try JSONDecoder().decode(VerboseResponse.self, from: data)
-        return (decoded.words ?? []).map { Word(text: $0.word, start: $0.start, end: $0.end) }
+    static func parse(_ data: Data, language: SpeechLanguage) throws -> (words: [Word], spoken: SpeechLanguage) {
+        let decoded = try JSONDecoder().decode(VerboseResponse.self, from: data), words = decoded.words ?? []
+        let spoken = language.isAuto ? SpeechLanguage(stored: decoded.language) : language
+        // Without spaces its "words" are often single characters.
+        guard spoken.writesSpaces else {
+            return (UnspacedWords.words(from: words.map { .init(text: $0.word, start: $0.start, end: $0.end) }), spoken)
+        }
+        return (words.map { Word(text: $0.word, start: $0.start, end: $0.end) }, spoken)
     }
 
     private struct APIError: Decodable {

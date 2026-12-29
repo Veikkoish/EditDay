@@ -151,9 +151,12 @@ extension CutEditor {
 
 extension Captions {
     /// Drops every caption made from the current transcript, pinned ones included, before a new one replaces it.
-    /// Captions the user added themselves stay.
-    public mutating func removeGenerated() {
+    /// Captions the user added themselves stay. True when texts or changes of the user's went with them.
+    @discardableResult
+    public mutating func removeGenerated() -> Bool {
+        let changed = !suppressed.isEmpty || !overrides.isEmpty || !boundaries.isEmpty || manual.contains { $0.origin != nil }
         manual.removeAll { $0.origin != nil }
         suppressed = []; overrides = []; boundaries = []
+        return changed
     }
 }

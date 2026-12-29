@@ -25,6 +25,9 @@ public struct CaptionStyle: Codable, Sendable, Equatable {
     public var highlightColor: String?
     public var pop: CaptionPop?
     public var keywordColor: String?
+    /// Language of the text drawn (`SpeechLanguage`), set while rendering, never by a look. Nil = English.
+    /// It decides the shape of Chinese characters, which way a line runs and what a small letter is.
+    public var language: String?
 
     public init(font: String = "SF Pro Rounded", weight: String = "semibold", color: String = "#FFFFFF",
                 outlineColor: String = "#000000", outlineWidth: Double = 0.12, size: Double = 0.040,

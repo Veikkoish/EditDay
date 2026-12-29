@@ -11,6 +11,7 @@ public struct EngineContext: Sendable {
     public var projectDir: URL
     public var projectId: String
     public var audioDuration: Double
+    public var language: SpeechLanguage = .english
     /// Receives 0…1 from engines that can tell (whisper).
     public var progress: (@Sendable (Double) -> Void)? = nil
 }
@@ -21,6 +22,11 @@ public typealias AudioExtraction = @Sendable (_ source: URL, _ destination: URL)
 public struct TranscribeSummary: Codable, Sendable, Equatable {
     public var engine: String
     public var model: String?
+    /// What was heard, as a code. `languageDetected` when nobody said so before.
+    public var language: String?
+    public var languageDetected: Bool?
+    /// Captions made from a transcript in another language made way.
+    public var captionsReplaced: Bool?
     public var source: String
     public var words: Int
     public var audioSeconds: Double
@@ -42,6 +48,10 @@ public struct TranscribeSummary: Codable, Sendable, Equatable {
             "transcribed \(source) with \(engine)\(model.map { " (\($0))" } ?? ""): \(words) words, "
                 + "\(Format.number(audioSeconds, 1)) s audio, \(Format.number(elapsedSeconds, 1)) s elapsed",
         ]
+        if let language, languageDetected == true || !SpeechLanguage(stored: language).isEnglish {
+            lines.append("language: \(SpeechLanguage(stored: language).name)" + (languageDetected == true ? " (detected)" : ""))
+        }
+        if captionsReplaced == true { lines.append("another language than before: typed caption texts and moved captions made way (eday undo brings them back)") }
         if let script {
             lines.append("script: \(script.name) (score \(script.score.map { Format.number($0, 2) } ?? "-"))")
         } else {
@@ -64,17 +74,18 @@ public enum EngineFactories {
         switch id {
         case "whisper":
             return WhisperCppEngine(
-                modelPath: ctx.paths.modelsDir.appendingPathComponent("ggml-large-v3-turbo.bin"),
-                logURL: ctx.projectDir.appendingPathComponent("derived/logs/whisper.log"),
+                modelPath: ctx.paths.whisperModel,
+                logURL: ctx.projectDir.appendingPathComponent("derived/logs/whisper.log"), language: ctx.language,
                 progress: ctx.progress)
         case "apple":
-            return AppleSpeechEngine()
+            return AppleSpeechEngine(language: ctx.language)
         case "openai":
             let pricing: Pricing
             do { pricing = try Pricing.bundled() } catch let error as UsageError { throw .usage(error) } catch { throw .user("pricing: \(error)") }
             let ledger = UsageLedger(paths: ctx.paths, config: ctx.config, pricing: pricing)
             return OpenAIWhisperEngine(
-                secrets: Secrets(paths: ctx.paths), ledger: ledger, project: ctx.projectId, audioDuration: ctx.audioDuration)
+                secrets: Secrets(paths: ctx.paths), ledger: ledger, project: ctx.projectId, audioDuration: ctx.audioDuration,
+                language: ctx.language)
         default:
             throw .user("unknown speech engine '\(id)' (use apple, whisper or openai)")
         }
@@ -96,11 +107,17 @@ public struct Transcribe: Sendable {
         self.timelineAudio = timelineAudio
     }
 
+    /// What a transcript is in: what the engine says, else what it was asked for.
+    static func spoken(_ transcript: WordTranscript, asked: SpeechLanguage) -> String? {
+        transcript.language ?? (asked.isEnglish || asked.isAuto ? nil : asked.code)
+    }
+
     public static let liveExtract: AudioExtraction = { source, destination throws(MediaError) in
         try await AudioExtractor.extract(from: source, to: destination)
     }
 
-    public func run(engine: String? = nil, source: String? = nil, projectDir: URL,
+    /// `language` nil = the project's; one that is given is kept in the project.
+    public func run(engine: String? = nil, source: String? = nil, language: SpeechLanguage? = nil, projectDir: URL,
                     initialProject: Project? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws(PipelineError) -> TranscribeSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
@@ -133,16 +150,19 @@ public struct Transcribe: Sendable {
             duration = try await extractAudio(projectDir.appendingPathComponent(src.path), audioURL)
         } catch { throw .media(error) }
 
+        let spoken = language ?? SpeechLanguage(stored: project.language)
         // 2. Vocabulary (from the linked script, else the project's script.md).
-        let ownScript = TranscriptFiles.parseScript(projectDir: projectDir, path: project.script?.path ?? TranscriptFiles.scriptFile)
+        let ownScript = TranscriptFiles.parseScript(projectDir: projectDir, path: project.script?.path ?? TranscriptFiles.scriptFile,
+                                                    language: spoken)
         let vocabulary = TranscriptFiles.vocabulary(projectDir: projectDir, paths: paths, script: ownScript)
 
         // 3. Engine.
         let context = EngineContext(paths: paths, config: config, projectDir: projectDir, projectId: project.id, audioDuration: duration,
-                                    progress: progress)
+                                    language: spoken, progress: progress)
         let speech = try engineFactory(engineId, context)
         var raw: WordTranscript
         do { raw = try await speech.transcribe(audio: audioURL, hints: vocabulary) } catch { throw .speech(error) }
+        raw.language = Self.spoken(raw, asked: context.language)
         raw = try await checked(raw, audio: audioURL, engine: engineId, context: context, hints: vocabulary)
         guard initialProject == nil || !raw.words.isEmpty else {
             throw .user("No speech detected in the first talent clip. Check its audio and retry.")
@@ -163,12 +183,15 @@ public struct Transcribe: Sendable {
         }
 
         // 5. Correction + manual corrections -> words.json.
+        let before = FileManager.default.fileExists(atPath: wordsURL.path) ? try? TranscriptFiles.read(WordTranscript.self, wordsURL) : nil
+        let otherLanguage = before.map { $0.spoken.base != raw.spoken.base } ?? false
         let rebuilt = TranscriptFiles.rebuild(
-            raw: raw, scriptPath: link?.path, corrections: project.transcript?.corrections ?? [],
+            raw: raw, scriptPath: link?.path, corrections: ManualCorrections.kept(project.transcript?.corrections ?? [], from: before, for: raw),
             previousEngine: project.transcript?.engine, projectDir: projectDir, paths: paths)
 
         // 6. One mutation.
         let newLink = project.script == nil ? link : nil
+        var replaced = false
         let backup = TranscriptBackup()
         defer { backup.discard() }
         let updated = try wrapStore { () throws(StoreError) in
@@ -181,6 +204,9 @@ public struct Transcribe: Sendable {
                 // Hidden captions are times in the old recording. In another one they would hide whatever is said then.
                 let old = try? TranscriptFiles.read(WordTranscript.self, wordsURL)
                 if let before = old?.source, before != src.id { p.captions.suppressed = [] }
+                // Texts typed over English cards say nothing about Finnish ones.
+                if otherLanguage { replaced = p.captions.removeGenerated() }
+                if let language { p.language = language.stored }
                 if let old { Self.followWords(&p, from: old, to: rebuilt.transcript) }
                 try backup.take(projectDir: projectDir, engine: raw.engine)
                 try TranscriptFiles.write(raw, to: projectDir.appendingPathComponent(TranscriptFiles.rawFile(raw.engine)))
@@ -195,7 +221,8 @@ public struct Transcribe: Sendable {
             }
         }
         return TranscribeSummary(
-            engine: raw.engine, model: raw.model, source: src.id, words: raw.words.count, audioSeconds: duration,
+            engine: raw.engine, model: raw.model, language: raw.language, languageDetected: context.language.isAuto ? true : nil,
+            captionsReplaced: replaced ? true : nil, source: src.id, words: raw.words.count, audioSeconds: duration,
             elapsedSeconds: Date().timeIntervalSince(started),
             script: link.map { ScriptRef(name: ($0.origin.map { URL(fileURLWithPath: $0).lastPathComponent }) ?? $0.path, score: $0.score) },
             corrections: rebuilt.scriptChanges.count, examples: TranscriptFiles.examples(rebuilt.scriptChanges),

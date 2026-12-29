@@ -88,10 +88,12 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         /// Kept on the timeline, not drawn (manual cards only; a generated one is hidden with an empty text).
         public var hidden: Bool?
         public var isManual: Bool { manual == true }
+        /// Set only in `translated`: false for a translation, true while the text before it stays. Nil for a caption in its own words.
+        public internal(set) var continues: Bool?
         // Equality describes the rendered subtitle, independent of editing metadata.
         public static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.text == rhs.text && lhs.hidden ?? false == rhs.hidden ?? false && lhs.start == rhs.start && lhs.end == rhs.end
-                && lhs.markedTokens == rhs.markedTokens
+                && lhs.markedTokens == rhs.markedTokens && lhs.continues == rhs.continues
         }
         private var markedTokens: [Int] { (tokens ?? []).indices.filter { tokens?[$0].keyword == true } }
         public var text: String
@@ -204,7 +206,10 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
     public var captionLook: CaptionLook?
     /// When somebody speaks. Set only when a sound goes down under it.
     public var speech: HeardSpeech?
-    public var shownCaptions: [Caption] { captionsHidden == true ? [] : captions }
+    /// `captions` in the language they are shown in, one for one. Only for drawing and subtitles: edits work on `captions`.
+    public var translated: [Caption]?
+    public var drawnCaptions: [Caption] { translated ?? captions }
+    public var shownCaptions: [Caption] { captionsHidden == true ? [] : drawnCaptions }
 
     public init(width: Int, height: Int, fps: Double, segments: [Segment], captions: [Caption],
                 cutaways: [Cutaway] = [], background: Background? = nil,

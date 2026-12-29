@@ -108,12 +108,12 @@ public struct PlanRoughcut: Sendable {
         let silences = try await silences(of: src, projectDir: projectDir)
 
         let result = EditDayCore.Roughcut.plan(
-            words: transcript.words, silences: silences, sourceId: src.id, sourceDuration: src.duration)
+            words: transcript.words, silences: silences, sourceId: src.id, sourceDuration: src.duration,
+            options: RoughcutOptions(language: transcript.spoken))
         var byReason: [String: Double] = [:]
         for r in result.removed { byReason[r.reason.rawValue, default: 0] += r.duration }
         let texts = result.retakes.prefix(3).map { info -> String in
-            let text = info.droppedWords.compactMap { transcript.words.indices.contains($0) ? transcript.words[$0].text : nil }
-                .joined(separator: " ")
+            let text = TextPieces.join(info.droppedWords.compactMap { transcript.words.indices.contains($0) ? transcript.words[$0].text : nil })
             return text.count > 70 ? String(text.prefix(67)) + "..." : text
         }
         var version: Int?, planned = project
@@ -159,7 +159,7 @@ extension PlanRoughcut {
             // A camera without sound says nothing about pauses, so none are cut there.
             silences[source.id] = (try? await self.silences(of: source, projectDir: projectDir)) ?? []
         }
-        let plan = TimelineRoughcut.plan(words: transcript, project: project, silences: silences)
+        let plan = TimelineRoughcut.plan(words: transcript, project: project, silences: silences, options: RoughcutOptions(language: transcript.spoken))
         let removedSeconds = plan.removed.reduce(0) { $0 + $1.duration }
         var updated = project
         TimelineRoughcut.apply(plan.removed, to: &updated)
@@ -175,7 +175,7 @@ extension PlanRoughcut {
             }.version
         }
         let texts = plan.retakes.prefix(3).map { info in
-            let text = plan.words[info.droppedWords].map(\.text).joined(separator: " ")
+            let text = TextPieces.join(plan.words[info.droppedWords].map(\.text))
             return text.count > 70 ? String(text.prefix(67)) + "..." : text
         }
         return RoughcutSummary(

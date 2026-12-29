@@ -174,7 +174,7 @@ public struct RenderProject: Sendable {
         let style = (caption: inputs.style, audio: inputs.audio)
         var timeline = inputs.timeline
         let subtitleText = subtitles ? Subtitles.srt(timeline.shownCaptions) : nil
-        if !captions { timeline.captions = [] }
+        if !captions { (timeline.captions, timeline.translated) = ([], nil) }
         let mix = project.audioMix?.forPlatform(platform)
         // A voice-over that is left out for this platform is no reason to turn the music down.
         if let mix, mix != project.audioMix { timeline.speech = inputs.speech(in: mix) }
@@ -241,7 +241,7 @@ public struct RenderProject: Sendable {
 
         var subtitleFile: URL?
         if let subtitleText {
-            let beside = target.deletingPathExtension().appendingPathExtension("srt")
+            let beside = SubtitleExport.file(beside: target, language: inputs.captionLanguage)
             // The video is done by now: subtitles that cannot be written are no reason to call the export failed.
             do throws(PipelineError) {
                 if out == nil { try SubtitleExport.write(subtitleText, to: beside); subtitleFile = beside } else {

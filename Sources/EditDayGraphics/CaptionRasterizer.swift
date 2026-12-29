@@ -97,7 +97,7 @@ public final class CaptionRasterizer: Sendable {
 
     private static func draw(text rawText: String, style: CaptionStyle, placement: LayerPlacement,
                              canvas: CGSize) -> CaptionImage {
-        let text = style.lowercase ? rawText.lowercased() : rawText
+        let text = shown(rawText, style: style)
         let maxW = max(1, min(style.maxWidth, placement.box.width) * canvas.width)
         var fontSize = max(1, style.size * canvas.height)
         var layout = Layout(text: text, style: style, fontSize: fontSize)
@@ -154,12 +154,7 @@ public final class CaptionRasterizer: Sendable {
         let imageHeight: CGFloat
 
         init(text: String, style: CaptionStyle, fontSize: CGFloat) {
-            let font = CaptionRasterizer.makeFont(style: style, size: fontSize)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
-            ]
-            line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+            line = CaptionRasterizer.line(text, style: style, font: CaptionRasterizer.makeFont(style: style, size: fontSize))
             let b = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             let stroke = style.outlineWidth * fontSize
             let boxPad = style.box ? fontSize * 0.3 : 0
@@ -168,6 +163,30 @@ public final class CaptionRasterizer: Sendable {
             imageHeight = max(1, b.height) + 2 * pad
             origin = CGPoint(x: pad - b.minX, y: pad - b.minY)
         }
+    }
+
+    /// The text in the case the style asks for.
+    static func shown(_ text: String, style: CaptionStyle) -> String {
+        style.lowercase ? SpeechLanguage(stored: style.language).lowercased(text) : text
+    }
+
+    /// Letters a font lacks come from the system's fonts for their script. English text gets no more than its font.
+    static func line(_ text: String, style: CaptionStyle, font: CTFont) -> CTLine {
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+        ]
+        let language = SpeechLanguage(stored: style.language)
+        if !language.isEnglish {
+            // The same Chinese character is drawn differently in Japan, China and Taiwan.
+            attributes[NSAttributedString.Key(kCTLanguageAttributeName as String)] = language.code == "zh" ? "zh-Hans" : language.code
+        }
+        if TextPieces.hasRightToLeft(text) {
+            // A Latin name at the beginning does not turn an Arabic line around.
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.baseWritingDirection = language.isRightToLeft || TextPieces.startsRightToLeft(text) ? .rightToLeft : .leftToRight
+            attributes[.paragraphStyle] = paragraph
+        }
+        return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
     }
 
     static func makeFont(style: CaptionStyle, size: CGFloat) -> CTFont {

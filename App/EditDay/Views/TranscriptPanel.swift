@@ -10,6 +10,7 @@ struct TranscriptFlow: View {
     let changed: Set<Int>
     /// Word index → asset of the cutaway covering it.
     var cutaways: [Int: String] = [:]
+    var rightToLeft = false
     var onSelect: (ClosedRange<Int>?) -> Void = { _ in }
     var onClick: (TranscriptWord) -> Void = { _ in }
     /// Word index being edited in place.
@@ -24,7 +25,7 @@ struct TranscriptFlow: View {
     @State private var restoredByClick: Int?
 
     var body: some View {
-        FlowLayout {
+        FlowLayout(rightToLeft: rightToLeft) {
             ForEach(words) { word in
                 chip(word)
                     .id(word.index)
@@ -190,17 +191,26 @@ struct TranscriptView: View {
                 Button("Transcribe First Clip Locally") { app?.startWorkflow(model, transcribe: true) }
                     .disabled(app?.importing == true)
                 Text("Uses the local Whisper model.").font(.caption)
+                ProjectLanguagePicker(model: model)
+                ProjectLanguageNote(model: model)
             } else if model.content.transcript.isEmpty {
                 EmptyHint(text: "No transcript yet. Transcribe the source audio to edit by words.")
                 Button("Transcribe Locally") { app?.startWorkflow(model, transcribe: true) }
                     .disabled(app?.importing == true)
+                ProjectLanguagePicker(model: model)
+                ProjectLanguageNote(model: model)
             }
             if !model.content.transcript.isEmpty {
                 if model.workflowProgress == nil {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { actions }
-                        VStack(alignment: .leading, spacing: 8) { actions }
+                        HStack(spacing: 8) { roughCut; TranscribeAgainButton(model: model); ProjectLanguagePicker(model: model) }
+                        // Two rows at most: the words need the room.
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) { roughCut; ProjectLanguagePicker(model: model).labelsHidden().frame(maxWidth: 200) }
+                            TranscribeAgainButton(model: model)
+                        }
                     }
+                    ProjectLanguageNote(model: model)
                 }
                 transcript
             }
@@ -209,13 +219,12 @@ struct TranscriptView: View {
         .padding(.vertical, 6)
     }
 
-    @ViewBuilder private var actions: some View {
+    @ViewBuilder private var roughCut: some View {
         if model.canRoughCut {
             Button("Create Rough Cut") { app?.startWorkflow(model, transcribe: false) }
                 .disabled(app?.importing == true)
                 .help("Cuts long pauses and sentences you started again. Clips without speech stay as they are.")
         }
-        TranscribeAgainButton(model: model)
     }
 
     @ViewBuilder private var transcript: some View {
@@ -237,6 +246,7 @@ struct TranscriptView: View {
         TranscriptFlow(
             words: model.content.transcript, selection: model.selection, current: model.currentWord,
             changed: model.changedWords, cutaways: model.content.cutawayAssetsByWord,
+            rightToLeft: model.content.inputs.words?.spoken.isRightToLeft == true,
             onSelect: { range in
                 NSApp?.keyWindow?.makeFirstResponder(nil)
                 model.selection = range

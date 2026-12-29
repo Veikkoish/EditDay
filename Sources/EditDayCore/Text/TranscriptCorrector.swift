@@ -56,7 +56,7 @@ public enum TranscriptCorrector {
             let key = TextNormalizer.normalize(term)
             if !key.isEmpty, terms[key] == nil { terms[key] = term }
         }
-        let ctx = Context(tokensA: tokensA, tokensB: tokensB, scriptTokens: scriptTokens, terms: terms)
+        let ctx = Context(tokensA: tokensA, tokensB: tokensB, scriptTokens: scriptTokens, terms: terms, isEnglish: transcript.spoken.isEnglish)
 
         var result = transcript
         var changes: [Change] = []
@@ -159,6 +159,12 @@ public enum TranscriptCorrector {
         let tokensB: [String]
         let scriptTokens: [TextNormalizer.Token]
         let terms: [String: String]
+        /// Which letters sound alike is only known for English.
+        let isEnglish: Bool
+
+        func isClose(_ said: String, _ written: String) -> Bool {
+            isEnglish ? Phonetic.isClose(said, written) : Phonetic.editSimilarity(said, written) >= contextSimilarity
+        }
 
         /// (transcript token index, fix) for every pair the rules accept.
         func replacements(_ pairs: [TokenAligner.Pair]) -> [(Int, Fix)] {
@@ -189,7 +195,7 @@ public enum TranscriptCorrector {
                 if let term = terms[written] {
                     if said == written {
                         if term.contains(where: \.isUppercase) { out.append((a, .term(term))) }
-                    } else if Phonetic.isClose(said, written), isExact(k - 1) || isExact(k + 1),
+                    } else if isClose(said, written), isExact(k - 1) || isExact(k + 1),
                         !isSplitWord(a, written)
                     {
                         out.append((a, .term(term)))

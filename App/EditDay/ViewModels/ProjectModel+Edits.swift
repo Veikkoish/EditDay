@@ -121,6 +121,9 @@ extension ProjectModel {
     func submitCaption(_ target: CaptionTarget?, text: String) async -> Bool {
         guard let target else { errorMessage = "The captions changed. Try editing again."; return false }
         return await commit { session throws(PipelineError) in
+            if let translation = target.translation, let base = target.base {
+                return try await session.setTranslations([translation.unit: text], language: translation.language, wordsDigest: target.wordsDigest, expected: base)
+            }
             if let id = target.manualID, let base = target.base {
                 return try await session.setManualCaptionText(id: id, text: text, base: base)
             }

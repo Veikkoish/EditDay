@@ -271,8 +271,10 @@ private struct CaptionInspector: View {
     var body: some View {
         let manual = model.content.timeline.captions[caption.id].isManual
         InspectorSection("Words") {
-            if still { StillField(text: caption.text) } else { CaptionWordsField(model: model, caption: caption) }
-            CaptionKeywordChips(model: model, caption: caption)
+            if still { StillField(text: model.editedText(caption)) } else { CaptionWordsField(model: model, caption: caption) }
+            if model.content.shownTranslation != nil {
+                Text(caption.text).font(.caption).foregroundStyle(.secondary).help("What is said")
+            } else { CaptionKeywordChips(model: model, caption: caption) }
             if !manual && caption.card >= 0 {
                 HStack(spacing: 8) {
                     Button("Merge with Next") { model.timeline.mergeWithNext(card: caption.card) }

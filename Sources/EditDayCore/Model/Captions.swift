@@ -128,6 +128,10 @@ public struct Captions: Codable, Sendable, Equatable {
     public var overrides: [Override]
     /// Manual splits and merges, in the order they were made. Omitted from JSON when empty.
     public var boundaries: [Boundary]
+    /// The captions in other languages. Omitted from JSON when empty.
+    public var translations: [Translation] = []
+    /// Language of the translation that is drawn and written as subtitles. Nil = the captions as they are.
+    public var shown: String?
     public var extras: [String: JSONValue]
 
     public init(mode: String = "auto", overrides: [Override] = [], boundaries: [Boundary] = [],
@@ -136,7 +140,7 @@ public struct Captions: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys { case mode, overrides, boundaries, manual, suppressed, size, centerY, font, color, outlineColor, outlineWidth, box,
-        highlight, highlightColor, pop, keywordColor, keywords }
+        highlight, highlightColor, pop, keywordColor, keywords, translations, shown }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -157,6 +161,8 @@ public struct Captions: Codable, Sendable, Equatable {
         boundaries = try c.decodeIfPresent([Boundary].self, forKey: .boundaries) ?? []
         manual = try c.decodeIfPresent([RenderTimeline.Caption].self, forKey: .manual) ?? []
         suppressed = try c.decodeIfPresent([String].self, forKey: .suppressed) ?? []
+        translations = try c.decodeIfPresent([Translation].self, forKey: .translations) ?? []
+        shown = try c.decodeIfPresent(String.self, forKey: .shown)
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
     }
 
@@ -179,6 +185,8 @@ public struct Captions: Codable, Sendable, Equatable {
         if !boundaries.isEmpty { try c.encode(boundaries, forKey: .boundaries) }
         if manual != [] { try c.encode(manual, forKey: .manual) }
         if suppressed != [] { try c.encode(suppressed, forKey: .suppressed) }
+        if !translations.isEmpty { try c.encode(translations, forKey: .translations) }
+        try c.encodeIfPresent(shown, forKey: .shown)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
 }

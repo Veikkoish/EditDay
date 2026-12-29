@@ -20,7 +20,8 @@ enum AppleWordSplitter {
         var confidences: [Double] = []
     }
 
-    static func words(from runs: [AppleRun]) -> [Word] {
+    static func words(from runs: [AppleRun], language: SpeechLanguage = .english) -> [Word] {
+        guard language.writesSpaces else { return unspaced(runs) }
         var words: [Word] = []
         var current = Pending()
 
@@ -58,6 +59,16 @@ enum AppleWordSplitter {
         }
         flush()
         return words
+    }
+
+    /// Japanese and Chinese: runs follow no word. A run without a time takes the end of the one before it.
+    private static func unspaced(_ runs: [AppleRun]) -> [Word] {
+        var end = 0.0
+        return UnspacedWords.words(from: runs.map { run in
+            let start = run.start ?? end
+            end = max(start, run.end ?? start)
+            return .init(text: run.text, start: start, end: end, confidence: run.confidence)
+        })
     }
 
     /// Splits a run at whitespace into pieces that keep their surrounding whitespace, sharing the run's time
