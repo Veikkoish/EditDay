@@ -6,10 +6,12 @@ public struct InboxClient: Sendable {
     static let mostBytes = 8 << 20
     public let address: URL
     let token: String?
+    /// Whether media may go over the mobile network.
+    let cellular: Bool
     private let session: URLSession
 
-    public init(address: URL, token: String?, session: URLSession = InboxClient.session()) {
-        self.address = address; self.token = token; self.session = session
+    public init(address: URL, token: String?, cellular: Bool = true, session: URLSession = InboxClient.session()) {
+        self.address = address; self.token = token; self.cellular = cellular; self.session = session
     }
 
     /// No cookies, no cache, and quick to give up: the server is often off.
@@ -28,7 +30,7 @@ public struct InboxClient: Sendable {
         try await ask("POST", "v1/pair", ["code": code, "name": name])
     }
 
-    public func projects() async throws(InboxError) -> InboxProjects { try await ask("GET", "v1/projects") }
+    public func projects() async throws(InboxError) -> InboxProjects { let answer: InboxProjects = try await ask("GET", "v1/projects"); return answer.sound }
 
     public func publish(_ projects: [InboxProject]) async throws(InboxError) {
         let _: Nothing = try await ask("PUT", "v1/projects", ["projects": projects])
@@ -47,11 +49,36 @@ public struct InboxClient: Sendable {
     /// The server reads the whole file again before it answers, which takes a while for a long video.
     public func finish(_ id: String) async throws(InboxError) -> InboxProgress { try await ask("POST", "v1/items/\(id)/finish", Nothing(), patience: 900) }
 
-    public func waiting() async throws(InboxError) -> [InboxItem] {
-        struct Answer: Decodable { var items: [InboxItem] }
-        let answer: Answer = try await ask("GET", "v1/items")
-        return answer.items.filter(\.isSound)
+    /// Takes back a file that is not on the server whole.
+    public func stop(_ id: String) async throws(InboxError) { let _: Nothing = try await ask("POST", "v1/items/\(id)/stop", Nothing()) }
+
+    /// Ids of this phone's files that the Mac has.
+    public func arrived() async throws(InboxError) -> Set<String> {
+        struct Answer: Decodable { var taken: Set<String> }
+        let answer: Answer = try await ask("GET", "v1/sent")
+        return answer.taken
     }
+
+    public func waiting() async throws(InboxError) -> InboxWaiting {
+        let answer: InboxWaiting = try await ask("GET", "v1/items")
+        return answer.sound
+    }
+
+    public func status() async throws(InboxError) -> InboxStatus { let answer: InboxStatus = try await ask("GET", "v1/status"); return answer.sound }
+
+    public func devices() async throws(InboxError) -> [InboxDevice] {
+        struct Answer: Decodable { var devices: [InboxDevice] }
+        let answer: Answer = try await ask("GET", "v1/devices")
+        return answer.devices.compactMap(\.sound)
+    }
+
+    public func revoke(_ device: String) async throws(InboxError) {
+        guard device.wholeMatch(of: /[0-9a-f]{16}/) != nil else { throw .badAnswer }
+        let _: Nothing = try await ask("POST", "v1/devices/\(device)/revoke", Nothing())
+    }
+
+    /// Ends this device's own token.
+    public func leave() async throws(InboxError) { let _: Nothing = try await ask("POST", "v1/leave", Nothing()) }
 
     public func taken(_ id: String) async throws(InboxError) {
         let _: Nothing = try await ask("POST", "v1/items/\(id)/taken", Nothing())
@@ -72,6 +99,15 @@ public struct InboxClient: Sendable {
         var request = try request("PUT", "v1/items/\(id)/parts/\(number)")
         request.setValue(InboxFile.hex(SHA256.hash(data: data)), forHTTPHeaderField: "X-Part-SHA256")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.allowsCellularAccess = cellular
+        return request
+    }
+
+    /// `finish` for an upload task, which iOS brings to its end also while the app sleeps. Success means the server has the file for good.
+    func finishRequest(_ id: String) throws(InboxError) -> URLRequest {
+        var request = try request("POST", "v1/items/\(id)/finish")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.allowsCellularAccess = cellular
         return request
     }
 
@@ -125,7 +161,8 @@ public struct InboxClient: Sendable {
     }
 }
 
-/// The token is for one address: an answer that points elsewhere is not followed.
+/// The token is for one address: an answer that points elsewhere is not followed. Only for the small calls and downloads: iOS follows redirects of
+/// background uploads without asking. Only the paired server can send one, and it has the token already.
 public final class NoRedirects: NSObject, URLSessionTaskDelegate {
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                            newRequest request: URLRequest) async -> URLRequest? { nil }

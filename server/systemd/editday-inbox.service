@@ -1,4 +1,4 @@
-# Example, not tried on Linux yet. Code in /opt/editday-inbox (owned by root), data in /var/lib/editday-inbox.
+# Installed by install.sh. Code in /opt/editday-inbox (root's), data in /var/lib/editday-inbox.
 [Unit]
 Description=EditDay inbox
 After=network.target
@@ -7,23 +7,40 @@ After=network.target
 ExecStart=/usr/bin/python3 -B -m editday_inbox --data /var/lib/editday-inbox serve --port 8790
 WorkingDirectory=/opt/editday-inbox
 User=editday-inbox
+Group=editday-inbox
 StateDirectory=editday-inbox
 StateDirectoryMode=0700
 UMask=0077
 Restart=on-failure
+RestartSec=2
+LimitNOFILE=4096
+MemoryMax=1G
+TasksMax=512
+# It needs its folder and connections from this machine, nothing else.
 NoNewPrivileges=yes
+CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_INET AF_UNIX
 IPAddressDeny=any
 IPAddressAllow=localhost
-CapabilityBoundingSet=
+SystemCallArchitectures=native
 SystemCallFilter=@system-service
-MemoryMax=1G
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

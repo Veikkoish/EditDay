@@ -7,7 +7,7 @@ import Synchronization
 struct InboxCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "inbox", abstract: "Photos and videos sent from the phone, through your own server.",
-        subcommands: [InboxListCommand.self, InboxFetchCommand.self, InboxConnectCommand.self, InboxDisconnectCommand.self],
+        subcommands: [InboxListCommand.self, InboxFetchCommand.self, InboxDevicesCommand.self, InboxConnectCommand.self, InboxDisconnectCommand.self],
         defaultSubcommand: InboxListCommand.self)
 }
 
@@ -17,12 +17,12 @@ struct InboxListCommand: AsyncParsableCommand {
 
     func run() async throws {
         let inbox = Inbox(paths: EditDayPaths())
-        let entries = try await guarded { () async throws(PipelineError) in
-            let entries = try await inbox.waiting()
+        let overview = try await guarded { () async throws(PipelineError) in
+            let overview = try await inbox.overview()
             try await inbox.publishProjects()
-            return entries
+            return overview
         }
-        try Output.emit(entries, lines: entries.isEmpty ? ["nothing new"] : entries.map(\.description), json: json)
+        try Output.emit(overview, lines: overview.humanLines, json: json)
     }
 }
 
@@ -49,25 +49,48 @@ struct InboxFetchCommand: AsyncParsableCommand {
     }
 }
 
-struct InboxConnectCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "connect", abstract: "Connect this Mac to the server. Asks for the code that `pair mac` shows there.")
-    @Argument(help: "Its address in the private network, https://….") var address: String
+struct InboxDevicesCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "devices", abstract: "The devices your server lets in; --remove shuts one out at once.")
+    @Option(help: "Id of the device to shut out.") var remove: String?
+    @Flag(help: "Print the summary as JSON.") var json = false
 
     func run() async throws {
-        // Asked for, not an option: options stay in the shell's history.
-        FileHandle.standardError.write(Data("Code from the server: ".utf8))
-        guard let code = readLine(), !code.isEmpty else { throw ValidationError("no code") }
+        let inbox = Inbox(paths: EditDayPaths()), remove = remove
+        let devices = try await guarded { () async throws(PipelineError) in
+            if let remove { try await inbox.revoke(remove) }
+            return try await inbox.devices()
+        }
+        try Output.emit(devices, lines: devices.map(\.line), json: json)
+    }
+}
+
+struct InboxConnectCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "connect", abstract: "Connect this Mac to the server. Asks for the line that `pair mac` shows there.")
+    @Argument(help: "Its address, https://…, when you have only the code.") var address: String?
+
+    func run() async throws {
+        // Asked for, not options: those stay in the shell's history.
+        guard let place = address ?? ask("Line from the server (EditDay mac …): ") else { throw ValidationError("nothing was entered") }
+        guard let host = Inbox.host(in: place) else { throw ValidationError("this is no address and no line from the server") }
+        guard ask("Connect to \(host)? Media from it comes to this Mac, and it hears the names of your projects. [y/N] ")?.lowercased().hasPrefix("y") == true
+        else { throw ExitCode(1) }
+        guard let code = Inbox.hasCode(place) ? "" : ask("Code from the server: ") else { throw ValidationError("nothing was entered") }
         let inbox = Inbox(paths: EditDayPaths())
-        try await guarded { () async throws(PipelineError) in try await inbox.connect(address: address, code: code) }
-        print("connected to \(inbox.host ?? address)")
+        try await guarded { () async throws(PipelineError) in try await inbox.connect(address: place, code: code) }
+        print("connected to \(host)")
+    }
+
+    private func ask(_ question: String) -> String? {
+        FileHandle.standardError.write(Data(question.utf8))
+        return readLine().flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
 struct InboxDisconnectCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "disconnect", abstract: "Forget the server on this Mac.")
+    static let configuration = CommandConfiguration(commandName: "disconnect", abstract: "Sign this Mac out of the server.")
 
     func run() async throws {
-        try await guarded { () throws(PipelineError) in try Inbox(paths: EditDayPaths()).disconnect() }
-        print("disconnected; to shut this Mac out for good, revoke it on the server too")
+        let told = try await guarded { () async throws(PipelineError) in try await Inbox(paths: EditDayPaths()).disconnect() }
+        print(told ? "disconnected" : "disconnected here, but the server could not be told; revoke this Mac there too")
     }
 }

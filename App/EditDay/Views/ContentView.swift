@@ -49,11 +49,12 @@ struct ContentView: View {
         .task {
             keys.install(app: app)
             await app.start()
-            app.inbox.start()
+            app.inbox.start(work: app.work) { await app.refreshLibrary() }
         }
         .onDisappear { keys.remove() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await app.refreshLibrary() }
+            app.inbox.activated()
         }
         .sheet(isPresented: $app.showNewProject) { NewProjectSheet { app.newProject(name: $0, format: $1, language: $2) } }
         .alert("“\(app.restoreTarget?.title ?? "")” is damaged",

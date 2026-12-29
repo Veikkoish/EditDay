@@ -57,7 +57,7 @@ struct StatusCommand: AsyncParsableCommand {
         let paths = EditDayPaths()
         let summary = try await guarded { () throws(PipelineError) in
             let dir = try ProjectResolver.resolve(explicit: global.project, paths: paths)
-            return try Status().run(projectDir: dir)
+            return try Status().run(projectDir: dir, paths: paths)
         }
         try Output.emit(summary, lines: summary.humanLines, json: global.json)
     }

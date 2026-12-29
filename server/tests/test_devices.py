@@ -5,7 +5,7 @@ import stat
 import time
 import uuid
 
-from editday_inbox.store import CODE_SECONDS
+from editday_inbox.words import CODE_SECONDS
 from editday_inbox.web import local_address
 from tests.helpers import PART, Device, ServerCase, sha
 

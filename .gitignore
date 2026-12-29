@@ -71,3 +71,8 @@ docs/research/speech-bakeoff.md
 experiments/
 refs/README.md
 refs/ui/
+
+# whose phone the app is signed for
+App/EditDayPhone/Local.xcconfig
+
+__pycache__/

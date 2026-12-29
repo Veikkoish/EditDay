@@ -94,8 +94,10 @@ targets:
   EditDayPhone:
     type: application
     platform: iOS
+    configFiles: { Debug: App/EditDayPhone/Phone.xcconfig, Release: App/EditDayPhone/Phone.xcconfig }
     sources:
-      - App/EditDayPhone
+      - path: App/EditDayPhone
+        excludes: ["*.xcconfig"]
     dependencies:
       - package: EditDayKit
         product: EditDayInboxKit
@@ -108,21 +110,32 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Only for a server on this same device; the address rules refuse http to anything else.
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSCameraUsageDescription: EditDay reads the QR code that connects this phone to your server.
+        EditDayGroup: $(EDITDAY_PHONE_GROUP)
+        # Looks after what is left now and then, and shows iOS how far a transfer is.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(EDITDAY_PHONE_ID).refresh, $(EDITDAY_PHONE_ID).send.*]
+        ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: App/EditDayPhone/EditDayPhone.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.fridaybuilds.EditDayPhone]
+        com.apple.security.application-groups: [$(EDITDAY_PHONE_GROUP)]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDayPhone
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDITDAY_PHONE_ID)
+        EDITDAY_PHONE_GROUP: group.$(EDITDAY_PHONE_ID)
+        CODE_SIGN_IDENTITY: $(EDITDAY_SIGN_IDENTITY)
+        CODE_SIGN_STYLE: $(EDITDAY_SIGN_STYLE)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
-        # Without a signature, even an ad-hoc one, there is no app group. A real phone needs the owner's team here.
+        # Without a signature, even an ad-hoc one, there is no app group. The owner's team is in Local.xcconfig.
         CODE_SIGNING_ALLOWED: YES
         CODE_SIGNING_REQUIRED: YES
   EditDayPhoneShare:
     type: app-extension
     platform: iOS
+    configFiles: { Debug: App/EditDayPhone/Phone.xcconfig, Release: App/EditDayPhone/Phone.xcconfig }
     sources:
       - App/EditDayPhoneShare
     dependencies:
@@ -132,6 +145,7 @@ targets:
       path: App/EditDayPhoneShare/Info.plist
       properties:
         CFBundleDisplayName: EditDay
+        EditDayGroup: $(EDITDAY_PHONE_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
@@ -142,10 +156,13 @@ targets:
     entitlements:
       path: App/EditDayPhoneShare/EditDayPhoneShare.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.fridaybuilds.EditDayPhone]
+        com.apple.security.application-groups: [$(EDITDAY_PHONE_GROUP)]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.fridaybuilds.EditDayPhone.Share
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDITDAY_PHONE_ID).Share
+        EDITDAY_PHONE_GROUP: group.$(EDITDAY_PHONE_ID)
+        CODE_SIGN_IDENTITY: $(EDITDAY_SIGN_IDENTITY)
+        CODE_SIGN_STYLE: $(EDITDAY_SIGN_STYLE)
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: YES

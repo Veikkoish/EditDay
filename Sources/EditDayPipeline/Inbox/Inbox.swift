@@ -42,6 +42,28 @@ public struct InboxEntry: Codable, Sendable, Equatable, Identifiable, CustomStri
     }
 }
 
+/// Files the phone has not sent whole yet.
+public struct InboxComing: Codable, Sendable, Equatable, Identifiable {
+    /// `project.id`; nil while the project is not made.
+    public var project: String?
+    public var title: String
+    public var files: Int
+    public var size: Int
+    public var id: String { project ?? title }
+    public init(project: String? = nil, title: String, files: Int, size: Int) { self.project = project; self.title = title; self.files = files; self.size = size }
+
+    public var words: String { "\(files) \(files == 1 ? "file" : "files") (\(size.formatted(.byteCount(style: .file)))) still on the way from the phone" }
+}
+
+public struct InboxOverview: Codable, Sendable, Equatable {
+    public var entries: [InboxEntry]
+    public var coming: [InboxComing]
+
+    public var humanLines: [String] {
+        entries.isEmpty && coming.isEmpty ? ["nothing new"] : entries.map(\.description) + coming.map { "\($0.title): \($0.words)" }
+    }
+}
+
 public struct InboxFetched: Codable, Sendable, Equatable {
     public struct File: Codable, Sendable, Equatable {
         public var name: String
@@ -49,11 +71,13 @@ public struct InboxFetched: Codable, Sendable, Equatable {
         public var projectDir: String
     }
     public var added: [File] = []
+    /// Titles of projects asked for on the phone and made now.
+    public var made: [String] = []
     /// What did not work, in words; the media is still on the server.
     public var problems: [String] = []
 
     public var humanLines: [String] {
-        added.isEmpty && problems.isEmpty ? ["nothing new"] : added.map { "added \($0.name) to \($0.project)" } + problems
+        added.isEmpty && problems.isEmpty && made.isEmpty ? ["nothing new"] : made.map { "made the project \($0)" } + added.map { "added \($0.name) to \($0.project)" } + problems
     }
 }
 
@@ -77,9 +101,17 @@ public struct Inbox: Sendable {
     /// Only the name of the machine.
     public var host: String? { accounts.load()?.address.host() }
 
+    /// The machine an address or a pasted line leads to; to be shown and agreed to first, because it may come from anybody. Nil when it is neither.
+    public static func host(in text: String) -> String? { (InboxInvitation(text)?.address ?? (try? InboxAddress.parse(text)))?.host() }
+    /// Whether the code is in the line already.
+    public static func hasCode(_ text: String) -> Bool { InboxInvitation(text) != nil }
+
+    /// `address`: the server's, or the whole line that `pair mac` shows; then `code` is in it.
     public func connect(address: String, code: String) async throws(PipelineError) {
         do {
-            let url = try InboxAddress.parse(address)
+            let invitation = InboxInvitation(address)
+            guard invitation?.role != "phone" else { throw InboxError.file("This code was made for a phone. Make one with `pair mac`.") }
+            let url = try invitation?.address ?? InboxAddress.parse(address), code = invitation?.code ?? code
             let name = Host.current().localizedName ?? "Mac"
             let pairing = try await InboxClient(address: url, token: nil, session: session).pair(code: code, name: String(name.prefix(60)))
             guard pairing.role == "mac" else { throw InboxError.file("This code was made for a phone. Make one with `pair mac`.") }
@@ -88,9 +120,29 @@ public struct Inbox: Sendable {
         try? await publishProjects()
     }
 
-    /// Forgets the token here. The server keeps the device until it is revoked there.
-    public func disconnect() throws(PipelineError) {
+    /// Forgets the token here and ends it on the server. False when the server could not be told, so it still lets the token in.
+    @discardableResult
+    public func disconnect() async throws(PipelineError) -> Bool {
+        var told = true
+        if let client = try? client() {
+            do { try await client.leave() } catch { told = error == .notPaired }
+        }
         do { try accounts.delete() } catch { throw .user(error.message) }
+        return told
+    }
+
+    /// The devices the server lets in.
+    public func devices() async throws(PipelineError) -> [InboxDevice] {
+        do { return try await client().devices() } catch { throw Self.wrap(error) }
+    }
+
+    /// Shuts a device out at once.
+    public func revoke(_ device: String) async throws(PipelineError) {
+        do { try await client().revoke(device) } catch { throw Self.wrap(error) }
+    }
+
+    public func status() async throws(PipelineError) -> InboxStatus {
+        do { return try await client().status() } catch { throw Self.wrap(error) }
     }
 
     func client() throws(PipelineError) -> InboxClient {
@@ -121,11 +173,24 @@ public struct Inbox: Sendable {
             .sorted { $0.modified > $1.modified }
     }
 
-    public func waiting() async throws(PipelineError) -> [InboxEntry] {
-        let items: [InboxItem]
-        do { items = try await client().waiting() } catch { throw Self.wrap(error) }
+    public func waiting() async throws(PipelineError) -> [InboxEntry] { try await overview().entries }
+
+    /// What can be fetched and what is still on its way to the server.
+    public func overview() async throws(PipelineError) -> InboxOverview {
+        let waiting: InboxWaiting, asked: [InboxProject]
+        do {
+            let client = try client()
+            waiting = try await client.waiting()
+            asked = waiting.coming.isEmpty ? [] : try await client.projects().wanted
+        } catch { throw Self.wrap(error) }
         let projects = try projects(), state = InboxState.load(folder)
-        return items.map { item in
+        InboxNote.save(waiting, state, folder)
+        let coming = waiting.coming.map { coming in
+            let id = coming.project ?? coming.wanted.flatMap { state.made[$0] }
+            let title = projects.first { $0.projectId == id }?.title ?? asked.first { $0.id == coming.wanted }?.title
+            return InboxComing(project: id, title: title ?? "A project that is not on this Mac", files: coming.files, size: coming.size)
+        }
+        let entries = waiting.items.map { item in
             let place: InboxEntry.Place = switch target(item, projects, state) {
             case .found(let listing): .project(title: listing.title)
             case .new(let title): .new(title: title)
@@ -134,6 +199,7 @@ public struct Inbox: Sendable {
             return InboxEntry(id: item.id, name: InboxFile.safeName(item.name), kind: item.kind, size: item.size, place: place,
                               problem: state.problems[item.id])
         }
+        return InboxOverview(entries: entries, coming: coming)
     }
 
     enum Target { case found(ProjectListing), new(String), gone }
@@ -146,25 +212,10 @@ public struct Inbox: Sendable {
     }
 }
 
-/// What this Mac has done with the inbox, `inbox/state.json`: so nothing is made or added twice.
-struct InboxState: Codable, Equatable {
-    /// The phone's id of a new project → `project.id`.
-    var made: [String: String] = [:]
-    /// Added to a project, but perhaps not told to the server yet.
-    var added: Set<String> = []
-    var problems: [String: String] = [:]
-
-    static func load(_ folder: URL) -> InboxState {
-        (try? JSONDecoder().decode(InboxState.self, from: Data(contentsOf: folder.appendingPathComponent("state.json")))) ?? InboxState()
-    }
-
-    func save(_ folder: URL) throws(PipelineError) {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
-        let file = folder.appendingPathComponent("state.json")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try encoder.encode(self).write(to: file, options: .atomic)
-        } catch { throw .user("Cannot write \(file.path): \(error.localizedDescription)") }
+extension InboxDevice {
+    /// One line for the terminal.
+    public var line: String {
+        let last = seen.map { Date(timeIntervalSince1970: $0).formatted(date: .abbreviated, time: .shortened) } ?? "never"
+        return "\(id)  \(role)  \(name)  last seen \(last)\(you ? "  (this Mac)" : "")"
     }
 }

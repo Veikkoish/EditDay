@@ -31,9 +31,11 @@ public struct InboxAnnouncement: Codable, Sendable, Equatable {
     public var sha256: String
     public var project: String?
     public var wanted: String?
+    /// The order on the phone; only its size counts.
+    public var place: Int
 
-    public init(name: String, kind: InboxKind, size: Int, sha256: String, project: String? = nil, wanted: String? = nil) {
-        self.name = name; self.kind = kind; self.size = size; self.sha256 = sha256; self.project = project; self.wanted = wanted
+    public init(name: String, kind: InboxKind, size: Int, sha256: String, project: String? = nil, wanted: String? = nil, place: Int = 0) {
+        self.name = name; self.kind = kind; self.size = size; self.sha256 = sha256; self.project = project; self.wanted = wanted; self.place = place
     }
 }
 
@@ -56,6 +58,7 @@ public struct InboxItem: Codable, Sendable, Equatable, Identifiable {
     public var project: String?
     public var wanted: String?
     public var wantedTitle: String?
+    public var place: Int?
 
     /// The server takes no more either.
     static let mostBytes = 50 << 30
@@ -65,4 +68,39 @@ public struct InboxItem: Codable, Sendable, Equatable, Identifiable {
         UUID(uuidString: id) != nil && id == id.lowercased() && (1...Self.mostBytes).contains(size) && sha256.wholeMatch(of: /[0-9a-f]{64}/) != nil
             && (wanted.map { UUID(uuidString: $0) != nil } ?? true) && (project != nil || wanted != nil)
     }
+}
+
+/// What the server has for the Mac, in the order of the phone, and what the phone is still sending.
+public struct InboxWaiting: Codable, Sendable, Equatable {
+    public struct Coming: Codable, Sendable, Equatable {
+        public var project: String?
+        public var wanted: String?
+        public var files: Int
+        public var size: Int
+    }
+    public var items: [InboxItem]
+    public var coming: [Coming]
+}
+
+public struct InboxDevice: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var role: String
+    /// Seconds since 1970.
+    public var added: Double
+    public var seen: Double?
+    /// The device that asks.
+    public var you: Bool
+
+    public init(id: String, name: String, role: String, added: Double, seen: Double? = nil, you: Bool = false) {
+        self.id = id; self.name = name; self.role = role; self.added = added; self.seen = seen; self.you = you
+    }
+}
+
+public struct InboxStatus: Codable, Sendable, Equatable {
+    /// Bytes for new media.
+    public var free: Int
+    /// When the last backup was made, seconds since 1970.
+    public var backup: Double?
+    public init(free: Int, backup: Double? = nil) { self.free = free; self.backup = backup }
 }

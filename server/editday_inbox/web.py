@@ -11,14 +11,16 @@ import socketserver
 import threading
 import time
 
-from .store import Refused
+from .words import Refused
 
 log = logging.getLogger("editday-inbox")
 MAX_JSON = 2 * 1024 * 1024
-MAX_CONNECTIONS = 32
+MAX_CONNECTIONS = 256  # the proxy opens one for every part that is on its way
 CHUNK = 256 * 1024
 REQUEST_SECONDS = 20
-PART_SECONDS = 300
+PART_SECONDS = 3600  # many parts share a slow line; one that stands still ends after PART_PAUSE
+PART_PAUSE = 300
+HEAR_OUT = 10  # seconds without a byte, for a part that is refused anyway
 KEY = r"([0-9a-f-]{36})"
 
 
@@ -37,6 +39,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "editday-inbox"
     sys_version = ""
     timeout = 60
+    device, known_part = None, False  # a request that cannot be read never gets further
     # Method, path, role (None: anyone with a device, "": nobody known yet), what to do.
     ROUTES = [
         ("POST", r"/v1/pair", "", "pair"),
@@ -48,9 +51,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         ("GET", rf"/v1/items/{KEY}", "phone", "progress"),
         ("PUT", rf"/v1/items/{KEY}/parts/([0-9]{{1,6}})", "phone", "part"),
         ("POST", rf"/v1/items/{KEY}/finish", "phone", "finish"),
+        ("POST", rf"/v1/items/{KEY}/stop", "phone", "stop"),
+        ("GET", r"/v1/sent", "phone", "sent"),
         ("GET", r"/v1/items", "mac", "waiting"),
         ("GET", rf"/v1/items/{KEY}/file", "mac", "file"),
         ("POST", rf"/v1/items/{KEY}/taken", "mac", "taken"),
+        ("GET", r"/v1/status", None, "status"),
+        ("POST", r"/v1/leave", None, "leave"),
+        ("GET", r"/v1/devices", "mac", "devices"),
+        ("POST", r"/v1/devices/([0-9a-f]{16})/revoke", "mac", "revoke"),
     ]
 
     @property
@@ -73,7 +82,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def handle_request(self):
         self.body_left = None
         self.answered = False
-        self.device = None
+        self.device, self.known_part = None, False
         action = "-"
         try:
             path = self.path.split("?", 1)[0]
@@ -126,16 +135,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise Refused(401, "unknown-device")
         return token
 
-    def body(self, most, seconds=None):
+    def body(self, most):
         if self.body_left > most:
             raise Refused(413, "too-large")
-        self.deadline = time.monotonic() + (seconds or self.server.request_seconds)
+        self.deadline = time.monotonic() + self.server.request_seconds
         data = self.rfile.read(self.body_left)
         self.deadline = None
         if len(data) != self.body_left:
             raise ConnectionError("the body ended early")
         self.body_left = 0
+        if self.device is not None:
+            self.store.check(self.device)  # shut out while it kept us waiting for the last byte
         return data
+
+    def pieces(self):
+        """The body as it comes, for a part."""
+        self.deadline = time.monotonic() + PART_SECONDS
+        self.connection.settimeout(PART_PAUSE)
+        while self.body_left:
+            piece = self.rfile.read1(min(CHUNK, self.body_left))
+            if not piece:
+                raise ConnectionError("the body ended early")
+            self.body_left -= len(piece)
+            yield piece
+        self.deadline = None
+        self.connection.settimeout(self.timeout)
 
     def json(self, most=MAX_JSON):
         try:
@@ -151,7 +175,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def reply(self, status, value):
         data = json.dumps(value).encode()
         self.head(status, len(data), "application/json")
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def head(self, status, length, kind, extra=()):
         self.status, self.answered = status, True
@@ -172,10 +197,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.answered:
             self.close_connection = True
             return
+        self.hear_out()
         try:
             self.reply(status, {"error": word})
         except (ConnectionError, socket.timeout):
             self.close_connection = True
+
+    def hear_out(self):
+        """The rest of a part that is refused. A connection closed in the middle of it looks to the phone like a server that went away, so it
+        would send the part again and again and never hear why. Only for a part of a file that device has announced."""
+        if not self.known_part or not self.body_left:
+            return
+        with contextlib.suppress(OSError, Refused):
+            self.store.check(self.device)
+            self.deadline = time.monotonic() + PART_PAUSE
+            self.connection.settimeout(HEAR_OUT)
+            while self.body_left:
+                piece = self.rfile.read1(min(CHUNK, self.body_left))
+                if not piece:
+                    break
+                self.body_left -= len(piece)
+        self.deadline = None
+        with contextlib.suppress(OSError):
+            self.connection.settimeout(self.timeout)
 
     def send_error(self, code, message=None, explain=None):
         """What the base class says about requests it cannot read, without its HTML."""
@@ -196,20 +240,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.store.pair(wish.get("code"), wish.get("name"))
 
     def do_projects_action(self):
-        return self.store.projects()
+        return self.store.projects(self.device)
 
     def do_set_projects_action(self):
-        self.store.set_projects(self.json().get("projects"))
+        self.store.set_projects(self.device, self.json().get("projects"))
         return {}
 
     def do_want_action(self, key):
         return self.store.want_project(self.device, key, self.json().get("title"))
 
     def do_made_action(self, key):
-        return self.store.project_made(key, self.json().get("project"))
+        return self.store.project_made(self.device, key, self.json().get("project"))
 
     def do_start_action(self, key):
-        return self.store.start(self.device, key, self.json())
+        answer = self.store.start(self.device, key, self.json())
+        if answer["state"] == "receiving" and not answer["missing"]:
+            self.server.settle(key)  # stored already
+        return answer
 
     def do_progress_action(self, key):
         return self.store.progress(self.device, key)
@@ -218,16 +265,41 @@ class Handler(http.server.BaseHTTPRequestHandler):
         row = self.store.item(self.device, key)
         if self.body_left != self.store.part_length(row, int(number)):
             raise Refused(400, "bad-part")
-        data = self.body(self.store.part_size, PART_SECONDS)
-        self.store.put_part(self.device, key, int(number), data, self.headers.get("X-Part-SHA256") or "")
+        self.known_part = True
+        if self.store.put_part(self.device, key, int(number), self.pieces(), self.headers.get("X-Part-SHA256") or ""):
+            self.server.settle(key)
         return {}
 
     def do_finish_action(self, key):
         self.body(MAX_JSON)
         return self.store.finish(self.device, key)
 
+    def do_stop_action(self, key):
+        self.body(MAX_JSON)
+        return self.store.stop(self.device, key)
+
+    def do_sent_action(self):
+        return self.store.arrived(self.device)
+
+    def do_status_action(self):
+        return self.store.status()
+
+    def do_leave_action(self):
+        self.body(MAX_JSON)
+        self.store.revoke(self.device["id"], self.device)
+        return {}
+
+    def do_devices_action(self):
+        return self.store.devices(self.device)
+
+    def do_revoke_action(self, device):
+        self.body(MAX_JSON)
+        if not self.store.revoke(device, self.device):
+            raise Refused(404, "unknown")
+        return {}
+
     def do_waiting_action(self):
-        return self.store.waiting()
+        return self.store.waiting(self.device)
 
     def do_taken_action(self, key):
         self.body(MAX_JSON)
@@ -245,7 +317,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise Refused(416, "bad-range")
             start = int(m.group(1))
         try:
-            file = open(self.store.blob(row["sha256"]), "rb")
+            file = open(self.store.blob(row["owner"], row["sha256"]), "rb")
         except FileNotFoundError:
             raise Refused(410, "file-gone") from None
         with file:
@@ -272,6 +344,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.store = store
         self.request_seconds = REQUEST_SECONDS
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self.to_settle, self.settle_lock, self.settler = {}, threading.Lock(), False
         self.open, self.open_lock = set(), threading.Lock()
         super().__init__((local_address(host), port), Handler)
 
@@ -293,6 +366,32 @@ class Server(http.server.ThreadingHTTPServer):
                     with contextlib.suppress(OSError):
                         handler.connection.shutdown(socket.SHUT_RDWR)
 
+    def settle(self, key):
+        """Checks a whole file after its last part, one file at a time and without letting the phone wait. Asked again meanwhile, it stays one check."""
+        with self.settle_lock:
+            self.to_settle[key] = True
+            if self.settler:
+                return
+            self.settler = True
+            try:
+                threading.Thread(target=self.settle_all, daemon=True).start()
+            except RuntimeError:  # no more threads just now; the next file brings this one along, or the phone asks
+                self.settler = False
+                log.exception("failed: settle")
+
+    def settle_all(self):
+        while True:
+            with self.settle_lock:
+                if not self.to_settle:
+                    self.settler = False
+                    return
+                key = next(iter(self.to_settle))
+                del self.to_settle[key]
+            try:
+                self.store.settle(key)
+            except Exception:
+                log.exception("failed: settle")
+
     def server_bind(self):
         # The base class looks its own name up in DNS, which can take half a minute.
         socketserver.TCPServer.server_bind(self)
@@ -300,6 +399,10 @@ class Server(http.server.ThreadingHTTPServer):
 
     def process_request(self, request, address):
         if not self.slots.acquire(timeout=0.5):
+            # Said, not just cut off: the clients wait a little and try again.
+            with contextlib.suppress(OSError):
+                request.settimeout(1)
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             self.shutdown_request(request)
             return
         try:

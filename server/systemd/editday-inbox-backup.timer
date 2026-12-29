@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the EditDay inbox
+
+[Timer]
+OnCalendar=daily
+Persistent=yes
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

@@ -13,6 +13,7 @@ final class InboxServer {
     let folder: URL
     private(set) var process = Process()
     private(set) var port = 0
+    private var lives: [Pipe] = []
 
     init(_ folder: URL) throws {
         self.folder = folder
@@ -28,13 +29,28 @@ final class InboxServer {
         process.currentDirectoryURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("server")
         process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
+        // Nothing is ever written; it ends when this process does, also by a crash, and the server with it.
+        let life = Pipe()
+        process.standardInput = life
+        lives.append(life)
+        let log = folder.appendingPathExtension("log")
+        if arguments.first == "serve" {
+            try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
+            let end = try FileHandle(forWritingTo: log)
+            try end.seekToEnd()
+            process.standardError = end
+        } else { process.standardError = FileHandle.nullDevice }
         try process.run()
         return (process, out)
     }
 
+    /// How many parts came, good or not.
+    func tried(_ what: String = " part ") -> Int { log.components(separatedBy: what).count - 1 }
+    var log: String { (try? String(contentsOf: folder.appendingPathExtension("log"), encoding: .utf8)) ?? "" }
+
     func start(port wanted: Int? = nil) throws {
-        let (process, out) = try make(["serve", "--port", "\(wanted ?? port)"])
+        let (process, out) = try make(["serve", "--until-input-ends", "--port", "\(wanted ?? port)"])
         self.process = process
         let line = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
         port = try #require(line.firstMatch(of: /:(\d+)/).flatMap { Int($0.1) }, "\(line)")
@@ -114,13 +130,14 @@ final class InboxServer {
         try await s.phone.want(InboxProject(id: wanted, title: "Mug / warmer"))
         try await send(video, "IMG_1.MOV", .video, wanted: wanted, from: s.phone)
         #expect(try await s.inbox.waiting().map(\.place) == [.new(title: "Mug / warmer")])
+        #expect(try await s.inbox.fetch(only: []) == InboxFetched())
         let first = try await s.inbox.fetch()
         let made = try #require(first.added.first, "\(first)")
         try await send(video + Data(count: 8), "IMG_2.MOV", .video, wanted: wanted, from: s.phone)
         let second = try await s.inbox.fetch()
         #expect(second.added.first?.projectDir == made.projectDir, "\(second)")
         let project = try ProjectStore(directory: URL(fileURLWithPath: made.projectDir)).load()
-        #expect(project.sources.count == 2 && project.cuts.isEmpty)
+        #expect(project.sources.count == 2 && project.cuts.map(\.source) == ["a", "b"] && project.timelineCleared == nil)
         #expect(try ActiveProject.load(paths: s.f.sb.paths)?.path == s.f.dir.path)
         #expect(try await s.phone.projects().wanted.isEmpty)
     }
@@ -175,7 +192,7 @@ final class InboxServer {
         let mac = try #require(devices.split(separator: "\n").first { $0.contains(" mac ") }?.split(separator: " ").first)
         try s.server.admin("revoke", String(mac))
         await #expect(throws: PipelineError.user(InboxError.notPaired.message)) { try await s.inbox.waiting() }
-        try s.inbox.disconnect()
+        #expect(try await s.inbox.disconnect())
         #expect(!s.inbox.isConnected)
     }
 

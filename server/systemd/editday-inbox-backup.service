@@ -1,0 +1,39 @@
+# Installed by install.sh --backup <folder>, which writes the folder into BACKUP below.
+[Unit]
+Description=Backup of the EditDay inbox
+RequiresMountsFor=BACKUP
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B -m editday_inbox --data /var/lib/editday-inbox backup BACKUP
+WorkingDirectory=/opt/editday-inbox
+User=editday-inbox
+Group=editday-inbox
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/editday-inbox BACKUP
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+MemoryMax=1G
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX
+SystemCallFilter=@system-service

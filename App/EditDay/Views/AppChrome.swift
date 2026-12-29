@@ -73,8 +73,8 @@ struct LibraryRail: View {
             ToolbarButton("plus", help: "New Project… (⌘N)") { app?.showNewProject = true }
             ToolbarButton("folder", help: "Open Project… (⌘O)") { app?.openProjectPicker() }
             if let inbox = app?.inbox, inbox.connected {
-                ToolbarButton("iphone", help: inbox.entries.isEmpty ? "Media from Phone" : "Media from Phone: \(inbox.entries.count) new",
-                              active: !inbox.entries.isEmpty) { inbox.show = true }
+                ToolbarButton("iphone", help: inbox.count == 0 ? "Media from Phone" : "Media from Phone: \(inbox.count) not here yet",
+                              active: inbox.count > 0) { inbox.show = true }
             }
             Spacer(minLength: 0)
         }

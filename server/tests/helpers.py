@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 
@@ -63,7 +64,7 @@ class ServerCase(unittest.TestCase):
         self.store = Store(self.folder + "/data", part_size=PART, free=lambda: self.free, clock=lambda: self.now)
         self.server = Server(self.store)
         self.port = self.server.server_address[1]
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         thread.start()
         self.addCleanup(self.store.close)
         self.addCleanup(self.server.server_close)
@@ -77,3 +78,13 @@ class ServerCase(unittest.TestCase):
         device = Device(self.port, answer["token"])
         device.id = answer["device"]
         return device
+
+    def by_hand(self):
+        """The server does not finish files itself, as when it stops right after the last part."""
+        self.server.settle = lambda key: None
+
+    def until(self, true, seconds=10):
+        deadline = time.time() + seconds
+        while not true() and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(true())

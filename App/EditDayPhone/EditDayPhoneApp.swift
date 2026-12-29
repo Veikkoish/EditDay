@@ -15,8 +15,11 @@ struct EditDayPhoneApp: App {
                     #endif
                     PhoneModel.shared.start()
                 }
-                .onChange(of: phase) { _, now in if now == .active { PhoneModel.shared.refresh() } }
+                .onChange(of: phase) { _, now in
+                    if now == .active { PhoneModel.shared.opened() } else if now == .background { PhoneModel.shared.slept() }
+                }
         }
+        .backgroundTask(.appRefresh(PhoneBackground.refresh)) { await PhoneModel.shared.wokenToLook() }
     }
 }
 

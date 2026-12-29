@@ -23,6 +23,21 @@ public enum InboxAddress {
     }
 }
 
+/// What `pair` on the server shows, as a QR code for the phone and as a line to paste on the Mac: "EditDay phone https://… ABCDE-FGHJK".
+/// Deliberately not a link: a page or message must not be able to connect a device to somebody else's server.
+public struct InboxInvitation: Sendable, Equatable {
+    public var role: String
+    public var address: URL
+    public var code: String
+
+    public init?(_ text: String) {
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard words.count == 4, words[0] == "EditDay", ["phone", "mac"].contains(words[1]), let address = try? InboxAddress.parse(words[2]),
+              words[3].wholeMatch(of: /[A-Z2-9]{5}-[A-Z2-9]{5}/) != nil else { return nil }
+        role = words[1]; self.address = address; code = words[3]
+    }
+}
+
 public enum InboxError: Error, Sendable, Equatable {
     case badAddress
     /// Not reachable: off, asleep, or this device is not in the private network.
@@ -37,6 +52,9 @@ public enum InboxError: Error, Sendable, Equatable {
     case wrongBytes
     case file(String)
     case cancelled
+
+    /// Goes away by itself, so it is tried again.
+    public var isPassing: Bool { self == .unreachable }
 
     public var message: String {
         switch self {
@@ -61,7 +79,12 @@ public enum InboxError: Error, Sendable, Equatable {
         case "unknown-device": .notPaired
         case "disk-full": .diskFull
         case "unknown-project": .unknownProject
-        case "wrong-hash", "bad-part": .wrongBytes
+        // "parts-missing": what the server had of this file turned out bad, so it wants it again.
+        case "wrong-hash", "bad-part", "parts-missing": .wrongBytes
+        // Said by the HTTPS side in front of the server, or by a server that has too much to do.
+        case "" where (502...504).contains(status): .unreachable
+        // A stumble of the server's own; the next try may be fine.
+        case "server": .unreachable
         default: .refused(status: status, word: String(word.filter { $0.isASCII && ($0.isLetter || $0 == "-") }.prefix(30)))
         }
     }

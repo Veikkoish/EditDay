@@ -1,10 +1,14 @@
 {
   "pair": {"device": "0011223344556677", "role": "mac", "token": "example-token-that-is-not-a-real-one-000000"},
   "projects": {"projects": [{"id": "p1", "title": "Coils"}], "wanted": [{"id": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a10", "title": "Mug warmer"}]},
-  "announce": {"name": "Käsi 🎬.MOV", "kind": "video", "size": 20000000, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "project": "p1"},
+  "announce": {"name": "Käsi 🎬.MOV", "kind": "video", "size": 20000000, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "project": "p1", "place": 3},
   "progress": {"id": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a11", "state": "receiving", "partSize": 8388608, "missing": [0, 2]},
   "items": {"items": [
     {"id": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a11", "name": "IMG_1.MOV", "kind": "video", "size": 5, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-     "project": null, "wanted": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a10", "wantedTitle": "Mug warmer"}]},
+     "place": 3, "project": null, "wanted": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a10", "wantedTitle": "Mug warmer"}],
+    "coming": [{"project": null, "wanted": "6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a10", "files": 2, "size": 900}]},
+  "devices": {"devices": [{"id": "0011223344556677", "name": "iPhone", "role": "phone", "added": 1700000000.5, "seen": null, "you": false}]},
+  "status": {"free": 1000000, "backup": null},
+  "sent": {"taken": ["6f0f3f0e-6d0e-4b53-9d0b-0d9f3c1b2a11"]},
   "error": {"error": "disk-full"}
 }

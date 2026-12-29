@@ -34,14 +34,20 @@ final class ShareViewController: UIViewController {
 
     private func add() async {
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.fridaybuilds.EditDayPhone") else {
+        guard let name = Bundle.main.object(forInfoDictionaryKey: "EditDayGroup") as? String,
+              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) else {
             return finish("EditDay is not installed correctly.")
         }
         let queue = InboxQueue(folder: group.appendingPathComponent("queue", isDirectory: true))
         var added = 0, problem: String?
         // One after the other: an extension has little memory.
-        for provider in providers {
-            do { try await Self.copy(provider, to: queue); added += 1 } catch { problem = (error as? InboxError)?.message ?? "A file could not be read." }
+        let start = Date()
+        for (i, provider) in providers.enumerated() {
+            // A moment apart, so the order they were chosen in stays, whatever copying takes.
+            do {
+                try await Self.copy(provider, to: queue, at: start.addingTimeInterval(Double(i) / 1000))
+                added += 1
+            } catch { problem = (error as? InboxError)?.message ?? "A file could not be read." }
             label.text = "Added \(added) of \(providers.count)"
         }
         let files = added == 1 ? "1 file" : "\(added) files"
@@ -56,13 +62,13 @@ final class ShareViewController: UIViewController {
     }
 
     /// The file as it is in the library. It exists only until the handler returns, so it is copied there.
-    private static func copy(_ provider: NSItemProvider, to queue: InboxQueue) async throws {
+    private static func copy(_ provider: NSItemProvider, to queue: InboxQueue, at time: Date) async throws {
         let type = [UTType.movie, .image].first { provider.hasItemConformingToTypeIdentifier($0.identifier) }
         guard let type else { throw InboxError.file("EditDay takes photos and videos only.") }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
                 guard let url else { return done.resume(throwing: error ?? InboxError.file("A file could not be read.")) }
-                do { try queue.add(url); done.resume() } catch { done.resume(throwing: error) }
+                do { try queue.add(url, now: time); done.resume() } catch { done.resume(throwing: error) }
             }
         }
     }

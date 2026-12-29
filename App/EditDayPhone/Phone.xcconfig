@@ -1,0 +1,6 @@
+// The phone app's identity and signature. Your own values go to Local.xcconfig, which git ignores: scripts/phone-app.sh setup
+EDITDAY_PHONE_ID = com.fridaybuilds.EditDayPhone
+// "-" is enough for the simulator. Without a signature there is no app group.
+EDITDAY_SIGN_IDENTITY = -
+EDITDAY_SIGN_STYLE = Manual
+#include? "Local.xcconfig"

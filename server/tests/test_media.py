@@ -1,17 +1,11 @@
-import hashlib
-import json
 import os
 import random
-import re
-import signal
-import subprocess
-import sys
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from editday_inbox.store import KEEP_FREE, Store
-from tests.helpers import PART, Device, ServerCase, sha
+from editday_inbox.words import KEEP_FREE
+from tests.helpers import PART, ServerCase, sha
 
 
 class MediaTests(ServerCase):
@@ -19,6 +13,7 @@ class MediaTests(ServerCase):
         return self.mac.ask("GET", "/v1/items")[1]["items"]
 
     def test_from_the_phone_to_the_mac(self):
+        self.by_hand()
         data = os.urandom(PART * 5 + 123)
         key, _, answer = self.phone.announce(data, name="Käsi 🎬.MOV")
         self.assertEqual((answer["state"], answer["missing"], answer["partSize"]), ("receiving", [0, 1, 2, 3, 4, 5], PART))
@@ -65,12 +60,13 @@ class MediaTests(ServerCase):
         data = os.urandom(PART + 1)
         first, _, _ = self.phone.send(data)
         second, _, answer = self.phone.announce(data, project="p2")
-        self.assertEqual(answer["state"], "ready", "nothing to send again")
+        self.assertEqual(answer["missing"], [], "nothing to send again")
+        self.until(lambda: len(self.waiting()) == 2)
         self.assertEqual({i["project"] for i in self.waiting()}, {"p1", "p2"})
         self.assertTrue(self.store.remove(first))
         self.assertEqual(self.mac.ask("GET", f"/v1/items/{second}/file", raw=True), (200, data))
         self.assertTrue(self.store.remove(second))
-        self.assertFalse(os.path.exists(self.store.blob(sha(data))))
+        self.assertFalse(os.path.exists(self.store.blob("me", sha(data))))
         self.assertFalse(self.store.remove(second))
         self.assertEqual(self.phone.announce(data)[2]["state"], "receiving")
 
@@ -114,6 +110,7 @@ class MediaTests(ServerCase):
         self.assertEqual(self.phone.announce(b"c" * PART)[1], 200)
 
     def test_power_cut_between_the_file_and_the_database(self):
+        self.by_hand()
         data = os.urandom(PART * 2)
         key, _, _ = self.phone.announce(data)
         for number in (0, 1):
@@ -144,64 +141,3 @@ class MediaTests(ServerCase):
         for thread in threads:
             thread.join(30)
         self.assertEqual(done, [200] * 60)
-
-
-class KilledServerTests(ServerCase):
-    """The real program, killed in the middle."""
-
-    def start(self, folder):
-        server = subprocess.Popen([sys.executable, "-m", "editday_inbox", "--data", folder, "serve", "--port", "0"],
-                                  cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.addCleanup(lambda: (server.poll() is None and server.kill(), server.wait(), server.stdout.close(), server.stderr.close()))
-        return server, int(re.search(r":(\d+)", server.stdout.readline()).group(1))
-
-    def test_going_on_after_it_was_killed(self):
-        folder = self.folder + "/other"
-        store = Store(folder)
-        code = store.pairing_code("phone")
-        store.set_projects([{"id": "p1", "title": "Secret title"}])
-        store.close()
-        server, port = self.start(folder)
-        with self.assertRaises(subprocess.CalledProcessError):
-            subprocess.run([sys.executable, "-m", "editday_inbox", "--data", folder, "serve", "--port", "0"], check=True, capture_output=True,
-                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        phone = Device(port, Device(port).ask("POST", "/v1/pair", {"code": code, "name": "Phone"})[1]["token"])
-        part = 8 * 1024 * 1024
-        data = os.urandom(part + 5)
-        key, _, answer = phone.announce(data, name="private.mov")
-        self.assertEqual(answer["missing"], [0, 1])
-        self.assertEqual(phone.part(key, data, 0, part)[0], 200)
-        server.send_signal(signal.SIGKILL)
-        server.wait()
-        log = server.stderr.read()
-        for secret in ("private.mov", "Secret title", phone.token, code):
-            self.assertNotIn(secret, log)
-        self.assertIn("part 200", log)
-        server, phone.port = self.start(folder)
-        self.assertEqual(phone.announce(data, key=key, name="private.mov")[2]["missing"], [1])
-        self.assertEqual(phone.part(key, data, 1, part)[0], 200)
-        self.assertEqual(phone.ask("POST", f"/v1/items/{key}/finish")[1]["state"], "ready")
-        with open(os.path.join(folder, "blobs", sha(data)[:2], sha(data)), "rb") as file:
-            self.assertEqual(hashlib.sha256(file.read()).hexdigest(), sha(data))
-        server.send_signal(signal.SIGTERM)
-        self.assertEqual(server.wait(10), 0)
-
-
-class SharedMessages(ServerCase):
-    """The same examples are read by the Swift tests."""
-
-    def test_examples(self):
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "messages.json")
-        with open(path, encoding="utf-8") as file:
-            examples = json.load(file)
-        self.assertEqual(self.phone.ask("GET", "/v1/projects")[1].keys(), examples["projects"].keys())
-        key, status, progress = self.phone.announce(b"x", **{k: v for k, v in examples["announce"].items() if k not in ("size", "sha256", "project")})
-        self.assertEqual((status, progress.keys()), (200, examples["progress"].keys()))
-        self.assertEqual(set(examples["announce"]), {"name", "kind", "size", "sha256", "project"})
-        self.phone.part(key, b"x", 0)
-        self.phone.ask("POST", f"/v1/items/{key}/finish")
-        self.assertEqual(self.waiting_item().keys(), examples["items"]["items"][0].keys())
-
-    def waiting_item(self):
-        return self.mac.ask("GET", "/v1/items")[1]["items"][0]

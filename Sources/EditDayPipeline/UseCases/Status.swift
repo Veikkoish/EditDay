@@ -49,7 +49,8 @@ public struct StatusSummary: Codable, Sendable, Equatable {
 public struct Status: Sendable {
     public init() {}
 
-    public func run(projectDir: URL) throws(PipelineError) -> StatusSummary {
+    /// `paths`: also says what the phone sent that is not here yet.
+    public func run(projectDir: URL, paths: EditDayPaths? = nil) throws(PipelineError) -> StatusSummary {
         let store = ProjectStore(directory: projectDir)
         let project = try wrapStore { () throws(StoreError) in try store.load() }
         var warnings: [String] = []
@@ -64,6 +65,7 @@ public struct Status: Sendable {
                 id: s.id, path: s.path, role: s.role.rawValue, width: s.display?.width, height: s.display?.height,
                 rotation: s.rotation, duration: s.duration, fps: s.fps, hasAudio: s.hasAudio, present: present)
         }
+        if let paths, let more = InboxNote.warning(project: project.id, paths: paths) { warnings.append(more) }
         return StatusSummary(
             id: project.id, title: project.title, layout: project.layout.rawValue, format: AgentEdits.line(project.format), version: project.version,
             path: projectDir.standardizedFileURL.path, sources: lines,

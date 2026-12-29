@@ -17,6 +17,52 @@ import Testing
         }
     }
 
+    @Test func onlyWhatTheServerShowsConnectsADevice() throws {
+        let good = try #require(InboxInvitation("EditDay phone https://box.tail1234.ts.net ABCDE-FGH23\n"))
+        #expect(good.role == "phone" && good.address.absoluteString == "https://box.tail1234.ts.net" && good.code == "ABCDE-FGH23")
+        #expect(InboxInvitation("EditDay mac http://127.0.0.1:8790 ABCDE-FGHJK")?.role == "mac")
+        for bad in ["", "https://box.ts.net", "EditDay phone http://box.example ABCDE-FGHJK", "EditDay admin https://box ABCDE-FGHJK", "EditDay phone https://box abc",
+                    "EditDay phone https://box ABCDE-FGHJK more", "editday://pair?address=https://box&code=ABCDE-FGHJK"] {
+            #expect(InboxInvitation(bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func aBusyServerOrProxyIsTriedAgain() {
+        #expect(InboxError.from(status: 409, body: Data(#"{"error":"parts-missing"}"#.utf8)) == .wrongBytes, "sent again")
+        for status in [502, 503, 504] { #expect(InboxError.from(status: status, body: Data("<html>".utf8)).isPassing) }
+        #expect(!InboxError.from(status: 507, body: Data(#"{"error":"disk-full"}"#.utf8)).isPassing && !InboxError.notPaired.isPassing)
+    }
+
+    /// Security review of 2026-12-24: a server that was taken over crashed the Mac with numbers and wrote into the terminal with names.
+    @Test func whatAServerSaysIsLookedAtFirst() throws {
+        let id = UUID().uuidString.lowercased(), hash = String(repeating: "a", count: 64), evil = "a\u{1B}]0;x\u{7}\u{9B}2J\u{202E}b\n"
+        func coming(_ files: Int, _ size: Int) -> InboxWaiting.Coming { .init(files: files, size: size) }
+        let item = InboxItem(id: id, name: evil, kind: .video, size: 1, sha256: hash, wanted: id, wantedTitle: evil)
+        let waiting = InboxWaiting(items: [item], coming: [coming(.max, 1), coming(1, .max), coming(0, 0), coming(1, -1), coming(2, 5)]
+            + Array(repeating: coming(100_000, 0), count: 20_000)).sound
+        #expect(waiting.coming.first == coming(2, 5) && waiting.coming.reduce(0) { $0 + $1.files } < 1_000_000_000)
+        #expect(waiting.items[0].name == "a]0;x2Jb" && waiting.items[0].wantedTitle == "a]0;x2Jb")
+        for backup in [-1e300, 1e300, .infinity, .nan] { #expect(InboxStatus(free: -5, backup: backup).sound == InboxStatus(free: 0)) }
+        #expect(InboxStatus(free: 5, backup: 1_798_000_000).sound.backup == 1_798_000_000)
+        let device = InboxDevice(id: "0123456789abcdef", name: evil, role: "phone", added: 1e300, seen: -1e300)
+        #expect(device.sound == InboxDevice(id: device.id, name: "a]0;x2Jb", role: "phone", added: 0))
+        #expect(InboxDevice(id: evil, name: "x", role: "phone", added: 0).sound == nil && InboxDevice(id: device.id, name: "x", role: evil, added: 0).sound == nil)
+        let projects = InboxProjects(projects: [.init(id: "p", title: evil)], wanted: [.init(id: "../x", title: "x"), .init(id: id, title: evil)]).sound
+        #expect(projects.projects[0].title == "a]0;x2Jb" && projects.wanted.map(\.id) == [id])
+        #expect(InboxSound.text("👩‍💻 Mökki 2") == "👩‍💻 Mökki 2")
+    }
+
+    @Test func queuedFootageStaysOutOfBackups() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let clip = folder.appendingPathComponent("a.mov")
+        try Data("x".utf8).write(to: clip)
+        let queue = InboxQueue(folder: folder.appendingPathComponent("queue"))
+        try queue.add(clip)
+        #expect(try queue.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
     @Test func namesFromElsewhereStayNames() {
         #expect(InboxFile.safeName("Käsi 🎬.MOV") == "Käsi 🎬.MOV")
         #expect(InboxFile.safeName("../../.zshrc") == "zshrc")
@@ -58,8 +104,13 @@ import Testing
         let announced = try JSONDecoder().decode(InboxAnnouncement.self, from: example("announce"))
         let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(announced)) as? NSDictionary
         #expect(sent == (all["announce"] as? NSDictionary))
-        struct Items: Decodable { var items: [InboxItem] }
-        var item = try #require(try JSONDecoder().decode(Items.self, from: example("items")).items.first)
+        let waiting = try JSONDecoder().decode(InboxWaiting.self, from: example("items"))
+        #expect(waiting.coming.first?.files == 2)
+        struct Devices: Decodable { var devices: [InboxDevice] }
+        #expect(try JSONDecoder().decode(Devices.self, from: example("devices")).devices.first?.seen == nil)
+        #expect(try JSONDecoder().decode(InboxStatus.self, from: example("status")).free == 1_000_000)
+        var item = try #require(waiting.items.first)
+        #expect(item.place == 3)
         #expect(item.isSound && item.project == nil)
         item.size = .max
         #expect(!item.isSound)
