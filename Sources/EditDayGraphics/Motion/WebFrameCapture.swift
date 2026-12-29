@@ -43,6 +43,7 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
     private var navigation: CheckedContinuation<Void, any Error>?
     private(set) var terminated = false
     private var pid: Int32?
+    private var blocksNetwork = false
 
     init(host: PageHost, method: TransparencyMethod, density: Int = 1, frameTimeout: Duration = .seconds(10),
          loadTimeout: Duration = .seconds(20)) throws(MotionError) {
@@ -67,11 +68,7 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        let controller = config.userContentController
-        controller.addUserScript(WKUserScript(source: VirtualClockScript.host(host), injectionTime: .atDocumentStart,
-                                              forMainFrameOnly: true))
-        controller.addUserScript(WKUserScript(source: VirtualClockScript.source, injectionTime: .atDocumentStart,
-                                              forMainFrameOnly: true))
+        Self.addScripts(host, zoom: CGFloat(density) / scale, to: config.userContentController)
         let webView = WKWebView(frame: NSRect(origin: .zero, size: points), configuration: config)
         webView.pageZoom = CGFloat(density) / scale
         webView.underPageBackgroundColor = .clear
@@ -88,6 +85,21 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
         webView.navigationDelegate = self
         window.contentView = webView
     }
+
+    private static func addScripts(_ host: PageHost, zoom: CGFloat, to controller: WKUserContentController) {
+        for source in [VirtualClockScript.host(host, zoom: zoom), VirtualClockScript.source] {
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+    }
+
+    /// What the next page loaded is told. Its size must be that of the view.
+    func setHost(_ host: PageHost) {
+        webView.configuration.userContentController.removeAllUserScripts()
+        Self.addScripts(host, zoom: webView.pageZoom, to: webView.configuration.userContentController)
+    }
+
+    /// Runs a script that only looks at the page, after a `frame`.
+    func measure(_ script: String) async throws(MotionError) -> Any? { try await call(script) }
 
     static func supportsDrawsBackground(_ webView: WKWebView) -> Bool {
         drawsBackgroundSelectors.contains { webView.responds(to: NSSelectorFromString($0)) }
@@ -154,12 +166,14 @@ final class WebFrameCapture: NSObject, WKNavigationDelegate {
     }
 
     private func installNetworkBlock() async throws(MotionError) {
+        guard !blocksNetwork else { return }
         guard let store = WKContentRuleListStore.default() else { throw .unavailable("no content rule list store") }
         do {
             let list = try await store.compileContentRuleList(forIdentifier: Self.ruleListID,
                                                               encodedContentRuleList: Self.blockNetworkRules)
             guard let list else { throw MotionError.unavailable("content rule list did not compile") }
             webView.configuration.userContentController.add(list)
+            blocksNetwork = true
         } catch let error as MotionError {
             throw error
         } catch {

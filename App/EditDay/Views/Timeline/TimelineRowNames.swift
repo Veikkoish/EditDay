@@ -42,7 +42,7 @@ struct TimelineRowNames: View {
         return name(.overlays(lane), title, color: locked ? .orange : lane < 0 ? Lane.video : .secondary,
                     what: lane == 1 ? "the front graphics" : lane == 0 ? "the back graphics" : "video track \(title)")
             .contextMenu {
-                Button("Paste Overlays Here") { timeline.pasteOverlays(lane: lane) }.disabled(!timeline.canPasteOverlays || locked)
+                Button("Paste Here") { timeline.paste(lane: lane) }.disabled(!timeline.canPaste || locked)
                 Divider()
                 Button(locked ? "Unlock Track" : "Lock Track") { timeline.toggleTrackLock(lane) }
                 Button(state.hidden.contains(lane) ? "Show Track" : "Hide Track") { timeline.toggleTrackHidden(lane) }

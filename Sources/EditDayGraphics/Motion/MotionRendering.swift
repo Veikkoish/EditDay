@@ -15,6 +15,9 @@ public enum Backdrop: String, Codable, Sendable, Hashable, CaseIterable {
 public struct MotionSpec: Codable, Sendable, Hashable {
     /// Template name (`Resources/motion/templates/<name>.html`), or nil when `htmlPath` is given.
     public var template: String?
+    /// Another built-in page that draws this template (`text-box` for a `text-card` with a box of its own). Nil = the template's; part of
+    /// the cache hash only when set.
+    public var page: String?
     /// Bespoke page; absolute at render time (project-relative in project.json).
     public var htmlPath: String?
     /// Template params (validated against `<template>.params.schema.json` by B).

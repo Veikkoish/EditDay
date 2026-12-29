@@ -43,7 +43,8 @@ public struct WebKitMotionRenderer: MotionRendering {
     func pageURL(_ spec: MotionSpec) throws(MotionError) -> URL {
         let url: URL
         switch (spec.template, spec.htmlPath) {
-        case (let name?, nil):
+        case (let template?, nil):
+            let name = spec.page ?? template
             guard !name.isEmpty, !name.contains("/"), !name.contains(".."), let dir = templatesDirectory else {
                 throw .page("unknown template \(name)")
             }

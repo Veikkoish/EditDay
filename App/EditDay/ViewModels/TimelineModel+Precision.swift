@@ -128,6 +128,10 @@ extension TimelineModel {
         }
     }
 
+    func delete(_ targets: Set<PrecisionTarget>) {
+        apply(.deleteMany(targets)) { [weak self] in self?.selection.clear() }
+    }
+
     /// The graphic ⌘D copies: the primary one, else the only graphic in the selection.
     var duplicableGraphic: String? {
         if case .graphic(let id)? = selected { return id }

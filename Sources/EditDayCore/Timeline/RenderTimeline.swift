@@ -131,6 +131,8 @@ public struct RenderTimeline: Codable, Sendable, Equatable {
         public var crop: NormalizedRect?
         public var transform: OverlayTransform?
         public var transformKeyframes: [OverlayKeyframe]?
+        /// What it turns about. nil = its middle.
+        public var pivot: OverlayPivot?
         /// Valid, ordered camera keys and valid highlights (photo/video only); nil when there are none.
         public var camera: [CameraKeyframe]?
         public var highlights: [PictureHighlight]?

@@ -114,7 +114,7 @@ enum SnapshotKind: String, CaseIterable {
                                params: preset.params(text: "One clear idea at a time."))
             card.manualRange = 0...min(3, model.content.duration)
             let image = try await TextCardPreview.image(cutaway: card, params: preset.params(text: "One clear idea at a time."),
-                                                       inputs: model.content.inputs, projectDir: dir)
+                                                       inputs: model.content.inputs, projectDir: dir, with: model.textCards.still)
             return AnyView(TextCardEditor(model: model, edit: TextCardEdit(cutaway: card, base: model.base),
                                           still: true, initialPreview: image))
         case .quickStart:
@@ -210,6 +210,9 @@ enum SnapshotKind: String, CaseIterable {
         case .publishTikTok:
             let publish = TikTokPublishModel(directory: projectDir, paths: paths, frozen: .disconnected)
             return AnyView(PublishTikTokView(model: publish, still: true).padding(20).frame(width: 460, height: 420))
+        case .phoneRaw where select != nil:  // `--select c3` shows the handles of a text card
+            try await selectStill(model, select)
+            return try await phone(model, .raw, time: time)
         case .phoneTikTok: return try await phone(model, .tiktok, time: time)
         case .phoneReels: return try await phone(model, .reels, time: time)
         case .phoneShorts: return try await phone(model, .shorts, time: time)
@@ -346,10 +349,16 @@ enum SnapshotKind: String, CaseIterable {
         let image = try await StillFrame.image(model.session, atOutput: t)
         let caption = model.caption(at: t)
         let rect = caption.flatMap { c in model.captionRects.indices.contains(c.id) ? model.captionRects[c.id] : nil }
+        var overlay: ((CGSize) -> AnyView)?
+        if case .graphic(let id) = model.timeline.selected, let layer = model.content.timeline.cutaways.first(where: { $0.id == id }),
+           let card = model.content.inputs.project.cutaways.first(where: { $0.id == id }), TextCard.isCard(card) {
+            await model.textCards.measure(id)
+            overlay = { _ in AnyView(TextBoxHandles(model: model, cutaway: card, page: layer.placement.box, pivot: layer.pivot ?? OverlayPivot())) }
+        }
         return PhonePreviewContent(mode: .constant(mode), safeZones: .constant(mode != .raw), platforms: model.platforms, format: model.content.inputs.project.format,
                                    video: .still(image), captionRect: rect,
                                    graphicRects: model.content.timeline.cutaways.compactMap { $0.visibleFootprint(atOutput: t) },
-                                   title: model.title)
+                                   title: model.title, overlay: overlay)
     }
 
     @MainActor

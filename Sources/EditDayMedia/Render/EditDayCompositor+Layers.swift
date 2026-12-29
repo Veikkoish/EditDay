@@ -42,13 +42,22 @@ extension EditDayCompositor {
                       canvas: CGSize, grades: GradeSet, steady: SteadySet) -> CIImage? {
         let box = cutaway.split == nil ? Self.ciRect(cutaway.box, canvas: canvas) : Self.pixels(cutaway.box, canvas: canvas)
         let moved = steady.map(cutaway, at: request.compositionTime)
-        let picture = cutaway.camera.isEmpty && cutaway.highlights.isEmpty
-            ? plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
-            : markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
+        let live = LivePictures.current(renderID, cutaway.id)
+        let picture: CIImage?
+        if let own = live?.image {
+            let frame = CGRect(x: box.minX, y: canvas.height - box.maxY, width: box.width, height: box.height)
+            picture = Self.graded(Self.place(OverlayImage(image: own, frame: frame), canvas: canvas), cutaway, grades, canvas: canvas)
+        } else if cutaway.camera.isEmpty && cutaway.highlights.isEmpty {
+            picture = plainPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
+        } else {
+            picture = markedPicture(cutaway, box: box, request: request, renderID: renderID, canvas: canvas, grades: grades, steady: moved)
+        }
         guard let image = picture else { return nil }
         let fade = cutaway.fades?.gain(at: (request.compositionTime - cutaway.start).seconds,
                                       duration: (cutaway.end - cutaway.start).seconds) ?? 1
-        return Self.transformedOverlay(image.cropped(to: box), box: box, transform: cutaway.transform(at: request.compositionTime), canvas: canvas, fade: fade,
+        return Self.transformedOverlay(image.cropped(to: box), box: box,
+                                       transform: live?.transform ?? cutaway.transform(at: request.compositionTime),
+                                       canvas: canvas, pivot: cutaway.pivot, fade: fade,
                                        look: cutaway.look(at: request.compositionTime), hasBackdrop: cutaway.hasBackdrop,
                                        seenIn: cutaway.split == nil ? nil : box)
     }
@@ -82,8 +91,8 @@ extension EditDayCompositor {
 
     /// Transform a completed, cropped layer. Positive Y moves down in the editor's top-left canvas space. `look` comes on top, and
     /// may go past the limits of a transform. While it moves, a backdrop that covers the canvas at rest goes on covering it.
-    /// `part`: what it is seen in, when that is not the whole canvas.
-    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, fade: Double = 1,
+    /// It turns last, about `pivot`. `part`: what it is seen in, when that is not the whole canvas.
+    static func transformedOverlay(_ image: CIImage, box: CGRect, transform: OverlayTransform?, canvas: CGSize, pivot: OverlayPivot? = nil, fade: Double = 1,
                                    look: OverlayLook = .rest, hasBackdrop: Bool = false, seenIn part: CGRect? = nil) -> CIImage {
         let bounds = part ?? CGRect(origin: .zero, size: canvas)
         let transform = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
@@ -91,12 +100,20 @@ extension EditDayCompositor {
         guard !transform.isIdentity || opacity != 1 || look != .rest else { return image }
         let scale = transform.scale * look.scale
         guard scale > 1e-3 else { return CIImage.empty() }
-        let covers = hasBackdrop && look != .rest
+        let covers = hasBackdrop && (look != .rest || transform.rotation != 0)
             && resting(box, transform, canvas).insetBy(dx: -0.5, dy: -0.5).contains(bounds)
         let image = covers ? image.clampedToExtent() : image
-        let affine = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+        var affine = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
             tx: box.midX * (1 - scale) + (transform.x + look.x) * canvas.width,
             ty: box.midY * (1 - scale) - (transform.y + look.y) * canvas.height)
+        if transform.rotation != 0 {
+            let pivot = pivot ?? OverlayPivot()
+            let at = CGPoint(x: box.minX + pivot.x * box.width, y: box.maxY - pivot.y * box.height).applying(affine)
+            // Core Image's y points up, so clockwise is negative.
+            affine = affine.concatenating(CGAffineTransform(translationX: -at.x, y: -at.y))
+                .concatenating(CGAffineTransform(rotationAngle: -transform.rotation * .pi / 180))
+                .concatenating(CGAffineTransform(translationX: at.x, y: at.y))
+        }
         // Much smaller for a moment: without this, fine detail flickers.
         var result = look.scale < 1 ? image.transformed(by: affine, highQualityDownsample: true) : image.transformed(by: affine)
         if opacity != 1 {

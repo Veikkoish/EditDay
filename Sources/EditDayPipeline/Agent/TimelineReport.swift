@@ -146,6 +146,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         var out: [String: JSONValue] = [:]
         if let t = transform {
             out = ["x": .number(t.x), "y": .number(t.y), "scale": .number(t.scale), "opacity": .number(t.opacity)]
+            if t.rotation != 0 { out["rotation"] = .number(t.rotation) }
         }
         if let fades { out["fadeIn"] = .number(fades.fadeIn); out["fadeOut"] = .number(fades.fadeOut) }
         return out
@@ -163,6 +164,10 @@ public struct TimelineReport: Codable, Sendable, Equatable {
         if cut.crop?.fits == true { out["fit"] = .bool(true) }
         if let blur = cut.backdrop?.blur { out["blur"] = .number(blur) }
         if let entry = content.map.entries.first(where: { $0.cutID == cut.id }), let ramp = entry.pace.ramp { out["ramp"] = .string(AgentEdits.rampText(ramp, entry)) }
+        // `eday keyframes` changes it, not `eday set`.
+        if let keys = cut.zoomKeyframes, !keys.isEmpty, let entry = content.map.entries.first(where: { $0.cutID == cut.id }) {
+            out["zoom"] = .string(AgentEdits.zoomText(keys, entry))
+        }
         if let note = content.timeline.fadeNote(cut.id) { out["fades"] = .string(note) }
         return out
     }
@@ -205,6 +210,14 @@ public struct TimelineReport: Codable, Sendable, Equatable {
                 values = MotionSettings.filled(values, schema: schema)
             }
             for (name, value) in values.objectValue ?? [:] { settings["values." + name] = value }
+            if TextCard.isCard(c) {
+                let box = TextCard.box(c, inputs: content.inputs)
+                settings["values.width"] = .number((box.width * 1000).rounded() / 10)
+                settings["values.align"] = .string(box.align)
+                for end in OverlayEnd.allCases where TextCard.hasSoftEnd(c, end) {
+                    settings[end == .in ? "animateIn" : "animateOut"] = .string("soft (this older card's own fade; none removes it)")
+                }
+            }
         }
         return TimelineItem(kind: c.kind.rawValue, id: c.id, name: c.title, lane: Cutaway.laneName(c.lane),
                             start: clip?.outputStart, end: clip?.outputEnd, settings: settings, marks: marks(c.id, content))

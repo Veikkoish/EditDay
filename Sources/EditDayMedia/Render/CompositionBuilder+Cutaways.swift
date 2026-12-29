@@ -49,7 +49,8 @@ extension CompositionBuilder {
                 }
                 result.layers.append(CutawayLayer(id: c.id, source: .still, start: start, end: end, slowPush: push,
                                                   box: c.placement.box, split: c.split, mediaOffset: c.mediaOffset,
-                                                  pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
+                                                  pushDuration: c.pushDuration, transform: c.transform,
+                                                  transformKeyframes: c.transformKeyframes ?? [], pivot: c.pivot, fades: c.fades,
                                                   inOut: c.motionInOut, camera: c.camera ?? [], highlights: c.highlights ?? []))
                 continue
             }
@@ -58,7 +59,8 @@ extension CompositionBuilder {
                 result.layers.append(CutawayLayer(id: c.id, source: loaded.source, start: start, end: loaded.end,
                                                   slowPush: push, box: c.placement.box, split: c.split,
                                                   crop: c.kind == "motion" ? nil : c.validCrop,
-                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform, transformKeyframes: c.transformKeyframes ?? [], fades: c.fades,
+                                                  mediaOffset: c.mediaOffset, pushDuration: c.pushDuration, transform: c.transform,
+                                                  transformKeyframes: c.transformKeyframes ?? [], pivot: c.pivot, fades: c.fades,
                                                   inOut: c.motionInOut, hasBackdrop: c.hasBackdrop == true,
                                                   camera: c.kind == "motion" ? [] : c.camera ?? [],
                                                   highlights: c.kind == "motion" ? [] : c.highlights ?? [], footage: loaded.footage))

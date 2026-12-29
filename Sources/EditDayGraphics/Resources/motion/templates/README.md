@@ -3,6 +3,8 @@
 A motion piece is one self-contained HTML page. `WebKitMotionRenderer` renders it offscreen, frame by frame, into
 HEVC with premultiplied alpha at the project's size and fps. Templates live here as `<name>.html` plus
 `<name>.params.schema.json`. Bespoke pages live in a project's `assets/motion/src/`.
+`text-box.html` has no schema of its own: it draws the text cards with a width, an alignment or the centered place, and
+`text-card.html` the older ones. Do not change `text-card.html`: its bytes are in the cache names (ADR 0062).
 
 ## What the host provides
 Injected at document start, before any page script runs:
@@ -13,6 +15,7 @@ window.edHost = {            // frozen
   cues,                      // { name: seconds from the piece start }
   safeBox: { x, y, w, h },   // CANVAS pixels; all content must stay inside
   width, height, fps, duration,
+  zoom,                      // 0.5 in a normal render on a Retina Mac, more in a larger export
   backdrop                   // "scrim" | "solid" | "none"; the page draws it (scrim = black 65 %, 300 ms fades)
 }
 ```

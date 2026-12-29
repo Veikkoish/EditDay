@@ -154,8 +154,29 @@ public struct RenderInputs: Sendable, Equatable {
             moved.centerY = seam
             inputs.seamPlacements[seam] = SafeArea.captionPlacement(style: moved, zones: zones)
         }
+        inputs.placePivots()
         inputs.resolveMotionAssets(projectDir: projectDir, templates: motionTemplates)
         return inputs
+    }
+
+    /// Graphics turn about what is on their page: a text card about its text, others about the room they are laid out in.
+    mutating func placePivots() {
+        func place(_ all: inout [RenderTimeline.Cutaway], _ inputs: RenderInputs) {
+            for i in all.indices where all[i].kind == "motion" {
+                guard let cutaway = inputs.project.cutaways.first(where: { $0.id == all[i].id }), cutaway.ownSize == nil else { continue }
+                let safe = TextCard.safeBox(cutaway, inputs)
+                all[i].pivot?.x = safe.x + safe.width / 2
+                all[i].pivot?.y = safe.y + safe.height / 2
+                if TextCard.isCard(cutaway) {
+                    let middle = TextCard.middle(cutaway, inputs: inputs)
+                    all[i].pivot?.x = middle.x
+                    all[i].pivot?.y = middle.y
+                }
+            }
+        }
+        let inputs = self
+        place(&detailed.timeline.cutaways, inputs)
+        place(&detailed.hiddenCutaways, inputs)
     }
 
     /// Points each motion cutaway at the cached file for its current hash when that file exists.

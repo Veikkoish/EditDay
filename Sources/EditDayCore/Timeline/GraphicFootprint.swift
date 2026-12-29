@@ -34,6 +34,26 @@ public enum GraphicFootprint {
         let h = box.height * t.scale
         return NormalizedRect(x: box.x + box.width / 2 - w / 2 + t.x, y: box.y + box.height / 2 - h / 2 + t.y, width: w, height: h)
     }
+
+    /// Where `part` of a graphic, in fractions of its box, lands. The graphic is enlarged about the middle of its box, not of the part.
+    public static func rect(_ part: NormalizedRect, of box: NormalizedRect, _ t: OverlayTransform) -> NormalizedRect {
+        let whole = rect(box, t)
+        return NormalizedRect(x: whole.x + part.x * whole.width, y: whole.y + part.y * whole.height,
+                              width: part.width * whole.width, height: part.height * whole.height)
+    }
+
+    /// The upright frame around `rect`, a part of an overlay already moved and enlarged by `t`, once that is turned.
+    public static func bounds(_ rect: NormalizedRect, of box: NormalizedRect, _ t: OverlayTransform, pivot: OverlayPivot?) -> NormalizedRect {
+        guard t.rotation != 0 else { return rect }
+        let pivot = pivot ?? OverlayPivot(), c = pivot.point(in: box, t)
+        let corners = [(rect.x, rect.y), (rect.maxX, rect.y), (rect.x, rect.maxY), (rect.maxX, rect.maxY)].map {
+            let turned = pivot.turned($0.0 - c.x, $0.1 - c.y, by: t.rotation)
+            return (x: c.x + turned.x, y: c.y + turned.y)
+        }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        let (left, right, top, bottom) = (xs.min() ?? 0, xs.max() ?? 0, ys.min() ?? 0, ys.max() ?? 0)
+        return NormalizedRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
 }
 
 extension RenderTimeline.Cutaway {
@@ -44,7 +64,7 @@ extension RenderTimeline.Cutaway {
 
     /// True when nothing of the canvas shows around or through this graphic: a background, also when it is enlarged or moved.
     public func fillsCanvas(transform t: OverlayTransform) -> Bool {
-        guard placement.box == .full, placement.fit == .cover, t.opacity >= 1 else { return false }
+        guard placement.box == .full, placement.fit == .cover, t.opacity >= 1, t.rotation == 0 else { return false }
         let r = GraphicFootprint.rect(placement.box, t), slack = 1e-6
         return r.x <= slack && r.y <= slack && r.x + r.width >= 1 - slack && r.y + r.height >= 1 - slack
     }
@@ -57,7 +77,7 @@ extension RenderTimeline.Cutaway {
         let fallback = transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform()
         let t = keys.isEmpty ? fallback : OverlayKeyframe.value(at: time - outputStart, keys: keys, fallback: fallback)
         guard !isBackground(transform: t) else { return nil }
-        let rect = GraphicFootprint.rect(placement.box, t)
+        let rect = GraphicFootprint.bounds(GraphicFootprint.rect(placement.box, t), of: placement.box, t, pivot: pivot)
         return split.map { rect.clipped(to: $0.overlay) } ?? rect
     }
 }

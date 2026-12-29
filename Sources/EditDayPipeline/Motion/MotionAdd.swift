@@ -84,7 +84,8 @@ extension MotionPipeline {
                 }
                 guard problems.isEmpty else { throw .user(problems.joined(separator: "; ")) }
             }
-            var cutaway = try Self.placed(request, params: .object(params), inputs: inputs)
+            let made = await TextCard.fitted(TextCard.fresh(.object(params), inputs: inputs), inputs: inputs, projectDir: projectDir)
+            var cutaway = try Self.placed(request, params: made, inputs: inputs)
             let span = cutaway.manualRange.map { "\(Format.number($0.lowerBound, 2))–\(Format.number($0.upperBound, 2)) s" }
                 ?? "words \(request.startWord ?? 0)–\(request.endWord ?? 0)"
             let piece = try MotionPieces.resolve(cutaway, inputs: inputs, projectDir: projectDir,

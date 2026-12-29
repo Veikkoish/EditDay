@@ -23,7 +23,12 @@ extension ProjectModel {
 
     /// Canvas frames of the graphics showing now that are not plain full-frame backgrounds.
     var currentGraphicRects: [NormalizedRect] {
-        content.timeline.cutaways.compactMap { $0.visibleFootprint(atOutput: playback.time) }
+        content.timeline.cutaways.compactMap { layer in
+            guard let whole = layer.visibleFootprint(atOutput: playback.time) else { return nil }
+            // A text card is see-through around its text.
+            guard let text = textCards.outlines[layer.id], let transform = overlayContext(id: layer.id)?.transform else { return whole }
+            return GraphicFootprint.bounds(GraphicFootprint.rect(text, of: layer.placement.box, transform), of: layer.placement.box, transform, pivot: layer.pivot)
+        }
     }
 
     var currentWord: Int? {

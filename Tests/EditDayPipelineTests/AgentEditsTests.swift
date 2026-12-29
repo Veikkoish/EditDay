@@ -199,6 +199,29 @@ struct AgentEditsTests {
         #expect(try clip(f, id).transform?.x == 0.1)
     }
 
+    @Test func aV1ClipTakesAZoomInTimelineSeconds() async throws {
+        let f = try SessionFixture(), edits = AgentEdits(projectDir: f.dir)
+        try f.store.mutate(command: "test") { p in
+            var fast = Cut(id: "c2", source: "a", in: 1.5, out: 2.5)
+            fast.speed = 2
+            p.cuts = [Cut(id: "c1", source: "a", in: 0, out: 1), fast]
+            return "cuts"
+        }
+        _ = try await edits.keyframes("V1:c2", keys: [["time": 1, "scale": 1, "interpolation": "linear"], ["time": 1.5, "scale": 1.2]])
+        let cut = try #require(try f.store.load().cuts.last)
+        let keys = try #require(cut.zoomKeyframes)
+        #expect(keys.count == 2 && abs(keys[0].sourceTime - 1.5) < 1e-6 && abs(keys[1].sourceTime - 2.5) < 1e-6)
+        #expect(keys[0].interpolation == .linear && abs(ZoomKeyframe.scale(at: 2, keys: keys) - 1.1) < 1e-6)
+        let content = try SessionContent.load(project: try f.store.load(), projectDir: f.dir)
+        #expect(TimelineReport.make(content: content, version: 1, projectDir: f.dir).items.first { $0.id == "V1:c2" }?.settings["zoom"]?.stringValue == "1× at 1.00 linear, 1.2× at 1.50")
+        await #expect(throws: PipelineError.self) { try await edits.keyframes("V1:c2", keys: [["time": 0.2, "scale": 1.1]]) }
+        await #expect(throws: PipelineError.self) { try await edits.keyframes("V1:c2", keys: [["time": 1, "scale": 0.5]]) }
+        await #expect(throws: PipelineError.self) { try await edits.keyframes("V1:c2", keys: [["time": 1, "x": 0.1]]) }
+        await #expect(throws: PipelineError.self) { try await edits.keyframes("V1:c9", keys: []) }
+        _ = try await edits.keyframes("V1:c2", keys: [])
+        #expect(try f.store.load().cuts.last?.zoomKeyframes == nil)
+    }
+
     @Test func v1ClipsAndOverlaysWithTheSameIdAreToldApart() throws {
         let f = try SessionFixture()
         var project = try f.store.load()

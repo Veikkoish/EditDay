@@ -121,10 +121,12 @@ extension TimelineBuilder {
             item.animateIn = c.animateIn.flatMap { $0.isDrawn ? $0 : nil }
             item.animateOut = c.animateOut.flatMap { $0.isDrawn ? $0 : nil }
             // Templates only: their edge is an even backdrop. An own page may be a whole picture, whose edge must not be drawn out.
-            if c.kind == .motion, item.motionInOut.isDrawn, c.params?["template"] != nil, c.params?["backdrop"]?.stringValue != "none" {
+            let turns = c.transform.map { $0.rotation != 0 } == true || c.transformKeyframes?.contains { $0.transform.rotation != 0 } == true
+            if c.kind == .motion, item.motionInOut.isDrawn || turns, c.params?["template"] != nil, c.params?["backdrop"]?.stringValue != "none" {
                 item.hasBackdrop = true
             }
             item.stabilize = c.kind == .video ? c.stabilize.flatMap { $0.isValid ? $0 : nil } : nil
+            item.pivot = OverlayPivot(aspect: format.aspect)
             mapped.append(item)
         }
         // Stable by start: of two cutaways with the same start, the later array entry wins.

@@ -70,17 +70,20 @@ private struct OverlayAnimationRow: View {
     }
 
     @ViewBuilder private var kinds: some View {
-        let current = animation?.kind
+        let current = animation?.kind, isSoft = TextCard.hasSoftEnd(cutaway, end)
         if still {
-            Text(current?.title ?? "None").font(.callout)
+            Text(current?.title ?? (isSoft ? "Soft" : "None")).font(.callout)
         } else {
-            Picker(name, selection: Binding(get: { current }, set: { kind in
-                if kind != current { save(kind.map { OverlayAnimationChange(kind: $0) }) }
+            // A text card from before has a soft fade of its own, which is kept until something else is chosen.
+            Picker(name, selection: Binding(get: { current?.rawValue ?? (isSoft ? "soft" : "") }, set: { picked in
+                guard picked != current?.rawValue ?? (isSoft ? "soft" : "") else { return }
+                save(picked.isEmpty ? nil : OverlayAnimationChange(kind: OverlayAnimationKind(rawValue: picked)))
             })) {
-                Text("None").tag(OverlayAnimationKind?.none)
+                Text("None").tag("")
+                if isSoft { Text("Soft").tag("soft") }
                 Divider()
-                ForEach(OverlayAnimationKind.known, id: \.self) { Text($0.title).tag(OverlayAnimationKind?.some($0)) }
-                if let current, !current.isKnown { Text(current.title).tag(OverlayAnimationKind?.some(current)) }
+                ForEach(OverlayAnimationKind.known, id: \.self) { Text($0.title).tag($0.rawValue) }
+                if let current, !current.isKnown { Text(current.title).tag(current.rawValue) }
             }
             .labelsHidden().controlSize(.small).fixedSize()
             .help(end == .in ? "How it comes in" : "How it goes out")

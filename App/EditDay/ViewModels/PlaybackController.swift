@@ -45,6 +45,13 @@ final class PlaybackController {
         item?.resteady(steady)
         redrawIfPaused()
     }
+    /// Shows `pictures` in place of what those overlays look like in the edit, also in the next one, until it is told otherwise.
+    func show(live pictures: [String: LivePicture]) {
+        live = pictures
+        item?.show(live: pictures)
+        redrawIfPaused()
+    }
+    @ObservationIgnored private var live: [String: LivePicture] = [:]
     /// Copies of the frames shown, for the scopes.
     func tapFrames(_ send: (@Sendable (FrameTap.Frame) -> Void)?) {
         item?.tapFrames(send)
@@ -180,6 +187,7 @@ final class PlaybackController {
         target = min(max(target, 0), new.duration)
         dropTrim()
         resetSeeks()
+        new.show(live: live)
         player.replaceCurrentItem(with: new.playerItem)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(

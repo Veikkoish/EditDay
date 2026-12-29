@@ -14,6 +14,21 @@
       "maximum": 400,
       "default": 96
     },
+    "width": {
+      "type": "number",
+      "title": "Width",
+      "minimum": 10,
+      "maximum": 100
+    },
+    "align": {
+      "type": "string",
+      "title": "Alignment",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
     "position": {
       "type": "string",
       "title": "Position",

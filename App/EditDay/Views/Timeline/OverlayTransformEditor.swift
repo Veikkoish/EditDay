@@ -12,23 +12,27 @@ struct OverlayTransformEditor: View {
 
     var body: some View {
         if let context = model.overlayContext(id: cutaway.id) {
-            let value = draft ?? context.transform
+            let isText = TextCard.isCard(cutaway), saved = draft ?? context.transform
+            // 0 % is the middle of the picture, also for a text card from before, whose box is not in the middle.
+            let offset = isText ? TextCard.offset(cutaway, scale: saved.scale, inputs: model.content.inputs) : 0
+            let value = saved.moved(by: offset), home = isText ? OverlayTransform(scale: saved.scale) : OverlayTransform()
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Position").font(.callout.weight(.semibold))
                     Spacer()
                     Button("Reset") {
-                        model.editOverlayTransform(OverlayTransform(), id: cutaway.id, context: context, base: model.base)
+                        model.editOverlayTransform(home.moved(by: -offset), id: cutaway.id, context: context, base: model.base)
                     }
                     .controlSize(.small)
-                    .disabled(value.isIdentity || (!context.keys.isEmpty && context.localTime == nil))
+                    .disabled(value == home || (!context.keys.isEmpty && context.localTime == nil))
                 }
-                TransformSliders(value: value, still: still, change: { key, newValue in
+                TransformSliders(value: value, still: still, hasSize: !isText, hasRotation: true, change: { key, newValue in
                     if base == nil { base = model.base; editing = context; model.playback.pause() }
-                    var next = draft ?? value
-                    next[keyPath: key] = newValue
+                    var next = draft ?? saved
+                    next[keyPath: key] = key == \.x ? newValue - offset : newValue
                     draft = next
-                }, end: finish) { place(value, context) }
+                    model.textCards.draft(cutaway.id, transform: next)
+                }, end: finish) { place(saved, context) }
                     .disabled(!context.keys.isEmpty && context.localTime == nil)
                 KeyframeControls(times: context.times, now: model.playback.time, grid: context.editing.grid,
                     canInsert: context.localTime != nil, interpolation: context.index.map { context.keys[$0].interpolation },
@@ -45,9 +49,9 @@ struct OverlayTransformEditor: View {
         }
     }
 
-    /// Top, middle or bottom, for graphics small enough to have a place.
+    /// Top, middle or bottom, for upright graphics small enough to have a place.
     @ViewBuilder private func place(_ value: OverlayTransform, _ context: OverlayKeyContext) -> some View {
-        if cutaway.placement.side == nil, let box = model.content.editing.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
+        if cutaway.placement.side == nil, value.rotation == 0, let box = model.content.editing.cutaways.first(where: { $0.id == cutaway.id })?.placement.box, GraphicFootprint.canPlace(box, value) {
             let edges = GraphicFootprint.edges(model.content.inputs.project.format)
             let now = Place(rawValue: GraphicFootprint.place(box, value, edges: edges)?.rawValue ?? "") ?? .other
             HStack(spacing: 8) {
@@ -69,7 +73,8 @@ struct OverlayTransformEditor: View {
     private func finish() {
         defer { draft = nil; base = nil; editing = nil }
         guard let draft, let base, let editing else { return }
-        model.editOverlayTransform(draft, id: cutaway.id, context: editing, base: base)
+        let id = cutaway.id
+        model.editOverlayTransform(draft, id: id, context: editing, base: base) { model.textCards.endDraft(id, saved: $0) }
     }
 
     private func toggle(_ context: OverlayKeyContext) {
@@ -81,5 +86,14 @@ struct OverlayTransformEditor: View {
         } else {
             model.insertOverlayKeyframe(id: cutaway.id)
         }
+    }
+}
+
+private extension OverlayTransform {
+    func moved(by dx: Double) -> OverlayTransform {
+        var out = self
+        // Without this, adding and taking away an offset leaves a last digit.
+        if dx != 0 { out.x = ((x + dx) * 1e9).rounded() / 1e9 }
+        return out
     }
 }

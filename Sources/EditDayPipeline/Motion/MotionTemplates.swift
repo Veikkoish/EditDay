@@ -25,17 +25,20 @@ public struct MotionTemplateInfo: Codable, Sendable, Equatable {
 /// Template lookup and params validation. The schema subset understood here: `type`, `required`, `properties`,
 /// `additionalProperties: false`, `items` and `enum`; other keywords are ignored (`MotionSettings` knows some more).
 enum MotionTemplates {
+    /// Pages that draw some cards of another template (`MotionSpec.page`).
+    static let innerPages: Set<String> = [TextCard.boxPage]
+
     static func list(in directory: URL?) -> [MotionTemplateInfo] {
         guard let directory,
               let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
-        return names.filter { $0.hasSuffix(".html") && !$0.hasPrefix(".") }.sorted().map { file in
+        return names.filter { $0.hasSuffix(".html") && !$0.hasPrefix(".") && !innerPages.contains(String($0.dropLast(5))) }.sorted().map { file in
             let name = String(file.dropLast(5))
             return MotionTemplateInfo(name: name, schema: try? schema(for: name, in: directory))
         }
     }
 
-    static func page(for name: String, in directory: URL?) throws(PipelineError) -> URL {
-        guard let directory, !name.isEmpty, !name.contains("/"), !name.contains("..") else {
+    static func page(for name: String, in directory: URL?, inner: Bool = false) throws(PipelineError) -> URL {
+        guard let directory, !name.isEmpty, inner || !innerPages.contains(name), !name.contains("/"), !name.contains("..") else {
             throw .user("unknown template '\(name)'")
         }
         let url = directory.appendingPathComponent("\(name).html")

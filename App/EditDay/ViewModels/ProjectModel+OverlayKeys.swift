@@ -26,26 +26,29 @@ extension ProjectModel {
             fallback: cutaway.transform.flatMap { $0.isValid ? $0 : nil } ?? OverlayTransform())
     }
 
-    func saveOverlayKeys(_ keys: [OverlayKeyframe], id: String, base: EditBase) {
+    func saveOverlayKeys(_ keys: [OverlayKeyframe], id: String, base: EditBase, finished: ((Bool) -> Void)? = nil) {
         Task {
-            _ = await commit { session throws(PipelineError) in
+            let ok = await commit { session throws(PipelineError) in
                 try await session.setOverlayKeyframes(id: id, keys: keys, expected: base)
             }
+            finished?(ok)
         }
     }
 
     /// Both canvas handles and Inspector controls use this edit path.
-    func editOverlayTransform(_ transform: OverlayTransform, id: String, context: OverlayKeyContext, base: EditBase) {
-        guard transform.isValid else { return }
+    func editOverlayTransform(_ transform: OverlayTransform, id: String, context: OverlayKeyContext, base: EditBase,
+                              finished: ((Bool) -> Void)? = nil) {
+        guard transform.isValid else { finished?(false); return }
         if context.keys.isEmpty {
             Task {
-                _ = await commit { session throws(PipelineError) in
+                let ok = await commit { session throws(PipelineError) in
                     try await session.setOverlayTransform(id: id, transform: transform, expected: base)
                 }
+                finished?(ok)
             }
         } else if let time = context.localTime {
-            saveOverlayKeys(context.editing.setting(transform, at: time, keys: context.keys), id: id, base: base)
-        }
+            saveOverlayKeys(context.editing.setting(transform, at: time, keys: context.keys), id: id, base: base, finished: finished)
+        } else { finished?(false) }
     }
 
     func insertOverlayKeyframe(id: String) {

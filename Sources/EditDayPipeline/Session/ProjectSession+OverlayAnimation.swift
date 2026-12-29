@@ -10,7 +10,10 @@ extension ProjectSession {
         return try await edit(command: "overlay-animation", expected: expected) { project, _ throws(PipelineError) in
             let index = try Self.cutawayIndex(id, in: project), old = project.cutaways[index][animation: end]
             let next = change.map { $0.applied(to: old) }
-            guard next != old else { throw .user("The animation is like that already.") }
+            // None is none, also for a text card from before, which has a soft fade of its own.
+            let hardens = next == nil && old == nil && TextCard.hasSoftEnd(project.cutaways[index], end)
+            guard next != old || hardens else { throw .user("The animation is like that already.") }
+            if next == nil { TextCard.setPlain(&project.cutaways[index], end) }
             project.cutaways[index][animation: end] = next
             return "Overlay \(id): \(end.rawValue) \(next?.summary(end) ?? "without animation")"
         }

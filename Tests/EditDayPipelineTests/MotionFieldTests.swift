@@ -60,8 +60,8 @@ import Testing
             MotionField.all(schema: try #require(templates.first { $0.name == name }?.schema), values: [:])
         }
         #expect(MotionField.quick(try fields("timeline")).map(\.name) == ["title", "lineColor", "lineWidth"])
-        #expect(MotionField.quick(try fields("text-card")).map(\.name) == ["text", "color", "size"])
-        #expect(try fields("text-card").filter { $0.group == .linesAndText }.map(\.name).sorted() == ["box", "font", "position", "size"])
+        #expect(MotionField.quick(try fields("text-card")).map(\.name) == ["text", "color", "size", "align"])
+        #expect(try fields("text-card").filter { $0.group == .linesAndText }.map(\.name).sorted() == ["align", "box", "font", "position", "size", "width"])
         #expect(MotionField.quick([]).isEmpty)
     }
 }

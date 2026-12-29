@@ -73,21 +73,20 @@ extension AgentEdits {
         }
     }
 
-    /// `keys`: `[{time, x, y, scale, opacity, interpolation}]`; an empty list removes the animation.
+    /// `keys`: `[{time, x, y, scale, opacity, rotation, interpolation}]`; an empty list removes the animation. A V1 clip takes only a zoom.
     public func keyframes(_ id: String, keys: JSONValue) async throws(PipelineError) -> AgentEditResult {
         guard let list = keys.arrayValue else { throw .user("keys must be a JSON list") }
+        if id.hasPrefix("V1:") { return try await zoom(id, keys: list) }
         return try await perform { o throws(PipelineError) in
             let clip = try AgentTime.overlay(id, o.content)
             var out: [OverlayKeyframe] = []
             for item in list {
-                let f = try Self.fields(item, ["time", "x", "y", "scale", "opacity", "interpolation"])
+                let f = try Self.fields(item, ["time", "x", "y", "scale", "opacity", "rotation", "interpolation"])
                 let transform = OverlayTransform(x: try Self.number(f, "x") ?? 0, y: try Self.number(f, "y") ?? 0,
-                                                 scale: try Self.number(f, "scale") ?? 1, opacity: try Self.number(f, "opacity") ?? 1)
-                guard transform.isValid else { throw .user("Invalid key: x/y -2…2, scale 0.1…4, opacity 0…1") }
-                guard let interpolation = KeyframeInterpolation(rawValue: try Self.string(f, "interpolation") ?? "smooth") else {
-                    throw .user("interpolation is smooth, linear or hold")
-                }
-                out.append(OverlayKeyframe(time: try Self.time(f["time"], in: clip), transform: transform, interpolation: interpolation))
+                                                 scale: try Self.number(f, "scale") ?? 1, opacity: try Self.number(f, "opacity") ?? 1,
+                                                 rotation: try Self.number(f, "rotation") ?? 0)
+                guard transform.isValid else { throw .user("Invalid key: x/y -2…2, scale 0.1…4, opacity 0…1, rotation -360…360") }
+                out.append(OverlayKeyframe(time: try Self.time(f["time"], in: clip), transform: transform, interpolation: try Self.interpolation(f)))
             }
             let saved = try await o.session.setOverlayKeyframes(id: id, keys: out, expected: o.base)
             return (saved, id, out.isEmpty ? "cleared the keyframes on \(id)" : "\(counted(out.count, "keyframe")) on \(id)")
@@ -109,17 +108,24 @@ extension AgentEdits {
         return url
     }
 
-    private static func fields(_ item: JSONValue, _ known: Set<String>) throws(PipelineError) -> [String: JSONValue] {
+    static func fields(_ item: JSONValue, _ known: Set<String>) throws(PipelineError) -> [String: JSONValue] {
         guard let fields = item.objectValue else { throw .user("Expected a list of objects") }
         if let odd = fields.keys.sorted().first(where: { !known.contains($0) }) { throw .user("Unknown field: " + odd) }
         return fields
     }
 
     /// Nil when it was not given. A number in quotes is refused: it would silently count as the default.
-    private static func number(_ fields: [String: JSONValue], _ key: String) throws(PipelineError) -> Double? {
+    static func number(_ fields: [String: JSONValue], _ key: String) throws(PipelineError) -> Double? {
         guard let value = fields[key], value != .null else { return nil }
         guard let number = value.doubleValue else { throw .user("\(key) must be a number") }
         return number
+    }
+
+    static func interpolation(_ fields: [String: JSONValue]) throws(PipelineError) -> KeyframeInterpolation {
+        guard let value = KeyframeInterpolation(rawValue: try string(fields, "interpolation") ?? "smooth") else {
+            throw .user("interpolation is smooth, linear or hold")
+        }
+        return value
     }
 
     private static func string(_ fields: [String: JSONValue], _ key: String) throws(PipelineError) -> String? {
@@ -132,7 +138,7 @@ extension AgentEdits {
         try AgentTime.local(time(value), in: clip)
     }
 
-    private static func time(_ value: JSONValue?) throws(PipelineError) -> Double {
+    static func time(_ value: JSONValue?) throws(PipelineError) -> Double {
         guard let time = value?.doubleValue else { throw .user("Missing time (timeline seconds)") }
         return time
     }

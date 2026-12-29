@@ -50,10 +50,11 @@ struct MarksCommand: AsyncParsableCommand {
 }
 
 struct KeyframesCommand: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "keyframes", abstract: "Animate an overlay's position, scale and opacity.")
+    static let configuration = CommandConfiguration(commandName: "keyframes", abstract: "Animate an overlay's position, scale, opacity and rotation, or zoom a V1 clip.",
+        discussion: "A V1 clip (V1:c3) takes time, scale (1–4, about the middle of the picture) and interpolation. For an even zoom: linear.")
     @OptionGroup var options: EditOptions
-    @Argument(help: "Overlay id.") var id: String
-    @Option(help: "JSON (or @file): [{time (timeline seconds), x, y, scale, opacity, interpolation: smooth|linear|hold}].") var keys: String?
+    @Argument(help: "Clip id: an overlay, or V1:c3.") var id: String
+    @Option(help: "JSON (or @file): [{time (timeline seconds), x, y, scale, opacity, rotation, interpolation: smooth|linear|hold}].") var keys: String?
     @Flag(help: "Remove the animation.") var clear = false
 
     func validate() throws {

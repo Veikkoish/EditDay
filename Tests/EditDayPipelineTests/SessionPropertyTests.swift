@@ -47,8 +47,8 @@ import Testing
         case 7: if let overlay { _ = try await session.applyPrecision(.moveGraphic(overlay.id, startFrame: frame, lane: overlay.lane), base: base) }
         case 8: if let overlay { _ = try await session.applyPrecision(.split(.graphic(overlay.id), Int((overlay.outputStart + overlay.duration / 2) * fps)), base: base) }
         case 9: if let overlay {
-            let copy = try await session.copyOverlays(ids: [overlay.id])
-            _ = try await session.pasteOverlays(copy, at: Double(frame) / fps, expected: base)
+            let copy = try await session.copy([.graphic(overlay.id)])
+            _ = try await session.paste(copy, at: Double(frame) / fps, expected: base)
         }
         case 10: if let overlay { _ = try await session.removeCutaway(id: overlay.id, expected: base) }
         default: if let entry { _ = try await session.applyPrecision(.delete(.picture(entry.cutID)), base: base) }

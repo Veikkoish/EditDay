@@ -39,8 +39,45 @@ extension ProjectSession {
                             expected: EditBase) async throws(PipelineError) -> (snapshot: ProjectSnapshot, id: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw .user("Type the text first.") }
-        return try await placeMotion(preset.params(text: clean), length: 3, at: time, command: "text-add",
+        let params = await TextCard.fitted(TextCard.fresh(preset.params(text: clean), inputs: content.inputs), inputs: content.inputs, projectDir: directory)
+        return try await placeMotion(params, length: 3, at: time, command: "text-add",
                                      what: "text card", title: "\"\(clean.prefix(40))\"", expected: expected)
+    }
+
+    /// Changes the values of a text card and moves it by `x` and `y` (canvas fractions), with all its position keyframes, as one undo step.
+    @discardableResult
+    public func setTextBox(id: String, params: JSONValue, movedBy x: Double, _ y: Double = 0, expected: EditBase) async throws(PipelineError) -> ProjectSnapshot {
+        let dir = directory
+        return try await edit(command: "text-box", expected: expected) { project, content throws(PipelineError) in
+            let i = try Self.cutawayIndex(id, in: project)
+            var card = project.cutaways[i]
+            guard TextCard.isCard(card) else { throw .user("\(id) is not a text card") }
+            card.params = params
+            if x != 0 || y != 0 {
+                if card.transformKeyframes?.isEmpty == false {
+                    card.transformKeyframes = card.transformKeyframes?.map { key in
+                        var key = key
+                        key.transform.x += x
+                        key.transform.y += y
+                        return key
+                    }
+                } else {
+                    var transform = card.transform ?? OverlayTransform()
+                    transform.x += x
+                    transform.y += y
+                    card.transform = transform.isIdentity ? nil : transform
+                }
+                guard ([card.transform].compactMap(\.self) + (card.transformKeyframes ?? []).map(\.transform)).allSatisfy(\.isValid) else {
+                    throw .user(PictureLimits.transform)
+                }
+            }
+            var inputs = content.inputs
+            inputs.project = project
+            _ = try MotionPieces.resolve(card, inputs: inputs, projectDir: dir, templates: MotionRenderers.templatesDirectory,
+                                         backend: MotionRenderers.defaultBackend)
+            project.cutaways[i] = card
+            return "text box of \(id)"
+        }
     }
 
     /// Adds an animated graphic from a template with sample content at `time`, on the first free graphics track.

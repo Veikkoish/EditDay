@@ -118,6 +118,7 @@ final class ProjectModel {
     let stabilizer = StabilizeModel()
     let voiceEnhancer = VoiceModel()
     let framing = FramingModel()
+    let textCards = TextCardModel()
     let blender = BlenderPanelModel()
     let agents: AgentTabs
     /// Lives here so results survive switching tabs.
@@ -154,10 +155,12 @@ final class ProjectModel {
         model.stabilizer.project = model
         model.voiceEnhancer.project = model
         model.framing.project = model
+        model.textCards.project = model
         model.agents.project = model
         model.playback.installed = { [weak model] in
             model?.color.previewReplaced()
             model?.stabilizer.previewReplaced()
+            model?.textCards.previewReplaced()
         }
         model.timeline.contentChanged(state.content)
         model.activity = await session.activity
@@ -199,6 +202,7 @@ final class ProjectModel {
         stabilizer.close()
         voiceEnhancer.close()
         framing.close()
+        textCards.close()
         agents.close()
         images.close()
         blender.cancelFrame()
@@ -267,6 +271,7 @@ final class ProjectModel {
             return playback.releasePlayhead()
         }
         timeline.contentChanged(new)
+        textCards.contentChanged()
         color.contentChanged()
         if new.differsOnlyInCover(from: old) { return playback.releasePlayhead() }
         // New colours are drawn into the running preview; nothing else about the edit moved.

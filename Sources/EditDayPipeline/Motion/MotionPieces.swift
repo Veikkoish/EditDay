@@ -41,7 +41,7 @@ public enum MotionPieces {
         let duration = (length * fps).rounded() / fps
 
         let template = params["template"]?.stringValue, html = params["html"]?.stringValue
-        let page: URL
+        var page: URL
         switch (template, html) {
         case (let name?, nil): page = try MotionTemplates.page(for: name, in: templates)
         case (nil, let path?): page = try bespokePage(path, projectDir: projectDir)
@@ -79,15 +79,25 @@ public enum MotionPieces {
         var box = SafeArea.motionBox(in: split, captionPlacement: inputs.captionPlacement, style: inputs.drawnStyle, zones: inputs.zones)
         // A page that places everything itself was made for this size.
         if let own = cutaway.ownSize { (size, box) = ((own.width, own.height), .full) }
-        if template == "text-card" { values = textCardValues(values, shape: project.format.aspect) }
+        let isCard = template == TextCard.template, isBox = isCard && TextCard.hasOwnBox(params)
+        if isCard { values = textCardValues(values, shape: project.format.aspect) }
+        if isBox {
+            values = TextCard.pageValues(values, params: params, safeBox: box)
+            page = try MotionTemplates.page(for: TextCard.boxPage, in: templates, inner: true)
+        }
 
         var spec = MotionSpec(template: template, htmlPath: html, values: values, cues: cues, safeBox: box,
                               backdrop: backdrop, width: size.0, height: size.1,
                               fps: fps, duration: duration)
+        if isBox { spec.page = TextCard.boxPage }
         // The card's own fade would hide most of an in or out animation. With a backdrop the fade stays, for the backdrop.
-        if template == "text-card", backdrop == .none {
-            if cutaway.animateIn?.isDrawn == true { spec.skipStart = textCardFade }
-            if cutaway.animateOut?.isDrawn == true { spec.skipEnd = textCardFade }
+        // Without an animation it stays only on cards from before "None" meant none.
+        if isCard {
+            func skips(_ end: OverlayEnd) -> Bool {
+                cutaway[animation: end]?.isDrawn == true ? backdrop == .none : TextCard.isPlain(params, end)
+            }
+            if skips(.in) { spec.skipStart = textCardFade }
+            if skips(.out) { spec.skipEnd = textCardFade }
         }
         spec.scale = scale
         var renderSpec = spec

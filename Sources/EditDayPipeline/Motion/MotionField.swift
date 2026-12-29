@@ -39,14 +39,14 @@ public struct MotionField: Equatable, Sendable {
     public enum Group: Sendable { case colors, linesAndText, own }
     public var group: Group {
         if isColor { return .colors }
-        return ["lineWidth", "size", "font", "position", "box"].contains(name) ? .linesAndText : .own
+        return ["lineWidth", "size", "width", "align", "font", "position", "box"].contains(name) ? .linesAndText : .own
     }
 
-    /// The few settings worth having beside the timeline: what it says, its main color and its line or text size.
+    /// The few settings worth having beside the timeline: what it says, its main color, its line or text size and, for text, its alignment.
     public static func quick(_ fields: [MotionField]) -> [MotionField] {
         func first(_ names: [String]) -> MotionField? { names.lazy.compactMap { name in fields.first { $0.name == name } }.first }
         let words = fields.first { $0.group == .own && $0.kind == .string && $0.options.isEmpty }
-        return [words, first(["lineColor", "color"]), first(["lineWidth", "size"])].compactMap(\.self)
+        return [words, first(["lineColor", "color"]), first(["lineWidth", "size"]), first(["align"])].compactMap(\.self)
     }
 
     public var range: ClosedRange<Double>? {

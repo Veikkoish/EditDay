@@ -63,4 +63,25 @@ struct OverlayTransformRenderTests {
         }
         #expect(abs(grey(.rest, backdrop: true) - 128) <= 2)
     }
+
+    @Test func rotationIsClockwiseAboutThePivot() {
+        let canvas = CGSize(width: 40, height: 80), box = CGRect(origin: .zero, size: canvas)
+        // A bar from the middle up to the top edge.
+        let bar = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 18, y: 40, width: 4, height: 16))
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        func red(_ t: OverlayTransform, _ pivot: OverlayPivot?, _ x: Int, _ y: Int) -> Bool {
+            var bytes = [UInt8](repeating: 0, count: 4)
+            let image = EditDayCompositor.transformedOverlay(bar, box: box, transform: t, canvas: canvas, pivot: pivot)
+                .composited(over: CIImage(color: .black).cropped(to: box))
+            context.render(image, toBitmap: &bytes, rowBytes: 4, bounds: CGRect(x: x, y: y, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+            return bytes[0] > 200
+        }
+        let quarter = OverlayTransform(rotation: 90)
+        #expect(red(quarter, nil, 32, 40) && !red(quarter, nil, 8, 40) && !red(quarter, nil, 20, 52), "Up turns to the right")
+        #expect(red(OverlayTransform(rotation: -90), nil, 8, 40))
+        // About the top of the bar (20 % down from the top is y 64 here, 30 % is 56): it hangs to the left.
+        #expect(red(quarter, OverlayPivot(x: 0.5, y: 0.3, aspect: 0.5), 10, 56))
+        // Moved first, then turned about the moved pivot.
+        #expect(red(OverlayTransform(y: 0.25, rotation: 90), nil, 32, 20))
+    }
 }

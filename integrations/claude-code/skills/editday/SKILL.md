@@ -79,7 +79,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday transition set <V1:c3…\|--all> --kind dissolve\|dip\|slide\|zoom\|whip [--seconds S] [--color #…] [--direction up]` | Into that clip from the one before. Only when asked: plain cuts are the default. `list` shows the joins, `remove` goes back to a cut. Timing and sound do not change. |
 | `eday freeze at S \| end V1:c3 [--seconds 2]` | Hold the picture shown at S, or a clip's last one. Only when asked. Silent, later clips move along. `set V1:c5 --seconds 3`, `remove V1:c5`. |
 | `eday ramp set <V1:c3…> --preset ease-in\|ease-out\|slow-middle\|fast-middle` | Speed that changes smoothly inside a clip. Only when asked. Own points for one clip: `--points 4:1,5:0.5` (timeline second:times the clip's speed, 0.25–8). Later clips move along. `remove V1:c3`. |
-| `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale and opacity. |
+| `eday keyframes <id> --keys JSON \| --clear` | Animate position, scale, opacity and rotation. On a V1 clip (`V1:c3`) a zoom: `time`, `scale` 1–4 and `interpolation` (`linear` = even speed). Zoom the main footage there; never stack a copy of it on V2. |
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday audio duck [ids] [--by 12\|--off]` | Music goes down under speech and follows later edits. Only when music and speech overlap and the user wants the music under the voice. For another shape: `eday audio volume <id> 0=-20 4.5=0` (timeline seconds=dB). `eday audio voice <id> on` marks an imported voice-over. |
 | `eday audio enhance [--amount 50] [--off]` | Clearer, more even speech for every voice, as loud as before. Only when asked ("the voice sounds dull/uneven"). |
@@ -215,8 +215,8 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 
 `eday set` keys (times are timeline seconds, several per command, one undo step):
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
-  fractions), `scale` 0.1–4, `opacity` 0–1, `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
-  `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default.
+  fractions), `scale` 0.1–4, `opacity` 0–1, `rotation` (clockwise degrees, −360–360), `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
+  `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default. On a text card `none` also removes the short soft fade that older cards have.
   `placement` (`full`, `top`, `bottom`), `share`, `gap`: as `eday split`.
 - V1 clips (`V1:c3`): `x`/`y`, `scale`, `opacity`, `fadeIn`/`fadeOut` as above (from and to black; the sound does not fade, and a
   transition at the same end is drawn instead). `rotation`: clockwise degrees, `90` for a sideways recording, `1.5` to level one;
@@ -225,6 +225,7 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 - V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
   `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.
+  Text cards: `values.width=60` (box width, percent of the picture; rewraps, never resizes), `values.align=left|center|right`, `values.size`. In new cards `x=0` is the middle of the picture.
 - Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `name`, `color` (#RRGGBB), `shape`, `grow`, `x`, `y`, `w`, `h`,
   `draw`, `start`, `until`.
 

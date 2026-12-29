@@ -83,6 +83,9 @@ extension PrecisionPicture {
         guard own.placement.side == nil else {
             throw Failure("This clip is half of a split screen. Show it on the whole picture before moving it to V1.")
         }
+        guard own.transform.map({ $0.rotation == 0 }) != false else {
+            throw Failure("Set this clip's rotation to 0 before moving it to V1. There, Angle and Turn do that.")
+        }
         let grid = FrameGrid(fps: project.format.fps)
         let start = max(0, grid.seconds(frame)), end = start + item.duration
         let sourceIn = item.assetIn + item.mediaOffset

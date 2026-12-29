@@ -3,6 +3,7 @@ import SwiftUI
 enum ShortcutAction: String, CaseIterable {
     case playPause, reverse, pause, forward, stepBack, stepForward
     case split, freeze, delete, join, trimStart, trimEnd, hide, restoreWords, duplicate
+    case cut, copy, paste
     case selectAll, extendSelection
     case snap, zoomIn, zoomOut, fit, zoomSelection
     case undo, redo, export, shortcutSheet, toggleLibrary
@@ -39,6 +40,10 @@ enum Shortcuts {
         .init(action: .split, group: .editing, title: "Split at Playhead", keys: "⌘B",
               equivalent: .init("b", modifiers: .command)),
         .init(action: .freeze, group: .editing, title: "Freeze Frame at Playhead", keys: "F"),
+        // No key equivalents: in a text field these keys are for the text.
+        .init(action: .cut, group: .editing, title: "Cut Clips", keys: "⌘X"),
+        .init(action: .copy, group: .editing, title: "Copy Clips", keys: "⌘C"),
+        .init(action: .paste, group: .editing, title: "Paste at Playhead", keys: "⌘V"),
         .init(action: .delete, group: .editing, title: "Delete Selection", keys: "⌫"),
         .init(action: .join, group: .editing, title: "Join Selected Pictures", keys: "⌘J",
               equivalent: .init("j", modifiers: .command)),
@@ -121,6 +126,9 @@ enum Shortcuts {
         case .freeze: timeline.freezeFrame()
         case .delete: timeline.deleteSelection()
         case .join: timeline.joinPictures()
+        case .cut: timeline.cutSelection()
+        case .copy: timeline.copySelection()
+        case .paste: timeline.paste()
         case .duplicate: timeline.duplicateSelection()
         case .selectAll:
             // Text fields keep the standard Select All; otherwise it selects the focused lane.
@@ -165,6 +173,8 @@ enum Shortcuts {
         case .split, .trimStart, .trimEnd, .delete: return timeline.drag == nil && !project.content.map.entries.isEmpty
         case .freeze: return timeline.canFreeze
         case .join: return timeline.pictureIDs.count > 1
+        case .cut, .copy: return timeline.drag == nil && timeline.canCopy
+        case .paste: return timeline.drag == nil && timeline.canPaste
         case .duplicate: return timeline.drag == nil && timeline.duplicableGraphic != nil
         case .selectAll: return timeline.drag == nil && !project.content.map.entries.isEmpty
         case .extendSelection: return false

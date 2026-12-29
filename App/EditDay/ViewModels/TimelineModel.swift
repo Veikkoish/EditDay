@@ -189,15 +189,17 @@ final class TimelineModel {
     // MARK: - Commits
 
     /// Runs one strict edit. `prepare` names a motion cutaway to render into the cache once the edit has landed.
-    func commit(prepare: String? = nil, after: (() -> Void)? = nil,
+    /// `finished` is always called, with whether it was saved.
+    func commit(prepare: String? = nil, after: (() -> Void)? = nil, finished: ((Bool) -> Void)? = nil,
                 _ operation: @escaping @Sendable (ProjectSession) async throws(PipelineError) -> ProjectSnapshot) {
-        guard let project else { return }
-        guard !committing else { project.statusLine = "Still saving the previous edit"; return }
+        guard let project else { finished?(false); return }
+        guard !committing else { project.statusLine = "Still saving the previous edit"; finished?(false); return }
         committing = true
         Task {
             let ok = await project.commit(operation)
             committing = false
             if ok { after?() } else { project.playback.endTrim() }
+            finished?(ok)
             if ok, let prepare { render(id: prepare) }
         }
     }
@@ -335,9 +337,9 @@ final class TimelineModel {
         swap(id, file: url, base: base)
     }
 
-    func setParams(_ id: String, _ params: JSONValue, base: EditBase) {
+    func setParams(_ id: String, _ params: JSONValue, base: EditBase, finished: ((Bool) -> Void)? = nil) {
         let motion = blocks.first { $0.id == id }?.cutaway.kind == .motion
-        commit(prepare: motion ? id : nil) { s throws(PipelineError) in
+        commit(prepare: motion ? id : nil, finished: finished) { s throws(PipelineError) in
             try await s.setCutawayParams(id: id, params: params, expected: base)
         }
     }

@@ -62,7 +62,7 @@ import Testing
         await #expect(throws: PipelineError.self) { try await set("V1:nope", "x=0.1") }
     }
 
-    @Test func anOverlayTakesNoRotation() async throws {
+    @Test func anOverlayIsNotMirrored() async throws {
         let f = try TransitionTests.fixture()
         defer { withExtendedLifetime(f) {} }
         try f.store.mutate(command: "test") { p in
@@ -70,7 +70,7 @@ import Testing
             return "photo"
         }
         do {
-            _ = try await AgentEdits(projectDir: f.dir).set("g1", [AgentField("rotation=90")])
+            _ = try await AgentEdits(projectDir: f.dir).set("g1", [AgentField("flipX=on")])
             Issue.record("taken")
         } catch { #expect("\(error)".contains("V1 clips only")) }
     }

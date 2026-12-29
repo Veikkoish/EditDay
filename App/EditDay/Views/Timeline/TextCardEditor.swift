@@ -92,9 +92,9 @@ struct TextCardEditor: View {
         let params = params
         defer { if renderToken == token { rendering = false } }
         do {
-            try await Task.sleep(for: .milliseconds(650))
+            try await Task.sleep(for: .milliseconds(50))
             let image = try await TextCardPreview.image(cutaway: edit.cutaway, params: params,
-                inputs: model.content.inputs, projectDir: model.directory)
+                inputs: model.content.inputs, projectDir: model.directory, with: model.textCards.still)
             guard !Task.isCancelled, renderToken == token else { return }
             preview = image
         } catch {

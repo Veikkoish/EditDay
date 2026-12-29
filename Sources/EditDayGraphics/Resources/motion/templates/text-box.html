@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- EditDay: the page behind "text-card" for cards with a width, an alignment or the centered place (ADR 0062). Not a template of its own:
+     text-card.html draws the cards made before and must not change, because its bytes are part of their cache names.
+     Values: those of text-card, plus width (percent of the picture), align (left | center | right) and, from the host, boxCenter (fraction of the
+     picture) and legacyFit (boolean: keep the size text-card.html would have shrunk this text to). The size never follows the width. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #page { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #wrap { position: absolute; display: flex; }
+  #card { display: inline-block; flex: none; max-width: 100%; box-sizing: border-box; white-space: pre-wrap;
+          overflow-wrap: anywhere; font-family: ui-rounded; font-weight: 600; line-height: 1.12;
+          -webkit-text-stroke: 0.09em #111; paint-order: stroke fill; }
+  #card.box { background: rgba(10, 10, 12, .72); border-radius: .35em; padding: .3em .5em; -webkit-text-stroke: 0; }
+</style></head><body><div id="bg"></div><div id="page"><div id="wrap"><div id="card"></div></div></div><script>
+const H = window.edHost || {}, V = H.values || {};
+const W = H.width || 1080, HT = H.height || 1920, D = H.duration || 3, BD = H.backdrop || 'none';
+const S = H.safeBox || { x: .07 * W, y: .135 * HT, w: .69 * W, h: .5 * HT };
+// The system font spaces its letters by the size it is drawn at, so a sharper export would break lines elsewhere. The text is laid out as
+// in a normal render (zoom 0.5: one pixel per pixel on a Retina Mac), whatever the zoom is, and enlarged afterwards.
+const K = .5 / (H.zoom || .5);
+if (K !== 1) document.getElementById('page').style.transform = `scale(${1 / K})`;
+const clamp = x => Math.min(1, Math.max(0, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2; };
+const text = typeof V.text === 'string' && V.text.length ? V.text : 'Text';
+const pos = ['top', 'center', 'lower-third'].includes(V.position) ? V.position : 'center';
+const align = ['left', 'right'].includes(V.align) ? V.align : 'center';
+let size = (typeof V.size === 'number' && V.size >= 8 ? Math.min(V.size, 400) : 96) * W / 1080 * K;
+const wrap = document.getElementById('wrap'), card = document.getElementById('card'), bg = document.getElementById('bg');
+card.textContent = text;
+switch (V.font) {
+  case 'sans': card.style.fontFamily = '-apple-system, Helvetica, sans-serif'; break;
+  case 'serif': card.style.fontFamily = 'Georgia, serif'; break;
+  case 'mono': card.style.fontFamily = 'ui-monospace, Menlo, monospace'; break;
+  default: card.style.fontFamily = 'ui-rounded, sans-serif';
+}
+card.style.color = typeof V.color === 'string' && V.color ? V.color : '#fff';
+if (V.box === true) card.classList.add('box');
+bg.style.background = BD === 'solid' ? '#111214' : BD === 'scrim' ? '#000' : 'transparent';
+card.style.fontSize = size + 'px';
+if (V.legacyFit === true) {
+  // As text-card.html: in the whole safe box, whatever the width is now.
+  wrap.style.width = S.w * K + 'px';
+  for (let i = 0; i < 40 && size > 12 * K && card.getBoundingClientRect().height > S.h; i++) {
+    size = Math.max(12 * K, size * .93); card.style.fontSize = size + 'px';
+  }
+}
+const width = typeof V.width === 'number' && V.width > 0 ? V.width / 100 * W : S.w;
+const center = typeof V.boxCenter === 'number' ? V.boxCenter * W : S.x + S.w / 2;
+card.style.textAlign = align;
+Object.assign(wrap.style, { left: (center - width / 2) * K + 'px', width: width * K + 'px', top: S.y * K + 'px', height: S.h * K + 'px',
+  justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
+  alignItems: pos === 'top' ? 'flex-start' : pos === 'center' ? 'center' : 'flex-end' });
+window.ed = { duration: D, fps: H.fps || 30, width: W, height: HT, render(t) {
+  const env = ease(t / .3) * ease((D - t) / .3);
+  card.style.opacity = env;
+  card.style.transform = `translateY(${(1 - env) * 0.25 * size}px)`;
+  bg.style.opacity = BD === 'solid' ? env : BD === 'scrim' ? .65 * env : 0;
+} };
+</script></body></html>

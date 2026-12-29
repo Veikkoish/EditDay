@@ -38,6 +38,7 @@ public final class PreviewItem {
     deinit {
         LiveGrades.remove(layers.renderID)
         LiveSteady.remove(layers.renderID)
+        LivePictures.remove(layers.renderID)
         FrameTap.remove(layers.renderID)
         DrawnFrames.remove(layers.renderID)
     }
@@ -49,6 +50,9 @@ public final class PreviewItem {
     @MainActor public func resteady(_ steady: SteadySet?) {
         if let steady { LiveSteady.set(steady, for: layers.renderID) } else { LiveSteady.remove(layers.renderID) }
     }
+
+    /// Shows `pictures` in place of what those overlays look like in the edit, from the next frame on, like `regrade`.
+    @MainActor public func show(live pictures: [String: LivePicture]) { LivePictures.set(pictures, for: layers.renderID) }
 
     /// A paused player only draws again for a video composition it has not seen.
     @MainActor public func redraw() {

@@ -5,7 +5,7 @@ extension AgentField {
     /// What `eday set` takes for the picture of a V1 clip; those that overlays have too mean the same there.
     static let mainKeys = ["x", "y", "scale", "opacity", "fadeIn", "fadeOut", "rotation", "flipX", "flipY", "fit", "blur", "hidden"]
     /// Those only a V1 clip has.
-    static let mainOnly: Set<String> = ["rotation", "flipX", "flipY", "fit", "blur"]
+    static let mainOnly: Set<String> = ["flipX", "flipY", "fit", "blur"]
 
     /// `fields` as one change of V1 clip `id`, whose blur is `blur` now.
     static func pictureChange(_ fields: [AgentField], on id: String, blur: Double? = nil) throws(PipelineError) -> ClipPictureChange {

@@ -24,7 +24,7 @@ public struct AgentField: Sendable, Equatable {
         }
     }
 
-    static let clipKeys = ["name", "start", "end", "duration", "in", "lane", "x", "y", "scale", "opacity",
+    static let clipKeys = ["name", "start", "end", "duration", "in", "lane", "x", "y", "scale", "opacity", "rotation",
                            "fadeIn", "fadeOut", "animateIn", "animateOut", "hidden", "sound", "backdrop", "placement", "share", "gap"]
     private static let timing: Set<String> = ["start", "end", "duration", "in"]
     private static let markTiming: Set<String> = ["start", "until"]
@@ -126,12 +126,17 @@ public struct AgentField: Sendable, Equatable {
             case "y": transform.y = try field.number()
             case "scale": transform.scale = try field.number()
             case "opacity": transform.opacity = try field.number()
+            case "rotation": transform.rotation = try field.number()
             case "fadeIn": fades.fadeIn = try field.number()
             case "fadeOut": fades.fadeOut = try field.number()
             case "animateIn", "animateOut":
                 let end = field.key == "animateIn" ? OverlayEnd.in : .out, old = project.cutaways[index][animation: end]
-                project.cutaways[index][animation: end] = ["none", "off", ""].contains(field.value.lowercased()) ? nil
-                    : try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
+                if ["none", "off", ""].contains(field.value.lowercased()) {
+                    project.cutaways[index][animation: end] = nil
+                    TextCard.setPlain(&project.cutaways[index], end)
+                } else {
+                    project.cutaways[index][animation: end] = try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
+                }
             case "hidden": project.cutaways[index].hidden = try field.isOn() ? true : nil
             case "sound":
                 guard let on = flag(field.value) else { throw .user("sound must be on or off") }
@@ -147,7 +152,7 @@ public struct AgentField: Sendable, Equatable {
                 params["backdrop"] = .string(field.value)
                 project.cutaways[index].params = .object(params)
             case let key where mainOnly.contains(key):
-                throw .user("\(key) works on V1 clips only; a photo or video overlay is turned with the rotation of eday camera")
+                throw .user("\(key) works on V1 clips only; an overlay has rotation")
             default: throw .user("unknown key '\(field.key)' (keys: \(clipKeys.joined(separator: ", ")), values.<setting>, <mark>.<field>)")
             }
         }

@@ -53,7 +53,7 @@ public struct FittedPictures: Sendable, Equatable {
 
 /// What a place and fades can be, for overlays and V1 clips alike.
 enum PictureLimits {
-    static let transform = "x/y must be -2…2, scale 0.1…4, opacity 0…1"
+    static let transform = "x/y must be -2…2, scale 0.1…4, opacity 0…1, rotation -360…360"
     static let fades = "fades must be 0…10 seconds"
     static let split = "share must be 0.2…0.8, gap 0…0.05"
     static let blur = "blur must be off or 0.1…1"

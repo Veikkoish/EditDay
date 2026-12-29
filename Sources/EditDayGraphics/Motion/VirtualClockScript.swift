@@ -85,11 +85,12 @@ enum VirtualClockScript {
     """#
 
     /// `window.edHost` for the page (page contract, `Resources/motion/templates/README.md`).
-    static func host(_ h: PageHost) -> String {
+    /// `zoom`: how much the web view enlarges the page. The system font spaces its letters by the size after that.
+    static func host(_ h: PageHost, zoom: Double = 1) -> String {
         "window.edHost = Object.freeze({values: \(h.valuesJSON), cues: \(h.cuesJSON), "
             + "safeBox: Object.freeze({x: \(h.safeBox.minX), y: \(h.safeBox.minY), w: \(h.safeBox.width), h: \(h.safeBox.height)}), "
             + "width: \(h.width), height: \(h.height), fps: \(h.fps), duration: \(h.duration), "
-            + "backdrop: '\(h.backdrop.rawValue)'});"
+            + "backdrop: '\(h.backdrop.rawValue)', zoom: \(zoom)});"
     }
 }
 

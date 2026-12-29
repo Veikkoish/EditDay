@@ -1,6 +1,6 @@
 import AppKit
 
-/// Single-key editing shortcuts (space, J/K/L, H, N, Z, ?, ⌫, ⌘V, ⇧⌘R). Events pass through untouched while a text field
+/// Single-key editing shortcuts (space, J/K/L, H, N, Z, ?, ⌫, ⌘X, ⌘C, ⌘V, ⇧⌘R). Events pass through untouched while a text field
 /// is being edited or a sheet/alert is up, so they never steal typing.
 @MainActor
 final class KeyMonitor {
@@ -26,6 +26,11 @@ final class KeyMonitor {
         NSApp.keyWindow?.firstResponder is NSText
     }
 
+    /// Text that can be selected but not edited, as in the agent's answers.
+    private static func hasSelectedText(_ window: NSWindow) -> Bool {
+        window.firstResponder?.validRequestor(forSendType: .string, returnType: nil) != nil
+    }
+
     private static func handle(_ event: NSEvent, app: AppModel) -> Bool {
         guard let window = event.window, window === NSApp.mainWindow,
               window.attachedSheet == nil, NSApp.modalWindow == nil,
@@ -33,14 +38,14 @@ final class KeyMonitor {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if flags == .command, key == "v" {
-            if let timeline = app.project?.timeline, timeline.canPasteOverlays {
-                if !event.isARepeat { timeline.pasteOverlays() }
+            if let timeline = app.project?.timeline, timeline.canPaste {
+                if !event.isARepeat { timeline.paste() }
                 return true
             }
             return app.pasteFiles()
         }
-        if flags == .command, key == "c", let timeline = app.project?.timeline, timeline.canCopyOverlays {
-            if !event.isARepeat { timeline.copyOverlays() }
+        if flags == .command, key == "c" || key == "x", !hasSelectedText(window), let timeline = app.project?.timeline, timeline.canCopy {
+            if !event.isARepeat { key == "c" ? timeline.copySelection() : timeline.cutSelection() }
             return true
         }
         if key == "?", flags.subtracting(.shift).isEmpty {

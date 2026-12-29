@@ -76,8 +76,8 @@ import Testing
         let f = try Self.fixture { ($0.animateIn, $0.animateOut) = (OverlayAnimation(.slide), OverlayAnimation(.pop)) }
         defer { withExtendedLifetime(f) {} }
         let session = try await ProjectSession.open(f.dir, watch: false)
-        let copied = try await session.copyOverlays(ids: ["k1"])
-        _ = try await session.pasteOverlays(copied, at: 0, lane: 1, expected: EditBase(await session.snapshot))
+        let copied = try await session.copy([.graphic("k1")])
+        _ = try await session.paste(copied, at: 0, lane: 1, expected: EditBase(await session.snapshot))
         try await session.applyPrecision(.duplicateGraphic("k1", startFrame: 90), base: EditBase(await session.snapshot))
         let all = await session.snapshot.project.cutaways
         #expect(all.count == 3 && all.allSatisfy { $0.animateIn?.kind == .slide && $0.animateOut?.kind == .pop })

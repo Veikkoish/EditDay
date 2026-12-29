@@ -75,7 +75,7 @@ public struct OverlayKeyframe: Codable, Sendable, Equatable, TimedKeyframe {
         KeyframeCurve.sample(at: time, keys: keys, value: { $0.transform }, blend: { a, b, t in
             func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * t }
             return OverlayTransform(x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale),
-                                    opacity: mix(a.opacity, b.opacity))
+                                    opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation))
         }) ?? fallback
     }
 }

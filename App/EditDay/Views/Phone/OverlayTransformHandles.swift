@@ -7,10 +7,11 @@ struct OverlayTransformHandles: View {
     let model: ProjectModel
     let cutaway: Cutaway
     let box: NormalizedRect
+    let pivot: OverlayPivot
     @State private var editing: OverlayKeyContext?
 
     var body: some View {
-        TransformHandles(model: model, box: box, current: model.overlayContext(id: cutaway.id)?.transform ?? OverlayTransform(),
+        TransformHandles(model: model, box: box, pivot: pivot, current: model.overlayContext(id: cutaway.id)?.transform ?? OverlayTransform(),
                          help: "Drag to move this overlay. Drag its lower-right handle to resize.", begin: {
             editing = model.overlayContext(id: cutaway.id)
             if model.timeline.selected != .graphic(cutaway.id) { model.timeline.selected = .graphic(cutaway.id) }
@@ -41,6 +42,7 @@ struct ClipTransformHandles: View {
 private struct TransformHandles: View {
     let model: ProjectModel
     let box: NormalizedRect
+    var pivot = OverlayPivot()
     let current: OverlayTransform
     let help: String
     var begin: () -> Void = {}
@@ -61,6 +63,7 @@ private struct TransformHandles: View {
                         .highPriorityGesture(scaleGesture(size: size))
                 }
                 .frame(width: max(4, box.width * size.width * draft.scale), height: max(4, box.height * size.height * draft.scale))
+                .rotationEffect(.degrees(draft.rotation), anchor: UnitPoint(x: pivot.x, y: pivot.y))
                 .position(x: (box.x + box.width / 2 + draft.x) * size.width,
                           y: (box.y + box.height / 2 + draft.y) * size.height)
                 .gesture(moveGesture(size: size))
@@ -91,8 +94,9 @@ private struct TransformHandles: View {
         DragGesture(minimumDistance: 2, coordinateSpace: .named("overlayTransformCanvas"))
             .onChanged { value in
                 let original = started()
-                let delta = (value.translation.width / max(1, box.width * size.width)
-                             + value.translation.height / max(1, box.height * size.height))
+                let moved = value.translation.turned(by: -original.rotation)
+                let delta = (moved.width / max(1, box.width * size.width)
+                             + moved.height / max(1, box.height * size.height))
                 draft = original
                 draft.scale = min(4, max(0.1, original.scale + delta))
             }
@@ -104,5 +108,13 @@ private struct TransformHandles: View {
         let transform = draft
         draft = start
         if transform != start { commit(transform, base) }
+    }
+}
+
+extension CGSize {
+    /// Clockwise on the screen. With the overlay's own angle, negated, a drag is told along the overlay's sides.
+    func turned(by degrees: Double) -> CGSize {
+        let turned = CGPoint(x: width, y: height).applying(CGAffineTransform(rotationAngle: degrees * .pi / 180))
+        return CGSize(width: turned.x, height: turned.y)
     }
 }

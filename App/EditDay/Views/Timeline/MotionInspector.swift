@@ -97,7 +97,7 @@ struct MotionInspector: View {
                     // Keep only the values the new template knows.
                     let known = templates.first { $0.name == picked }?.schema?["properties"]?.objectValue ?? [:]
                     next["values"] = .object((params["values"]?.objectValue ?? [:]).filter { known[$0.key] != nil })
-                    model.timeline.setParams(cutaway.id, .object(next), base: model.base)
+                    model.timeline.setParams(cutaway.id, TextCard.fresh(.object(next), inputs: model.content.inputs), base: model.base)
                 }) {
                     ForEach(names.contains(template) ? names : names + [template], id: \.self) { Text(Self.title($0)).tag($0) }
                 }
@@ -113,7 +113,21 @@ struct MotionInspector: View {
     private func fields(_ template: String?, params: [String: JSONValue]) -> [MotionField] {
         let still = still ? try? MotionSettings.schema(params: cutaway.params, projectDir: model.directory) : nil
         let schema = template.map { name in templates.first { $0.name == name }?.schema } ?? pageSettings ?? still
-        return MotionField.all(schema: schema, values: params["values"]?.objectValue ?? [:])
+        let fields = MotionField.all(schema: schema, values: params["values"]?.objectValue ?? [:])
+        guard TextCard.isCard(cutaway) else { return fields }
+        return fields.map { field in
+            var field = field
+            switch field.name {
+            case "size":
+                // The one size of a text: as it is seen, with what the overlay's saved size makes of it.
+                let scale = TextCard.scale(cutaway)
+                field.value = .number(TextCard.shownSize(cutaway))
+                (field.minimum, field.maximum) = (TextCard.sizes.lowerBound * scale, TextCard.sizes.upperBound * scale)
+            case "width" where !field.isSet: field.value = .number(TextCard.box(cutaway, inputs: model.content.inputs).width * 100)
+            default: break
+            }
+            return field
+        }
     }
 }
 
@@ -141,13 +155,14 @@ struct MotionValueField: View {
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                 Spacer()
+            } else if field.name == "align", field.options.contains("center") {
+                MotionAlignmentField(field: field) { write(.string($0), base: model.base) }
             } else if !field.options.isEmpty {
                 MotionOptionPicker(field: field) { write($0.map { .string($0) }, base: model.base) }
             } else if field.isColor {
                 MotionColorField(field: field) { write($0.map { .string($0) }, base: model.base) }
             } else if let range = field.range {
-                MotionSliderField(field: field, range: range,
-                                  began: { base = model.base }) { write($0.map { .number($0) }, base: base ?? model.base) }
+                slider(range)
             } else if field.kind == .number || field.kind == .integer {
                 MotionStepperField(field: field) { write($0.map { .number($0) }, base: model.base) }
             } else {
@@ -173,12 +188,30 @@ struct MotionValueField: View {
         write(field.parse(draft), base: started)
     }
 
+    private var isCard: Bool { TextCard.isCard(cutaway) }
+
+    private func slider(_ range: ClosedRange<Double>) -> some View {
+        let drag: ((Double?) -> Void)? = isCard ? { draft($0) } : nil
+        return MotionSliderField(field: field, range: range, began: {
+            base = model.base
+            if isCard { model.playback.pause() }
+        }, drag: drag) { write($0.map { JSONValue.number($0) }, base: base ?? model.base) }
+    }
+
+    private func params(_ value: JSONValue?) -> JSONValue {
+        var value = value
+        if isCard, field.name == "size", let shown = value?.doubleValue { value = .number(TextCard.size(shown: shown, cutaway)) }
+        return TextCard.setting(cutaway.params, field.name, value)
+    }
+
+    /// The preview follows the slider.
+    private func draft(_ value: Double?) {
+        if let value { model.textCards.draft(cutaway.id, params: params(.number(value))) } else { model.textCards.endDraft(cutaway.id, saved: false) }
+    }
+
     private func write(_ value: JSONValue?, base: EditBase) {
-        var params = cutaway.params?.objectValue ?? [:]
-        var values = params["values"]?.objectValue ?? [:]
-        values[field.name] = value
-        params["values"] = .object(values)
-        model.timeline.setParams(cutaway.id, .object(params), base: base)
+        let id = cutaway.id
+        model.timeline.setParams(id, params(value), base: base) { model.textCards.endDraft(id, saved: $0) }
     }
 }
 

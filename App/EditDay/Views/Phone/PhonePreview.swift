@@ -111,7 +111,8 @@ struct PhonePreview: View {
         }
         if layer == nil, let cut = placedClip(at: time) { return { _ in AnyView(ClipTransformHandles(model: model, cut: cut).id("V1:" + cut.id)) } }
         guard let layer, let clip = clips.first(where: { $0.id == layer.id }) else { return nil }
-        return { _ in AnyView(OverlayTransformHandles(model: model, cutaway: clip, box: layer.placement.box).id(clip.id)) }
+        if TextCard.isCard(clip) { return { _ in AnyView(TextBoxHandles(model: model, cutaway: clip, page: layer.placement.box, pivot: layer.pivot ?? OverlayPivot()).id(clip.id)) } }
+        return { _ in AnyView(OverlayTransformHandles(model: model, cutaway: clip, box: layer.placement.box, pivot: layer.pivot ?? OverlayPivot()).id(clip.id)) }
     }
 
     /// The selected V1 clip, when it was given a place. One that fills the canvas gets no handles: a careless drag would move it. In a

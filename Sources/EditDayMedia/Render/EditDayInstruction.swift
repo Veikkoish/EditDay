@@ -50,6 +50,7 @@ struct CutawayLayer: Sendable, Equatable {
     var pushDuration: Double? = nil
     var transform: OverlayTransform? = nil
     var transformKeyframes: [OverlayKeyframe] = []
+    var pivot: OverlayPivot? = nil
     var fades: ClipFades? = nil
     var inOut = OverlayMotion()
     /// The picture's edge is a backdrop, which stays over the whole canvas while the rest moves.
@@ -94,8 +95,9 @@ struct CutawayLayer: Sendable, Equatable {
     /// What the in and out animations add. They count from the ends of the overlay as shown, like the fades.
     func look(at time: CMTime) -> OverlayLook {
         guard inOut.isDrawn else { return .rest }
+        let now = transform(at: time)
         return inOut.look(at: (time - start).seconds, duration: (end - start).seconds,
-                          resting: GraphicFootprint.rect(box, transform(at: time)), in: split?.overlay ?? .full)
+                          resting: GraphicFootprint.bounds(GraphicFootprint.rect(box, now), of: box, now, pivot: pivot), in: split?.overlay ?? .full)
     }
 
     /// Slow push: 1.00 → 1.04 over the cutaway (1 when there is no motion).

@@ -44,7 +44,7 @@ struct HiddenEditTests {
         let copied = try await apply(.duplicateGraphic("h", startFrame: 150), session)
         #expect(copied.cutaways.count { $0.hidden == true } == 3)
         #expect(await session.content.timeline.cutaways.map(\.id) == ["s"])
-        #expect(try await session.copyOverlays(ids: ["h"]).overlays.count == 1)
+        #expect(try await session.copy([.graphic("h")]).overlays.count == 1)
         try await session.placeOverlay(id: "h", start: 0, duration: 1, expected: EditBase(await session.snapshot))
         #expect(try h(await session.snapshot.project).manualRange == 0...1)
         #expect(try h(await apply(.moveGraphic("h", startFrame: 0, lane: 1), session)).hidden == true)
@@ -75,8 +75,8 @@ struct HiddenEditTests {
         await #expect(throws: PipelineError.self) {
             try await session.placeOverlay(id: "s", start: 1.5, expected: EditBase(await session.snapshot))
         }
-        let copy = try await session.copyOverlays(ids: ["s"])
-        await #expect(throws: PipelineError.self) { try await session.pasteOverlays(copy, at: 1.5, expected: EditBase(await session.snapshot)) }
+        let copy = try await session.copy([.graphic("s")])
+        await #expect(throws: PipelineError.self) { try await session.paste(copy, at: 1.5, lane: 0, expected: EditBase(await session.snapshot)) }
         #expect(try await apply(.duplicateGraphic("s", startFrame: 45), session).cutaways.first { $0.id != "h" && $0.id != "s" }?.lane == 1)
         try await session.undo()
         let made = try await session.addGraphic(GraphicStarter.all[0], at: 1.2, expected: EditBase(await session.snapshot))

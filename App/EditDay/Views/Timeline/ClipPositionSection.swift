@@ -18,16 +18,32 @@ extension ProjectModel {
 struct TransformSliders<Middle: View>: View {
     let value: OverlayTransform
     var still = false
+    /// Off for text, which has a size of its own.
+    var hasSize = true
+    /// Off for V1 clips, which are turned with Angle and Turn and go on filling the frame.
+    var hasRotation = false
     let change: (WritableKeyPath<OverlayTransform, Double>, Double) -> Void
     let end: () -> Void
     @ViewBuilder var middle: Middle
 
     var body: some View {
-        slider("Size", \.scale, 0.1...4)
+        if hasSize { slider("Size", \.scale, 0.1...4) }
         slider("Opacity", \.opacity, 0...1)
         middle
         slider("Horizontal", \.x, -2...2)
         slider("Vertical", \.y, -2...2)
+        if hasRotation {
+            InspectorSlider(title: "Rotation", value: value.rotation, range: -180...180,
+                            text: "\(value.rotation.formatted(.number.precision(.fractionLength(0...1))))°", still: still, labelWidth: 64,
+                            change: { change(\.rotation, Self.snapped($0)) }, end: end)
+                .help("Turns it clockwise. It catches at every 45°.")
+        }
+    }
+
+    /// Whole degrees, and upright, level and diagonal are easy to hit.
+    private static func snapped(_ degrees: Double) -> Double {
+        let near = (degrees / 45).rounded() * 45
+        return abs(degrees - near) < 3 ? near : degrees.rounded()
     }
 
     private func slider(_ title: String, _ key: WritableKeyPath<OverlayTransform, Double>, _ range: ClosedRange<Double>) -> some View {

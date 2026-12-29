@@ -18,6 +18,22 @@ struct MotionOptionPicker: View {
     }
 }
 
+/// Left, center and right, as in a text editor.
+struct MotionAlignmentField: View {
+    let field: MotionField
+    let set: (String) -> Void
+
+    var body: some View {
+        let now = field.text.isEmpty ? "center" : field.text
+        HStack(spacing: 0) {
+            ForEach(["left", "center", "right"], id: \.self) { side in
+                ToolbarButton("text.align\(side)", help: "Align \(side)", active: now == side) { if now != side { set(side) } }
+            }
+            Spacer()
+        }
+    }
+}
+
 /// Colour well for a CSS-colour string. Picking commits one edit shortly after the last change.
 struct MotionColorField: View {
     let field: MotionField
@@ -66,17 +82,20 @@ struct MotionColorField: View {
     }
 }
 
-/// Slider for a number with a schema range; one edit on release.
+/// Slider for a number with a schema range; one edit on release. `drag` gets every value on the way there, and nil when it ends where it began.
 struct MotionSliderField: View {
     let field: MotionField
     let range: ClosedRange<Double>
     let began: () -> Void
+    var drag: ((Double?) -> Void)?
     let set: (Double?) -> Void
     @State private var value = 0.0
+    @State private var dragging = false
 
     var body: some View {
         HStack(spacing: 8) {
             Slider(value: $value, in: range) { editing in
+                dragging = editing
                 if editing { began() } else { commit() }
             }
             .controlSize(.small)
@@ -84,12 +103,14 @@ struct MotionSliderField: View {
                 .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
         }
         .onAppear { value = field.value?.doubleValue ?? (range.lowerBound + range.upperBound) / 2 }
-        .onChange(of: field.value) { _, new in if let new = new?.doubleValue { value = new } }
+        .onChange(of: field.value) { _, new in if !dragging, let new = new?.doubleValue { value = new } }
+        .onChange(of: value) { if dragging { drag?(next) } }
     }
 
+    private var next: Double { field.kind == .integer ? value.rounded() : value.rounded(toPlaces: 1) }
+
     private func commit() {
-        let next = field.kind == .integer ? value.rounded() : value.rounded(toPlaces: 1)
-        if next != field.value?.doubleValue { set(next) }
+        if next != field.value?.doubleValue { set(next) } else { drag?(nil) }
     }
 }
 

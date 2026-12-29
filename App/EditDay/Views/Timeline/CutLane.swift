@@ -147,6 +147,12 @@ struct ClipMenu: View {
     private var group: Bool { timeline.selection.count > 1 && timeline.selection.contains(target) }
 
     var body: some View {
+        if case .caption = target {} else {
+            Button("Cut  ⌘X") { if !group { timeline.select(target) }; timeline.cutSelection() }.disabled(timeline.isLocked(target))
+            Button("Copy  ⌘C") { if !group { timeline.select(target) }; timeline.copySelection() }
+            Button("Paste at Playhead  ⌘V") { timeline.paste() }.disabled(!timeline.canPaste)
+            Divider()
+        }
         if case .picture(let id) = target, timeline.pictureIDs.contains(id), timeline.pictureIDs.count > 1 {
             Button("Join Selected Clips  ⌘J") { timeline.joinPictures() }
         }
@@ -166,8 +172,6 @@ struct ClipMenu: View {
             .disabled(timeline.isLocked(target))
         }
         if case .graphic(let id) = target {
-            Button("Copy Overlays  ⌘C") { if !group { timeline.select(target) }; timeline.copyOverlays() }
-            Button("Paste Overlays  ⌘V") { timeline.pasteOverlays() }.disabled(!timeline.canPasteOverlays)
             Button("Duplicate  ⌘D") { timeline.select(target); timeline.duplicateSelection() }
             Menu("Move to Track") {
                 ForEach(timeline.cutawayLanes, id: \.self) { lane in
