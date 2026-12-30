@@ -79,7 +79,8 @@ public enum MotionPieces {
         var box = SafeArea.motionBox(in: split, captionPlacement: inputs.captionPlacement, style: inputs.drawnStyle, zones: inputs.zones)
         // A page that places everything itself was made for this size.
         if let own = cutaway.ownSize { (size, box) = ((own.width, own.height), .full) }
-        let isCard = template == TextCard.template, isBox = isCard && TextCard.hasOwnBox(params)
+        let isCard = template == TextCard.template, typing = TextCard.typing(cutaway, duration: duration)
+        let isBox = isCard && (typing != nil || TextCard.hasOwnBox(params))
         if isCard { values = textCardValues(values, shape: project.format.aspect) }
         if isBox {
             values = TextCard.pageValues(values, params: params, safeBox: box)
@@ -98,6 +99,12 @@ public enum MotionPieces {
             }
             if skips(.in) { spec.skipStart = textCardFade }
             if skips(.out) { spec.skipEnd = textCardFade }
+            if let typing, var all = spec.values.objectValue {
+                // In the page's own time, which begins before the movie when its fade is left out.
+                all[MotionSpec.typeStart] = .number(typing.start + (spec.skipStart ?? 0))
+                all[MotionSpec.typeSeconds] = .number(typing.seconds)
+                spec.values = .object(all)
+            }
         }
         spec.scale = scale
         var renderSpec = spec

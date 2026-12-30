@@ -61,7 +61,23 @@ import Testing
         }
         #expect(MotionField.quick(try fields("timeline")).map(\.name) == ["title", "lineColor", "lineWidth"])
         #expect(MotionField.quick(try fields("text-card")).map(\.name) == ["text", "color", "size", "align"])
-        #expect(try fields("text-card").filter { $0.group == .linesAndText }.map(\.name).sorted() == ["align", "box", "font", "position", "size", "width"])
+        #expect(try fields("text-card").filter { $0.group == .linesAndText }.map(\.name).sorted() == ["align", "font", "position", "size", "width"])
         #expect(MotionField.quick([]).isEmpty)
+        #expect(MotionField.behindText(try fields("timeline")).isEmpty)
+    }
+
+    /// Everything a preset sets can be changed, and what has no effect now is not shown.
+    @Test func theBackgroundAndTheOutlineOfATextAreSettings() throws {
+        let schema = MotionPipeline().templates().first { $0.name == "text-card" }?.schema
+        func shown(_ values: [String: JSONValue]) -> [String] { MotionField.behindText(MotionField.all(schema: schema, values: values)).map(\.name) }
+        #expect(shown(["box": false, "outlineWidth": 0]) == ["box", "outlineWidth"])
+        #expect(shown(["box": false, "outlineWidth": 9]) == ["box", "outlineWidth", "outlineColor"])
+        #expect(shown(["box": true, "outlineWidth": 0]) == ["box", "boxColor", "boxOpacity", "boxRadius", "boxPadding", "outlineWidth"])
+        #expect(shown(["box": true, "outlineWidth": 5]) == TextCard.look)
+        let known = Set(MotionField.all(schema: schema, values: [:]).map(\.name))
+        for preset in TextCardPreset.all {
+            let set = try #require(preset.params(text: "a")["values"]?.objectValue)
+            #expect(known.isSuperset(of: set.keys), "\(preset.name)")
+        }
     }
 }

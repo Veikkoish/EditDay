@@ -3,7 +3,7 @@
 A motion piece is one self-contained HTML page. `WebKitMotionRenderer` renders it offscreen, frame by frame, into
 HEVC with premultiplied alpha at the project's size and fps. Templates live here as `<name>.html` plus
 `<name>.params.schema.json`. Bespoke pages live in a project's `assets/motion/src/`.
-`text-box.html` has no schema of its own: it draws the text cards with a width, an alignment or the centered place, and
+`text-box.html` has no schema of its own: it draws the text cards with a width, an alignment, the centered place or a background or outline of their own, and
 `text-card.html` the older ones. Do not change `text-card.html`: its bytes are in the cache names (ADR 0062).
 
 ## What the host provides

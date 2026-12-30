@@ -113,7 +113,7 @@ import Testing
     }
 
     /// Frames 30…89 show the photo; 0.4 s = 12 frames at each end. The video is hidden, so only the photo is red.
-    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.known) func startMiddleRestAndEnd(_ kind: OverlayAnimationKind) async throws {
+    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.moving) func startMiddleRestAndEnd(_ kind: OverlayAnimationKind) async throws {
         let f = try Self.fixture(video: true) { $0.transform = OverlayTransform(scale: 0.5) }
         defer { withExtendedLifetime(f) {} }
         let session = try await ProjectSession.open(f.dir, watch: false)
@@ -140,12 +140,12 @@ import Testing
             #expect(ReverseClipsTests.difference(plain[2], moving[2]) > 0.3 && ReverseClipsTests.difference(plain[6], moving[6]) > 0.3)
         case .scale:
             #expect(shares[1].share == 0 && abs(shares[2].share - 0.25 * 0.495) < 0.01 && abs(shares[6].share - 0.25 * 0.495) < 0.01, "\(shares)")
-        case .unknown: break
+        case .type, .unknown: break
         }
     }
 
     /// Together with everything else that is set on an overlay, and past the limits of a transform.
-    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.known) func goesWithTheOtherSettings(_ kind: OverlayAnimationKind) async throws {
+    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.moving) func goesWithTheOtherSettings(_ kind: OverlayAnimationKind) async throws {
         func still(_ frame: Double, _ change: @escaping (inout Cutaway) -> Void) async throws -> CGImage {
             let f = try Self.fixture(video: true, change)
             defer { withExtendedLifetime(f) {} }
@@ -169,7 +169,7 @@ import Testing
     }
 
     /// The still (`eday frame`), the player and the exported file show the same picture at the same time.
-    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.known) func previewStillAndExportAgree(_ kind: OverlayAnimationKind) async throws {
+    @Test(.enabled(if: hasFFmpeg), arguments: OverlayAnimationKind.moving) func previewStillAndExportAgree(_ kind: OverlayAnimationKind) async throws {
         let f = try Self.fixture(video: true) { ($0.animateIn, $0.animateOut) = (OverlayAnimation(kind, seconds: 0.4), OverlayAnimation(kind, seconds: 0.4)) }
         defer { withExtendedLifetime(f) {} }
         let session = try await ProjectSession.open(f.dir, watch: false), content = await session.content

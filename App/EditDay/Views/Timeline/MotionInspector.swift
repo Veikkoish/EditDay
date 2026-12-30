@@ -30,6 +30,7 @@ struct MotionInspector: View {
             status
             if quick {
                 rows(MotionField.quick(fields))
+                rows(MotionField.behindText(fields))
             } else {
                 heading("Colors")
                 rows(fields.filter { $0.group == .colors })
@@ -37,6 +38,9 @@ struct MotionInspector: View {
                 let shared = fields.filter { $0.group == .linesAndText }
                 if !shared.isEmpty { heading("Lines and text") }
                 rows(shared)
+                let behind = MotionField.behindText(fields)
+                if !behind.isEmpty { heading("Background and outline") }
+                rows(behind)
                 heading("Only in this graphic")
                 if let template { templatePicker(template, params: params) }
                 rows(fields.filter { $0.group == .own })
@@ -124,6 +128,7 @@ struct MotionInspector: View {
                 field.value = .number(TextCard.shownSize(cutaway))
                 (field.minimum, field.maximum) = (TextCard.sizes.lowerBound * scale, TextCard.sizes.upperBound * scale)
             case "width" where !field.isSet: field.value = .number(TextCard.box(cutaway, inputs: model.content.inputs).width * 100)
+            case "outlineWidth" where !field.isSet: field.value = .number(TextCard.outlineWidth(cutaway.params?["values"]))
             default: break
             }
             return field

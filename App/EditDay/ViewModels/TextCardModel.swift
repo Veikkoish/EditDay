@@ -67,6 +67,19 @@ final class TextCardModel {
         var shown = Set(pictures.keys)
         if case .graphic(let id) = project?.timeline.selected, ids.contains(id) { shown.insert(id) }
         shown.forEach(refresh)
+        cards.filter { $0.animateIn?.kind == .type }.forEach(renderTyping)
+    }
+
+    /// Trimming a typed text changes when its letters come, so its movie is made again.
+    private func renderTyping(_ card: Cutaway) {
+        guard let project else { return }
+        let inputs = project.content.inputs, dir = project.directory
+        Task { [weak project] in
+            let draft = await Task.detached { try? TextCardPreview.draft(cutaway: card, inputs: inputs, projectDir: dir) }.value
+            guard let project, draft?.isRendered == false, !project.timeline.rendering.contains(card.id),
+                  project.content.inputs.project.cutaways.contains(card) else { return }
+            project.timeline.render(id: card.id)
+        }
     }
 
     /// The preview plays the current edit now.

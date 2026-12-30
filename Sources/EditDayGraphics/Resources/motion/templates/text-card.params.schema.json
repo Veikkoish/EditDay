@@ -46,7 +46,46 @@
     },
     "box": {
       "type": "boolean",
-      "title": "Box"
+      "title": "Background"
+    },
+    "boxColor": {
+      "type": "string",
+      "title": "Box color",
+      "format": "color",
+      "default": "#0A0A0C"
+    },
+    "boxOpacity": {
+      "type": "integer",
+      "title": "Box opacity",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 72
+    },
+    "boxRadius": {
+      "type": "integer",
+      "title": "Box corners",
+      "minimum": 0,
+      "maximum": 150,
+      "default": 35
+    },
+    "boxPadding": {
+      "type": "integer",
+      "title": "Box padding",
+      "minimum": 0,
+      "maximum": 200,
+      "default": 50
+    },
+    "outlineWidth": {
+      "type": "number",
+      "title": "Outline",
+      "minimum": 0,
+      "maximum": 40
+    },
+    "outlineColor": {
+      "type": "string",
+      "title": "Outline color",
+      "format": "color",
+      "default": "#111111"
     },
     "font": {
       "type": "string",

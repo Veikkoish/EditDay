@@ -60,7 +60,7 @@ private struct OverlayAnimationRow: View {
             }
             if let animation, animation.kind.isKnown {
                 let seconds = draft?.seconds ?? animation.seconds
-                InspectorSlider(title: "Length", value: seconds, range: OverlayAnimation.range,
+                InspectorSlider(title: "Length", value: seconds, range: animation.kind.range,
                                 text: "\(seconds.formatted(.number.precision(.fractionLength(1...2)))) s", still: still, labelWidth: 64,
                                 change: { draft = (($0 * 20).rounded() / 20, draft?.base ?? model.base) }, end: commitLength)
             }
@@ -82,7 +82,7 @@ private struct OverlayAnimationRow: View {
                 Text("None").tag("")
                 if isSoft { Text("Soft").tag("soft") }
                 Divider()
-                ForEach(OverlayAnimationKind.known, id: \.self) { Text($0.title).tag($0.rawValue) }
+                ForEach(OverlayAnimationKind.known.filter { TextCard.allows($0, end, on: cutaway) || $0 == current }, id: \.self) { Text($0.title).tag($0.rawValue) }
                 if let current, !current.isKnown { Text(current.title).tag(current.rawValue) }
             }
             .labelsHidden().controlSize(.small).fixedSize()

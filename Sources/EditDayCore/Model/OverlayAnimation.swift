@@ -9,9 +9,14 @@ public enum OverlayAnimationKind: OpenStringEnum {
     case pop
     /// Grows from nothing.
     case scale
+    /// Letter by letter. Only the text of a text card comes in like this: its page draws it (`TextCard.typing`), and the overlay itself
+    /// stays where it is.
+    case type
     case unknown(String)
 
-    public static let known: [OverlayAnimationKind] = [.slide, .pop, .scale]
+    /// Those that move the overlay.
+    public static let moving: [OverlayAnimationKind] = [.slide, .pop, .scale]
+    public static let known: [OverlayAnimationKind] = moving + [.type]
 
     public init(rawValue: String) { self = Self.known.first { $0.rawValue == rawValue } ?? .unknown(rawValue) }
 
@@ -20,19 +25,29 @@ public enum OverlayAnimationKind: OpenStringEnum {
         case .slide: "slide"
         case .pop: "pop"
         case .scale: "scale"
+        case .type: "type"
         case .unknown(let value): value
         }
     }
 
     public var isKnown: Bool { if case .unknown = self { false } else { true } }
     public var hasDirection: Bool { self == .slide }
-    public var defaultSeconds: Double { self == .pop ? 0.3 : 0.4 }
+    public var defaultSeconds: Double {
+        switch self {
+        case .pop: 0.3
+        case .type: 1.5
+        default: 0.4
+        }
+    }
+    /// Typing a sentence takes longer than any movement should.
+    public var range: ClosedRange<Double> { self == .type ? 0.1...8 : OverlayAnimation.range }
 
     public var title: String {
         switch self {
         case .slide: "Slide"
         case .pop: "Pop"
         case .scale: "Scale"
+        case .type: "Type"
         case .unknown(let value): value
         }
     }
@@ -54,6 +69,7 @@ public struct OverlayAnimation: Codable, Sendable, Equatable {
     public var direction: String?
     public var extras: [String: JSONValue]
 
+    /// How long a movement lasts; typing has its own (`OverlayAnimationKind.range`).
     public static let range = 0.1...2.0
 
     public init(_ kind: OverlayAnimationKind = .slide, seconds: Double? = nil, direction: TransitionDirection? = nil,
@@ -105,6 +121,7 @@ public struct OverlayAnimationChange: Sendable, Equatable {
             if out.seconds == out.kind.defaultSeconds { out.seconds = kind.defaultSeconds }
             out.kind = kind
             if !kind.hasDirection { out.direction = nil }
+            out.seconds = min(kind.range.upperBound, max(kind.range.lowerBound, out.seconds))
         }
         if let seconds { out.seconds = seconds }
         if let direction { out.direction = direction.rawValue }
@@ -149,7 +166,7 @@ public struct OverlayMotion: Equatable, Sendable {
     /// The lengths as drawn: when both do not fit in the clip, they share it in proportion.
     public func seconds(duration: Double) -> (in: Double, out: Double) {
         guard duration.isFinite, duration > 0 else { return (0, 0) }
-        func wanted(_ a: OverlayAnimation?) -> Double { a.flatMap { $0.isDrawn ? min($0.seconds, OverlayAnimation.range.upperBound) : nil } ?? 0 }
+        func wanted(_ a: OverlayAnimation?) -> Double { a.flatMap { $0.isDrawn ? min($0.seconds, $0.kind.range.upperBound) : nil } ?? 0 }
         let first = wanted(animateIn), last = wanted(animateOut), factor = min(1, duration / max(first + last, 1e-9))
         return (first * factor, last * factor)
     }
@@ -188,7 +205,7 @@ public struct OverlayMotion: Equatable, Sendable {
             let c = 1.70158, back = 1 - (c + 1) * away + c * (1 - x) * (1 - x)
             return OverlayLook(scale: popFrom + (1 - popFrom) * back, opacity: TransitionLook.ease(x / 0.5))
         case .scale: return OverlayLook(scale: 1 - away)
-        case .unknown: return .rest
+        case .type, .unknown: return .rest
         }
     }
 }

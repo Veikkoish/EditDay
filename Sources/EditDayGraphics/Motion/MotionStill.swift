@@ -44,6 +44,11 @@ public final class MotionStill {
         var spec = spec
         // Long enough for the page's own fades to be over in the middle.
         (spec.duration, spec.skipStart, spec.skipEnd, spec.scale) = (2, nil, nil, nil)
+        // At rest all of a typed text is there.
+        if var values = spec.values.objectValue, values.removeValue(forKey: MotionSpec.typeSeconds) != nil {
+            values[MotionSpec.typeStart] = nil
+            spec.values = .object(values)
+        }
         let page = try WebKitMotionRenderer().pageURL(spec), host = try PageHost(spec)
         let capture: WebFrameCapture
         if let kept = self.capture, !kept.terminated, size == (spec.width, spec.height) {

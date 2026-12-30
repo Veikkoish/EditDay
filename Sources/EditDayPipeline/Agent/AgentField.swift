@@ -135,7 +135,9 @@ public struct AgentField: Sendable, Equatable {
                     project.cutaways[index][animation: end] = nil
                     TextCard.setPlain(&project.cutaways[index], end)
                 } else {
-                    project.cutaways[index][animation: end] = try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
+                    let next = try OverlayAnimationChange(words: field.value, key: field.key, old: old).applied(to: old)
+                    try OverlayAnimationChange.check(next, end, on: project.cutaways[index])
+                    project.cutaways[index][animation: end] = next
                 }
             case "hidden": project.cutaways[index].hidden = try field.isOn() ? true : nil
             case "sound":

@@ -8,9 +8,12 @@ import Foundation
 /// - `centered`: the text box is centered on the picture instead of on the safe box.
 /// - `plainIn`, `plainOut`: without the card's own soft fade at that end, so that no animation means none.
 /// - `values.width` (percent of the picture) and `values.align`.
+/// - `look`: the background and the outline of the letters (ADR 0066).
 public enum TextCard {
     public static let template = "text-card"
     static let boxPage = "text-box"
+    /// The settings behind the letters, in the order shown. Without them a card has the look it always had.
+    static let look = ["box", "boxColor", "boxOpacity", "boxRadius", "boxPadding", "outlineWidth", "outlineColor"]
     public static let widths = 10.0...100.0
     public static let sizes = 8.0...400.0
 
@@ -20,7 +23,29 @@ public enum TextCard {
 
     /// Whether the page with a box of its own draws it.
     static func hasOwnBox(_ params: [String: JSONValue]) -> Bool {
-        params["centered"] == .bool(true) || params["values"]?["width"] != nil || params["values"]?["align"] != nil
+        let values = params["values"]?.objectValue ?? [:]
+        // The older page knows `box`, but nothing else of the look.
+        return params["centered"] == .bool(true) || values["width"] != nil || values["align"] != nil
+            || look.dropFirst().contains { values[$0] != nil }
+    }
+
+    /// The outline as drawn, percent of the letter size: without one of its own, a card has an outline only when it has no box.
+    public static func outlineWidth(_ values: JSONValue?) -> Double {
+        values?["outlineWidth"]?.doubleValue ?? (values?["box"] == .bool(true) ? 0 : 9)
+    }
+
+    /// Whether `cutaway` can come in or go out like that: only text is typed, and only as it comes in.
+    public static func allows(_ kind: OverlayAnimationKind?, _ end: OverlayEnd, on cutaway: Cutaway) -> Bool {
+        kind != .type || (end == .in && isCard(cutaway))
+    }
+
+    /// When the first letter of a typed card is there, in seconds of its movie, and how long after it the last one is. Nil = not typed.
+    /// `duration`: that of the movie. The start follows the left edge of the clip, so that a trimmed one still types from its first letter.
+    static func typing(_ cutaway: Cutaway, duration: Double) -> (start: Double, seconds: Double)? {
+        guard isCard(cutaway), let animation = cutaway.animateIn, animation.kind == .type, animation.isDrawn else { return nil }
+        let start = max(0, cutaway.mediaOffset), shown = cutaway.manualRange.map { $0.upperBound - $0.lowerBound } ?? duration - start
+        func rounded(_ seconds: Double) -> Double { (seconds * 1000).rounded() / 1000 }
+        return (rounded(start), rounded(OverlayMotion(in: animation, out: cutaway.animateOut).seconds(duration: shown).in))
     }
 
     static func key(_ end: OverlayEnd) -> String { end == .in ? "plainIn" : "plainOut" }
@@ -82,7 +107,8 @@ public enum TextCard {
         let page = SplitLayout(cutaway, format: format)?.overlaySize(format) ?? (format.width, format.height)
         let lines = Double((values?["text"]?.stringValue ?? "").split(separator: "\n", omittingEmptySubsequences: false).count)
         let size = (values?["size"]?.doubleValue ?? 96) / max(1, format.aspect) * Double(page.0) / 1080 / Double(max(1, page.1))
-        let half = (max(1, lines) * 1.12 + (values?["box"] == .bool(true) ? 0.6 : 0)) * size / 2
+        let padding = values?["box"] == .bool(true) ? 1.2 * (values?["boxPadding"]?.doubleValue ?? 50) / 100 : 0
+        let half = (max(1, lines) * 1.12 + padding) * size / 2
         let y = switch values?["position"]?.stringValue {
         case "top": min(safe.y + half, safe.y + safe.height / 2)
         case "lower-third": max(safe.maxY - half, safe.y + safe.height / 2)

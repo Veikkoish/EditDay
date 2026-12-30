@@ -17,7 +17,7 @@ import Testing
         return c
     }
 
-    @Test(arguments: OverlayAnimationKind.known) func startsAndEndsAwayAndRestsExactly(_ kind: OverlayAnimationKind) {
+    @Test(arguments: OverlayAnimationKind.moving) func startsAndEndsAwayAndRestsExactly(_ kind: OverlayAnimationKind) {
         for time in [0.4, 0.40001, 1, 1.6] { #expect(Self.look(kind, time) == .rest) }
         // Media times are rounded to 1/30,000 s.
         #expect(Self.look(kind, 0.4 - 1.0 / 30_000) == .rest && Self.look(kind, 1.6 + 1.0 / 30_000) == .rest)
@@ -27,7 +27,7 @@ import Testing
             case .slide: #expect(abs(look.y - 0.4) < 1e-12 && look.x == 0 && look.scale == 1, "just below the canvas")
             case .pop: #expect(look.opacity == 0 && abs(look.scale - 0.8) < 1e-12)
             case .scale: #expect(look.scale == 0)
-            case .unknown: break
+            case .type, .unknown: break
             }
         }
         // Out is in, backwards.
@@ -35,6 +35,20 @@ import Testing
             let a = Self.look(kind, t), b = Self.look(kind, 2 - t)
             #expect(abs(a.y - b.y) < 1e-9 && abs(a.scale - b.scale) < 1e-9 && abs(a.opacity - b.opacity) < 1e-9)
         }
+    }
+
+    /// Typing is drawn by the text's own page: the overlay does not move. It may take longer, and shares the clip like the others.
+    @Test func typingLeavesTheOverlayWhereItIs() throws {
+        let type = OverlayAnimation(.type)
+        #expect(type.seconds == 1.5 && type.isDrawn && type.kind.range.upperBound == 8)
+        let motion = OverlayMotion(in: OverlayAnimation(.type, seconds: 5), out: OverlayAnimation(.pop, seconds: 1))
+        #expect(motion.seconds(duration: 10) == (5, 1) && abs(motion.seconds(duration: 3).in - 2.5) < 1e-9)
+        for time in [0.0, 1, 4] { #expect(motion.look(at: time, duration: 10, resting: Self.card) == .rest) }
+        let json = try JSONEncoder().encode(type)
+        #expect(try JSONDecoder().decode(OverlayAnimation.self, from: json) == type && OverlayAnimationKind(rawValue: "type") == .type)
+        // Too long for a movement.
+        #expect(OverlayAnimationChange(kind: .slide).applied(to: OverlayAnimation(.type, seconds: 5)).seconds == 2)
+        #expect(OverlayAnimationChange(kind: .slide).applied(to: type).seconds == 0.4)
     }
 
     @Test func calm() {

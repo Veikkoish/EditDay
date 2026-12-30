@@ -128,7 +128,10 @@ extension ApplyStyle {
         var changed = 0
         for i in project.cutaways.indices {
             var item = project.cutaways[i]
-            if item.animateIn == nil, item.animateOut == nil { (item.animateIn, item.animateOut) = (style.animateIn, style.animateOut) }
+            if item.animateIn == nil, item.animateOut == nil {
+                func fits(_ animation: OverlayAnimation?, _ end: OverlayEnd) -> OverlayAnimation? { TextCard.allows(animation?.kind, end, on: item) ? animation : nil }
+                (item.animateIn, item.animateOut) = (fits(style.animateIn, .in), fits(style.animateOut, .out))
+            }
             if item.fades == nil, style.fades?.isValid == true { item.fades = style.fades }
             guard item != project.cutaways[i] else { continue }
             project.cutaways[i] = item

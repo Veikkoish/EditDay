@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<!-- EditDay: the page behind "text-card" for cards with a width, an alignment or the centered place (ADR 0062). Not a template of its own:
+<!-- EditDay: the page behind "text-card" for cards with a width, an alignment, the centered place (ADR 0062) or a look of their own (ADR 0066). Not a template of its own:
      text-card.html draws the cards made before and must not change, because its bytes are part of their cache names.
-     Values: those of text-card, plus width (percent of the picture), align (left | center | right) and, from the host, boxCenter (fraction of the
-     picture) and legacyFit (boolean: keep the size text-card.html would have shrunk this text to). The size never follows the width. -->
+     Values: those of text-card, plus boxColor, boxOpacity (percent), boxRadius, boxPadding and outlineWidth (percent of the letter size; what is
+     not given is as text-card.html draws it, so an outline only without a box), outlineColor, width (percent of the picture), align (left | center | right) and, from the host, boxCenter (fraction of the
+     picture), typeStart and typeSeconds (when the first letter of a typed text is there and how long after it the last one) and legacyFit (boolean: keep the size text-card.html would have shrunk this text to). The size never follows the width. -->
 <html><head><meta charset="utf-8"><style>
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
   #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
@@ -11,6 +12,8 @@
   #card { display: inline-block; flex: none; max-width: 100%; box-sizing: border-box; white-space: pre-wrap;
           overflow-wrap: anywhere; font-family: ui-rounded; font-weight: 600; line-height: 1.12;
           -webkit-text-stroke: 0.09em #111; paint-order: stroke fill; }
+  /* Letters that are not typed yet. They keep their places, so the lines are those of the whole text. */
+  #untyped { -webkit-text-fill-color: transparent; -webkit-text-stroke-color: transparent; }
   #card.box { background: rgba(10, 10, 12, .72); border-radius: .35em; padding: .3em .5em; -webkit-text-stroke: 0; }
 </style></head><body><div id="bg"></div><div id="page"><div id="wrap"><div id="card"></div></div></div><script>
 const H = window.edHost || {}, V = H.values || {};
@@ -35,7 +38,24 @@ switch (V.font) {
   default: card.style.fontFamily = 'ui-rounded, sans-serif';
 }
 card.style.color = typeof V.color === 'string' && V.color ? V.color : '#fff';
-if (V.box === true) card.classList.add('box');
+const boxed = V.box === true;
+if (boxed) card.classList.add('box');
+const amount = (v, fallback, most) => typeof v === 'number' ? Math.min(most, Math.max(0, v)) : fallback;
+// Any CSS color as "r, g, b".
+const rgb = (v, fallback) => {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = fallback;
+  if (typeof v === 'string' && v) c.fillStyle = v;
+  return /^#[0-9a-f]{6}$/.test(c.fillStyle) ? [1, 3, 5].map(i => parseInt(c.fillStyle.slice(i, i + 2), 16)).join(', ') : rgb(null, fallback);
+};
+if (boxed) {
+  const pad = amount(V.boxPadding, 50, 200) / 100;
+  card.style.background = `rgba(${rgb(V.boxColor, '#0a0a0c')}, ${amount(V.boxOpacity, 72, 100) / 100})`;
+  card.style.borderRadius = amount(V.boxRadius, 35, 150) / 100 + 'em';
+  card.style.padding = `${pad * .6}em ${pad}em`;
+}
+const outline = amount(V.outlineWidth, boxed ? 0 : 9, 40) / 100;
+card.style.webkitTextStroke = outline > 0 ? `${outline}em rgb(${rgb(V.outlineColor, '#111111')})` : '0';
 bg.style.background = BD === 'solid' ? '#111214' : BD === 'scrim' ? '#000' : 'transparent';
 card.style.fontSize = size + 'px';
 if (V.legacyFit === true) {
@@ -51,8 +71,26 @@ card.style.textAlign = align;
 Object.assign(wrap.style, { left: (center - width / 2) * K + 'px', width: width * K + 'px', top: S.y * K + 'px', height: S.h * K + 'px',
   justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
   alignItems: pos === 'top' ? 'flex-start' : pos === 'center' ? 'center' : 'flex-end' });
+// Uneven as by hand, and slower after a space; the same every time.
+const letters = [...new Intl.Segmenter().segment(text)].map(s => s.index), typed = [];
+if (typeof V.typeSeconds === 'number') {
+  const pace = [1, .85, 1.15, .9, 1.1, .8, 1.2];
+  const gaps = letters.slice(1).map((_, i) => pace[i % 7] * (/\s/.test(text[letters[i]]) ? 1.5 : 1));
+  const all = gaps.reduce((a, b) => a + b, 0) || 1;
+  let sum = 0;
+  typed.push(V.typeStart || 0, ...gaps.map(g => (V.typeStart || 0) + (sum += g) / all * V.typeSeconds));
+}
+const untyped = document.createElement('span');
+untyped.id = 'untyped';
+function type(t) {
+  const n = typed.filter(x => x <= t + 1e-4).length;
+  if (n === letters.length) { card.textContent = text; return; }
+  untyped.textContent = text.slice(letters[n]);
+  card.replaceChildren(text.slice(0, letters[n]), untyped);
+}
 window.ed = { duration: D, fps: H.fps || 30, width: W, height: HT, render(t) {
   const env = ease(t / .3) * ease((D - t) / .3);
+  if (typed.length) type(t);
   card.style.opacity = env;
   card.style.transform = `translateY(${(1 - env) * 0.25 * size}px)`;
   bg.style.opacity = BD === 'solid' ? env : BD === 'scrim' ? .65 * env : 0;

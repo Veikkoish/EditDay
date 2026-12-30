@@ -12,6 +12,7 @@ extension ProjectSession {
             let next = change.map { $0.applied(to: old) }
             // None is none, also for a text card from before, which has a soft fade of its own.
             let hardens = next == nil && old == nil && TextCard.hasSoftEnd(project.cutaways[index], end)
+            try OverlayAnimationChange.check(next, end, on: project.cutaways[index])
             guard next != old || hardens else { throw .user("The animation is like that already.") }
             if next == nil { TextCard.setPlain(&project.cutaways[index], end) }
             project.cutaways[index][animation: end] = next
@@ -25,7 +26,16 @@ extension OverlayAnimationChange {
 
     func check() throws(PipelineError) {
         if let kind, !kind.isKnown { throw .user("No animation \"\(kind)\". Use: \(Self.kinds)") }
-        if let seconds, !OverlayAnimation.range.contains(seconds) { throw .user("An animation lasts 0.1–2 s.") }
+        if let seconds, !OverlayAnimationKind.type.range.contains(seconds) { throw .user("An animation lasts 0.1–2 s, and typing up to 8 s.") }
+    }
+
+    /// What `cutaway` would get at `end`: whether it can have that.
+    static func check(_ next: OverlayAnimation?, _ end: OverlayEnd, on cutaway: Cutaway) throws(PipelineError) {
+        guard let next, next.kind.isKnown else { return }
+        guard TextCard.allows(next.kind, end, on: cutaway) else { throw .user("Only text can be typed, and only as it comes in.") }
+        guard next.kind.range.contains(next.seconds) else {
+            throw .user("\(next.kind.title) lasts 0.1–\(Format.number(next.kind.range.upperBound)) s.")
+        }
     }
 
     /// `slide up 0.4`, in any order, each part optional but the kind when there is none yet. As `OverlayAnimation.summary` prints it.

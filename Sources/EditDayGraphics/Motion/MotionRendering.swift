@@ -38,6 +38,8 @@ public struct MotionSpec: Codable, Sendable, Hashable {
     /// File pixels per page pixel, for exports larger than the project: the page is laid out as ever and drawn sharper. Nil = 1; part of
     /// the cache hash only when set.
     public var scale: Int?
+    /// Values the host adds for a text card that is typed: when its first letter is there, and how long after it the last one is.
+    public static let typeStart = "typeStart", typeSeconds = "typeSeconds"
     var pixelWidth: Int { width * (scale ?? 1) }
     var pixelHeight: Int { height * (scale ?? 1) }
 

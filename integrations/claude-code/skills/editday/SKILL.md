@@ -217,7 +217,7 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 `eday set` keys (times are timeline seconds, several per command, one undo step):
 - Any overlay: `name`, `start`, `end`, `duration`, `in` (seconds into the media), `lane` (G1, G2, V2…), `x`/`y` (canvas
   fractions), `scale` 0.1–4, `opacity` 0–1, `rotation` (clockwise degrees, −360–360), `fadeIn`/`fadeOut` 0–10, `hidden=on`. V2+ videos: `sound=on`. Graphics: `backdrop`.
-  `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`. Only when asked: no animation is the default. On a text card `none` also removes the short soft fade that older cards have.
+  `animateIn`/`animateOut`: `"slide up 0.4"`, `pop`, `scale` or `none`; on a text card also `animateIn="type 1.5"` (letter by letter, never with a bespoke page). Only when asked: no animation is the default. On a text card `none` also removes the short soft fade that older cards have.
   `placement` (`full`, `top`, `bottom`), `share`, `gap`: as `eday split`.
 - V1 clips (`V1:c3`): `x`/`y`, `scale`, `opacity`, `fadeIn`/`fadeOut` as above (from and to black; the sound does not fade, and a
   transition at the same end is drawn instead). `rotation`: clockwise degrees, `90` for a sideways recording, `1.5` to level one;
@@ -226,7 +226,7 @@ sent it. Without the block, run `eday here`. Then change that item directly, e.g
 - V1 clips: `hidden=on` leaves black but keeps the sound. Something missing or black? Look for `hidden` in `eday timeline`;
   `"with its track"` = the user switched the whole track off in the app.
 - Motion graphics: `values.<setting>`, as listed by `eday here`; empty = default. It is re-rendered at once.
-  Text cards: `values.width=60` (box width, percent of the picture; rewraps, never resizes), `values.align=left|center|right`, `values.size`. In new cards `x=0` is the middle of the picture.
+  Text cards: `values.width=60` (box width, percent of the picture; rewraps, never resizes), `values.align=left|center|right`, `values.size`, `values.box=on` with `boxColor`, `boxOpacity` (0–100), `boxRadius`, `boxPadding`, and `outlineWidth` (0 = none), `outlineColor`. In new cards `x=0` is the middle of the picture.
 - Marks: `h2.width` (fraction of the canvas width), or `marks.width` for all. Also `name`, `color` (#RRGGBB), `shape`, `grow`, `x`, `y`, `w`, `h`,
   `draw`, `start`, `until`.
 

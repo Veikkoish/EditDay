@@ -99,6 +99,148 @@ import Testing
         #expect(abs(narrow.1 / old.1 - 1) < 0.03, "\(narrow.1) \(old.1)")
     }
 
+    // MARK: - Background and outline
+
+    /// One color for each point, given in fractions of the picture: red, green, blue, alpha, premultiplied.
+    private static func pixels(_ image: CGImage, _ points: [(Double, Double)]) throws -> [[Int]] {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        try px.withUnsafeMutableBytes { bytes in
+            let c = try #require(CGContext(data: bytes.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return points.map { x, y in (0..<4).map { Int(px[(Int(y * Double(h)) * w + Int(x * Double(w))) * 4 + $0]) } }
+    }
+
+    @MainActor @Test(arguments: [true, false]) func whatIsNotChosenIsDrawnAsBefore(box: Bool) async throws {
+        let (inputs, f) = try await Self.inputs(), still = MotionStill()
+        defer { still.close() }
+        let asBefore: [String: JSONValue] = ["boxColor": "#0A0A0C", "boxOpacity": 72, "boxRadius": 35, "boxPadding": 50,
+                                             "outlineWidth": .number(box ? 0 : 9), "outlineColor": "#111111"]
+        func data(_ values: [String: JSONValue]) async throws -> Data {
+            let c = Self.card(TextCard.fresh(Self.params(Self.sentence, values.merging(["box": .bool(box)]) { a, _ in a }), inputs: inputs))
+            return try #require(try await still.draw(Self.piece(c, inputs, f).renderSpec).image.dataProvider?.data) as Data
+        }
+        let plain = try await data([:])
+        #expect(try await data(asBefore) == plain)
+        #expect(try await data(["outlineWidth": 4]) != plain)
+        // The page of the oldest cards draws the same look.
+        let old = try await still.draw(Self.piece(Self.card(Self.params("Hi", ["box": .bool(box)])), inputs, f).renderSpec)
+        let now = try await still.draw(Self.piece(Self.card(Self.params("Hi", ["box": .bool(box), "boxRadius": 35])), inputs, f).renderSpec)
+        let (a, b) = (try Self.ink(old.image), try Self.ink(now.image))
+        #expect(abs(a.rect.x - b.rect.x) < 0.002 && abs(a.rect.height - b.rect.height) < 0.002 && abs(a.sum / b.sum - 1) < 0.01)
+    }
+
+    @MainActor @Test func theBoxTakesAColorAnOpacityAPaddingAndAnOutline() async throws {
+        let (inputs, f) = try await Self.inputs(), still = MotionStill()
+        defer { still.close() }
+        func draw(_ values: [String: JSONValue]) async throws -> MotionStill.Picture {
+            let c = Self.card(TextCard.fresh(Self.params("Hi", values.merging(["box": true]) { a, _ in a }), inputs: inputs))
+            return try await still.draw(Self.piece(c, inputs, f).renderSpec)
+        }
+        let red = try await draw(["boxColor": "#FF0000", "boxOpacity": 100, "boxRadius": 0]), box = try #require(red.text)
+        // Just inside the corner, which is square now.
+        let corner = (box.x + 0.004, box.y + 0.003)
+        let solid = try Self.pixels(red.image, [corner])[0]
+        #expect(solid[0] > 225 && solid[1] < 60 && solid[2] < 60 && solid[3] == 255, "\(solid)")
+        let half = try Self.pixels(try await draw(["boxColor": "red", "boxOpacity": 50, "boxRadius": 0]).image, [corner])[0]
+        #expect(abs(half[3] - 128) < 4, "\(half)")
+        let round = try Self.pixels(try await draw(["boxOpacity": 100, "boxRadius": 100]).image, [corner])[0]
+        #expect(round[3] < 20, "\(round)")
+        let wide = try #require(try await draw(["boxPadding": 100]).text), none = try #require(try await draw(["boxPadding": 0]).text)
+        #expect(wide.width > box.width && wide.height > box.height && none.width < box.width && none.height < box.height)
+        // The letters stay in the middle.
+        #expect(abs(wide.x + wide.width / 2 - 0.5) < 0.002 && abs(none.x + none.width / 2 - 0.5) < 0.002)
+        // An outline outside the box's color shows that both can be there.
+        let both = try Self.ink(try await draw(["boxOpacity": 0, "outlineWidth": 20, "outlineColor": "#00FF00"]).image)
+        let letters = try Self.ink(try await draw(["boxOpacity": 0]).image)
+        #expect(both.sum > letters.sum * 1.1 && both.rect.width > letters.rect.width)
+    }
+
+    /// Only what the older page cannot draw moves a card to the newer one.
+    @Test func theLookOfAnOldCardDecidesItsPage() async throws {
+        let (inputs, f) = try await Self.inputs()
+        #expect(try Self.piece(Self.card(Self.params("Hi", ["box": true])), inputs, f).spec.page == nil)
+        for (name, value) in ["boxColor": "#FFFFFF", "boxOpacity": 40, "boxRadius": 0, "boxPadding": 10, "outlineWidth": 0, "outlineColor": "#FFFFFF"] as [String: JSONValue] {
+            #expect(try Self.piece(Self.card(Self.params("Hi", [name: value])), inputs, f).spec.page == "text-box", "\(name)")
+        }
+        #expect(TextCard.outlineWidth(["box": true]) == 0 && TextCard.outlineWidth(["box": false]) == 9 && TextCard.outlineWidth(["box": true, "outlineWidth": 3]) == 3)
+    }
+
+    // MARK: - Typing
+
+    private static func typed(_ inputs: RenderInputs, _ values: [String: JSONValue] = [:], seconds: Double = 1, _ change: (inout Cutaway) -> Void = { _ in }) -> Cutaway {
+        card(TextCard.fresh(params(sentence, values), inputs: inputs)) {
+            $0.animateIn = OverlayAnimation(.type, seconds: seconds)
+            $0.manualRange = 1...3
+            change(&$0)
+        }
+    }
+
+    private static func values(_ piece: MotionPiece) -> (start: Double?, seconds: Double?) {
+        (piece.renderSpec.values["typeStart"]?.doubleValue, piece.renderSpec.values["typeSeconds"]?.doubleValue)
+    }
+
+    @Test func typingFollowsTheClip() async throws {
+        let (inputs, f) = try await Self.inputs()
+        let plain = try Self.piece(Self.typed(inputs) { $0.animateIn = nil }, inputs, f), typed = try Self.piece(Self.typed(inputs), inputs, f)
+        #expect(plain.hash != typed.hash && Self.values(plain).seconds == nil)
+        // From the first frame: the page's own time begins before the movie.
+        #expect(Self.values(typed) == (0.3, 1) && typed.spec.skipStart == 0.3 && typed.spec.page == "text-box")
+        // Trimmed on the left it still begins with the first letter; made too short it types faster.
+        #expect(Self.values(try Self.piece(Self.typed(inputs) { $0.motionRange = 1...3; $0.manualRange = 1.5...3; $0.mediaOffset = 0.5 }, inputs, f)) == (0.8, 1))
+        #expect(Self.values(try Self.piece(Self.typed(inputs) { $0.motionRange = 1...3; $0.manualRange = 1...1.5 }, inputs, f)).seconds == 0.5)
+        // The oldest cards can be typed too. Nothing else can.
+        #expect(try Self.piece(Self.card(Self.params()) { $0.animateIn = OverlayAnimation(.type) }, inputs, f).spec.page == "text-box")
+        #expect(!TextCard.allows(.type, .out, on: Self.typed(inputs)) && !TextCard.allows(.type, .in, on: Cutaway(id: "p", start: .t(0), end: .t(1), kind: .photo)))
+        await #expect(throws: PipelineError.self) { _ = try await AgentEdits(projectDir: f.dir).set("k1", [AgentField("animateIn=type")]) }
+    }
+
+    /// Letters come one after another where they stay, on every line, and the last frames are those of the text at rest.
+    @MainActor @Test(arguments: [false, true]) func lettersComeWhereTheyStay(box: Bool) async throws {
+        let (inputs, f) = try await Self.inputs(540, 960)
+        func movie(_ card: Cutaway) async throws -> [CGImage] {
+            let piece = try Self.piece(card, inputs, f), url = f.dir.appendingPathComponent("\(UUID().uuidString).mov")
+            _ = try await WebKitMotionRenderer().render(piece.renderSpec, to: url, progress: nil)
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (.zero, .zero)
+            var out: [CGImage] = []
+            for t in [0.0, 0.3, 0.6, 0.9, 1.2] { out.append(try await generator.image(at: CMTime(seconds: t + 0.005, preferredTimescale: 600)).image) }
+            return out
+        }
+        let look: [String: JSONValue] = ["box": .bool(box), "width": 60]
+        let typed = try await movie(Self.typed(inputs, look)), rest = try await movie(Self.typed(inputs, look) { $0.animateIn = nil })
+        // Bright pixels are the letters' own.
+        func letters(_ image: CGImage) throws -> Set<Int> {
+            let w = image.width, h = image.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            try px.withUnsafeMutableBytes { bytes in
+                let c = try #require(CGContext(data: bytes.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+            return Set((0..<w * h).filter { px[$0 * 4] > 200 })
+        }
+        let steps = try typed.map(letters), all = try letters(rest[4])
+        #expect(!steps[0].isEmpty && steps[0].count * 10 < all.count, "\(steps.map(\.count)) of \(all.count)")
+        for (a, b) in zip(steps, steps.dropFirst()) { #expect(a.count < b.count || b.count * 50 > all.count * 49) }
+        // Compression moves a few pixels at the edges.
+        for step in steps { #expect(step.subtracting(all).count * 50 < all.count) }
+        #expect(steps[4].symmetricDifference(all).count * 50 < all.count)
+        // The box is all there from the start, and nothing is left of the letters to come.
+        if !box { #expect(try Self.ink(typed[0]).rect.width < Self.ink(rest[0]).rect.width / 4) }
+    }
+
+    /// In the preview, while a setting is changed, all of the text shows.
+    @MainActor @Test func atRestATypedTextIsWhole() async throws {
+        let (inputs, f) = try await Self.inputs(), still = MotionStill()
+        defer { still.close() }
+        let typed = try await still.draw(Self.piece(Self.typed(inputs), inputs, f).renderSpec)
+        let plain = try await still.draw(Self.piece(Self.typed(inputs) { $0.animateIn = nil }, inputs, f).renderSpec)
+        #expect(typed.text == plain.text && typed.image.dataProvider?.data == plain.image.dataProvider?.data)
+    }
+
     // MARK: - New cards
 
     @MainActor @Test(arguments: [(1080, 1920), (1920, 1080), (1080, 1080)]) func aNewCardIsCenteredOnThePicture(width: Int, height: Int) async throws {

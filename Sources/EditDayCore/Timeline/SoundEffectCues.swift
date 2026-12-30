@@ -43,7 +43,7 @@ public enum SoundEffectCues {
             let name = "\"\(overlay.title.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(40))\""
             if overlay.kind == .motion {
                 let template = overlay.params?["template"]?.stringValue ?? overlay.params?["html"]?.stringValue ?? ""
-                if isTyping(template) {
+                if isTyping(template) || overlay.animateIn?.kind == .type {
                     add(clip.outputStart, .typing, 3, "typing in \(name)")
                 } else if template == "text-card" { add(clip.outputStart, .click, 3, "text \(name) appears") } else {
                     add(clip.outputStart, .pop, 3, "graphic \(name) appears")

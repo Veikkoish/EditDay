@@ -215,6 +215,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
                 let box = TextCard.box(c, inputs: content.inputs)
                 settings["values.width"] = .number((box.width * 1000).rounded() / 10)
                 settings["values.align"] = .string(box.align)
+                settings["values.outlineWidth"] = .number(TextCard.outlineWidth(c.params?["values"]))
                 for end in OverlayEnd.allCases where TextCard.hasSoftEnd(c, end) {
                     settings[end == .in ? "animateIn" : "animateOut"] = .string("soft (this older card's own fade; none removes it)")
                 }

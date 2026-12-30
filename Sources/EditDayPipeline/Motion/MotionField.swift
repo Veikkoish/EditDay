@@ -36,10 +36,11 @@ public struct MotionField: Equatable, Sendable {
     public var label: String { title ?? name }
 
     /// Where an editor shows it: first what graphics have in common, then what only this one has.
-    public enum Group: Sendable { case colors, linesAndText, own }
+    public enum Group: Sendable { case colors, linesAndText, behindText, own }
     public var group: Group {
+        if TextCard.look.contains(name) { return .behindText }
         if isColor { return .colors }
-        return ["lineWidth", "size", "width", "align", "font", "position", "box"].contains(name) ? .linesAndText : .own
+        return ["lineWidth", "size", "width", "align", "font", "position"].contains(name) ? .linesAndText : .own
     }
 
     /// The few settings worth having beside the timeline: what it says, its main color, its line or text size and, for text, its alignment.
@@ -47,6 +48,16 @@ public struct MotionField: Equatable, Sendable {
         func first(_ names: [String]) -> MotionField? { names.lazy.compactMap { name in fields.first { $0.name == name } }.first }
         let words = fields.first { $0.group == .own && $0.kind == .string && $0.options.isEmpty }
         return [words, first(["lineColor", "color"]), first(["lineWidth", "size"]), first(["align"])].compactMap(\.self)
+    }
+
+    /// The background of a text and the outline of its letters, in that order. What has no effect now is left out: the box's settings
+    /// without a box, the color of an outline that is not there.
+    public static func behindText(_ fields: [MotionField]) -> [MotionField] {
+        func field(_ name: String) -> MotionField? { fields.first { $0.name == name } }
+        let boxed = field("box")?.value == .bool(true), outlined = (field("outlineWidth")?.value?.doubleValue ?? 0) > 0
+        return TextCard.look.compactMap(field).filter { field in
+            field.name == "box" || field.name == "outlineWidth" || (field.name == "outlineColor" ? outlined : boxed)
+        }
     }
 
     public var range: ClosedRange<Double>? {

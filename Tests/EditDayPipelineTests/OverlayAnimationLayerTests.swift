@@ -38,7 +38,7 @@ import Testing
     }
 
     /// Halfway in, everything else set on the overlay looks as it would at that moment without the animation, only moved.
-    @Test(arguments: OverlayAnimationKind.known) func theOtherSettingsGoOnWhileItMoves(_ kind: OverlayAnimationKind) async throws {
+    @Test(arguments: OverlayAnimationKind.moving) func theOtherSettingsGoOnWhileItMoves(_ kind: OverlayAnimationKind) async throws {
         func still(_ change: @escaping (inout Cutaway) -> Void) async throws -> CGImage {
             let f = try OverlayAnimationTests.fixture(video: true, change)
             defer { withExtendedLifetime(f) {} }
