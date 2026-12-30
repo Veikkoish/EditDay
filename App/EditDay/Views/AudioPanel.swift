@@ -4,15 +4,26 @@ import EditDayPipeline
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Audio tab: music browser (catalog with artist browse, local library) and the project's audio actions.
+/// What the Audio tab looks for.
+enum SoundTab: String, CaseIterable, Identifiable {
+    case music = "Music", effects = "Sound Effects"
+    var id: String { rawValue }
+}
+
+/// The Audio tab: the music folder or sound effects, and the project's audio actions.
 struct AudioPanel: View {
     let model: ProjectModel
     @AppStorage("mediaBrowseFolder") private var browseFolder = ""
+    @AppStorage("audioPanelTab") private var tab = SoundTab.music
     @State private var addingAudio = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            MusicBrowser(model: model).frame(maxHeight: .infinity)
+            SegmentedBar(options: SoundTab.allCases, selection: $tab) { $0.rawValue }
+            switch tab {
+            case .music: MusicBrowser(model: model).frame(maxHeight: .infinity)
+            case .effects: SoundEffectPanel(model: model).frame(maxHeight: .infinity)
+            }
             RecordBar(model: model)
             HStack(spacing: 6) {
                 Button("Add Audio…") { chooseAudio(align: false) }

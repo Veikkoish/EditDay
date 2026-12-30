@@ -120,6 +120,7 @@ extension ProjectSession {
             copy.duck = track.duck
             copy.volumeKeyframes = VolumeCurve(track.volumeKeyframes).cut(to: heard, backwards: true).stored
             copy.voice = track.voice
+            copy.effect = track.effect
             copy.platforms = track.platforms
             copy.licensedPlatforms = track.licensedPlatforms
             copy.attribution = track.attribution

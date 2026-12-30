@@ -38,6 +38,7 @@ enum SnapshotKind: String, CaseIterable {
     /// Media from the phone (`--select connect`, `empty` or `fetching`).
     case inbox
     case audio
+    case soundEffects = "sound-effects"
     /// The Review tab at its narrowest (`--select <width>` for another), and what it says when there is nothing left.
     case review, reviewEmpty = "review-empty"
     /// The list of captions, hidden ones too.
@@ -146,6 +147,9 @@ enum SnapshotKind: String, CaseIterable {
         case .audio:
             model.bottomTab = .audio
             return AnyView(AudioSnapshot(model: model).frame(width: 420, height: 560))
+        case .soundEffects:
+            model.bottomTab = .audio
+            return AnyView(SoundEffectsSnapshot(model: model).frame(width: 420, height: 480))
         case .text:
             model.bottomTab = .text
             return AnyView(VStack(spacing: 0) {
@@ -394,7 +398,7 @@ enum SnapshotKind: String, CaseIterable {
                                 Spacer()
                             }
                             .padding(.horizontal, 6).padding(.top, 8)
-                            SidebarContent(projects: listed, selectedPath: selected, scrollable: false)
+                            SidebarContent(projects: listed, archives: (try? ProjectArchives.list(paths: paths)) ?? [], selectedPath: selected, scrollable: false)
                             Spacer(minLength: 0)
                         }
                         .frame(width: layout.rail)
@@ -441,7 +445,7 @@ enum SnapshotKind: String, CaseIterable {
         return AnyView(
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    SidebarContent(projects: listed, selectedPath: listed.first { $0.title == model.title }?.path,
+                    SidebarContent(projects: listed, archives: (try? ProjectArchives.list(paths: paths)) ?? [], selectedPath: listed.first { $0.title == model.title }?.path,
                                    scrollable: false)
                         .frame(height: small ? 165 : 230)
                     Divider()

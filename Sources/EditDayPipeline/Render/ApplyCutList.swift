@@ -140,6 +140,7 @@ public struct ApplyCutList: Sendable {
             track.duck = original.duck
             track.volumeKeyframes = original.volumeKeyframes
             track.voice = original.voice
+            track.effect = original.effect
             linked.append(track)
         }
         mix.tracks.replaceSubrange(index...index, with: linked)

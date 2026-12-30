@@ -1,0 +1,45 @@
+{
+ "data": [
+  {
+   "id": "fs-119153",
+   "name": "Squeaking Marker",
+   "description": "Squeaking noise from marker on whiteboard for video edits or game punctuation.",
+   "tags": [
+    "marker",
+    "squeaking"
+   ],
+   "duration": 3.33665,
+   "stream_url": "/api/v1/sounds/sample/fs-119153/stream"
+  },
+  {
+   "id": "fs-124758",
+   "name": "Whiteboard Squeak",
+   "description": "Writing on a white board in my office in marker for video edits or game punctuation.",
+   "tags": [
+    "board",
+    "marker",
+    "squeak",
+    "squeek",
+    "white",
+    "whiteboard"
+   ],
+   "duration": 12.771,
+   "stream_url": "/api/v1/sounds/sample/fs-124758/stream"
+  },
+  {
+   "id": "../../etc",
+   "name": "Bad id",
+   "duration": 1
+  }
+ ],
+ "pagination": {
+  "page": 1,
+  "limit": 12,
+  "total": 10,
+  "totalPages": 1
+ },
+ "meta": {
+  "message": "These are sample sounds. Sign up for full catalog access.",
+  "upgrade_url": "https://www.lotsofsounds.com//pricing"
+ }
+}

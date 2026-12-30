@@ -83,6 +83,7 @@ If `eday` says there is no active project, ask which video, then `eday open <nam
 | `eday audio add\|mix\|sounds\|extract` | Audio tracks: import, levels (`mix`, then `mix --set @file`), find sounds, extract. |
 | `eday audio duck [ids] [--by 12\|--off]` | Music goes down under speech and follows later edits. Only when music and speech overlap and the user wants the music under the voice. For another shape: `eday audio volume <id> 0=-20 4.5=0` (timeline seconds=dB). `eday audio voice <id> on` marks an imported voice-over. |
 | `eday audio enhance [--amount 50] [--off]` | Clearer, more even speech for every voice, as loud as before. Only when asked ("the voice sounds dull/uneven"). |
+| `eday sfx suggest [--only click,whoosh] [--apply]` / `eday sfx add <kind\|n\|words> --at S` / `eday sfx search <words>` | Sound effects, **only when asked**. `suggest` lists moments (text, graphics, B-roll, zooms, transitions): show the list or pick the few that matter, do not put one on everything. A `riser` before a reveal and a `hit` on a statement come from the transcript: `add` them, `--at` is where they land. Levels are set under the voice. You cannot hear them: ask the user to listen. |
 | `eday blender find\|inspect\|still\|add\|render\|frame\|run\|make\|edit\|gc …` | Shots of 3D models. See "Blender shots". |
 | `eday frame <seconds>` | PNG of the edited frame at a time. |
 | `eday undo` | Undo the last edit. |
@@ -181,7 +182,7 @@ The house look is on by default; `--look file` keeps the file's own.
 
 ## Style (binds every choice)
 - The stories are the point. Authentic, calm, not sensational: no clickbait hooks, shaking zooms, flashing text or emoji.
-- No sound effects. Voice-only by default.
+- No sound effects unless asked. Voice-only by default.
 - Visuals only when they clarify an idea, one idea at a time.
 - Captions: 1–3 words, white with a thin black outline, rounded sans, no box.
 - Audio: master to −14 LUFS integrated, ≤ −1 dBTP, never quieter than the raw input.

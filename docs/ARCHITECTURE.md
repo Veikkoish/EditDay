@@ -91,6 +91,8 @@ eday, EditDay.app  →  EditDayPipeline (+ Core models). No business logic in ed
 ├── renders/                    outputs
 ├── eval/                       reports
 └── CLAUDE.md                   short per-project hint: which eday commands to use
+
+<projectsDir>/Archived Projects/<project>.zip   archived projects (ADR 0064)
 ```
 Rule: everything in `derived/` and `assets/` can be regenerated from `project.json` + sources. `project.json` holds only **decisions**.
 

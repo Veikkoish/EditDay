@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which audio row (A2, A3, …) each recording is drawn on. Rows only organise the timeline; they never change the
-/// sound. Clips of one recording share a row unless the user moved them, and a row never hides one clip behind another.
+/// sound. Clips of one recording share a row, and so do sound effects, unless the user moved them, and a row never hides one clip behind another.
 public enum AudioLanes {
     /// Where a track is heard, in output time. A linked track is heard under every cut of its source.
     public static func spans(_ track: ProjectAudioTrack, map: TimelineMap) -> [ClosedRange<Double>] {
@@ -37,7 +37,7 @@ public enum AudioLanes {
             if fits(track, lane) { rows[lane].append(track) } else { waiting.append(track) }
         }
         for track in waiting {
-            if let row = rows.indices.first(where: { row in rows[row].contains { $0.asset == track.asset } && fits(track, row) }) {
+            if let row = rows.indices.first(where: { row in rows[row].contains { $0.asset == track.asset || ($0.effect != nil && track.effect != nil) } && fits(track, row) }) {
                 rows[row].append(track)
             } else { rows.append([track]) }
         }

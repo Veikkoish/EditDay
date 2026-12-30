@@ -43,6 +43,7 @@ public enum SearchError: Error, Equatable, Sendable {
     case decode(service: String)
     case tooLarge(maxBytes: Int)
     case unsupportedType
+    case notSound
     case badURL
     case io(String)
 
@@ -60,6 +61,7 @@ public enum SearchError: Error, Equatable, Sendable {
         case .decode(let s): "\(s): unexpected response format"
         case .tooLarge(let max): "file is larger than \(max / 1_000_000) MB"
         case .unsupportedType: "not a supported image or video file"
+        case .notSound: "not a sound file this Mac can play"
         case .badURL: "asset URL is not a public http(s) URL"
         case .io(let m): m
         }

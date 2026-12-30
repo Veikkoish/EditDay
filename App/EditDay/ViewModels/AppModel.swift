@@ -10,6 +10,13 @@ import UniformTypeIdentifiers
 final class AppModel {
     let paths = EditDayPaths()
     private(set) var projects: [ProjectListing] = []
+    private(set) var archives: [ArchivedProject] = []
+    /// Folder of the project being archived; it cannot be opened or changed meanwhile.
+    var archiving: String?
+    /// What an archive saved, until it is dismissed.
+    var archiveReport: String?
+    /// Archive being unpacked.
+    var restoringArchive: String?
     private(set) var project: ProjectModel?
     private(set) var importing = false
     /// Heavy work that belongs to no open project yet (importing).
@@ -35,7 +42,7 @@ final class AppModel {
     private var creating = false
     private var opening = false
 
-    private func readyForImport() -> Bool {
+    func readyForImport() -> Bool {
         guard !creating, !opening else {
             errorMessage = "Wait for the project to open, then import your footage again."
             return false
@@ -116,6 +123,7 @@ final class AppModel {
         case .success(let list):
             projects = list.projects
             libraryWarning = list.warning
+            archives = await Task.detached { (try? ProjectArchives.list(paths: paths)) ?? [] }.value
         case .failure(let error): errorMessage = error.message
         }
     }
@@ -126,6 +134,10 @@ final class AppModel {
             return
         }
         let dir = directory.standardizedFileURL
+        guard archiving != dir.path else {
+            errorMessage = "This project is being archived. Cancel that first to open it."
+            return
+        }
         guard project?.voice.isBusy != true || project?.directory.path == dir.path else {
             errorMessage = "Finish the voice-over before switching projects."
             return
@@ -261,6 +273,18 @@ final class AppModel {
         }
     }
 
+    /// Closes the project in `path` once everything typed is saved. True if it was open.
+    func closeProject(at path: String) async -> Bool {
+        guard let closing = project, closing.directory.path == path else { return false }
+        openGeneration += 1
+        project = nil
+        closing.close()
+        _ = await activation?.value
+        await closing.finishDraftSaves()
+        await closing.images.stopDownload()
+        return true
+    }
+
     func startWorkflow(_ model: ProjectModel, transcribe: Bool) {
         guard project === model, !creating, !opening, !importing else { return }
         openGeneration += 1
@@ -281,6 +305,7 @@ extension AppModel {
 
     func manage(_ entry: ProjectListing, action: LibraryAction) {
         guard readyForImport() else { return }
+        guard archiving != entry.path else { errorMessage = "This project is being archived."; return }
         if let project, project.directory.path == entry.path,
            project.renderProgress != nil || project.youtubePublish.busy || project.instagramPublish.busy || project.tiktokPublish.busy {
             errorMessage = "Wait for export or publishing to finish before changing this project."

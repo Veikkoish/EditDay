@@ -115,7 +115,7 @@ public struct PreviewProxyStore: Sendable {
         }
     }
 
-    private func compatibleTracks(_ original: AVURLAsset, _ proxy: AVURLAsset, tolerance: Double) async throws {
+    func compatibleTracks(_ original: AVURLAsset, _ proxy: AVURLAsset, tolerance: Double) async throws {
         for type in [AVMediaType.video, .audio] {
             let a = try await original.loadTracks(withMediaType: type)
             let b = try await proxy.loadTracks(withMediaType: type)
@@ -143,7 +143,7 @@ public struct PreviewProxyStore: Sendable {
         }
     }
 
-    private func uprightFramesMatch(_ original: AVURLAsset, _ proxy: AVURLAsset, range: CMTimeRange) async throws -> Bool {
+    func uprightFramesMatch(_ original: AVURLAsset, _ proxy: AVURLAsset, range: CMTimeRange) async throws -> Bool {
         let a = AVAssetImageGenerator(asset: original), b = AVAssetImageGenerator(asset: proxy)
         for generator in [a, b] {
             generator.appliesPreferredTrackTransform = true

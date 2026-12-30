@@ -1,0 +1,28 @@
+{
+ "result_count": 240,
+ "page_count": 48,
+ "page_size": 5,
+ "page": 1,
+ "results": [
+  {
+   "id": "eab8a6e2-0ac8-4615-9e0d-ebde30523783",
+   "title": "Deep Whoosh #1",
+   "foreign_landing_url": "https://freesound.org/people/Kinoton/sounds/351256",
+   "url": "https://cdn.freesound.org/previews/351/351256_2247456-hq.mp3",
+   "license": "cc0",
+   "license_version": "1.0",
+   "category": null,
+   "duration": 3155
+  },
+  {
+   "id": "f1dc6045-7965-41de-87f8-4731d2583fd2",
+   "title": "Swosh swoosh whoosh air sound, free, high quality",
+   "foreign_landing_url": "https://freesound.org/people/qubodup/sounds/60026",
+   "url": "https://cdn.freesound.org/previews/60/60026_71257-hq.mp3",
+   "license": "by",
+   "license_version": "1.0",
+   "category": null,
+   "duration": 490
+  }
+ ]
+}

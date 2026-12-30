@@ -21,13 +21,13 @@ public struct VolumePoint: Sendable, Equatable {
 }
 
 extension AgentEdits {
-    /// Music goes down under speech by `decibels`; nil = no longer. Empty `ids`: every sound that is not a voice.
+    /// Music goes down under speech by `decibels`; nil = no longer. Empty `ids`: every sound that is not a voice or a sound effect.
     public func duck(_ ids: [String], by decibels: Double?) async throws(PipelineError) -> AgentEditResult {
         if let decibels, !AudioDuck(by: decibels).isValid { throw .user("--by must be 1 to 40 dB") }
         let opened = try await open()
         guard var mix = opened.project.audioMix, !mix.tracks.isEmpty else { throw .user("there are no audio tracks; add music with eday audio add") }
-        let chosen = ids.isEmpty ? mix.tracks.indices.filter { !mix.tracks[$0].isVoice } : try ids.map { id throws(PipelineError) in try Self.track(id, in: mix) }
-        guard !chosen.isEmpty else { throw .user("every audio track is a voice (eday audio voice <id> off if one is music)") }
+        let chosen = ids.isEmpty ? mix.tracks.indices.filter { !mix.tracks[$0].isVoice && mix.tracks[$0].effect == nil } : try ids.map { id throws(PipelineError) in try Self.track(id, in: mix) }
+        guard !chosen.isEmpty else { throw .user("every audio track is a voice or a sound effect (eday audio voice <id> off if one is music)") }
         for i in chosen {
             if decibels != nil, mix.tracks[i].isVoice {
                 throw .user("\"\(mix.tracks[i].name)\" counts as a voice, and voices do not go down (if it is music: eday audio voice \(mix.tracks[i].id.uuidString) off)")

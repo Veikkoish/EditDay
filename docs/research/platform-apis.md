@@ -19,6 +19,11 @@ These were checked by web search during planning. Re-verify anything marked *unc
 - **Openverse** API: free, no key at low rate limits (OAuth for more). `/audio` and `/images` take `license=cc0` / `license_type=commercial`, `category=music`. Aggregates Jamendo, Freesound, Wikimedia. *Parameter names are from third-party docs; check the official OpenAPI spec.*
 - **Pixabay** official API documents images and videos only, no music endpoint. Key application pending.
 - **YouTube Audio Library**: no public API.
+- **Sound effects** (checked 2026-12-30, ADR 0065):
+  - **Lots of Sounds**: CC0, mostly taken from Freesound. The [sample endpoint](https://github.com/lotsofsounds/free-sound-effects-api) needs no key, at most 12 results per search; the full catalog API is in the [$15/mo plan](https://www.lotsofsounds.com/pricing). Used first.
+  - **Openverse** `/audio`: 10 anonymous audio searches a day (response headers). With `category`/`length` it returned nothing for effects, without them 240 for "whoosh". Used when the first has nothing.
+  - **Freesound**: API free for [non-commercial use only](https://freesound.org/docs/api/terms_of_use.html).
+  - **ElevenLabs** sound effects: [$0.12/min](https://elevenlabs.io/pricing/api), no commercial use on the free plan. **Higgsfield** `/sfx` (Epidemic Sound): through its MCP; price and export licence unclear.
 - **Pexels**: not issuing API keys currently (user report, 2026-12).
 - **Brave Search API**: key present. Image search for product photos.
 - **GIPHY**: key present.

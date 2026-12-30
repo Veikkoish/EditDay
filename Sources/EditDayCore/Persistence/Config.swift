@@ -4,6 +4,7 @@ import Foundation
 public struct Config: Codable, Sendable, Equatable {
     public static let defaultProjectsDir = "~/Movies/EditDay-Projects"
     public static let defaultScriptsDir = "~/Documents/EditDay/Scripts"
+    public static let defaultSoundEffectsDir = "~/Movies/sfx"
     public static let defaultSpeechEngine = "whisper"
     public static let defaultScriptMatchThreshold = 0.35
 
@@ -18,6 +19,8 @@ public struct Config: Codable, Sendable, Equatable {
     public var speechLanguage: String?
     /// The creator style meant by "my style" (`CreatorStyle.id`). Nil = the only one there is.
     public var defaultStyle: String?
+    /// Folder of the user's sound effects. Nil = `defaultSoundEffectsDir`.
+    public var soundEffectsDir: String?
     /// Minimum `ScriptMatcher` score to link a script.
     public var scriptMatchThreshold: Double
     public var extras: [String: JSONValue]
@@ -34,7 +37,7 @@ public struct Config: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, ExtrasCodingKeys {
-        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, speechLanguage, scriptMatchThreshold, defaultStyle
+        case projectsDir, scriptsDir, footageDirs, budgets, speechEngine, speechLanguage, scriptMatchThreshold, defaultStyle, soundEffectsDir
     }
 
     public init(from decoder: any Decoder) throws {
@@ -46,6 +49,7 @@ public struct Config: Codable, Sendable, Equatable {
         speechEngine = try c.decodeIfPresent(String.self, forKey: .speechEngine) ?? Config.defaultSpeechEngine
         speechLanguage = try c.decodeIfPresent(String.self, forKey: .speechLanguage)
         defaultStyle = try c.decodeIfPresent(String.self, forKey: .defaultStyle)
+        soundEffectsDir = try c.decodeIfPresent(String.self, forKey: .soundEffectsDir)
         scriptMatchThreshold =
             try c.decodeIfPresent(Double.self, forKey: .scriptMatchThreshold) ?? Config.defaultScriptMatchThreshold
         extras = try decoder.decodeExtras(excluding: CodingKeys.knownNames)
@@ -60,6 +64,7 @@ public struct Config: Codable, Sendable, Equatable {
         try c.encode(speechEngine, forKey: .speechEngine)
         try c.encodeIfPresent(speechLanguage, forKey: .speechLanguage)
         try c.encodeIfPresent(defaultStyle, forKey: .defaultStyle)
+        try c.encodeIfPresent(soundEffectsDir, forKey: .soundEffectsDir)
         try c.encode(scriptMatchThreshold, forKey: .scriptMatchThreshold)
         try encoder.encodeExtras(extras, excluding: CodingKeys.knownNames)
     }
@@ -90,5 +95,6 @@ public struct Config: Codable, Sendable, Equatable {
 
     public func projectsURL(paths: EditDayPaths) -> URL { paths.expand(projectsDir) }
     public func scriptsURL(paths: EditDayPaths) -> URL { paths.expand(scriptsDir) }
+    public func soundEffectsURL(paths: EditDayPaths) -> URL { paths.expand(soundEffectsDir ?? Self.defaultSoundEffectsDir) }
     public func footageURLs(paths: EditDayPaths) -> [URL] { footageDirs.map(paths.expand) }
 }

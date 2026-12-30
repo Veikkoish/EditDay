@@ -90,7 +90,7 @@ public struct AgentPolicy: Sendable {
         "look": .any, "mask": .any, "marks": .any, "camera": .any, "keyframes": .any, "stabilize": .any, "transition": .any, "format": .any, "reframe": .any, "fit": .any, "split": .any, "punch": .any, "freeze": .any, "ramp": .any,
         "grade": .any,
         "captions": .any, "roughcut": .any, "cutlist": .any, "transcribe": .any, "languages": .any, "script": .any, "layout": .any, "background": .any,
-        "render": .any, "cover": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any,
+        "render": .any, "cover": .any, "subtitles": .any, "cutaway": .any, "cutaways": .any, "ingest": .any, "audio": .any, "sfx": .any,
         "motion": .only(["templates", "add", "render"]),
         "blender": .only(["find", "inspect", "still", "add", "render", "frame", "run"]),
         "assets": .only(["search", "fetch"]),

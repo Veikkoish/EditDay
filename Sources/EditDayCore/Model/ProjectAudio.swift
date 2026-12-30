@@ -35,6 +35,8 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
     public var volumeKeyframes: [VolumeKeyframe]?
     /// Whether this is somebody speaking. Nil = worked out, see `isVoice`.
     public var voice: Bool?
+    /// Set on a sound effect. Nil = music or a recording. See `SoundEffect`.
+    public var effect: SoundEffect?
 
     /// End in output time for an independent recording, after trimming.
     public var outputEnd: Double? {
@@ -72,6 +74,7 @@ public struct ProjectAudioTrack: Codable, Equatable, Sendable, Identifiable {
         copy.duck = duck
         copy.volumeKeyframes = volumeKeyframes
         copy.voice = voice
+        copy.effect = effect
         return copy
     }
 }

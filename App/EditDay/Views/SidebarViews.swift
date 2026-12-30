@@ -32,7 +32,10 @@ struct ProjectRow: View {
 struct SidebarContent: View {
     @Environment(AppModel.self) private var app: AppModel?
     let projects: [ProjectListing]
+    var archives: [ArchivedProject] = []
     let selectedPath: String?
+    @State private var archiveTarget: ProjectListing?
+    @State private var unpackTarget: ArchivedProject?
     @State private var renameTarget: ProjectListing?
     @State private var deleteTarget: ProjectListing?
     @State private var title = ""
@@ -69,6 +72,17 @@ struct SidebarContent: View {
             Button("Move to Trash", role: .destructive) { app?.manage(target, action: .delete) }
             Button("Cancel", role: .cancel) {}
         } message: { target in Text("The entire folder, including its media, will move to Trash.\n" + target.path) }
+        .alert("Archive project?", isPresented: Binding(get: { archiveTarget != nil }, set: { if !$0 { archiveTarget = nil } }), presenting: archiveTarget) { target in
+            Button("Archive") { app?.archive(target) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The footage is compressed again, still at full resolution but with slightly less detail, and the project is packed into one file you can restore here. "
+                + "The original then moves to the Trash. The space is free once you empty it.")
+        }
+        .alert("Restore project?", isPresented: Binding(get: { unpackTarget != nil }, set: { if !$0 { unpackTarget = nil } }), presenting: unpackTarget) { target in
+            Button("Restore") { app?.unpack(target) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in Text("“\(target.title)” is unpacked and opened. The archive is kept.") }
         .padding(.horizontal, 6).padding(.vertical, 8)
     }
 
@@ -86,6 +100,7 @@ struct SidebarContent: View {
                     if project.restorable == nil {
                         Button("Rename…") { title = project.title; renameTarget = project }
                         Button("Duplicate") { app?.manage(project, action: .duplicate) }
+                        Button("Archive…") { archiveTarget = project }.disabled(app?.archiving != nil)
                         Button("Delete…", role: .destructive) { deleteTarget = project }
                     } else {
                         Button("Restore…") { onOpen(project) }
@@ -99,7 +114,44 @@ struct SidebarContent: View {
                 Text("Drop or paste videos, a script or images to import.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
             }
+            if !archives.isEmpty { archived }
         }
+    }
+
+    @ViewBuilder private var archived: some View {
+        Text("Archived").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8).padding(.top, 16)
+        ForEach(archives) { archive in
+            Button { unpackTarget = archive } label: { ArchiveRow(archive: archive) }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Restore…") { unpackTarget = archive }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([archive.file]) }
+                }
+                .disabled(app?.restoringArchive != nil)
+                .help("Restore “\(archive.title)”")
+                .accessibilityIdentifier("archive-\(archive.title)")
+        }
+    }
+}
+
+struct ArchiveRow: View {
+    let archive: ArchivedProject
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "archivebox")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(archive.title).font(.callout).lineLimit(1)
+                Text("\(archive.bytes.formatted(.byteCount(style: .file))) · \(archive.archived.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 

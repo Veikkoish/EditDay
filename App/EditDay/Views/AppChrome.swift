@@ -101,7 +101,7 @@ struct LibraryColumn: View {
                 }
                 .padding(.horizontal, 6).padding(.top, 8)
             }
-            SidebarContent(projects: app.projects, selectedPath: app.project?.directory.path,
+            SidebarContent(projects: app.projects, archives: app.archives, selectedPath: app.project?.directory.path,
                            onOpen: {
                                app.open(URL(fileURLWithPath: $0.path, isDirectory: true))
                                if closeOnOpen { app.setLibrary(open: false) }

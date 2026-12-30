@@ -258,7 +258,7 @@ public final class ImageSearch {
         case .transport: return downloading ? "The picture cannot be downloaded. Pick another." : "\(source.title) cannot be reached. Try again later."
         case .decode: return "\(source.title) sent an answer that EditDay cannot read."
         case .tooLarge(let bytes): return "The picture is larger than \(bytes / 1_000_000) MB. Pick another."
-        case .unsupportedType, .badURL: return "This is not a picture EditDay can use. Pick another."
+        case .unsupportedType, .notSound, .badURL: return "This is not a picture EditDay can use. Pick another."
         case .io(let message): return message
         case .ledger: return failure.pipeline.message
         }

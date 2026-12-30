@@ -5,6 +5,8 @@
   "jamendo.search": { "unit": "call", "usd": 0 },
   "freesound.search": { "unit": "call", "usd": 0 },
   "ccmixter.search": { "unit": "call", "usd": 0 },
+  "lotsofsounds.search": { "unit": "call", "usd": 0 },
+  "lotsofsounds.download": { "unit": "call", "usd": 0 },
   "openverse.search": { "unit": "call", "usd": 0 },
   "wikipedia.search": { "unit": "call", "usd": 0 }
 }

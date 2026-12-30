@@ -76,6 +76,9 @@ struct ContentView: View {
                 .padding(.leading, 60).padding(.top, 60)
             }
         }
+        .alert("Project Archived", isPresented: Binding(get: { app.archiveReport != nil }, set: { if !$0 { app.archiveReport = nil } }), presenting: app.archiveReport) { _ in
+            Button("OK") {}
+        } message: { Text($0) }
         .overlay(alignment: .topTrailing) {
             if let message = app.project?.errorMessage ?? app.errorMessage {
                 ErrorToast(message: message) {

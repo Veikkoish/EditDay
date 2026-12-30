@@ -175,6 +175,7 @@ public struct TimelineReport: Codable, Sendable, Equatable {
     /// As words: `eday audio` changes them, not `eday set`. A voice is named only where something could go down under it.
     private static func sound(_ track: ProjectAudioTrack, _ content: SessionContent) -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
+        if let effect = track.effect { out["effect"] = .string("\(effect.kind), lands at \(Format.number(track.offset + effect.lands, 2)) s") }
         if let duck = track.duck {
             let why = track.isVoice ? "not used: this is a voice" : content.duckNote.map { $0.replacing("ducking: ", with: "") }
             out["duck"] = .string("\(TimelineItem.number(duck.by)) dB under speech" + (why.map { ", \($0)" } ?? ""))
