@@ -139,7 +139,7 @@ private struct OverlayInspector: View {
             OverlayAnimationSection(model: model, cutaway: c, still: still).id("animation-" + c.id)
             Divider()
             if c.kind != .motion {
-                ClipColorRow(model: model, grade: c.adjust)
+                ClipColorRow(model: model, target: .overlay(c.id), grade: c.adjust)
                 Divider()
                 if c.kind == .video {
                     StabilizeSection(model: model, id: c.id, setting: c.stabilize, still: still)

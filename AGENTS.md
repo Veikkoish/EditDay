@@ -4,7 +4,6 @@ Start with `docs/MODULES.md` (which module owns what) and read only the files yo
 
 ## Testing
 - While iterating: `swift test --filter <Module>Tests` (module from `docs/MODULES.md`). Run full `swift test` once, at the end of a medium or big change. A bug fix gets a regression test.
-- **Do not run the E2E UI tests for now** (2026-12-22): macOS Automation Mode is disabled and needs the user's password, so the runner fails to start. Skip them, and say so, until the user says it is fixed and removes this line. The rule below applies again after that.
 - E2E UI tests (`scripts/ui-test.sh`, ~2 min) are slow: never run them after small edits or while iterating. Run them once, just before a commit that touches app UI (use `-only-testing:` for the affected tests when the change is narrow, the full suite for broad ones). Unit tests are cheap: run them as often as useful.
 - New E2E coverage extends the shared launch in `App/EditDayUITests/EditorTestCase.swift` (one untouched fixture project per test, opened from the library); never launch the app from a test. Tests run under their own bundle ID, so they leave the installed app and its settings alone.
 - App UI: `--snapshot <view> <png> --project <dir>` renders a view to a PNG without launching the full app.
@@ -19,7 +18,8 @@ Start with `docs/MODULES.md` (which module owns what) and read only the files yo
 - Skill edits (`integrations/claude-code/skills/editday/SKILL.md`) also need `Doctor.skillHash` updated.
 
 ## Workflow
-- Commit when a complete feature is done and its tests and build pass: one conventional commit per feature, not per small edit. Never push, publish or install without the user asking.
+- Commit when a complete feature is done and its tests and build pass: one conventional commit per feature, not per small edit. Never push or publish without the user asking.
+- After committing a change to the app, run `./build.sh` in the main checkout: it builds, replaces `/Applications/EditDay.app` and reopens it (user, 2026-12-30). Do not leave one-off copies: no `.build-app/` folders, and delete a trial build made elsewhere for snapshots when done. Do not install while an export is running in the app.
 
 ## Build cleanup
 - Old `.build-*` scratch builds and caches may be removed when disk is tight. Verify each candidate is an ignored, untracked build artifact that nothing is using. Never delete source, tracked files, `workspace/`, user media, models or secrets.

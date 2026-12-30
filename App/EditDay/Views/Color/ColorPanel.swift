@@ -61,8 +61,17 @@ struct ColorPanel: View {
                 if scrollable { ShowClipButton(color: color) }
             }
             if color.offersVideoGrade {
-                VideoGradeToggle(color: color, targets: color.targets) { Text("Use the Video grade").font(.caption) }
-                    .help("Draw the grade of the whole video on this too")
+                HStack(spacing: 8) {
+                    let added = color.fromVideo(on: color.targets)
+                    VideoGradeToggle(color: color, targets: color.targets) {
+                        Text(added.map { "Video grade: \($0)" } ?? "Use the Video grade").font(.caption).lineLimit(1).truncationMode(.tail)
+                    }
+                    .help(added.map { "The whole video has \($0). Untick to keep it off this." } ?? "Draw the grade of the whole video on this too")
+                    Spacer(minLength: 0)
+                    if added != nil {
+                        Button("Edit") { color.scope = .video }.buttonStyle(.link).font(.caption).help("Change the grade of the whole video")
+                    }
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -278,6 +287,10 @@ struct LookPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             if still { Color.clear.frame(height: 128).overlay(alignment: .leading) { tiles.fixedSize() }.clipped() }
             else { ScrollView(.horizontal, showsIndicators: false) { tiles } }
+            if let look = color.lookFromVideo {
+                Text("\(look.name) is on the whole video. A look chosen here is drawn under it.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if let look = color.draft.look {
                 GradeSlider(title: "Amount", value: look.amount, range: 0...1, origin: 0, reset: 1,
                             onChange: { new in color.drag { $0.look?.amount = new } }, onEnd: color.end)
@@ -297,7 +310,7 @@ struct LookPicker: View {
     private var tiles: some View {
         HStack(spacing: 8) {
             ForEach(color.looks) { look in
-                let chosen = color.draft.look?.name == look.name
+                let chosen = color.draft.look?.name == look.name, onVideo = !chosen && color.lookFromVideo?.name == look.name
                 Button { color.toggleLook(look) } label: {
                     VStack(spacing: 4) {
                         Group {
@@ -307,13 +320,16 @@ struct LookPicker: View {
                         }
                         .frame(width: 72, height: 100).clipShape(RoundedRectangle(cornerRadius: 4))
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(chosen ? Surface.accent : .clear, lineWidth: 2))
+                        .overlay {
+                            if onVideo { RoundedRectangle(cornerRadius: 4).strokeBorder(Surface.accent, style: StrokeStyle(lineWidth: 2, dash: [4, 4])) }
+                        }
                         Text(look.name).font(.caption).foregroundStyle(chosen ? Surface.accent : .secondary).lineLimit(1).frame(width: 72)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(look.note.isEmpty ? look.name : look.note.prefix(1).uppercased() + look.note.dropFirst())
-                .accessibilityLabel(look.name)
+                .accessibilityLabel(onVideo ? "\(look.name), on the whole video" : look.name)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 .contextMenu {
                     Button("Apply to Timeline") { if let applied = color.bring(look) { color.applyToTimeline(applied) } }

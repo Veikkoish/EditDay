@@ -142,4 +142,10 @@ public enum GradeField {
         if let look = grade.look { out.append("\(look.name) \(Int((look.amount * 100).rounded()))%") }
         return out.joined(separator: ", ")
     }
+
+    /// What the grade of the whole video adds to clips of which `taking` have it, e.g. `Cinematic 70%`. Nil when they get nothing from it.
+    public static func fromVideo(_ grade: ColorAdjust?, taking: Int, of count: Int) -> String? {
+        guard taking > 0, let grade, case let text = description(grade), !text.isEmpty else { return nil }
+        return taking < count ? "\(text), on \(taking) of \(count) clips" : text
+    }
 }

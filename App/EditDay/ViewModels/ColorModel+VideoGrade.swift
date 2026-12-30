@@ -30,6 +30,17 @@ extension ColorModel {
         return content.gradeClips.contains { wanted.contains($0.target) && $0.takesVideoGrade != ($0.media != nil) }
     }
 
+    /// What `targets` get from the grade of the whole video. Their own values do not show it, so whatever lists those says this too.
+    func fromVideo(on targets: [GradeTarget]) -> String? {
+        GradeField.fromVideo(project?.content.inputs.project.grade, taking: takingVideoGrade(targets), of: targets.count)
+    }
+
+    /// The look of the whole video, while a clip that has it is graded.
+    var lookFromVideo: AppliedLook? {
+        guard scope != .video, takingVideoGrade(targets) > 0, let look = project?.content.inputs.project.grade?.look, look.amount >= 0.005 else { return nil }
+        return look
+    }
+
     var videoGradeReach: String {
         let all = footage.flatMap(\.targets), taking = takingVideoGrade(all)
         return taking == all.count ? "On every clip, over its own grade" : taking == 0 ? "On none of the clips" : "On \(taking) of \(all.count) clips, over their own grade"

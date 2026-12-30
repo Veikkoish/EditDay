@@ -93,6 +93,16 @@ import Testing
         #expect(a.isIdentity && a.clamped.curves.master.isEmpty)
     }
 
+    /// The panel of a clip showed only the clip's own grade, so a look on the whole video seemed not to be there.
+    @Test func aClipSaysWhatTheVideoGradeAddsToIt() {
+        var video = ColorAdjust()
+        video.look = AppliedLook(name: "Cinematic", amount: 0.7, grade: ColorAdjust(contrast: 0.2))
+        #expect(GradeField.fromVideo(video, taking: 1, of: 1) == "Cinematic 70%")
+        #expect(GradeField.fromVideo(video, taking: 2, of: 3) == "Cinematic 70%, on 2 of 3 clips")
+        #expect(GradeField.fromVideo(video, taking: 0, of: 1) == nil)
+        #expect(GradeField.fromVideo(nil, taking: 1, of: 1) == nil && GradeField.fromVideo(ColorAdjust(), taking: 1, of: 1) == nil)
+    }
+
     @Test func descriptionIsForPeople() throws {
         var a = ColorAdjust(exposure: 0.3, contrast: -0.12)
         a.lift = ColorWheel(hue: 200, amount: 0.2)

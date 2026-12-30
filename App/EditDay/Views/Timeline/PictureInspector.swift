@@ -51,7 +51,7 @@ struct PictureInspector: View {
                     RampSection(model: model, ids: ids, cut: cut, entry: entry, still: still, now: now).id("ramp-" + cutID)
                     Divider()
                 }
-                ClipColorRow(model: model, grade: cut.adjust)
+                ClipColorRow(model: model, target: .cut(cut.id), grade: cut.adjust)
                 Divider()
                 StabilizeSection(model: model, id: "V1:" + cutID, setting: cut.stabilize, still: still)
                 Divider()
@@ -144,9 +144,11 @@ struct SpeedControl: View {
 /// What is set on the clip, and the way to the Colors panel where it is changed.
 struct ClipColorRow: View {
     let model: ProjectModel
+    let target: GradeTarget
     let grade: ColorAdjust?
 
     var body: some View {
+        let own = grade.map(GradeField.description) ?? "", added = model.color.fromVideo(on: [target])
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Color").font(.callout.weight(.semibold))
@@ -157,7 +159,8 @@ struct ClipColorRow: View {
                 }
                 .help("Grade this clip (⌘6)")
             }
-            Text(grade.map(GradeField.description).flatMap { $0.isEmpty ? nil : $0 } ?? "No grade").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            if !own.isEmpty || added == nil { Text(own.isEmpty ? "No grade" : own).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if let added { Text("Whole video: \(added)").font(.caption).foregroundStyle(.secondary).lineLimit(2) }
         }
     }
 }
